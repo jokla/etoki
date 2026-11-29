@@ -1,0 +1,12 @@
+# 11: Excalidraw Snapshots
+
+**What to build:** Each Snapshot is also exported as an `.excalidraw` file built from the display list: rects and ellipses map to shapes, text to text bound to its container, connections to arrows bound to the shapes they connect, groups to groups. Readable Etoki ids become Excalidraw ids. Only elements visible on the settled frame are exported, with their settled styles. Edits made in Excalidraw never flow back (ADR 0001).
+
+**Blocked by:** 05, 08
+
+**Status:** ready-for-agent
+
+- [ ] Seam B: the `.excalidraw` file is valid JSON in Excalidraw's format and contains the expected readable ids
+- [ ] Arrows reference the ids of the shapes they connect
+- [ ] Hidden elements at the settled frame are absent
+- [ ] Opened by hand in excalidraw.com, the file looks like the SVG Snapshot and stays editable (recorded in the ticket's comments)
