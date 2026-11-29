@@ -268,3 +268,73 @@ describe('core Cue actions on the graph', () => {
     expect(load).not.toThrow(/camera-router/);
   });
 });
+
+describe('graph lanes', () => {
+  /** A pipeline in two lanes: capture (camera, router) above processing (detector, compositor). */
+  const lanes = (direction = 'right', lanesList = '\n      lanes:\n        - { id: capture, label: Capture }\n        - { id: processing, label: Processing }') => `etoki: 1
+title: Lanes
+stage:
+  - id: flowchart
+    component: graph
+    visible: true
+    params:
+      direction: ${direction}${lanesList}
+      nodes:
+        - { id: camera, lane: capture }
+        - { id: router, lane: capture }
+        - { id: detector, lane: processing }
+        - { id: compositor, lane: processing }
+      connections:
+        - { from: camera, to: router }
+        - { from: router, to: detector }
+        - { from: detector, to: compositor }
+chapters:
+  - id: intro
+    beats:
+      - id: a
+        say: Two lanes.
+`;
+  const inside = (outer: number[], inner: number[]) =>
+    inner[0]! >= outer[0]! - 1e-6 && inner[1]! >= outer[1]! - 1e-6 && inner[0]! + inner[2]! <= outer[0]! + outer[2]! + 1e-6 && inner[1]! + inner[3]! <= outer[1]! + outer[3]! + 1e-6;
+
+  it('draws each lane as a labelled band, in the order given, holding its nodes', () => {
+    const doc = frames(project(lanes()))(1);
+    const capture = box(doc, 'flowchart.capture');
+    const processing = box(doc, 'flowchart.processing');
+    expect(el(doc, 'flowchart.capture')!.textContent).toContain('Capture');
+    expect(el(doc, 'flowchart.processing')!.textContent).toContain('Processing');
+    // Left to right: lanes are rows, the first on top.
+    expect(capture[1] + capture[3]).toBeLessThanOrEqual(processing[1]);
+    for (const id of ['camera', 'router']) expect(inside(capture, box(doc, `flowchart.${id}`)), id).toBe(true);
+    for (const id of ['detector', 'compositor']) expect(inside(processing, box(doc, `flowchart.${id}`)), id).toBe(true);
+    // Within a lane, the flow still runs left to right.
+    expect(box(doc, 'flowchart.camera')[0]).toBeLessThan(box(doc, 'flowchart.router')[0]);
+    expect(box(doc, 'flowchart.detector')[0]).toBeLessThan(box(doc, 'flowchart.compositor')[0]);
+  });
+
+  it('makes lanes columns when the graph runs down, and takes lane order from the nodes when no list is given', () => {
+    const doc = frames(project(lanes('down', '')))(1);
+    const capture = box(doc, 'flowchart.capture');
+    const processing = box(doc, 'flowchart.processing');
+    expect(capture[0] + capture[2]).toBeLessThanOrEqual(processing[0]);
+    expect(inside(capture, box(doc, 'flowchart.router'))).toBe(true);
+    expect(box(doc, 'flowchart.camera')[1]).toBeLessThan(box(doc, 'flowchart.router')[1]);
+    // Without a list, a lane is labelled with its id.
+    expect(el(doc, 'flowchart.capture')!.textContent).toContain('capture');
+  });
+
+  it('lets lanes take Cues like other elements', () => {
+    const p = project(lanes().replace('say: Two lanes.', 'say: Two {processing highlight} lanes.'));
+    expect(attr(frames(p)(2), 'flowchart.processing', 'emphasis')).toBe('highlighted');
+  });
+
+  it('rejects a node in a lane that is not in the lanes list', () => {
+    expect(() => project(lanes().replace('lane: processing }\n        - { id: compositor', 'lane: elsewhere }\n        - { id: compositor'))).toThrow(/no lane "elsewhere"/);
+  });
+
+  it('lays out with dagre as before when no node has a lane', () => {
+    const doc = frames(project(graphScript('Plain.')))(1);
+    expect(doc.querySelectorAll('[data-etoki-id="flowchart.capture"]').length).toBe(0);
+    expect(box(doc, 'flowchart.camera')[0]).toBeLessThan(box(doc, 'flowchart.router')[0]);
+  });
+});

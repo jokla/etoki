@@ -49,8 +49,8 @@ export function directorNotes(path: string): string {
 /** What a core Component's params schema cannot say on its own. */
 const CORE_DETAILS: Record<string, () => string[]> = {
   graph: () => [
-    'Draws a laid-out node-and-connection diagram, from its Model or from `params.nodes` and `params.connections`.',
-    `Elements: each node id and each connection id (default "from-to"). Nodes support: ${GRAPH_ACTIONS.node.join(', ')}. Connections support: ${GRAPH_ACTIONS.connection.join(', ')}.`,
+    'Draws a laid-out node-and-connection diagram, from its Model or from `params.nodes` and `params.connections`. Laid out with dagre, or in lanes when nodes have a `lane`: each lane a labelled band (rows when the graph runs right, columns when it runs down), in the order of `lanes` or of first use.',
+    `Elements: each lane id, node id and connection id (default "from-to"). Lanes support: ${GRAPH_ACTIONS.lane.join(', ')}. Nodes support: ${GRAPH_ACTIONS.node.join(', ')}. Connections support: ${GRAPH_ACTIONS.connection.join(', ')}.`,
     '',
     'The graph (the Model, or nodes and connections in params):',
     '',

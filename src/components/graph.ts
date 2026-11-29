@@ -11,6 +11,15 @@ const NodeSchema = z
     label: z.string().min(1).optional(),
     /** A smaller second line inside the box, e.g. "60 fps · 1 ms". */
     note: z.string().min(1).optional(),
+    /** The lane the node sits in; when nodes have lanes, the graph is drawn in lanes. */
+    lane: Id.optional(),
+  })
+  .strict();
+const LaneSchema = z
+  .object({
+    id: Id,
+    /** Written at the start of the lane's band; defaults to the id. */
+    label: z.string().min(1).optional(),
   })
   .strict();
 const ConnectionSchema = z
@@ -29,6 +38,8 @@ export const GraphDataSchema = z
   .object({
     nodes: z.array(NodeSchema).min(1, 'a graph needs at least one node'),
     connections: z.array(ConnectionSchema).default([]),
+    /** The lanes in order (rows left to right, columns top to bottom); by default, the nodes' lanes in the order they first appear. */
+    lanes: z.array(LaneSchema).optional(),
   })
   .strict()
   .superRefine((graph, ctx) => {
@@ -38,6 +49,24 @@ export const GraphDataSchema = z
       if (ids.has(n.id)) ctx.addIssue({ code: 'custom', path: ['nodes', i, 'id'], message: `node id "${n.id}" is used twice` });
       ids.add(n.id);
     });
+    const laned = graph.lanes !== undefined || graph.nodes.some((n) => n.lane !== undefined);
+    if (laned) {
+      const declared = graph.lanes?.map((l) => l.id);
+      graph.nodes.forEach((n, i) => {
+        if (n.lane === undefined) ctx.addIssue({ code: 'custom', path: ['nodes', i, 'lane'], message: `node "${n.id}" has no lane; when the graph has lanes, give every node a "lane"` });
+        else if (declared !== undefined && !declared.includes(n.lane)) ctx.addIssue({ code: 'custom', path: ['nodes', i, 'lane'], message: `no lane "${n.lane}" (lanes: ${declared.join(', ')})` });
+      });
+      graph.lanes?.forEach((l, i) => {
+        if (ids.has(l.id)) ctx.addIssue({ code: 'custom', path: ['lanes', i, 'id'], message: `lane id "${l.id}" is already used by a node or another lane` });
+        ids.add(l.id);
+      });
+      if (graph.lanes === undefined) {
+        for (const lane of new Set(graph.nodes.flatMap((n) => (n.lane === undefined ? [] : [n.lane])))) {
+          if (ids.has(lane)) ctx.addIssue({ code: 'custom', path: ['nodes'], message: `lane "${lane}" has the id of a node; lanes and nodes need different ids` });
+          ids.add(lane);
+        }
+      }
+    }
     graph.connections.forEach((c, i) => {
       for (const end of ['from', 'to'] as const) {
         if (!nodeIds.has(c[end])) ctx.addIssue({ code: 'custom', path: ['connections', i, end], message: `no node "${c[end]}" (nodes: ${[...nodeIds].join(', ')})` });
@@ -57,6 +86,7 @@ const Params = z
     /** The graph, when the instance draws no Model. */
     nodes: z.array(z.unknown()).optional(),
     connections: z.array(z.unknown()).optional(),
+    lanes: z.array(z.unknown()).optional(),
   })
   .strict();
 
@@ -67,6 +97,7 @@ export const GRAPH_ACTIONS = {
   instance: ['appear', 'hide', 'dim', 'focus'],
   node: ['appear', 'hide', 'highlight', 'dim', 'pulse', 'focus'],
   connection: ['appear', 'hide', 'highlight', 'dim', 'pulse', 'flow', 'focus'],
+  lane: ['appear', 'hide', 'highlight', 'dim', 'pulse', 'focus'],
 } as const;
 
 const FONT = 40;
@@ -76,6 +107,14 @@ const LABEL_PAD = 10;
 const PAD_X = 40;
 const NODE_HEIGHT = 120;
 const MARGIN = 48;
+const LANE_FONT = 32;
+/** Space between a lane's edge and its nodes. */
+const LANE_PAD = 32;
+const LANE_GAP = 24;
+/** Space between two nodes stacked in one lane (half of it). */
+const NODE_GAP = 80;
+/** How far from a node a lane connection turns. */
+const TURN = 56;
 /** How much a node grows at the peak of a pulse. */
 const PULSE = 0.12;
 /** Radius of a flow token. */
@@ -94,16 +133,22 @@ interface LaidOutConnection {
   /** Centre of the label, when there is one. */
   labelAt?: [number, number];
 }
+interface LaidOutLane {
+  id: string;
+  label: string;
+  box: Box;
+}
 interface Layout {
   /** How much the layout was shrunk to fit its area (1 = drawn at full size). */
   scale: number;
+  lanes: LaidOutLane[];
   nodes: LaidOutNode[];
   connections: LaidOutConnection[];
 }
 
 /** The graph an instance draws: its Model if it has one, else its params. Throws with every problem. */
 export function graphData(params: GraphParams, model: unknown): GraphData {
-  const source = model !== undefined ? model : { nodes: params.nodes, connections: params.connections };
+  const source = model !== undefined ? model : { nodes: params.nodes, connections: params.connections, ...(params.lanes !== undefined ? { lanes: params.lanes } : {}) };
   const parsed = GraphDataSchema.safeParse(source);
   if (!parsed.success) {
     const where = model !== undefined ? 'Model' : 'params';
@@ -131,6 +176,15 @@ function layout(data: GraphData, direction: 'right' | 'down', area: Box): Layout
   }
   dagre.layout(g);
 
+  const laid = data.nodes.some((n) => n.lane !== undefined) ? laneLayout(data, direction, g) : dagreLayout(data, g);
+  return fit(laid, area);
+}
+
+type Raw = Omit<Layout, 'scale'>;
+type DagreGraph = InstanceType<typeof dagre.graphlib.Graph>;
+
+/** Positions as dagre gave them. */
+function dagreLayout(data: GraphData, g: DagreGraph): Raw {
   const raw = data.nodes.map((n) => {
     const { x, y, width, height } = g.node(n.id) as { x: number; y: number; width: number; height: number };
     return { id: n.id, label: n.label ?? n.id, ...(n.note !== undefined ? { note: n.note } : {}), box: { x: x - width / 2, y: y - height / 2, width, height } };
@@ -145,8 +199,101 @@ function layout(data: GraphData, direction: 'right' | 'down', area: Box): Layout
     };
   });
 
-  const xs = [...raw.flatMap((n) => [n.box.x, n.box.x + n.box.width]), ...rawConnections.flatMap((c) => c.points.map((p) => p[0]))];
-  const ys = [...raw.flatMap((n) => [n.box.y, n.box.y + n.box.height]), ...rawConnections.flatMap((c) => c.points.map((p) => p[1]))];
+  return { lanes: [], nodes: raw, connections: rawConnections };
+}
+
+/**
+ * Nodes in lanes: each lane a band (a row when the graph runs right, a column when it runs
+ * down), in order, with its label at the start. Along the flow, nodes keep dagre's ranks;
+ * across it, they sit in their lane. Connections are drawn with right angles.
+ */
+function laneLayout(data: GraphData, direction: 'right' | 'down', g: DagreGraph): Raw {
+  const right = direction === 'right';
+  const laneList = data.lanes ?? [...new Set(data.nodes.map((n) => n.lane!))].map((id) => ({ id, label: undefined }));
+  const size = new Map(data.nodes.map((n) => [n.id, g.node(n.id) as { x: number; y: number; width: number; height: number }]));
+  // Along the flow (main) and across it (cross), whichever way the graph runs.
+  const mainSize = (id: string) => (right ? size.get(id)!.width : size.get(id)!.height);
+  const crossSize = (id: string) => (right ? size.get(id)!.height : size.get(id)!.width);
+  const labels = laneList.map((l) => l.label ?? l.id);
+  const labelSpace = right ? Math.max(...labels.map((l) => textWidth(l, LANE_FONT, 600))) + 2 * LANE_PAD : LANE_FONT * 1.25 + 2 * LANE_PAD;
+
+  // Along the flow, every node keeps dagre's rank position, so ranks line up across lanes.
+  const main = new Map(data.nodes.map((n) => [n.id, right ? size.get(n.id)!.x : size.get(n.id)!.y]));
+  const first = Math.min(...data.nodes.map((n) => main.get(n.id)! - mainSize(n.id) / 2));
+  const shift = labelSpace - first;
+  for (const [id, m] of main) main.set(id, m + shift);
+  const mainEnd = Math.max(...data.nodes.map((n) => main.get(n.id)! + mainSize(n.id) / 2)) + LANE_PAD;
+
+  // Across it, nodes of one lane at the same rank stack in dagre's order; the lane is as thick as its tallest stack.
+  const cross = new Map<string, number>();
+  const bands: LaidOutLane[] = [];
+  let at = 0;
+  laneList.forEach((lane, i) => {
+    const ids = data.nodes.filter((n) => n.lane === lane.id).map((n) => n.id);
+    const ranks = new Map<number, string[]>();
+    for (const id of ids) {
+      const rank = Math.round(main.get(id)!);
+      ranks.set(rank, [...(ranks.get(rank) ?? []), id]);
+    }
+    const stackSize = (stack: string[]) => stack.reduce((sum, id) => sum + crossSize(id), 0) + NODE_GAP / 2 * (stack.length - 1);
+    const stacks = [...ranks.values()].map((stack) => stack.sort((a, b) => (right ? size.get(a)!.y - size.get(b)!.y : size.get(a)!.x - size.get(b)!.x)));
+    const thickness = Math.max(NODE_HEIGHT, ...stacks.map(stackSize)) + 2 * LANE_PAD;
+    for (const stack of stacks) {
+      let c = at + (thickness - stackSize(stack)) / 2;
+      for (const id of stack) {
+        cross.set(id, c + crossSize(id) / 2);
+        c += crossSize(id) + NODE_GAP / 2;
+      }
+    }
+    bands.push({ id: lane.id, label: labels[i]!, box: right ? { x: 0, y: at, width: mainEnd, height: thickness } : { x: at, y: 0, width: thickness, height: mainEnd } });
+    at += thickness + LANE_GAP;
+  });
+
+  const nodeBox = (id: string): Box => {
+    const { width, height } = size.get(id)!;
+    const [cx, cy] = right ? [main.get(id)!, cross.get(id)!] : [cross.get(id)!, main.get(id)!];
+    return { x: cx - width / 2, y: cy - height / 2, width, height };
+  };
+  const point = (m: number, c: number): [number, number] => (right ? [m, c] : [c, m]);
+  const nodes = data.nodes.map((n) => ({ id: n.id, label: n.label ?? n.id, ...(n.note !== undefined ? { note: n.note } : {}), box: nodeBox(n.id) }));
+  const connections = data.connections.map((c) => {
+    const fromEnd = main.get(c.from)! + mainSize(c.from) / 2;
+    const toStart = main.get(c.to)! - mainSize(c.to) / 2;
+    const fc = cross.get(c.from)!;
+    const tc = cross.get(c.to)!;
+    let points: [number, number][];
+    if (toStart > fromEnd) {
+      // Forward: leave the end of one node, turn, reach the start of the other. Connections that
+      // split from one node turn together near it; the others turn together near where they arrive.
+      const splits = data.connections.filter((o) => o.from === c.from).length > 1;
+      const mid = Math.min(Math.max(splits ? fromEnd + TURN : toStart - TURN, fromEnd + (toStart - fromEnd) * 0.25), toStart - (toStart - fromEnd) * 0.25);
+      points = fc === tc ? [point(fromEnd, fc), point(toStart, tc)] : [point(fromEnd, fc), point(mid, fc), point(mid, tc), point(toStart, tc)];
+    } else {
+      // Not forward (the nodes overlap along the flow): go across, from side to side.
+      const down = tc > fc ? 1 : -1;
+      const fm = main.get(c.from)!;
+      const tm = main.get(c.to)!;
+      const from = fc + (down * crossSize(c.from)) / 2;
+      const to = tc - (down * crossSize(c.to)) / 2;
+      const mid = (from + to) / 2;
+      points = fm === tm ? [point(fm, from), point(tm, to)] : [point(fm, from), point(fm, mid), point(tm, mid), point(tm, to)];
+    }
+    const a = points[Math.floor((points.length - 1) / 2)]!;
+    const b = points[Math.floor((points.length - 1) / 2) + 1]!;
+    return {
+      id: connectionId(c),
+      label: c.label,
+      points,
+      ...(c.label !== undefined ? { labelAt: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as [number, number] } : {}),
+    };
+  });
+  return { lanes: bands, nodes, connections };
+}
+
+/** Scale a layout (never up) and centre it in `area`. */
+function fit({ lanes, nodes: raw, connections: rawConnections }: Raw, area: Box): Layout {
+  const xs = [...[...raw, ...lanes].flatMap((n) => [n.box.x, n.box.x + n.box.width]), ...rawConnections.flatMap((c) => c.points.map((p) => p[0]))];
+  const ys = [...[...raw, ...lanes].flatMap((n) => [n.box.y, n.box.y + n.box.height]), ...rawConnections.flatMap((c) => c.points.map((p) => p[1]))];
   const x0 = Math.min(...xs);
   const y0 = Math.min(...ys);
   const w = Math.max(...xs) - x0;
@@ -156,8 +303,10 @@ function layout(data: GraphData, direction: 'right' | 'down', area: Box): Layout
   const oy = area.y + (area.height - h * scale) / 2;
   const px = (x: number) => ox + (x - x0) * scale;
   const py = (y: number) => oy + (y - y0) * scale;
+  const place = (b: Box): Box => ({ x: px(b.x), y: py(b.y), width: b.width * scale, height: b.height * scale });
   return {
     scale,
+    lanes: lanes.map((l) => ({ ...l, box: place(l.box) })),
     nodes: raw.map((n) => ({ ...n, box: { x: px(n.box.x), y: py(n.box.y), width: n.box.width * scale, height: n.box.height * scale } })),
     connections: rawConnections.map((c) => ({
       ...c,
@@ -179,8 +328,9 @@ function cachedLayout(params: GraphParams, model: unknown, area: Box): Layout {
 }
 
 /**
- * A graph diagram: nodes and connections, from params or a Model, laid out with dagre.
- * Elements: each node id, and each connection id ("from-to" unless given).
+ * A graph diagram: nodes and connections, from params or a Model, laid out with dagre,
+ * or in lanes when its nodes name one (each lane a labelled band, in order).
+ * Elements: each lane id, each node id, and each connection id ("from-to" unless given).
  */
 export const graph = defineComponent<GraphParams>({
   type: 'graph',
@@ -188,14 +338,34 @@ export const graph = defineComponent<GraphParams>({
   actions: GRAPH_ACTIONS.instance,
   elements({ params, model }): ElementDecl[] {
     const data = graphData(params, model);
+    const lanes = data.lanes?.map((l) => l.id) ?? [...new Set(data.nodes.flatMap((n) => (n.lane === undefined ? [] : [n.lane])))];
     return [
+      ...lanes.map((id) => ({ id, actions: GRAPH_ACTIONS.lane })),
       ...data.nodes.map((n) => ({ id: n.id, actions: GRAPH_ACTIONS.node })),
       ...data.connections.map((c) => ({ id: connectionId(c), actions: GRAPH_ACTIONS.connection })),
     ];
   },
   draw({ params, model, area, theme, state }) {
-    const { nodes, connections, scale } = cachedLayout(params, model, area);
+    const { lanes, nodes, connections, scale } = cachedLayout(params, model, area);
     const children: DisplayNode[] = [];
+    // Lanes are bands behind everything else, labelled at their start.
+    for (const lane of lanes) {
+      const s = state(lane.id);
+      const emphasis = Math.max(s.highlight, s.pulse);
+      const { x, y, width, height } = lane.box;
+      const font = LANE_FONT * scale;
+      const vertical = params.direction === 'down';
+      children.push({
+        kind: 'group',
+        id: lane.id,
+        children: [
+          { kind: 'rect', x, y, width, height, radius: 12 * scale, fill: mixColour(theme.surface, theme.background, 0.5), stroke: mixColour(mixColour(theme.ink, theme.surface, 0.6), theme.accent, emphasis), strokeWidth: (2 + 3 * emphasis) * scale },
+          vertical
+            ? { kind: 'text', x: x + width / 2, y: y + LANE_PAD * scale + font * 0.9, lines: [lane.label], fontSize: font, fontWeight: 600, align: 'middle', fill: mixColour(theme.ink, theme.surface, 0.3) }
+            : { kind: 'text', x: x + LANE_PAD * scale, y: y + height / 2 + font * 0.35, lines: [lane.label], fontSize: font, fontWeight: 600, fill: mixColour(theme.ink, theme.surface, 0.3) },
+        ],
+      });
+    }
     // Tokens travel on top of the nodes they leave and reach.
     const tokens: DisplayNode[] = [];
     for (const c of connections) {
