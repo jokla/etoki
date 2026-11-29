@@ -72,8 +72,33 @@ async function rasterise(svg: string, ctx: CanvasRenderingContext2D, width: numb
   }
 }
 
+export interface PosterRequest {
+  scene: Scene;
+  /** Seconds from the start of the video. */
+  time: number;
+  captions: boolean;
+  fontFaceCss: string;
+}
+
+/** One frame as a PNG, base64-encoded for the trip back to Node. */
+async function renderPng(request: PosterRequest): Promise<string> {
+  const { width, height } = request.scene.output;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const svg = frameRenderer(request.scene)(request.time, { captions: request.captions, fontFaceCss: request.fontFaceCss });
+  await rasterise(svg, canvas.getContext('2d')!, width, height);
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (blob === null) throw new Error('the browser could not encode the frame as PNG');
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+
 export interface EtokiPage {
   renderVideo: typeof renderVideo;
+  renderPng: typeof renderPng;
 }
 
 declare global {
@@ -81,4 +106,4 @@ declare global {
     etoki: EtokiPage;
   }
 }
-window.etoki = { renderVideo };
+window.etoki = { renderVideo, renderPng };

@@ -4,12 +4,14 @@ import type { AddressInfo } from 'node:net';
 import { chromium, type Browser, type Page } from 'playwright';
 import type { Scene } from '../frame/scene.ts';
 import { interFontFaceCss } from './fonts.ts';
-import type { VideoRequest, VideoResult } from './page.ts';
+import type { PosterRequest, VideoRequest, VideoResult } from './page.ts';
 
 /** One open render page in Etoki's pinned headless Chromium. Reuse it for every output of a render. */
 export interface RenderSession {
   /** Encode [from, to) seconds of the Scene as an MP4. */
   video(scene: Scene, range: { from: number; to: number; captions: boolean }): Promise<{ bytes: Uint8Array; frames: number; renderMs: number }>;
+  /** One frame of the Scene at `time` seconds as a PNG. */
+  png(scene: Scene, frame: { time: number; captions: boolean }): Promise<Uint8Array>;
   close(): Promise<void>;
 }
 
@@ -42,6 +44,10 @@ export async function openRenderSession(pageScript = readFileSync(new URL('./pag
         const request: VideoRequest = { scene, ...range, fontFaceCss };
         const result: VideoResult = await page.evaluate((r) => window.etoki.renderVideo(r), request);
         return { bytes: Buffer.from(result.base64, 'base64'), frames: result.frames, renderMs: result.renderMs };
+      },
+      async png(scene, frame) {
+        const request: PosterRequest = { scene, ...frame, fontFaceCss };
+        return Buffer.from(await page.evaluate((r) => window.etoki.renderPng(r), request), 'base64');
       },
       async close() {
         await opened.close();

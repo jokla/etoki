@@ -3,10 +3,11 @@
  * Slow compared with Seam A (a browser launch per render), so kept to a few tests.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ALL_FORMATS, BufferSource, Input } from 'mediabunny';
+import { loadProject } from '../src/project/load.ts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const repo = join(import.meta.dirname, '..');
@@ -68,5 +69,48 @@ describe('etoki render', () => {
     const result = etoki('render', join(work, 'missing.yaml'));
     expect(result.status).not.toBe(0);
     expect(result.stderr).toMatch(/missing\.yaml/);
+  });
+});
+
+describe('etoki render: Chapter clips, posters and timeline.json', () => {
+  const twoChapters = join(import.meta.dirname, 'fixtures/two-chapters/scripts/two-chapters.yaml');
+  const first = join(work, 'chapters-first');
+  const second = join(work, 'chapters-second');
+  const names = ['01-intro', '02-wrap-up'];
+
+  beforeAll(() => {
+    expect(etoki('render', twoChapters, '--out', first).status).toBe(0);
+    expect(etoki('render', twoChapters, '--out', second).status).toBe(0);
+  }, 120_000);
+
+  it('writes one clip per Chapter, numbered and named by id, each as long as its Chapter', async () => {
+    const project = loadProject(twoChapters);
+    expect(readdirSync(first).filter((f) => f.endsWith('.mp4') && f !== 'two-chapters.mp4').sort()).toEqual(names.map((n) => `${n}.mp4`));
+    for (const [i, name] of names.entries()) {
+      const chapter = project.timeline.chapters[i]!;
+      const clip = await readVideo(join(first, `${name}.mp4`));
+      expect(clip.frames).toBe(Math.ceil((chapter.end - chapter.start) * 30 - 1e-6));
+      expect(clip.duration).toBeCloseTo(clip.frames / 30, 3);
+    }
+  });
+
+  it('writes one PNG poster per Chapter', () => {
+    for (const name of names) {
+      const png = readFileSync(join(first, `${name}.png`));
+      expect([...png.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+      expect(png.readUInt32BE(16)).toBe(1920);
+      expect(png.readUInt32BE(20)).toBe(1080);
+    }
+  });
+
+  it('writes timeline.json matching the compiled timeline', () => {
+    const written = JSON.parse(readFileSync(join(first, 'timeline.json'), 'utf8'));
+    expect(written).toEqual(JSON.parse(JSON.stringify(loadProject(twoChapters).timeline)));
+  });
+
+  it('writes byte-identical clips, posters and timeline.json on a second render', () => {
+    for (const file of [...names.flatMap((n) => [`${n}.mp4`, `${n}.png`]), 'timeline.json']) {
+      expect(readFileSync(join(second, file)).equals(readFileSync(join(first, file))), file).toBe(true);
+    }
   });
 });
