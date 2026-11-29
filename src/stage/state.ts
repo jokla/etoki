@@ -90,6 +90,17 @@ function foldLevel(initial: number, changes: readonly LevelChange[], time: numbe
   return { value, settled };
 }
 
+/**
+ * The core Cue action vocabulary. `foldState` carries out appear, hide, highlight, dim,
+ * pulse and flow, the camera carries out focus; reveal and play are reserved for the
+ * Components that will use them. A Plugin adds its own actions, and its Components carry
+ * them out by reading `DrawContext.cues`.
+ */
+export const CORE_ACTIONS: readonly string[] = ['appear', 'hide', 'highlight', 'dim', 'pulse', 'flow', 'focus', 'reveal', 'play'];
+
+/** Actions the stage derives from `dim` (see ResolvedCue); no Cue or Plugin may use these names. */
+export const DERIVED_ACTIONS: readonly string[] = ['undim', 'restore'];
+
 /** Target highlight and dim levels of each emphasis action (undefined: unchanged). */
 const EMPHASIS: Record<string, { highlight?: number; dim?: number }> = {
   highlight: { highlight: 1, dim: 0 },

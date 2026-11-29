@@ -1,0 +1,17 @@
+etoki: 1
+title: One meter
+models:
+  load: ../models/load.yaml
+stage:
+  - id: gpu
+    component: gauges/meter
+    model: load
+    visible: true
+timing:
+  wordsPerMinute: 150
+  hold: 1s
+chapters:
+  - id: intro
+    beats:
+      - id: load
+        say: The GPU is {level fill} busy most of the time.

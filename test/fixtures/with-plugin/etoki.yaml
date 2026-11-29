@@ -1,0 +1,4 @@
+# Tiny project for tests: one fixture Plugin, by local path.
+etoki: 1
+plugins:
+  - ../plugins/gauges

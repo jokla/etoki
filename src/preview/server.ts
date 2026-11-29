@@ -52,8 +52,11 @@ function projectRoot(scriptPath: string): string {
   }
 }
 
-/** A fingerprint of every Script, Model, settings and Plugin source file of the project: changes when any is saved. */
-function fingerprint(root: string): string {
+/**
+ * A fingerprint of every Script, Model, settings and Plugin source file of the project,
+ * plus the folders of the Plugins it loaded (which may live outside it): changes when any is saved.
+ */
+function fingerprint(root: string, pluginFolders: readonly string[] = []): string {
   const parts: string[] = [];
   const walk = (dir: string) => {
     for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
@@ -66,6 +69,7 @@ function fingerprint(root: string): string {
     }
   };
   walk(root);
+  for (const folder of pluginFolders) if (existsSync(folder)) walk(folder);
   return String(parts.join('|').split('').reduce((hash, ch) => (Math.imul(hash, 31) + ch.charCodeAt(0)) | 0, 7));
 }
 
@@ -83,12 +87,19 @@ export async function startPreview(scriptPath: string, options: PreviewOptions):
   const root = projectRoot(scriptPath);
   const log = options.log ?? (() => undefined);
   const problems: string[] = [];
+  // Plugin folders known from the last load that found them; kept while the project has problems.
+  let pluginFolders: string[] = [];
 
   function page(): { html: string; version: string } {
-    const version = fingerprint(root);
+    let version = fingerprint(root, pluginFolders);
     problems.length = 0;
     try {
       const project = loadProject(scriptPath);
+      const folders = project.plugins.map((p) => p.folder);
+      if (folders.join('\n') !== pluginFolders.join('\n')) {
+        pluginFolders = folders;
+        version = fingerprint(root, pluginFolders);
+      }
       const html = buildPresentation({ scene: project.scene, pageScript: options.pageScript, fontFaceCss: options.fontFaceCss ?? '' });
       const end = html.lastIndexOf('</body>');
       return { html: `${html.slice(0, end)}${RELOAD_SCRIPT(version)}${html.slice(end)}`, version };
@@ -104,7 +115,7 @@ export async function startPreview(scriptPath: string, options: PreviewOptions):
     const path = (request.url ?? '/').split('?')[0];
     try {
       if (path === VERSION_PATH) {
-        response.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(fingerprint(root));
+        response.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(fingerprint(root, pluginFolders));
       } else if (path === '/') {
         response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(page().html);
       } else {

@@ -6,8 +6,8 @@
 
 **Status:** ready-for-agent
 
-- [ ] Seam A: a fixture project using a fixture Plugin's Component and Model renders the Plugin's elements
-- [ ] A Model that fails its Plugin's schema is reported with file and field location
-- [ ] A missing Plugin, or a stage entry naming a Component type no Plugin provides, is reported clearly
-- [ ] A Plugin-provided Cue action works and is validated like core actions
-- [ ] The Plugin's Director notes are discoverable from the loaded project (for ticket 15)
+- [x] Seam A: a fixture project using a fixture Plugin's Component and Model renders the Plugin's elements
+- [x] A Model that fails its Plugin's schema is reported with file and field location
+- [x] A missing Plugin, or a stage entry naming a Component type no Plugin provides, is reported clearly
+- [x] A Plugin-provided Cue action works and is validated like core actions
+- [x] The Plugin's Director notes are discoverable from the loaded project (for ticket 15)

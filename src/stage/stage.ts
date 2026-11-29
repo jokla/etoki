@@ -24,6 +24,11 @@ export interface Stage {
   /** State of an element (by canonical key) at a time. */
   stateAt(key: string, time: number): ElementState;
   /**
+   * The Cues aimed at an element (by canonical key) that have fired by `time`, in order,
+   * including those the stage derives from `dim` (focus Cues go to the camera instead).
+   */
+  cuesAt(key: string, time: number): ResolvedCue[];
+  /**
    * The part of the stage the camera shows at a time, from the `focus` Cues before it.
    * `home` is the whole stage area; `boxOf` gives a target's box (by canonical key).
    */
@@ -48,7 +53,7 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry): StageRe
     const where = `stage[${i}] ("${decl.id}")`;
     const component = registry.get(decl.component);
     if (component === undefined) {
-      problems.push(`${where}: unknown Component type "${decl.component}" (available: ${[...registry.keys()].join(', ')})`);
+      problems.push(`${where}: ${unknownComponent(decl.component, registry)}`);
       return;
     }
     const parsed = component.params.safeParse(decl.params);
@@ -136,9 +141,22 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry): StageRe
     stage: {
       instances,
       stateAt: (key, time) => foldState(initiallyVisible.get(key) ?? false, cuesByKey.get(key) ?? [], time),
+      cuesAt: (key, time) => (cuesByKey.get(key) ?? []).filter((c) => c.time <= time),
       cameraAt: (time, home, boxOf) => foldCamera(home, cameraCues, time, (key) => (key === WHOLE_STAGE ? home : boxOf(key))),
     },
   };
+}
+
+/** Why a Component type is not in the registry, naming what is. */
+function unknownComponent(type: string, registry: ComponentRegistry): string {
+  const types = [...registry.keys()];
+  const slash = type.indexOf('/');
+  if (slash < 0) return `unknown Component type "${type}" (core Components: ${types.filter((t) => !t.includes('/')).join(', ')}; a Plugin's are written "plugin-name/type")`;
+  const plugin = type.slice(0, slash);
+  const own = types.filter((t) => t.startsWith(`${plugin}/`));
+  if (own.length > 0) return `Plugin "${plugin}" has no Component "${type.slice(slash + 1)}" (it provides: ${own.join(', ')})`;
+  const plugins = [...new Set(types.filter((t) => t.includes('/')).map((t) => t.slice(0, t.indexOf('/'))))];
+  return `unknown Component type "${type}": no Plugin named "${plugin}" is loaded (${plugins.length > 0 ? `loaded Plugins: ${plugins.join(', ')}` : 'no Plugins loaded'}); list it under "plugins" in etoki.yaml`;
 }
 
 /**

@@ -56,6 +56,19 @@ describe('etoki preview', () => {
     expect(await get(`${preview.url}__etoki/version`)).not.toBe(before);
   });
 
+  it("tells an open page to reload when a Plugin's source outside the project is saved", async () => {
+    // The fixture Plugin is a sibling of the project folder, so only its Plugin entry leads there.
+    cpSync(join(import.meta.dirname, 'fixtures/with-plugin'), join(work, 'with-plugin'), { recursive: true });
+    cpSync(join(import.meta.dirname, 'fixtures/plugins/gauges'), join(work, 'plugins/gauges'), { recursive: true });
+    const preview = await startPreview(join(work, 'with-plugin/scripts/gauge.yaml'), { pageScript, port: 0 });
+    previews.push(preview);
+    expect(await get(preview.url)).not.toContain('data-etoki-problems');
+    const before = await get(`${preview.url}__etoki/version`);
+    const source = join(work, 'plugins/gauges/src/meter.ts');
+    writeFileSync(source, `${readFileSync(source, 'utf8')}\n// touched\n`);
+    expect(await get(`${preview.url}__etoki/version`)).not.toBe(before);
+  });
+
   it('shows the check messages in the page, and recovers when the Script is fixed', async () => {
     const preview = await open();
     const good = readFileSync(script, 'utf8');

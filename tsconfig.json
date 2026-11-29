@@ -10,7 +10,8 @@
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
     "noEmit": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "paths": { "etoki": ["./src/plugins/api.ts"] }
   },
   "include": ["src", "test", "spike", "scripts", "vitest.config.ts"]
 }
