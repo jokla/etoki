@@ -193,11 +193,19 @@ describe('etoki snapshot', () => {
     const result = etoki('snapshot', script, '--out', out);
     expect(result.stderr).toBe('');
     expect(result.status).toBe(0);
-    expect(readdirSync(join(out, 'snapshots')).sort()).toEqual(['both-shown.png', 'both-shown.svg', 'opening.png', 'opening.svg']);
+    expect(readdirSync(join(out, 'snapshots')).sort()).toEqual(['both-shown.excalidraw', 'both-shown.png', 'both-shown.svg', 'opening.excalidraw', 'opening.png', 'opening.svg']);
     expect(existsSync(join(out, 'snapshots.mp4'))).toBe(false);
     expect(readdirSync(out)).toEqual(['snapshots']);
     expect(pngSize(join(out, 'snapshots/opening.png'))).toEqual([1920, 1080]);
   }, 60_000);
+
+  it('writes an Excalidraw file per Snapshot with the readable ids of what is visible', () => {
+    const file = JSON.parse(readFileSync(join(out, 'snapshots/opening.excalidraw'), 'utf8')) as { type: string; version: number; elements: { id: string }[] };
+    expect([file.type, file.version]).toEqual(['excalidraw', 2]);
+    const ids = file.elements.map((e) => e.id).join(' ');
+    expect(ids).toContain('first');
+    expect(ids).not.toContain('second');
+  });
 
   it('writes a self-contained SVG with the fonts embedded and no external references', () => {
     const svg = readFileSync(join(out, 'snapshots/both-shown.svg'), 'utf8');
@@ -210,7 +218,7 @@ describe('etoki snapshot', () => {
   it('exports only the named Snapshots and reports an unknown name', () => {
     const only = join(work, 'only');
     expect(etoki('snapshot', script, 'both-shown', '--out', only).status).toBe(0);
-    expect(readdirSync(join(only, 'snapshots')).sort()).toEqual(['both-shown.png', 'both-shown.svg']);
+    expect(readdirSync(join(only, 'snapshots')).sort()).toEqual(['both-shown.excalidraw', 'both-shown.png', 'both-shown.svg']);
 
     const unknown = etoki('snapshot', script, 'nope', '--out', join(work, 'unknown'));
     expect(unknown.status).not.toBe(0);
@@ -229,7 +237,7 @@ describe('etoki snapshot', () => {
     const renderStarted = performance.now();
     const full = join(work, 'full');
     expect(etoki('render', script, '--out', full).status).toBe(0);
-    expect(readdirSync(join(full, 'snapshots')).length).toBe(4);
+    expect(readdirSync(join(full, 'snapshots')).length).toBe(6);
     expect(snapshotMs).toBeLessThan(performance.now() - renderStarted);
   }, 90_000);
 });
