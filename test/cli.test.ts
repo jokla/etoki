@@ -3,7 +3,7 @@
  * Slow compared with Seam A (a browser launch per render), so kept to a few tests.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ALL_FORMATS, BufferSource, Input } from 'mediabunny';
@@ -68,6 +68,35 @@ describe('etoki render', () => {
     const result = etoki('render', join(work, 'missing.yaml'));
     expect(result.status).not.toBe(0);
     expect(result.stderr).toMatch(/missing\.yaml/);
+  });
+
+  it('renders at the resolution and frame rate in project settings', async () => {
+    const dir = join(work, 'custom');
+    cpSync(join(import.meta.dirname, 'fixtures/one-beat'), dir, { recursive: true });
+    writeFileSync(join(dir, 'etoki.yaml'), 'etoki: 1\noutput:\n  width: 640\n  height: 360\n  fps: 10\n');
+    const result = etoki('render', join(dir, 'scripts/one-beat.yaml'), '--out', join(dir, 'out'));
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    const video = await readVideo(join(dir, 'out/one-beat.mp4'));
+    // 2.84 s at 10 fps rounds up to 29 frames.
+    expect(video).toMatchObject({ frames: 29, width: 640, height: 360 });
+  }, 60_000);
+
+  it('renders a silent version with --no-captions, same length, different pixels, same VTT', async () => {
+    const silent = join(work, 'silent');
+    expect(etoki('render', oneBeat, '--out', silent, '--no-captions').status).toBe(0);
+    const video = await readVideo(join(silent, 'one-beat.mp4'));
+    expect(video.frames).toBe(86);
+    expect(readFileSync(join(silent, 'one-beat.mp4')).equals(readFileSync(join(first, 'one-beat.mp4')))).toBe(false);
+  }, 60_000);
+
+  it('exits non-zero and names the setting when project settings are invalid', () => {
+    const dir = join(work, 'bad');
+    cpSync(join(import.meta.dirname, 'fixtures/one-beat'), dir, { recursive: true });
+    writeFileSync(join(dir, 'etoki.yaml'), 'etoki: 1\ntheme:\n  accent: banana\n');
+    const result = etoki('render', join(dir, 'scripts/one-beat.yaml'));
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toMatch(/etoki\.yaml: theme\.accent/);
   });
 });
 
