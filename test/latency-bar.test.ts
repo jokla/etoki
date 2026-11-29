@@ -1,5 +1,5 @@
 /**
- * Seam A: the core latency bar Component (a measured span made of named segments, with
+ * Through the frame function: the core latency bar Component (a measured span made of named segments, with
  * its total), observed through the frame function's SVG.
  */
 import { join } from 'node:path';

@@ -21,7 +21,7 @@ const CAPTION_FONT = 44;
 const CAPTION_LINE = 56;
 
 /**
- * Seam A. Prepare a Scene once (resolve the stage, split captions) and return the pure
+ * The frame function. Prepare a Scene once (resolve the stage, split captions) and return the pure
  * frame function: same Scene, time and options give the same SVG, in Node or a browser.
  *
  * Every addressable element is drawn with `data-etoki-id` (its canonical id),

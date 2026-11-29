@@ -1,5 +1,5 @@
 /**
- * The example pipeline Plugin at Seam A: a Pipeline Model drawn as a diagram and a
+ * The example pipeline Plugin through the frame function: a Pipeline Model drawn as a diagram and a
  * latency bar, observed through the frame function's SVG.
  */
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

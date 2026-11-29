@@ -1,5 +1,5 @@
 /**
- * Seam A: the core timeline Component (lanes over time with blocks and a moving "now"
+ * Through the frame function: the core timeline Component (lanes over time with blocks and a moving "now"
  * line) and the `play` Cue, observed through the frame function's SVG.
  */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';

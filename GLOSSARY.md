@@ -30,7 +30,15 @@ _Avoid_: config, spec, source data
 
 **Component**:
 A visual drawn from parameters and a time position, such as a diagram, a timeline or a plot.
-_Avoid_: widget, visual, element
+_Avoid_: widget, visual
+
+**Stage**:
+The Components on screen in a Script and their instances, each drawing its Model in its own part of the frame.
+_Avoid_: canvas, scene, layout
+
+**Element**:
+An addressable part of a Component instance that Cues can target, such as one node of a diagram, written instance.element.
+_Avoid_: item, node, object
 
 **Plugin**:
 A separately owned package that adds Model types, Components or behaviour to Etoki, which its author can keep private or share.

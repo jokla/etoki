@@ -1,4 +1,4 @@
-/** Seam A: Chapter clips end on the settled frame of the Chapter's last Beat, which is also their poster. */
+/** Through the frame function: Chapter clips end on the settled frame of the Chapter's last Beat, which is also their poster. */
 import { join } from 'node:path';
 import { DOMParser } from 'linkedom';
 import { describe, expect, it } from 'vitest';

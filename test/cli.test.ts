@@ -1,6 +1,6 @@
 /**
- * Seam B: the bundled CLI, end to end, in Playwright's pinned headless Chromium.
- * Slow compared with Seam A (a browser launch per render), so kept to a few tests.
+ * The bundled CLI, end to end, in Playwright's pinned headless Chromium.
+ * Slow compared with frame-function tests (a browser launch per render), so kept to a few tests.
  */
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

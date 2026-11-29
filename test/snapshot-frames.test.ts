@@ -1,4 +1,4 @@
-/** Seam A for Snapshots: which frames are exported, and what they show. */
+/** Through the frame function, for Snapshots: which frames are exported, and what they show. */
 import { join } from 'node:path';
 import { DOMParser } from 'linkedom';
 import { describe, expect, it } from 'vitest';

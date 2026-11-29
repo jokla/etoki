@@ -1,4 +1,4 @@
-/** Seam A for the Presentation: stepping through a Script is a pure function of position. */
+/** The Presentation, without a browser: stepping through a Script is a pure function of position. */
 import { join } from 'node:path';
 import { DOMParser } from 'linkedom';
 import { describe, expect, it } from 'vitest';

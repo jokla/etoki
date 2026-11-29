@@ -1,5 +1,5 @@
 /**
- * Seam B on the month-one example itself (examples/frame-scheduling): the bundled CLI
+ * End to end on the month-one example itself (examples/frame-scheduling): the bundled CLI
  * checks it and renders every output, twice, and the two renders are byte-identical.
  * The two renders run side by side, so this file takes about as long as one render.
  */

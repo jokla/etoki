@@ -1,5 +1,5 @@
 /**
- * Seam B for `etoki preview`: a real server on 127.0.0.1 (free port), real files, real
+ * `etoki preview` end to end: a real server on 127.0.0.1 (free port), real files, real
  * page in Playwright's Chromium for what the author sees.
  */
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

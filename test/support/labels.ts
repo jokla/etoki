@@ -1,4 +1,4 @@
-/** Geometry checks on frame SVG, shared by Seam A tests. */
+/** Geometry checks on frame SVG, shared by frame-function tests. */
 
 type Point = [number, number];
 const crosses = (a: Point, b: Point, c: Point, d: Point) => {

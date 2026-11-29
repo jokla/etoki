@@ -1,5 +1,5 @@
 /**
- * Seam A: the graph diagram Component and the core Cue actions, observed through the
+ * Through the frame function: the graph diagram Component and the core Cue actions, observed through the
  * frame function's SVG (readable ids and state attributes), never through internals.
  */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';

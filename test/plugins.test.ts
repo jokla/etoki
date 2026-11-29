@@ -1,5 +1,5 @@
 /**
- * Plugins at Seam A: a project lists a Plugin, Etoki loads it, validates Models against
+ * Plugins through the frame function: a project lists a Plugin, Etoki loads it, validates Models against
  * its schemas and draws its Components through the frame function.
  */
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
