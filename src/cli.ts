@@ -12,11 +12,11 @@ import { ProjectError } from './project/problems.ts';
 import { scriptJsonSchema } from './script/schema.ts';
 import { startPreview } from './preview/server.ts';
 import { interFontFaceCss } from './render/fonts.ts';
-import { renderProject, renderSnapshots } from './render/render.ts';
+import { parseOutputs, renderProject, renderSnapshots } from './render/render.ts';
 
 const USAGE = `Usage:
   etoki check <script.yaml>
-  etoki render <script.yaml> [--out <folder>] [--no-captions]
+  etoki render <script.yaml> [--out <folder>] [--no-captions] [--only <outputs>]
   etoki snapshot <script.yaml> [name...] [--every-beat] [--out <folder>]
   etoki preview <script.yaml> [--port <number>]
   etoki schema
@@ -24,7 +24,7 @@ const USAGE = `Usage:
 
 Commands:
   check    List every problem in the project (Script, Models, Cues, layout); exit non-zero if any.
-  render   Check the project, then write the video, Chapter clips and posters, Presentation, Snapshots, subtitles and timeline.json into one folder per Script (default <project>/out/<script>).
+  render   Check the project, then write the video, Chapter clips and posters, Presentation, Snapshots, subtitles and timeline.json into one folder per Script (default <project>/out/<script>). --only writes just the outputs named, comma-separated, from: video, clips, presentation, snapshots, vtt, timeline.
   snapshot Export only the Snapshots (SVG, PNG and Excalidraw), all or the named ones; --every-beat adds the settled frame of every Beat, named after the Beat.
   preview  Serve the Presentation at http://127.0.0.1:<port>/ and reload it when the Script, a Model or a Plugin is saved; problems are shown in the page and here.
   schema   Print the JSON Schema of a Script.
@@ -83,7 +83,7 @@ async function main(argv: string[]): Promise<number> {
     args: rest,
     allowPositionals: true,
     allowNegative: true,
-    options: { out: { type: 'string' }, captions: { type: 'boolean', default: true }, 'every-beat': { type: 'boolean', default: false } },
+    options: { out: { type: 'string' }, only: { type: 'string' }, captions: { type: 'boolean', default: true }, 'every-beat': { type: 'boolean', default: false } },
   });
   if (command === 'snapshot') {
     if (positionals.length < 1) {
@@ -105,13 +105,19 @@ async function main(argv: string[]): Promise<number> {
     return 1;
   }
 
+  // An unknown output name is reported before any work, so nothing is written.
+  const only = values.only === undefined ? undefined : parseOutputs(values.only);
   const project = loadProject(positionals[0]!);
-  const report = await renderProject(project, { ...(values.out !== undefined ? { outDir: values.out } : {}), captions: values.captions });
+  const report = await renderProject(project, { ...(values.out !== undefined ? { outDir: values.out } : {}), captions: values.captions, ...(only !== undefined ? { only } : {}) });
   const { width, height, fps } = project.settings.output;
-  const speed = report.duration / (report.renderMs / 1000);
-  console.log(
-    `Rendered "${project.script.title}": ${report.frames} frames, ${report.duration.toFixed(2)} s at ${width}×${height}, ${fps} fps, in ${(report.renderMs / 1000).toFixed(2)} s (${speed.toFixed(1)}× real time)`,
-  );
+  if (report.video !== undefined) {
+    const speed = report.video.duration / (report.video.renderMs / 1000);
+    console.log(
+      `Rendered "${project.script.title}": ${report.video.frames} frames, ${report.video.duration.toFixed(2)} s at ${width}×${height}, ${fps} fps, in ${(report.video.renderMs / 1000).toFixed(2)} s (${speed.toFixed(1)}× real time)`,
+    );
+  } else {
+    console.log(`Rendered ${only?.join(', ') ?? 'outputs'} of "${project.script.title}" in ${(report.renderMs / 1000).toFixed(2)} s`);
+  }
   for (const file of report.files) {
     const shown = relative(process.cwd(), file);
     console.log(`  wrote ${shown.startsWith('..') ? file : shown}`);

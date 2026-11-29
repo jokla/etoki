@@ -78,7 +78,7 @@ Done when every Beat's PNG passes all four checks.
 
 ## 7. Review with the author
 
-Tell the author which files you wrote and which outputs exist, with their paths: the Script, the Models, and the Snapshot PNGs. Suggest `etoki preview scripts/<name>.yaml` to step through it live and `etoki render scripts/<name>.yaml` for the video, Chapter clips, Presentation and subtitles in `out/<name>/`.
+Tell the author which files you wrote and which outputs exist, with their paths: the Script, the Models, and the Snapshot PNGs. Suggest `etoki preview scripts/<name>.yaml` to step through it live and `etoki render scripts/<name>.yaml` for the video, Chapter clips, Presentation and subtitles in `out/<name>/` (`--only presentation,vtt` writes just those; the names are video, clips, presentation, snapshots, vtt, timeline).
 
 The author asks for changes in plain words ("make the database light up later", "add a Beat about retries"). Map each request to the Script or Model lines that cause it:
 

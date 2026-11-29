@@ -183,6 +183,33 @@ describe('etoki render: Chapter clips, posters and timeline.json', () => {
   });
 });
 
+describe('etoki render --only', () => {
+  const twoChapters = join(import.meta.dirname, 'fixtures/two-chapters/scripts/two-chapters.yaml');
+
+  it('writes only the outputs it names', () => {
+    const out = join(work, 'only-text');
+    const result = etoki('render', twoChapters, '--out', out, '--only', 'vtt,timeline,presentation');
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    expect(readdirSync(out).sort()).toEqual(['timeline.json', 'two-chapters.html', 'two-chapters.vtt']);
+  });
+
+  it('writes the Chapter clips with their posters, and nothing else, for --only clips', () => {
+    const out = join(work, 'only-clips');
+    expect(etoki('render', twoChapters, '--out', out, '--only', 'clips').status).toBe(0);
+    expect(readdirSync(out).sort()).toEqual(['01-intro.mp4', '01-intro.png', '02-wrap-up.mp4', '02-wrap-up.png']);
+  }, 60_000);
+
+  it('refuses an unknown output name, listing the valid ones, and writes nothing', () => {
+    const out = join(work, 'only-unknown');
+    const result = etoki('render', twoChapters, '--out', out, '--only', 'video,clip');
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('unknown output "clip"');
+    expect(result.stderr).toContain('video, clips, presentation, snapshots, vtt, timeline');
+    expect(existsSync(out)).toBe(false);
+  });
+});
+
 describe('etoki snapshot', () => {
   const script = join(import.meta.dirname, 'fixtures/snapshots/scripts/snapshots.yaml');
   const out = join(work, 'snapshots');

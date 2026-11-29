@@ -10,20 +10,36 @@ import { chapterClips } from './chapters.ts';
 import { ProjectError } from '../project/problems.ts';
 import { openRenderSession, type RenderSession } from './browser.ts';
 
+/** The outputs `etoki render` can write, in the order it writes them. */
+export const OUTPUTS = ['video', 'clips', 'presentation', 'snapshots', 'vtt', 'timeline'] as const;
+export type Output = (typeof OUTPUTS)[number];
+
+/** Parse `--only` ("video,clips"): known output names, or a ProjectError naming each unknown one. */
+export function parseOutputs(text: string): Output[] {
+  const names = text.split(',').map((n) => n.trim()).filter((n) => n !== '');
+  const unknown = names.filter((n) => !(OUTPUTS as readonly string[]).includes(n));
+  if (unknown.length > 0) {
+    throw new ProjectError(unknown.map((n) => `--only: unknown output "${n}"; write a comma-separated list of: ${OUTPUTS.join(', ')}`));
+  }
+  if (names.length === 0) throw new ProjectError([`--only: name at least one output: ${OUTPUTS.join(', ')}`]);
+  return names as Output[];
+}
+
 export interface RenderOptions {
   /** Folder for this Script's outputs; defaults to `<project>/out/<script name>`. */
   outDir?: string;
-  /** Draw captions into the video (default true). */
+  /** Draw captions into the video and clips (default true). */
   captions?: boolean;
+  /** Which outputs to write (default all of OUTPUTS). */
+  only?: readonly Output[];
 }
 
 export interface RenderReport {
   outDir: string;
   /** Paths of the files written. */
   files: string[];
-  frames: number;
-  /** Seconds of video. */
-  duration: number;
+  /** Frames and seconds of the full video, when it was written, and the milliseconds it took. */
+  video?: { frames: number; duration: number; renderMs: number };
   /** Milliseconds spent drawing and encoding in the browser (excludes starting it). */
   renderMs: number;
 }
@@ -81,47 +97,52 @@ async function writeSnapshots(session: RenderSession, project: Project, outDir: 
   return { outDir, files, names: chosen.map((p) => p.name), renderMs: performance.now() - started };
 }
 
-/** Render a loaded project's outputs: the full video, its VTT, Chapter clips and posters, timeline.json and Snapshots. */
+/** Render a loaded project's outputs (all by default, or `only` some): the full video, Chapter clips and posters, the Presentation, Snapshots, the VTT and timeline.json. */
 export async function renderProject(project: Project, options: RenderOptions = {}): Promise<RenderReport> {
   const outDir = options.outDir ?? join(project.root, 'out', project.scriptName);
   const captions = options.captions ?? true;
+  const wanted = new Set<Output>(options.only ?? OUTPUTS);
   mkdirSync(outDir, { recursive: true });
   const files: string[] = [];
+  const write = (name: string, data: string | Uint8Array) => {
+    const file = join(outDir, name);
+    writeFileSync(file, data);
+    files.push(file);
+  };
 
-  const session = await openRenderSession();
+  let video: RenderReport['video'];
+  let renderMs = 0;
+  // The browser is started only for outputs drawn in it.
+  const session = wanted.has('video') || wanted.has('clips') || wanted.has('snapshots') ? await openRenderSession() : undefined;
   try {
-    const video = await session.video(project.scene, { from: 0, to: project.timeline.duration, captions });
-    const videoFile = join(outDir, `${project.scriptName}.mp4`);
-    writeFileSync(videoFile, video.bytes);
-    files.push(videoFile);
-
-    const vttFile = join(outDir, `${project.scriptName}.vtt`);
-    writeFileSync(vttFile, toVtt(project.timeline));
-    files.push(vttFile);
-
-    const presentationFile = join(outDir, `${project.scriptName}.html`);
-    const pageScript = readFileSync(new URL('./presentation.js', import.meta.url), 'utf8');
-    writeFileSync(presentationFile, buildPresentation({ scene: project.scene, pageScript, fontFaceCss: interFontFaceCss() }));
-    files.push(presentationFile);
-    // Each Chapter clip is rendered on its own (own keyframe, own settled last frame), not cut from the full video.
-    for (const chapter of chapterClips(project.timeline, project.settings.output.fps)) {
-      const clip = await session.video(project.scene, { from: chapter.from, to: chapter.to, captions });
-      const clipFile = join(outDir, `${chapter.name}.mp4`);
-      writeFileSync(clipFile, clip.bytes);
-      files.push(clipFile);
-
-      const posterFile = join(outDir, `${chapter.name}.png`);
-      writeFileSync(posterFile, (await session.stills(project.scene, [chapter.poster], { captions }))[0]!.png);
-      files.push(posterFile);
+    if (session !== undefined && wanted.has('video')) {
+      const full = await session.video(project.scene, { from: 0, to: project.timeline.duration, captions });
+      write(`${project.scriptName}.mp4`, full.bytes);
+      video = { frames: full.frames, duration: full.frames / project.settings.output.fps, renderMs: full.renderMs };
+      renderMs += full.renderMs;
     }
-
-    const timelineFile = join(outDir, 'timeline.json');
-    writeFileSync(timelineFile, `${JSON.stringify(project.timeline, null, 2)}\n`);
-    files.push(timelineFile);
-    files.push(...(await writeSnapshots(session, project, outDir)).files);
-
-    return { outDir, files, frames: video.frames, duration: video.frames / project.settings.output.fps, renderMs: video.renderMs };
+    if (wanted.has('vtt')) write(`${project.scriptName}.vtt`, toVtt(project.timeline));
+    if (wanted.has('presentation')) {
+      const pageScript = readFileSync(new URL('./presentation.js', import.meta.url), 'utf8');
+      write(`${project.scriptName}.html`, buildPresentation({ scene: project.scene, pageScript, fontFaceCss: interFontFaceCss() }));
+    }
+    if (session !== undefined && wanted.has('clips')) {
+      // Each Chapter clip is rendered on its own (own keyframe, own settled last frame), not cut from the full video.
+      for (const chapter of chapterClips(project.timeline, project.settings.output.fps)) {
+        const clip = await session.video(project.scene, { from: chapter.from, to: chapter.to, captions });
+        write(`${chapter.name}.mp4`, clip.bytes);
+        renderMs += clip.renderMs;
+        write(`${chapter.name}.png`, (await session.stills(project.scene, [chapter.poster], { captions }))[0]!.png);
+      }
+    }
+    if (wanted.has('timeline')) write('timeline.json', `${JSON.stringify(project.timeline, null, 2)}\n`);
+    if (session !== undefined && wanted.has('snapshots')) {
+      const snapshots = await writeSnapshots(session, project, outDir);
+      files.push(...snapshots.files);
+      renderMs += snapshots.renderMs;
+    }
+    return { outDir, files, ...(video !== undefined ? { video } : {}), renderMs };
   } finally {
-    await session.close();
+    await session?.close();
   }
 }
