@@ -1,0 +1,26 @@
+etoki: 1
+title: Two Chapters
+stage:
+  - id: first
+    component: callout
+    params:
+      text: The first note.
+  - id: second
+    component: callout
+    params:
+      text: The second note.
+timing:
+  wordsPerMinute: 150
+  hold: 1s
+chapters:
+  - id: intro
+    title: Intro
+    beats:
+      - id: one
+        say: A {first appear} note appears.
+  - id: wrap-up
+    beats:
+      - id: two
+        say: Then {second appear} another one.
+      - id: three
+        say: And that is all.

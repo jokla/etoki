@@ -1,0 +1,25 @@
+etoki: 1
+title: Two Beats
+stage:
+  - id: first-note
+    component: callout
+    params:
+      text: First point.
+  - id: second-note
+    component: callout
+    params:
+      text: Second point.
+timing:
+  wordsPerMinute: 150
+  hold: 1s
+chapters:
+  - id: opening
+    title: Opening
+    beats:
+      - id: first
+        say: The {first-note appear} first note appears.
+  - id: closing
+    title: Closing
+    beats:
+      - id: second
+        say: The {second-note appear} second note appears.

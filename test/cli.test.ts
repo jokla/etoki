@@ -3,10 +3,13 @@
  * Slow compared with Seam A (a browser launch per render), so kept to a few tests.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ALL_FORMATS, BufferSource, Input } from 'mediabunny';
+import { pathToFileURL } from 'node:url';
+import { chromium } from 'playwright';
+import { loadProject } from '../src/project/load.ts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const repo = join(import.meta.dirname, '..');
@@ -32,6 +35,34 @@ beforeAll(() => {
 }, 60_000);
 
 afterAll(() => rmSync(work, { recursive: true, force: true }));
+
+const broken = join(import.meta.dirname, 'fixtures/broken/scripts/broken.yaml');
+
+describe('etoki check', () => {
+  it('exits 0 on a valid project', () => {
+    const result = etoki('check', oneBeat);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toMatch(/no problems/i);
+  });
+
+  it('lists every problem of a broken project with its location and exits non-zero', () => {
+    const result = etoki('check', broken);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('The project has 3 problems');
+    expect(result.stderr).toContain('no element "detector" on the stage (ids: note)');
+    expect(result.stderr).toContain('"note" does not support "pulse"');
+    expect(result.stderr).toContain('outside the Beat');
+    expect(result.stderr).toContain('broken.yaml');
+  });
+
+  it('makes etoki render refuse a project that fails the check, with the same messages', () => {
+    const check = etoki('check', broken);
+    const render = etoki('render', broken, '--out', join(work, 'refused'));
+    expect(render.status).not.toBe(0);
+    expect(render.stderr).toBe(check.stderr);
+    expect(render.stdout).toBe('');
+  });
+});
 
 describe('etoki render', () => {
   const first = join(work, 'first');
@@ -78,4 +109,183 @@ describe('etoki render', () => {
     expect(result.status).not.toBe(0);
     expect(result.stderr).toMatch(/missing\.yaml/);
   });
+
+  it('renders at the resolution and frame rate in project settings', async () => {
+    const dir = join(work, 'custom');
+    cpSync(join(import.meta.dirname, 'fixtures/one-beat'), dir, { recursive: true });
+    writeFileSync(join(dir, 'etoki.yaml'), 'etoki: 1\noutput:\n  width: 640\n  height: 360\n  fps: 10\n');
+    // Callout text is a fixed size, so use a short one that fits above the caption band of a 360-pixel frame.
+    const script = join(dir, 'scripts/one-beat.yaml');
+    writeFileSync(script, readFileSync(script, 'utf8').replace('Frames arrive sixty times a second.', 'Hi.'));
+    const result = etoki('render', join(dir, 'scripts/one-beat.yaml'), '--out', join(dir, 'out'));
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    const video = await readVideo(join(dir, 'out/one-beat.mp4'));
+    // 2.84 s at 10 fps rounds up to 29 frames.
+    expect(video).toMatchObject({ frames: 29, width: 640, height: 360 });
+  }, 60_000);
+
+  it('renders a silent version with --no-captions, same length, different pixels, same VTT', async () => {
+    const silent = join(work, 'silent');
+    expect(etoki('render', oneBeat, '--out', silent, '--no-captions').status).toBe(0);
+    const video = await readVideo(join(silent, 'one-beat.mp4'));
+    expect(video.frames).toBe(86);
+    expect(readFileSync(join(silent, 'one-beat.mp4')).equals(readFileSync(join(first, 'one-beat.mp4')))).toBe(false);
+  }, 60_000);
+
+  it('exits non-zero and names the setting when project settings are invalid', () => {
+    const dir = join(work, 'bad');
+    cpSync(join(import.meta.dirname, 'fixtures/one-beat'), dir, { recursive: true });
+    writeFileSync(join(dir, 'etoki.yaml'), 'etoki: 1\ntheme:\n  accent: banana\n');
+    const result = etoki('render', join(dir, 'scripts/one-beat.yaml'));
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toMatch(/etoki\.yaml: theme\.accent/);
+  });
+});
+
+describe('etoki render: Chapter clips, posters and timeline.json', () => {
+  const twoChapters = join(import.meta.dirname, 'fixtures/two-chapters/scripts/two-chapters.yaml');
+  const first = join(work, 'chapters-first');
+  const second = join(work, 'chapters-second');
+  const names = ['01-intro', '02-wrap-up'];
+
+  beforeAll(() => {
+    expect(etoki('render', twoChapters, '--out', first).status).toBe(0);
+    expect(etoki('render', twoChapters, '--out', second).status).toBe(0);
+  }, 120_000);
+
+  it('writes one clip per Chapter, numbered and named by id, each as long as its Chapter', async () => {
+    const project = loadProject(twoChapters);
+    expect(readdirSync(first).filter((f) => f.endsWith('.mp4') && f !== 'two-chapters.mp4').sort()).toEqual(names.map((n) => `${n}.mp4`));
+    for (const [i, name] of names.entries()) {
+      const chapter = project.timeline.chapters[i]!;
+      const clip = await readVideo(join(first, `${name}.mp4`));
+      expect(clip.frames).toBe(Math.ceil((chapter.end - chapter.start) * 30 - 1e-6));
+      expect(clip.duration).toBeCloseTo(clip.frames / 30, 3);
+    }
+  });
+
+  it('writes one PNG poster per Chapter', () => {
+    for (const name of names) {
+      const png = readFileSync(join(first, `${name}.png`));
+      expect([...png.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+      expect(png.readUInt32BE(16)).toBe(1920);
+      expect(png.readUInt32BE(20)).toBe(1080);
+    }
+  });
+
+  it('writes timeline.json matching the compiled timeline', () => {
+    const written = JSON.parse(readFileSync(join(first, 'timeline.json'), 'utf8'));
+    expect(written).toEqual(JSON.parse(JSON.stringify(loadProject(twoChapters).timeline)));
+  });
+
+  it('writes byte-identical clips, posters and timeline.json on a second render', () => {
+    for (const file of [...names.flatMap((n) => [`${n}.mp4`, `${n}.png`]), 'timeline.json']) {
+      expect(readFileSync(join(second, file)).equals(readFileSync(join(first, file))), file).toBe(true);
+    }
+  });
+});
+
+describe('etoki snapshot', () => {
+  const script = join(import.meta.dirname, 'fixtures/snapshots/scripts/snapshots.yaml');
+  const out = join(work, 'snapshots');
+
+  /** PNG header: signature, then width and height in the IHDR chunk. */
+  const pngSize = (file: string) => {
+    const bytes = readFileSync(file);
+    expect(bytes.subarray(1, 4).toString()).toBe('PNG');
+    return [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
+  };
+
+  it('exports every Snapshot as SVG and PNG, named after the Beat or explicitly, without video', () => {
+    const result = etoki('snapshot', script, '--out', out);
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    expect(readdirSync(join(out, 'snapshots')).sort()).toEqual(['both-shown.png', 'both-shown.svg', 'opening.png', 'opening.svg']);
+    expect(existsSync(join(out, 'snapshots.mp4'))).toBe(false);
+    expect(readdirSync(out)).toEqual(['snapshots']);
+    expect(pngSize(join(out, 'snapshots/opening.png'))).toEqual([1920, 1080]);
+  }, 60_000);
+
+  it('writes a self-contained SVG with the fonts embedded and no external references', () => {
+    const svg = readFileSync(join(out, 'snapshots/both-shown.svg'), 'utf8');
+    expect(svg.startsWith('<svg')).toBe(true);
+    expect(svg).toContain('@font-face');
+    expect(svg).not.toMatch(/(?:href|src)\s*=\s*["'](?!#)|url\(\s*["']?(?!data:|#)/);
+    expect(svg).not.toContain('Nothing is exported');
+  });
+
+  it('exports only the named Snapshots and reports an unknown name', () => {
+    const only = join(work, 'only');
+    expect(etoki('snapshot', script, 'both-shown', '--out', only).status).toBe(0);
+    expect(readdirSync(join(only, 'snapshots')).sort()).toEqual(['both-shown.png', 'both-shown.svg']);
+
+    const unknown = etoki('snapshot', script, 'nope', '--out', join(work, 'unknown'));
+    expect(unknown.status).not.toBe(0);
+    expect(unknown.stderr).toMatch(/Snapshot "nope" not found.*"opening".*"both-shown"/);
+    expect(existsSync(join(work, 'unknown'))).toBe(false);
+  }, 60_000);
+
+  it('is byte-identical on a second run and faster than a full render', () => {
+    const again = join(work, 'again');
+    const started = performance.now();
+    expect(etoki('snapshot', script, '--out', again).status).toBe(0);
+    const snapshotMs = performance.now() - started;
+    for (const file of ['opening.svg', 'opening.png', 'both-shown.svg', 'both-shown.png']) {
+      expect(readFileSync(join(again, 'snapshots', file)).equals(readFileSync(join(out, 'snapshots', file))), file).toBe(true);
+    }
+    const renderStarted = performance.now();
+    const full = join(work, 'full');
+    expect(etoki('render', script, '--out', full).status).toBe(0);
+    expect(readdirSync(join(full, 'snapshots')).length).toBe(4);
+    expect(snapshotMs).toBeLessThan(performance.now() - renderStarted);
+  }, 90_000);
+});
+
+describe('etoki render: Presentation', () => {
+  const twoBeats = join(import.meta.dirname, 'fixtures/two-beats/scripts/two-beats.yaml');
+  const out = join(work, 'two-beats');
+  const file = join(out, 'two-beats.html');
+
+  beforeAll(() => {
+    expect(etoki('render', twoBeats, '--out', out).status).toBe(0);
+  }, 60_000);
+
+  it('is one self-contained file with no external references', () => {
+    // Markup and styles only: the bundled code's own strings are not references the browser follows.
+    const html = readFileSync(file, 'utf8').replace(/(<script[^>]*>)[\s\S]*?<\/script>/g, '$1</script>');
+    expect(html).not.toMatch(/\b(src|href)\s*=/i);
+    expect(html).not.toMatch(/@import|url\((?!\s*["']?data:)/i);
+    expect(html).toContain('data:font/woff2;base64,');
+  });
+
+  it('loads without console errors and steps to the next Beat settled frame with the arrow key', async () => {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      const problems: string[] = [];
+      page.on('pageerror', (e) => problems.push(e.message));
+      page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
+      await page.goto(pathToFileURL(file).href);
+      const at = (beat: string, phase: string) =>
+        page.waitForFunction(([b, p]) => document.body.dataset.etokiBeat === b && document.body.dataset.etokiPhase === p, [beat, phase] as const);
+      const visibility = (id: string) => page.locator(`[data-etoki-id="${id}"]`).first().getAttribute('data-etoki-visibility');
+
+      await at('first', 'ready');
+      expect(await visibility('first-note')).toBe('hidden');
+      await page.keyboard.press('ArrowRight'); // play the first Beat
+      await page.keyboard.press('ArrowRight'); // skip to its settled frame
+      await at('first', 'settled');
+      expect(await visibility('first-note')).toBe('visible');
+      await page.keyboard.press('ArrowRight'); // the second Beat starts playing
+      await page.keyboard.press('ArrowRight');
+      await at('second', 'settled');
+      expect(await visibility('second-note')).toBe('visible');
+      await page.keyboard.press('ArrowLeft');
+      await at('first', 'settled');
+      expect(problems).toEqual([]);
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
 });

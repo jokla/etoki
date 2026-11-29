@@ -3,17 +3,26 @@
  * plain Node 22+. Messages are written for people and the Director alike; any problem
  * exits non-zero.
  */
+import { readFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadProject } from './project/load.ts';
 import { ProjectError } from './project/problems.ts';
-import { renderProject } from './render/render.ts';
+import { startPreview } from './preview/server.ts';
+import { interFontFaceCss } from './render/fonts.ts';
+import { renderProject, renderSnapshots } from './render/render.ts';
 
 const USAGE = `Usage:
+  etoki check <script.yaml>
   etoki render <script.yaml> [--out <folder>] [--no-captions]
+  etoki snapshot <script.yaml> [name...] [--out <folder>]
+  etoki preview <script.yaml> [--port <number>]
 
 Commands:
-  render   Write the video and subtitles into one folder per Script (default <project>/out/<script>).`;
+  check    List every problem in the project (Script, Models, Cues, layout); exit non-zero if any.
+  render   Check the project, then write the video, Chapter clips and posters, Presentation, Snapshots, subtitles and timeline.json into one folder per Script (default <project>/out/<script>).
+  snapshot Export only the Snapshots (SVG and PNG), all or the named ones.
+  preview  Serve the Presentation at http://127.0.0.1:<port>/ and reload it when the Script, a Model or a Plugin is saved; problems are shown in the page and here.`;
 
 async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;
@@ -21,7 +30,33 @@ async function main(argv: string[]): Promise<number> {
     console.log(USAGE);
     return command === undefined ? 1 : 0;
   }
-  if (command !== 'render') {
+  if (command === 'check') {
+    if (rest.length !== 1 || rest[0]!.startsWith('-')) {
+      console.error(`etoki check needs exactly one Script file.\n\n${USAGE}`);
+      return 1;
+    }
+    const project = loadProject(rest[0]!);
+    console.log(`No problems found in "${project.script.title}" (${project.timeline.chapters.length} Chapters, ${project.timeline.duration.toFixed(2)} s).`);
+    return 0;
+  }
+  if (command === 'preview') {
+    const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { port: { type: 'string' } } });
+    if (positionals.length !== 1) {
+      console.error(`etoki preview needs exactly one Script file.\n\n${USAGE}`);
+      return 1;
+    }
+    const preview = await startPreview(positionals[0]!, {
+      pageScript: readFileSync(new URL('./presentation.js', import.meta.url), 'utf8'),
+      fontFaceCss: interFontFaceCss(),
+      port: values.port === undefined ? 4173 : Number(values.port),
+      log: (line) => console.error(line),
+    });
+    console.log(`Previewing at ${preview.url} (Ctrl+C to stop)`);
+    await new Promise<void>((done) => process.once('SIGINT', done));
+    await preview.close();
+    return 0;
+  }
+  if (command !== 'render' && command !== 'snapshot') {
     console.error(`Unknown command "${command}".\n\n${USAGE}`);
     return 1;
   }
@@ -32,6 +67,21 @@ async function main(argv: string[]): Promise<number> {
     allowNegative: true,
     options: { out: { type: 'string' }, captions: { type: 'boolean', default: true } },
   });
+  if (command === 'snapshot') {
+    if (positionals.length < 1) {
+      console.error(`etoki snapshot needs a Script file.\n\n${USAGE}`);
+      return 1;
+    }
+    const [scriptFile, ...names] = positionals;
+    const project = loadProject(scriptFile!);
+    const report = await renderSnapshots(project, { ...(values.out !== undefined ? { outDir: values.out } : {}), names });
+    console.log(`Exported ${report.names.length} Snapshot${report.names.length === 1 ? '' : 's'} of "${project.script.title}" in ${(report.renderMs / 1000).toFixed(2)} s`);
+    for (const file of report.files) {
+      const shown = relative(process.cwd(), file);
+      console.log(`  wrote ${shown.startsWith('..') ? file : shown}`);
+    }
+    return 0;
+  }
   if (positionals.length !== 1) {
     console.error(`etoki render needs exactly one Script file.\n\n${USAGE}`);
     return 1;

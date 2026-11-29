@@ -6,7 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] Seam A: changing a theme colour in project settings changes the colour of drawn elements
-- [ ] Seam A: with captions off, the frame has no caption text but Components lay out identically
-- [ ] Seam B: a render at a non-default resolution and fps produces a video with those properties
-- [ ] Unknown settings and invalid values are reported with locations
+- [x] Seam A: changing a theme colour in project settings changes the colour of drawn elements
+- [x] Seam A: with captions off, the frame has no caption text but Components lay out identically
+- [x] Seam B: a render at a non-default resolution and fps produces a video with those properties
+- [x] Unknown settings and invalid values are reported with locations

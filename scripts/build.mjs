@@ -13,4 +13,6 @@ await Promise.all([
   build({ ...common, entryPoints: ['src/cli.ts'], platform: 'node', format: 'esm', packages: 'external', outfile: 'dist/etoki.mjs', banner: { js: '#!/usr/bin/env node' } }),
   // The page the renderer runs in the browser: self-contained, Mediabunny included.
   build({ ...common, entryPoints: ['src/render/page.ts'], platform: 'browser', format: 'iife', outfile: 'dist/page.js' }),
+  // The code inside every Presentation file: self-contained.
+  build({ ...common, entryPoints: ['src/presentation/page.ts'], platform: 'browser', format: 'iife', outfile: 'dist/presentation.js' }),
 ]);

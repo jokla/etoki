@@ -66,6 +66,13 @@ export function frameRenderer(scene: Scene, registry: ComponentRegistry = sceneC
   };
 }
 
+/** The box of every addressable element (canonical id) as laid out at `time`, in frame pixels. */
+export function elementBoxes(scene: Scene, stage: Stage, time: number): Map<string, Box> {
+  const boxes = new Map<string, Box>();
+  drawStage(scene, stage, time, boxes);
+  return boxes;
+}
+
 /** Draw every instance, applying visibility and qualifying element ids. */
 function drawStage(scene: Scene, stage: Stage, time: number, boxes: Map<string, Box>): DisplayNode[] {
   const area = stageArea(scene.output);
