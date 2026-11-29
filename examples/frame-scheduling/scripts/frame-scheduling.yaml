@@ -3,7 +3,8 @@
 # for now this Script exercises the format: Chapters, Beats, Cues, holds and Snapshots.
 etoki: 1
 title: Sharing one GPU between three AI models
-models: [../models/pipeline.yaml]
+models:
+  pipeline: ../models/pipeline.yaml
 timing:
   wordsPerMinute: 150
   hold: 1s

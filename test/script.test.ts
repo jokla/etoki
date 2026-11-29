@@ -26,7 +26,8 @@ function problemsOf(yaml: string): string[] {
 describe('loadScript', () => {
   it('fills in defaults', () => {
     const script = loadScript(minimal);
-    expect(script.models).toEqual([]);
+    expect(script.models).toEqual({});
+    expect(script.stage).toEqual([]);
     expect(script.timing).toEqual({ wordsPerMinute: 150, hold: '1s' });
   });
 
@@ -55,6 +56,63 @@ describe('loadScript', () => {
 
   it('reports YAML syntax errors as Script problems', () => {
     expect(problemsOf('etoki: [1').join('\n')).toMatch(/^YAML syntax/);
+  });
+
+  it('loads models as a map and a stage of Component instances', () => {
+    const script = loadScript(`etoki: 1
+title: Staged
+models:
+  pipeline: ../models/pipeline.yaml
+stage:
+  - id: diagram
+    component: pipeline/diagram
+    model: pipeline
+    params: { layout: lanes }
+    visible: true
+  - id: note
+    component: callout
+chapters:
+  - id: one
+    beats:
+      - id: hello
+        say: Hello there.
+`);
+    expect(script.models).toEqual({ pipeline: '../models/pipeline.yaml' });
+    expect(script.stage[0]).toEqual({ id: 'diagram', component: 'pipeline/diagram', model: 'pipeline', params: { layout: 'lanes' }, visible: true });
+    expect(script.stage[1]).toEqual({ id: 'note', component: 'callout', params: {}, visible: false });
+  });
+
+  it('rejects the old list form of models with a fixable message', () => {
+    expect(problemsOf(minimal.replace('chapters:', 'models: [a.yaml]\nchapters:')).join('\n')).toMatch(/^models: .*map/);
+  });
+
+  it('rejects unknown fields in models and stage instances', () => {
+    const withStage = (body: string) => minimal.replace('chapters:', `${body}\nchapters:`);
+    expect(problemsOf(withStage('stage:\n  - id: a\n    component: callout\n    colour: red')).join('\n')).toMatch(/stage\.0: .*colour/);
+    expect(problemsOf(withStage('models:\n  Bad Name: x.yaml')).join('\n')).toMatch(/models\.Bad Name: .*lowercase/);
+  });
+
+  it('requires a stage Component type to be core or plugin-name/type', () => {
+    const yaml = minimal.replace('chapters:', 'stage:\n  - id: a\n    component: Foo/bar/baz\nchapters:');
+    expect(problemsOf(yaml).join('\n')).toMatch(/stage\.0\.component: .*plugin-name\/type/);
+  });
+
+  it('checks a stage instance model names a declared model', () => {
+    const yaml = minimal.replace('chapters:', 'stage:\n  - id: a\n    component: callout\n    model: nope\nchapters:');
+    expect(problemsOf(yaml).join('\n')).toMatch(/stage\.0\.model: no model named "nope"/);
+  });
+
+  it('checks stage ids are unique together with Chapter, Beat and Snapshot ids', () => {
+    const yaml = minimal.replace('chapters:', 'stage:\n  - id: hello\n    component: callout\n  - id: hello\n    component: callout\nchapters:');
+    const text = problemsOf(yaml).join('\n');
+    expect(text).toMatch(/stage\.0\.id: Stage instance id "hello" is already used by a Beat/);
+    expect(text).toMatch(/stage\.1\.id: Stage instance id "hello" is already used by a/);
+  });
+
+  it('exports the new fields in the JSON Schema', () => {
+    const schema = scriptJsonSchema() as { properties: { models: { type: string }; stage: { items: { properties: object } } } };
+    expect(schema.properties.models.type).toBe('object');
+    expect(Object.keys(schema.properties.stage.items.properties).sort()).toEqual(['component', 'id', 'model', 'params', 'visible']);
   });
 
   it('exports a JSON Schema for editors and the Director', () => {

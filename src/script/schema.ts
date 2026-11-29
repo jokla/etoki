@@ -10,6 +10,25 @@ export const Duration = z
   .string()
   .regex(/^\d+(\.\d+)?(ms|s)$/, 'write a duration such as "1.5s" or "300ms"');
 
+/** A Component type: a core one ("callout") or a Plugin's ("plugin-name/type"). */
+export const ComponentType = z
+  .string()
+  .regex(/^([a-z][a-z0-9-]*\/)?[a-z][a-z0-9-]*$/, 'write a core Component type such as "callout" or a Plugin one as "plugin-name/type"');
+
+/** One Component instance on the stage. */
+export const StageInstanceSchema = z
+  .object({
+    id: Id,
+    component: ComponentType,
+    /** Name of the Model (a key of `models`) this instance draws, if any. */
+    model: Id.optional(),
+    /** Parameters passed to the Component. */
+    params: z.record(z.string(), z.unknown()).default({}),
+    /** Elements start hidden unless the instance is declared visible. */
+    visible: z.boolean().default(false),
+  })
+  .strict();
+
 export const BeatSchema = z
   .object({
     id: Id,
@@ -48,8 +67,19 @@ export const ScriptSchema = z
   .object({
     etoki: z.literal(1, { error: 'set "etoki: 1" (the Script format version)' }),
     title: z.string().min(1),
-    /** Paths of the Models this Script tells a story about, relative to the Script. */
-    models: z.array(z.string()).default([]),
+    /** The Models this Script tells a story about: a name mapped to a Model file path, relative to the Script. */
+    models: z
+      .record(Id, z.string().min(1), {
+        error: (issue) =>
+          issue.code === 'invalid_type' && issue.expected === 'record'
+            ? 'write "models" as a map from a name to a Model file, e.g. "pipeline: ../models/pipeline.yaml"'
+            : issue.code === 'invalid_key'
+              ? 'a model name must use lowercase letters, digits and dashes, starting with a letter (e.g. "pipeline")'
+              : undefined,
+      })
+      .default({}),
+    /** Script-wide stage: the Component instances that tell the story. */
+    stage: z.array(StageInstanceSchema).default([]),
     timing: TimingSchema.default({ wordsPerMinute: 150, hold: '1s' }),
     chapters: z.array(ChapterSchema).min(1, 'a Script needs at least one Chapter'),
   })
@@ -73,10 +103,27 @@ export const ScriptSchema = z
         }
       });
     });
+    script.stage.forEach((instance, si) => {
+      const previous = seen.get(instance.id);
+      if (previous) {
+        ctx.addIssue({ code: 'custom', path: ['stage', si, 'id'], message: `Stage instance id "${instance.id}" is already used by a ${previous}; ids must be unique in a Script` });
+      } else {
+        seen.set(instance.id, 'Stage instance');
+      }
+      if (instance.model !== undefined && !(instance.model in script.models)) {
+        const known = Object.keys(script.models);
+        ctx.addIssue({
+          code: 'custom',
+          path: ['stage', si, 'model'],
+          message: `no model named "${instance.model}" in "models"${known.length > 0 ? ` (declared: ${known.join(', ')})` : '; declare it under "models" first'}`,
+        });
+      }
+    });
   });
 
 export type Script = z.infer<typeof ScriptSchema>;
 export type Chapter = z.infer<typeof ChapterSchema>;
+export type StageInstance = z.infer<typeof StageInstanceSchema>;
 export type Beat = z.infer<typeof BeatSchema>;
 
 /** JSON Schema for editors and the Director. */

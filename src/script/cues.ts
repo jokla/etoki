@@ -30,7 +30,8 @@ export class CueSyntaxError extends Error {
   }
 }
 
-const TARGET = /^[a-z][a-z0-9-]*$/;
+/** An id, or `instance.element` to qualify an element of one stage instance. */
+const TARGET = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)?$/;
 const ACTION = /^[a-z][a-z0-9-]*$/;
 const OFFSET = /^[+-]\d+(\.\d+)?(ms|s)$/;
 
@@ -81,8 +82,11 @@ function parseCueBody(raw: string): Omit<ParsedCue, 'wordIndex' | 'raw'> {
     throw new CueSyntaxError(`Cue ${raw} needs a target and an action, e.g. {detector pulse}`);
   }
   const [target, action, ...rest] = tokens as [string, string, ...string[]];
+  if (target.split('.').length > 2) {
+    throw new CueSyntaxError(`Cue ${raw}: target "${target}" has more than one dot; use at most one dot, as in instance.element`);
+  }
   if (!TARGET.test(target)) {
-    throw new CueSyntaxError(`Cue ${raw}: target "${target}" must be a readable id (lowercase letters, digits, dashes)`);
+    throw new CueSyntaxError(`Cue ${raw}: target "${target}" must be a readable id (lowercase letters, digits, dashes), optionally qualified as instance.element`);
   }
   if (!ACTION.test(action)) {
     throw new CueSyntaxError(`Cue ${raw}: action "${action}" must be a lowercase word such as "highlight" or "pulse"`);

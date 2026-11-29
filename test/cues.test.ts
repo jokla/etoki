@@ -13,6 +13,10 @@ describe('parseNarration', () => {
     expect(cues[0]).toMatchObject({ target: 'schedule', action: 'play', args: ['0ms..16.7ms'], offset: 0.3, wordIndex: 0 });
   });
 
+  it('accepts a qualified instance.element target', () => {
+    expect(parseNarration('{diagram.gpu highlight} GPU').cues[0]).toMatchObject({ target: 'diagram.gpu', action: 'highlight' });
+  });
+
   it('accepts negative millisecond offsets', () => {
     expect(parseNarration('{a pulse -200ms} go').cues[0]!.offset).toBe(-0.2);
   });
@@ -30,6 +34,7 @@ describe('parseNarration', () => {
     ['an unclosed Cue', 'the {gpu highlight GPU', /never closed/],
     ['a stray closing brace', 'the gpu} GPU', /no matching "\{"/],
     ['a Cue without an action', 'the {gpu} GPU', /needs a target and an action/],
+    ['a target with two dots', 'the {diagram.gpu.extra highlight} GPU', /at most one dot.*instance\.element/],
     ['an unreadable target', 'the {GPU highlight} GPU', /readable id/],
     ['an offset that is not last', 'the {gpu highlight +1s big} GPU', /must come last/],
   ])('rejects %s with a fixable message', (_name, text, message) => {
