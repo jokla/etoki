@@ -7,6 +7,7 @@ import { relative } from 'node:path';
 import { z } from 'zod';
 import type { Component } from '../components/component.ts';
 import { GRAPH_ACTIONS, GraphDataSchema } from '../components/graph.ts';
+import { TIMELINE_ACTIONS, TimelineDataSchema } from '../components/timeline.ts';
 import { componentRegistry, pluginComponents } from '../plugins/plugin.ts';
 import { CORE_ACTIONS } from '../stage/state.ts';
 import { loadProjectPlugins } from './load.ts';
@@ -53,6 +54,15 @@ const CORE_DETAILS: Record<string, () => string[]> = {
     'The graph (the Model, or nodes and connections in params):',
     '',
     ...json(GraphDataSchema),
+  ],
+  timeline: () => [
+    'Draws lanes of blocks over a clock (milliseconds) with a "now" line, from its Model.',
+    'Cue `{<instance> play <from>..<to>}` (e.g. `{schedule play 0ms..16.7ms}`) moves the now line through that range of the clock; it lasts the range times the Model `timeScale`, or the duration written after the range.',
+    `Elements: each lane id and block id (supporting ${TIMELINE_ACTIONS.lane.join(', ')}) and \`now\` (${TIMELINE_ACTIONS.now.join(', ')}).`,
+    '',
+    'The timeline (the Model):',
+    '',
+    ...json(TimelineDataSchema),
   ],
 };
 

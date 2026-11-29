@@ -334,6 +334,7 @@ describe('what the Director reads before writing a Script', () => {
     expect(text).toContain('fill (Plugin gauges)');
     expect(text).toContain('### callout');
     expect(text).toContain('### graph');
+    expect(text).toMatch(/### timeline[\s\S]*play <from>\.\.<to>[\s\S]*"lanes"/); // a core Component's Model shape
     expect(text).toContain('### gauges/meter');
     expect(text).toContain('"width"'); // a params schema
     expect(text).toContain('"label"'); // the gauges/meter Model type schema
