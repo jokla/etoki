@@ -22,4 +22,4 @@ chapters:
     title: Closing
     beats:
       - id: second
-        say: The {second-note appear} second note appears.
+        say: "{second-note appear} The second note appears."

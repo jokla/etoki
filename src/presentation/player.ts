@@ -1,3 +1,4 @@
+import { settledTime } from '../frame/scene.ts';
 import type { TimedBeat, TimedCue, Timeline } from '../timing/compile.ts';
 
 /**
@@ -6,7 +7,7 @@ import type { TimedBeat, TimedCue, Timeline } from '../timing/compile.ts';
  *
  * - ready: standing on a Beat's first frame (the previous Beat's settled state)
  * - playing: the Beat's animation is running; `elapsed` seconds of it have played
- * - settled: holding on the Beat's settled frame
+ * - settled: holding on the Beat's settled frame (the one the video and Snapshots show)
  */
 export type Phase = 'ready' | 'playing' | 'settled';
 
@@ -30,9 +31,10 @@ const beatsOf = (timeline: Timeline): TimedBeat[] => timeline.chapters.flatMap((
 
 export const start = (): Position => ({ beat: 0, phase: 'ready', elapsed: 0 });
 
-export function current(timeline: Timeline, position: Position): View {
+/** What to draw for a Position; `fps` places the settled frame where the video has it. */
+export function current(timeline: Timeline, position: Position, fps: number): View {
   const beat = beatsOf(timeline)[position.beat]!;
-  const time = position.phase === 'ready' ? beat.start : position.phase === 'settled' ? beat.end : beat.start + position.elapsed;
+  const time = position.phase === 'ready' ? beat.start : position.phase === 'settled' ? settledTime(beat, fps) : beat.start + position.elapsed;
   return { beatId: beat.id, chapterId: beat.chapterId, phase: position.phase, time };
 }
 

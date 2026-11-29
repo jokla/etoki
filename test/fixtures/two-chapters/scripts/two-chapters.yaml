@@ -21,6 +21,6 @@ chapters:
   - id: wrap-up
     beats:
       - id: two
-        say: Then {second appear} another one.
+        say: "{second appear} Then another one."
       - id: three
         say: And that is all.

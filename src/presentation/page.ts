@@ -50,7 +50,7 @@ for (const chapter of timeline.chapters) {
 }
 
 function draw(): void {
-  const view = current(timeline, position);
+  const view = current(timeline, position, scene.output.fps);
   stage.innerHTML = frame(view.time, { captions });
   document.body.dataset.etokiBeat = view.beatId;
   document.body.dataset.etokiChapter = view.chapterId;

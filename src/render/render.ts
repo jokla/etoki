@@ -6,7 +6,7 @@ import { toVtt } from '../captions/vtt.ts';
 import { buildPresentation } from '../presentation/html.ts';
 import type { Project } from '../project/load.ts';
 import { interFontFaceCss } from './fonts.ts';
-import { chapterSegments } from './chapters.ts';
+import { chapterClips } from './chapters.ts';
 import { ProjectError } from '../project/problems.ts';
 import { openRenderSession, type RenderSession } from './browser.ts';
 
@@ -103,15 +103,15 @@ export async function renderProject(project: Project, options: RenderOptions = {
     const pageScript = readFileSync(new URL('./presentation.js', import.meta.url), 'utf8');
     writeFileSync(presentationFile, buildPresentation({ scene: project.scene, pageScript, fontFaceCss: interFontFaceCss() }));
     files.push(presentationFile);
-    // Each Chapter clip is its own segment (own keyframe, own settled last frame), not cut from the full video.
-    for (const segment of chapterSegments(project.timeline)) {
-      const clip = await session.video(project.scene, { from: segment.from, to: segment.to, captions });
-      const clipFile = join(outDir, `${segment.name}.mp4`);
+    // Each Chapter clip is rendered on its own (own keyframe, own settled last frame), not cut from the full video.
+    for (const chapter of chapterClips(project.timeline, project.settings.output.fps)) {
+      const clip = await session.video(project.scene, { from: chapter.from, to: chapter.to, captions });
+      const clipFile = join(outDir, `${chapter.name}.mp4`);
       writeFileSync(clipFile, clip.bytes);
       files.push(clipFile);
 
-      const posterFile = join(outDir, `${segment.name}.png`);
-      writeFileSync(posterFile, (await session.stills(project.scene, [segment.from], { captions }))[0]!.png);
+      const posterFile = join(outDir, `${chapter.name}.png`);
+      writeFileSync(posterFile, (await session.stills(project.scene, [chapter.poster], { captions }))[0]!.png);
       files.push(posterFile);
     }
 

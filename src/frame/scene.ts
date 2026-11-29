@@ -39,3 +39,12 @@ export function stageArea(output: OutputSettings): Box {
 export function frameCount(from: number, to: number, fps: number): number {
   return Math.max(1, Math.ceil((to - from) * fps - 1e-6));
 }
+
+/**
+ * The time of a Beat's settled frame: the last frame the video shows for it, half a frame
+ * before its end, so the next Beat's Cues (one may fire on its first word, at the Beat's
+ * end) have not started. Snapshots, Chapter posters and the Presentation all show this frame.
+ */
+export function settledTime(beat: { start: number; end: number }, fps: number): number {
+  return Math.max(beat.start, beat.end - 0.5 / fps);
+}
