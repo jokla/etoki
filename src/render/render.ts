@@ -1,8 +1,10 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { snapshotPoints } from '../frame/snapshots.ts';
 import { toVtt } from '../captions/vtt.ts';
+import { buildPresentation } from '../presentation/html.ts';
 import type { Project } from '../project/load.ts';
+import { interFontFaceCss } from './fonts.ts';
 import { chapterSegments } from './chapters.ts';
 import { ProjectError } from '../project/problems.ts';
 import { openRenderSession, type RenderSession } from './browser.ts';
@@ -93,6 +95,10 @@ export async function renderProject(project: Project, options: RenderOptions = {
     writeFileSync(vttFile, toVtt(project.timeline));
     files.push(vttFile);
 
+    const presentationFile = join(outDir, `${project.scriptName}.html`);
+    const pageScript = readFileSync(new URL('./presentation.js', import.meta.url), 'utf8');
+    writeFileSync(presentationFile, buildPresentation({ scene: project.scene, pageScript, fontFaceCss: interFontFaceCss() }));
+    files.push(presentationFile);
     // Each Chapter clip is its own segment (own keyframe, own settled last frame), not cut from the full video.
     for (const segment of chapterSegments(project.timeline)) {
       const clip = await session.video(project.scene, { from: segment.from, to: segment.to, captions });

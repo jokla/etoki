@@ -7,6 +7,8 @@ import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, wri
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ALL_FORMATS, BufferSource, Input } from 'mediabunny';
+import { pathToFileURL } from 'node:url';
+import { chromium } from 'playwright';
 import { loadProject } from '../src/project/load.ts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -198,4 +200,52 @@ describe('etoki snapshot', () => {
     expect(readdirSync(join(full, 'snapshots')).length).toBe(4);
     expect(snapshotMs).toBeLessThan(performance.now() - renderStarted);
   }, 90_000);
+});
+
+describe('etoki render: Presentation', () => {
+  const twoBeats = join(import.meta.dirname, 'fixtures/two-beats/scripts/two-beats.yaml');
+  const out = join(work, 'two-beats');
+  const file = join(out, 'two-beats.html');
+
+  beforeAll(() => {
+    expect(etoki('render', twoBeats, '--out', out).status).toBe(0);
+  }, 60_000);
+
+  it('is one self-contained file with no external references', () => {
+    // Markup and styles only: the bundled code's own strings are not references the browser follows.
+    const html = readFileSync(file, 'utf8').replace(/(<script[^>]*>)[\s\S]*?<\/script>/g, '$1</script>');
+    expect(html).not.toMatch(/\b(src|href)\s*=/i);
+    expect(html).not.toMatch(/@import|url\((?!\s*["']?data:)/i);
+    expect(html).toContain('data:font/woff2;base64,');
+  });
+
+  it('loads without console errors and steps to the next Beat settled frame with the arrow key', async () => {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      const problems: string[] = [];
+      page.on('pageerror', (e) => problems.push(e.message));
+      page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
+      await page.goto(pathToFileURL(file).href);
+      const at = (beat: string, phase: string) =>
+        page.waitForFunction(([b, p]) => document.body.dataset.etokiBeat === b && document.body.dataset.etokiPhase === p, [beat, phase] as const);
+      const visibility = (id: string) => page.locator(`[data-etoki-id="${id}"]`).first().getAttribute('data-etoki-visibility');
+
+      await at('first', 'ready');
+      expect(await visibility('first-note')).toBe('hidden');
+      await page.keyboard.press('ArrowRight'); // play the first Beat
+      await page.keyboard.press('ArrowRight'); // skip to its settled frame
+      await at('first', 'settled');
+      expect(await visibility('first-note')).toBe('visible');
+      await page.keyboard.press('ArrowRight'); // the second Beat starts playing
+      await page.keyboard.press('ArrowRight');
+      await at('second', 'settled');
+      expect(await visibility('second-note')).toBe('visible');
+      await page.keyboard.press('ArrowLeft');
+      await at('first', 'settled');
+      expect(problems).toEqual([]);
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
 });
