@@ -13,7 +13,7 @@ const USAGE = `Usage:
   etoki render <script.yaml> [--out <folder>] [--no-captions]
 
 Commands:
-  render   Write the video and subtitles into one folder per Script (default <project>/out/<script>).`;
+  render   Write the video, Chapter clips and posters, subtitles and timeline.json into one folder per Script (default <project>/out/<script>).`;
 
 async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;

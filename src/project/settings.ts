@@ -1,19 +1,22 @@
 import { z } from 'zod';
 
+const colour = (fallback: string) =>
+  z.string().regex(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, { error: 'expected a hex colour such as "#2457d6"' }).default(fallback);
+
 /** Colours and font of every frame. */
 export const ThemeSchema = z
   .object({
-    background: z.string().default('#ffffff'),
+    background: colour('#ffffff'),
     /** Main colour for text and outlines. */
-    ink: z.string().default('#1f2a44'),
+    ink: colour('#1f2a44'),
     /** Fill of cards and boxes. */
-    surface: z.string().default('#eef2f8'),
+    surface: colour('#eef2f8'),
     /** Emphasis colour. */
-    accent: z.string().default('#2457d6'),
+    accent: colour('#2457d6'),
     /** Caption text colour. */
-    caption: z.string().default('#1f2a44'),
+    caption: colour('#1f2a44'),
     /** Font family; Inter is embedded, any other must be installed where frames are rasterised. */
-    font: z.string().default('Inter'),
+    font: z.string().min(1).regex(/^[^"<>&;{}]+$/, { error: 'expected a font family name' }).default('Inter'),
   })
   .strict();
 
