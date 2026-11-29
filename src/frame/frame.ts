@@ -90,7 +90,7 @@ export function elementBoxes(scene: Scene, stage: Stage, time: number): Map<stri
 }
 
 /** Draw every instance, applying visibility and qualifying element ids. */
-function drawStage(scene: Scene, stage: Stage, time: number, boxes: Map<string, Box>): DisplayNode[] {
+export function drawStage(scene: Scene, stage: Stage, time: number, boxes: Map<string, Box>): DisplayNode[] {
   const area = stageArea(scene.output);
   return stage.instances.map((inst) => {
     const declared = new Set(inst.elements.map((e) => e.id));

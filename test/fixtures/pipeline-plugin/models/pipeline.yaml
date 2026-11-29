@@ -1,0 +1,18 @@
+type: pipeline/pipeline
+stages:
+  - { id: camera, label: Camera, rate: 60, latency: 5 }
+  - { id: router, label: Frame router, rate: 60, latency: 1 }
+  - { id: detector, label: Detector, rate: 20, latency: 14, gpu: true }
+  - { id: tracker, label: Tracker, rate: 10, latency: 8, gpu: true }
+  - { id: anonymizer, label: Anonymizer, rate: 10, latency: 6, gpu: true }
+  - { id: compositor, label: Compositor, rate: 60, latency: 2 }
+  - { id: display, label: Display, rate: 60, latency: 1 }
+connections:
+  - { from: camera, to: router, rate: 60 }
+  - { from: router, to: detector, rate: 20 }
+  - { from: router, to: tracker, rate: 10 }
+  - { from: router, to: anonymizer, rate: 10 }
+  - { from: detector, to: compositor, rate: 20 }
+  - { from: tracker, to: compositor, rate: 10 }
+  - { from: anonymizer, to: compositor, rate: 10 }
+  - { from: compositor, to: display, rate: 60 }

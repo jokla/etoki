@@ -1,0 +1,4 @@
+# Tiny project for tests: the example pipeline Plugin, by local path.
+etoki: 1
+plugins:
+  - ../../../examples/pipeline-plugin

@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { excalidrawSnapshot } from '../frame/excalidraw.ts';
 import { snapshotPoints } from '../frame/snapshots.ts';
 import { toVtt } from '../captions/vtt.ts';
 import { buildPresentation } from '../presentation/html.ts';
@@ -36,7 +37,7 @@ export interface SnapshotReport {
 }
 
 /**
- * Export Snapshots (SVG and PNG, in `<outDir>/snapshots/`) without rendering video.
+ * Export Snapshots (SVG, PNG and Excalidraw, in `<outDir>/snapshots/`) without rendering video.
  * With `names`, only those; an unknown name throws a ProjectError listing the valid ones.
  * Snapshots are drawn without captions.
  */
@@ -71,7 +72,10 @@ async function writeSnapshots(session: RenderSession, project: Project, outDir: 
       const pngFile = join(dir, `${point.name}.png`);
       writeFileSync(svgFile, stills[i]!.svg);
       writeFileSync(pngFile, stills[i]!.png);
-      files.push(svgFile, pngFile);
+      // The Excalidraw file is built from the display list at the same settled time (ADR 0001).
+      const excalidrawFile = join(dir, `${point.name}.excalidraw`);
+      writeFileSync(excalidrawFile, excalidrawSnapshot(project.scene, point.time, project.components));
+      files.push(svgFile, pngFile, excalidrawFile);
     });
   }
   return { outDir, files, names: chosen.map((p) => p.name), renderMs: performance.now() - started };

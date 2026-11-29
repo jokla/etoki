@@ -6,7 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] Seam A: the diagram shows every stage of a fixture Pipeline Model with its labels and GPU badges
-- [ ] Seam A: the latency bar's value equals the latency derived from the Model, and `reveal` grows it over its transition
-- [ ] Seam A: adding a stage to the Model adds it to the diagram and changes the derived latency
-- [ ] The Plugin ships Director notes describing its Model and Components
+- [x] Seam A: the diagram shows every stage of a fixture Pipeline Model with its labels and GPU badges
+- [x] Seam A: the latency bar's value equals the latency derived from the Model, and `reveal` grows it over its transition
+- [x] Seam A: adding a stage to the Model adds it to the diagram and changes the derived latency
+- [x] The Plugin ships Director notes describing its Model and Components

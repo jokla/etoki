@@ -1,0 +1,21 @@
+etoki: 1
+title: Pipeline
+models:
+  pipeline: ../models/pipeline.yaml
+stage:
+  - id: diagram
+    component: pipeline/diagram
+    params: { reserve: 300 }
+    model: pipeline
+    visible: true
+  - id: latency
+    component: pipeline/latency-bar
+    params: { align: bottom }
+    model: pipeline
+    visible: true
+chapters:
+  - id: main
+    beats:
+      - id: total
+        say: A frame takes {latency reveal 1s} a while.
+        snapshot: overview

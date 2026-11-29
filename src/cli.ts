@@ -25,7 +25,7 @@ const USAGE = `Usage:
 Commands:
   check    List every problem in the project (Script, Models, Cues, layout); exit non-zero if any.
   render   Check the project, then write the video, Chapter clips and posters, Presentation, Snapshots, subtitles and timeline.json into one folder per Script (default <project>/out/<script>).
-  snapshot Export only the Snapshots (SVG and PNG), all or the named ones; --every-beat adds the settled frame of every Beat, named after the Beat.
+  snapshot Export only the Snapshots (SVG, PNG and Excalidraw), all or the named ones; --every-beat adds the settled frame of every Beat, named after the Beat.
   preview  Serve the Presentation at http://127.0.0.1:<port>/ and reload it when the Script, a Model or a Plugin is saved; problems are shown in the page and here.
   schema   Print the JSON Schema of a Script.
   notes    Print what a project offers a Script author: Cue actions, Components and their params, Model types and every Plugin's Director notes.`;
