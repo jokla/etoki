@@ -4,3 +4,15 @@ export { parseNarration, CueSyntaxError, type ParsedCue, type ParsedNarration } 
 export { readingSpeedTimer, type WordTimer, type WordTiming } from './timing/word-timer.ts';
 export { compileTimeline, type Timeline, type TimedChapter, type TimedBeat, type TimedCue } from './timing/compile.ts';
 export { toVtt } from './captions/vtt.ts';
+export { captions, type Caption } from './captions/vtt.ts';
+export { loadProject, type Project, type LoadOptions } from './project/load.ts';
+export { ProjectError } from './project/problems.ts';
+export { ProjectSettingsSchema, type ProjectSettings, type Theme, type OutputSettings } from './project/settings.ts';
+export type { DisplayNode, Rect, Ellipse, Line, Text, Group, Box, Paint } from './display/list.ts';
+export { toSvg, bounds, wrapText, textWidth } from './display/list.ts';
+export { defineComponent, type Component, type ComponentRegistry, type DrawContext, type ElementDecl } from './components/component.ts';
+export { coreComponents } from './components/core.ts';
+export { resolveStage, type Stage, type StageResult } from './stage/stage.ts';
+export type { ElementState, Visibility } from './stage/state.ts';
+export { frameRenderer, type FrameFunction, type FrameOptions } from './frame/frame.ts';
+export { captionBand, stageArea, frameCount, CAPTION_BAND, type Scene } from './frame/scene.ts';

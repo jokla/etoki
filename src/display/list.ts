@@ -1,0 +1,219 @@
+/**
+ * The display list: the only thing Components return. A small tree of drawing
+ * primitives in stage coordinates (pixels of the frame). It serialises to SVG for
+ * frames and Snapshots, and later to Excalidraw elements, so every Component is
+ * exportable without knowing about either format.
+ */
+
+/** Style shared by every primitive. Colours are CSS colour strings. */
+export interface Paint {
+  fill?: string;
+  stroke?: string;
+  strokeWidth?: number;
+  /** Dash pattern in pixels, e.g. [14, 10]. */
+  dash?: number[];
+  /** 0..1, multiplied with every ancestor's opacity. */
+  opacity?: number;
+}
+
+interface Base extends Paint {
+  /**
+   * Readable Etoki id (an instance id or an element id the Component exposes).
+   * Nodes with an id are addressable by Cues and carry their state as data attributes.
+   */
+  id?: string;
+}
+
+export interface Rect extends Base {
+  kind: 'rect';
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** Corner radius. */
+  radius?: number;
+}
+
+export interface Ellipse extends Base {
+  kind: 'ellipse';
+  cx: number;
+  cy: number;
+  rx: number;
+  ry: number;
+}
+
+/** A straight line or polyline; set `arrow` for an arrowhead at the last point. */
+export interface Line extends Base {
+  kind: 'line';
+  points: [number, number][];
+  arrow?: 'end' | 'both';
+}
+
+export interface Text extends Base {
+  kind: 'text';
+  /** Anchor point; `y` is the baseline of the first line. */
+  x: number;
+  y: number;
+  /** One entry per line. */
+  lines: string[];
+  fontSize: number;
+  fontWeight?: 400 | 600;
+  /** Line height in pixels; defaults to 1.25 × fontSize. */
+  lineHeight?: number;
+  align?: 'start' | 'middle' | 'end';
+}
+
+export interface Group extends Base {
+  kind: 'group';
+  children: DisplayNode[];
+  /** Applied as translate, then scale about the origin. */
+  transform?: { x?: number; y?: number; scale?: number };
+}
+
+export type DisplayNode = Rect | Ellipse | Line | Text | Group;
+
+/** Axis-aligned box in stage coordinates. */
+export interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Average advance width of Inter as a fraction of the font size. Text is measured
+ * by this estimate (not by a font engine) so layout is identical in Node and every browser.
+ */
+const AVERAGE_ADVANCE = 0.55;
+
+export function textWidth(text: string, fontSize: number, fontWeight: 400 | 600 = 400): number {
+  return text.length * fontSize * AVERAGE_ADVANCE * (fontWeight === 600 ? 1.04 : 1);
+}
+
+/** Break text into lines no wider than `maxWidth`, at spaces. */
+export function wrapText(text: string, maxWidth: number, fontSize: number, fontWeight: 400 | 600 = 400): string[] {
+  const lines: string[] = [];
+  let current = '';
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const candidate = current === '' ? word : `${current} ${word}`;
+    if (current !== '' && textWidth(candidate, fontSize, fontWeight) > maxWidth) {
+      lines.push(current);
+      current = word;
+    } else {
+      current = candidate;
+    }
+  }
+  if (current !== '') lines.push(current);
+  return lines;
+}
+
+/** Bounding box of a node in its parent's coordinates (stroke ignored), or undefined if empty. */
+export function bounds(node: DisplayNode): Box | undefined {
+  switch (node.kind) {
+    case 'rect':
+      return { x: node.x, y: node.y, width: node.width, height: node.height };
+    case 'ellipse':
+      return { x: node.cx - node.rx, y: node.cy - node.ry, width: 2 * node.rx, height: 2 * node.ry };
+    case 'line': {
+      const xs = node.points.map((p) => p[0]);
+      const ys = node.points.map((p) => p[1]);
+      if (xs.length === 0) return undefined;
+      const x = Math.min(...xs);
+      const y = Math.min(...ys);
+      return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+    }
+    case 'text': {
+      const lineHeight = node.lineHeight ?? node.fontSize * 1.25;
+      const width = Math.max(0, ...node.lines.map((l) => textWidth(l, node.fontSize, node.fontWeight)));
+      const align = node.align ?? 'start';
+      const x = align === 'middle' ? node.x - width / 2 : align === 'end' ? node.x - width : node.x;
+      // Ascent of about 0.8 em above the first baseline, descent of about 0.25 em below the last.
+      const top = node.y - node.fontSize * 0.8;
+      const height = node.fontSize * 1.05 + lineHeight * (node.lines.length - 1);
+      return { x, y: top, width, height };
+    }
+    case 'group': {
+      const boxes = node.children.map(bounds).filter((b): b is Box => b !== undefined);
+      if (boxes.length === 0) return undefined;
+      const x0 = Math.min(...boxes.map((b) => b.x));
+      const y0 = Math.min(...boxes.map((b) => b.y));
+      const x1 = Math.max(...boxes.map((b) => b.x + b.width));
+      const y1 = Math.max(...boxes.map((b) => b.y + b.height));
+      const t = node.transform ?? {};
+      const s = t.scale ?? 1;
+      return { x: (t.x ?? 0) + x0 * s, y: (t.y ?? 0) + y0 * s, width: (x1 - x0) * s, height: (y1 - y0) * s };
+    }
+  }
+}
+
+/** Extra attributes written onto an addressable node, keyed by Etoki id (e.g. its state). */
+export type Annotate = (id: string) => Record<string, string> | undefined;
+
+/**
+ * Serialise a display list to SVG markup (no surrounding <svg>). Numbers are written
+ * with fixed precision so output is byte-identical across platforms.
+ */
+export function toSvg(node: DisplayNode, annotate?: Annotate): string {
+  return write(node, annotate);
+}
+
+function write(node: DisplayNode, annotate: Annotate | undefined): string {
+  const attrs = paintAttrs(node);
+  if (node.id !== undefined) {
+    attrs.unshift(['data-etoki-id', node.id]);
+    for (const [key, value] of Object.entries(annotate?.(node.id) ?? {})) attrs.push([key, value]);
+  }
+  switch (node.kind) {
+    case 'rect':
+      return tag('rect', [['x', num(node.x)], ['y', num(node.y)], ['width', num(node.width)], ['height', num(node.height)], ...(node.radius ? [['rx', num(node.radius)] as Attr] : []), ...attrs]);
+    case 'ellipse':
+      return tag('ellipse', [['cx', num(node.cx)], ['cy', num(node.cy)], ['rx', num(node.rx)], ['ry', num(node.ry)], ...attrs]);
+    case 'line': {
+      const marker: Attr[] = node.arrow ? [['marker-end', 'url(#etoki-arrow)'], ...(node.arrow === 'both' ? [['marker-start', 'url(#etoki-arrow)'] as Attr] : [])] : [];
+      const fill: Attr[] = node.fill === undefined ? [['fill', 'none']] : [];
+      return tag('polyline', [['points', node.points.map(([x, y]) => `${num(x)},${num(y)}`).join(' ')], ...fill, ...marker, ...attrs]);
+    }
+    case 'text': {
+      const lineHeight = node.lineHeight ?? node.fontSize * 1.25;
+      const anchor = node.align ?? 'start';
+      const head: Attr[] = [['x', num(node.x)], ['y', num(node.y)], ['font-size', num(node.fontSize)], ...(node.fontWeight === 600 ? [['font-weight', '600'] as Attr] : []), ...(anchor !== 'start' ? [['text-anchor', anchor] as Attr] : []), ...attrs];
+      const body = node.lines.length === 1 ? escape(node.lines[0]!) : node.lines.map((line, i) => `<tspan x="${num(node.x)}" dy="${i === 0 ? 0 : num(lineHeight)}">${escape(line)}</tspan>`).join('');
+      return `<text${attrString(head)}>${body}</text>`;
+    }
+    case 'group': {
+      const t = node.transform;
+      const transform: Attr[] = t && (t.x || t.y || (t.scale !== undefined && t.scale !== 1)) ? [['transform', `translate(${num(t.x ?? 0)} ${num(t.y ?? 0)})${t.scale !== undefined && t.scale !== 1 ? ` scale(${num(t.scale)})` : ''}`]] : [];
+      return `<g${attrString([...transform, ...attrs])}>${node.children.map((c) => write(c, annotate)).join('')}</g>`;
+    }
+  }
+}
+
+type Attr = [string, string];
+
+function paintAttrs(p: Paint): Attr[] {
+  const attrs: Attr[] = [];
+  if (p.fill !== undefined) attrs.push(['fill', p.fill]);
+  if (p.stroke !== undefined) attrs.push(['stroke', p.stroke]);
+  if (p.strokeWidth !== undefined) attrs.push(['stroke-width', num(p.strokeWidth)]);
+  if (p.dash !== undefined && p.dash.length > 0) attrs.push(['stroke-dasharray', p.dash.map(num).join(' ')]);
+  if (p.opacity !== undefined && p.opacity !== 1) attrs.push(['opacity', num(p.opacity)]);
+  return attrs;
+}
+
+function tag(name: string, attrs: Attr[]): string {
+  return `<${name}${attrString(attrs)}/>`;
+}
+
+function attrString(attrs: Attr[]): string {
+  return attrs.map(([k, v]) => ` ${k}="${escape(v)}"`).join('');
+}
+
+/** Four decimals, trailing zeros dropped: stable and compact. */
+export function num(n: number): string {
+  // Snap values that would print as "-0" to zero.
+  return (Math.abs(n) < 0.00005 ? 0 : n).toFixed(4).replace(/\.?0+$/, '');
+}
+
+export function escape(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}

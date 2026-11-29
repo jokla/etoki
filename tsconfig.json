@@ -12,5 +12,5 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["src", "test", "spike", "vitest.config.ts"]
+  "include": ["src", "test", "spike", "scripts", "vitest.config.ts"]
 }

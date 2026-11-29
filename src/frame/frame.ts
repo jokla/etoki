@@ -1,0 +1,122 @@
+import { captions as captionList, type Caption } from '../captions/vtt.ts';
+import type { ComponentRegistry } from '../components/component.ts';
+import { coreComponents } from '../components/core.ts';
+import { bounds, escape, num, toSvg, wrapText, type Box, type DisplayNode } from '../display/list.ts';
+import { ProjectError } from '../project/problems.ts';
+import { resolveStage, type Stage } from '../stage/stage.ts';
+import { captionBand, stageArea, type Scene } from './scene.ts';
+
+export interface FrameOptions {
+  /** Draw the caption text (default true). The band is reserved either way. */
+  captions?: boolean;
+  /** `@font-face` rules to embed (fonts as data URIs), built once per render. */
+  fontFaceCss?: string;
+}
+
+/** Draws the frame at `time` seconds as a complete SVG document. */
+export type FrameFunction = (time: number, options?: FrameOptions) => string;
+
+const CAPTION_FONT = 44;
+const CAPTION_LINE = 56;
+
+/**
+ * Seam A. Prepare a Scene once (resolve the stage, split captions) and return the pure
+ * frame function: same Scene, time and options give the same SVG, in Node or a browser.
+ *
+ * Every addressable element is drawn with `data-etoki-id` (its canonical id),
+ * `data-etoki-visibility` (hidden | showing | visible | hiding) and `data-etoki-box`
+ * ("x y width height" in frame pixels). The caption band is the group with
+ * `data-etoki-role="caption-band"`.
+ *
+ * Throws ProjectError if the stage does not resolve (loadProject reports this earlier).
+ */
+export function frameRenderer(scene: Scene, registry: ComponentRegistry = coreComponents): FrameFunction {
+  const resolved = resolveStage(scene, registry);
+  if (!resolved.ok) throw new ProjectError(resolved.problems);
+  const stage = resolved.stage;
+  const captions = captionList(scene.timeline);
+  const { width, height } = scene.output;
+
+  return (time, options = {}) => {
+    const drawCaptions = options.captions ?? true;
+    const boxes = new Map<string, Box>();
+    const nodes = drawStage(scene, stage, time, boxes);
+    const annotate = (key: string) => {
+      const state = stage.stateAt(key, time);
+      const box = boxes.get(key);
+      return {
+        'data-etoki-visibility': state.visibility,
+        ...(box !== undefined ? { 'data-etoki-box': `${num(box.x)} ${num(box.y)} ${num(box.width)} ${num(box.height)}` } : {}),
+      };
+    };
+    const body = nodes.map((n) => toSvg(n, annotate)).join('');
+    const band = captionBandSvg(scene, drawCaptions ? captionAt(captions, time) : undefined);
+    const style = options.fontFaceCss ? `<style>${options.fontFaceCss}</style>` : '';
+    return (
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${escape(scene.theme.font)}, sans-serif">` +
+      style +
+      `<defs><marker id="etoki-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker></defs>` +
+      `<rect width="${width}" height="${height}" fill="${escape(scene.theme.background)}"/>` +
+      body +
+      band +
+      `</svg>`
+    );
+  };
+}
+
+/** Draw every instance, applying visibility and qualifying element ids. */
+function drawStage(scene: Scene, stage: Stage, time: number, boxes: Map<string, Box>): DisplayNode[] {
+  const area = stageArea(scene.output);
+  return stage.instances.map((inst) => {
+    const declared = new Set(inst.elements.map((e) => e.id));
+    const drawn = inst.component.draw({
+      id: inst.id,
+      params: inst.params,
+      model: inst.model,
+      area,
+      state: (elementId) => stage.stateAt(elementId === undefined ? inst.id : `${inst.id}.${elementId}`, time),
+      time,
+      theme: scene.theme,
+    });
+    const qualify = (node: DisplayNode): DisplayNode => {
+      let out = node;
+      if (node.id !== undefined && declared.has(node.id)) {
+        const key = `${inst.id}.${node.id}`;
+        out = { ...node, id: key, opacity: (node.opacity ?? 1) * stage.stateAt(key, time).opacity };
+        const box = bounds(node);
+        if (box !== undefined) boxes.set(key, box);
+      } else if (node.id !== undefined) {
+        // Ids a Component did not declare are not addressable; drop them so ids stay meaningful.
+        const { id: _undeclared, ...rest } = node;
+        out = rest as DisplayNode;
+      }
+      return out.kind === 'group' ? { ...out, children: out.children.map(qualify) } : out;
+    };
+    const content = qualify(drawn);
+    const box = bounds(content);
+    if (box !== undefined) boxes.set(inst.id, box);
+    return { kind: 'group', id: inst.id, opacity: stage.stateAt(inst.id, time).opacity, children: [content] };
+  });
+}
+
+/** The caption on screen at `time`: from its first word until the next caption starts or its Beat's narration ends. */
+function captionAt(captions: readonly Caption[], time: number): Caption | undefined {
+  for (let i = 0; i < captions.length; i++) {
+    const c = captions[i]!;
+    const next = captions[i + 1];
+    const until = next !== undefined && next.beatId === c.beatId ? next.start : c.end;
+    if (time >= c.start && time < until) return c;
+  }
+  return undefined;
+}
+
+function captionBandSvg(scene: Scene, caption: Caption | undefined): string {
+  const band = captionBand(scene.output);
+  const attrs = `data-etoki-role="caption-band" data-etoki-box="${band.x} ${band.y} ${band.width} ${band.height}"`;
+  if (caption === undefined) return `<g ${attrs}/>`;
+  const lines = wrapText(caption.text, band.width * 0.8, CAPTION_FONT);
+  const centre = band.y + band.height / 2;
+  const firstBaseline = centre - ((lines.length - 1) * CAPTION_LINE) / 2 + CAPTION_FONT * 0.35;
+  const text: DisplayNode = { kind: 'text', x: band.width / 2, y: firstBaseline, lines, fontSize: CAPTION_FONT, lineHeight: CAPTION_LINE, align: 'middle', fill: scene.theme.caption };
+  return `<g ${attrs}>${toSvg(text)}</g>`;
+}

@@ -6,9 +6,9 @@
 
 **Status:** ready-for-agent
 
-- [ ] Seam A: a test asserts that before the Cue the callout is hidden and after it (once the transition ends) it is visible, by querying the SVG for the element's Etoki id and state data attributes
-- [ ] Seam A: the caption band shows the current caption text at the bottom and the callout lays out above it
-- [ ] Seam B harness: a test runs the CLI on a tiny fixture project in headless Chromium and checks the MP4 exists with the expected duration and frame count (read back with Mediabunny) and the VTT matches the narration
-- [ ] Seam B: two renders of the same project are byte-identical
-- [ ] The CLI runs from its bundled form without TypeScript stripping
-- [ ] Rendering is faster than real time at 1920×1080, 30 fps
+- [x] Seam A: a test asserts that before the Cue the callout is hidden and after it (once the transition ends) it is visible, by querying the SVG for the element's Etoki id and state data attributes
+- [x] Seam A: the caption band shows the current caption text at the bottom and the callout lays out above it
+- [x] Seam B harness: a test runs the CLI on a tiny fixture project in headless Chromium and checks the MP4 exists with the expected duration and frame count (read back with Mediabunny) and the VTT matches the narration
+- [x] Seam B: two renders of the same project are byte-identical
+- [x] The CLI runs from its bundled form without TypeScript stripping
+- [x] Rendering is faster than real time at 1920×1080, 30 fps

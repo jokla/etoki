@@ -1,0 +1,55 @@
+import type { z } from 'zod';
+import type { Box, DisplayNode } from '../display/list.ts';
+import type { Theme } from '../project/settings.ts';
+import type { ElementState } from '../stage/state.ts';
+
+/** An element inside a Component instance that Cues can address, and the actions it supports. */
+export interface ElementDecl {
+  /** Bare id, unique within the instance (e.g. a Model's stage id). */
+  id: string;
+  actions: readonly string[];
+}
+
+/** What a Component is given to draw one frame. */
+export interface DrawContext<P> {
+  /** The stage instance id. */
+  id: string;
+  params: P;
+  /** The Model the instance draws, as loaded (undefined if it draws none). */
+  model: unknown;
+  /** The area the Component lays out in; always above the caption band. */
+  area: Box;
+  /** State of the whole instance (`state()`) or of one of its elements (`state("detector")`). */
+  state(elementId?: string): ElementState;
+  /** Seconds from the start of the video. */
+  time: number;
+  theme: Theme;
+}
+
+/**
+ * A Component: a pure function of parameters, Model, element states and time that
+ * returns a display list. It never emits SVG itself.
+ *
+ * The engine wraps what `draw` returns in a group carrying the instance id and applies
+ * visibility (appear/hide) to the instance and to every node whose `id` is a declared
+ * element, so Components only draw; they read `state()` for anything else (emphasis).
+ */
+export interface Component<P = unknown> {
+  /** Core type ("callout") or Plugin type ("plugin-name/type"). */
+  type: string;
+  /** Validates and defaults the stage instance's `params`. */
+  params: z.ZodType<P>;
+  /** Cue actions the whole instance supports. */
+  actions: readonly string[];
+  /** Addressable elements inside an instance. */
+  elements?(input: { params: P; model: unknown }): ElementDecl[];
+  draw(context: DrawContext<P>): DisplayNode;
+}
+
+/** Components by type. */
+export type ComponentRegistry = ReadonlyMap<string, Component<any>>;
+
+/** Identity helper that keeps a Component's params type checked. */
+export function defineComponent<P>(component: Component<P>): Component<P> {
+  return component;
+}

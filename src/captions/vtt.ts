@@ -1,22 +1,40 @@
 import type { Timeline } from '../timing/compile.ts';
 import type { WordTiming } from '../timing/word-timer.ts';
 
-export interface VttOptions {
+export interface CaptionOptions {
   /** Longest caption, in characters (two lines of about 42). */
   maxChars?: number;
 }
 
-/** Write WebVTT subtitles from a Timeline: one caption per sentence, split when too long. */
-export function toVtt(timeline: Timeline, { maxChars = 84 }: VttOptions = {}): string {
-  const blocks: string[] = ['WEBVTT', ''];
+/** One caption: a sentence (or part of a long one) and when it is spoken. */
+export interface Caption {
+  text: string;
+  start: number;
+  end: number;
+  beatId: string;
+}
+
+/**
+ * Split every Beat's narration into captions: one per sentence, split when too long.
+ * The VTT file and the in-frame caption band both use this, so they always agree.
+ */
+export function captions(timeline: Timeline, { maxChars = 84 }: CaptionOptions = {}): Caption[] {
+  const result: Caption[] = [];
   for (const chapter of timeline.chapters) {
     for (const beat of chapter.beats) {
       for (const group of groupWords(beat.words, maxChars)) {
-        const first = group[0]!;
-        const last = group[group.length - 1]!;
-        blocks.push(`${stamp(first.start)} --> ${stamp(last.end)}`, group.map((w) => w.text).join(' '), '');
+        result.push({ text: group.map((w) => w.text).join(' '), start: group[0]!.start, end: group[group.length - 1]!.end, beatId: beat.id });
       }
     }
+  }
+  return result;
+}
+
+/** Write WebVTT subtitles from a Timeline. */
+export function toVtt(timeline: Timeline, options: CaptionOptions = {}): string {
+  const blocks: string[] = ['WEBVTT', ''];
+  for (const caption of captions(timeline, options)) {
+    blocks.push(`${stamp(caption.start)} --> ${stamp(caption.end)}`, caption.text, '');
   }
   return blocks.join('\n');
 }

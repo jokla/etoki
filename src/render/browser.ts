@@ -1,0 +1,56 @@
+import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { chromium, type Browser, type Page } from 'playwright';
+import type { Scene } from '../frame/scene.ts';
+import { interFontFaceCss } from './fonts.ts';
+import type { VideoRequest, VideoResult } from './page.ts';
+
+/** One open render page in Etoki's pinned headless Chromium. Reuse it for every output of a render. */
+export interface RenderSession {
+  /** Encode [from, to) seconds of the Scene as an MP4. */
+  video(scene: Scene, range: { from: number; to: number; captions: boolean }): Promise<{ bytes: Uint8Array; frames: number; renderMs: number }>;
+  close(): Promise<void>;
+}
+
+/**
+ * Start the pinned browser on a page holding the bundled frame function and Mediabunny.
+ * The page is served from 127.0.0.1 because WebCodecs needs a secure context.
+ * `pageScript` is the bundled `dist/page.js`, which sits next to the bundled CLI.
+ */
+export async function openRenderSession(pageScript = readFileSync(new URL('./page.js', import.meta.url), 'utf8')): Promise<RenderSession> {
+  const html = `<!doctype html><meta charset="utf-8"><script>${pageScript.replace(/<\/script/gi, '<\\/script')}</script>`;
+  const server = createServer((_req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(html);
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  let browser: Browser | undefined;
+  try {
+    browser = await chromium.launch();
+    const page: Page = await browser.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`);
+    await page.waitForFunction(() => typeof window.etoki?.renderVideo === 'function').catch(() => {
+      throw new Error(`the render page did not start${errors.length > 0 ? `: ${errors.join('; ')}` : ''}`);
+    });
+    const fontFaceCss = interFontFaceCss();
+    const opened = browser;
+    return {
+      async video(scene, range) {
+        const request: VideoRequest = { scene, ...range, fontFaceCss };
+        const result: VideoResult = await page.evaluate((r) => window.etoki.renderVideo(r), request);
+        return { bytes: Buffer.from(result.base64, 'base64'), frames: result.frames, renderMs: result.renderMs };
+      },
+      async close() {
+        await opened.close();
+        server.close();
+      },
+    };
+  } catch (error) {
+    await browser?.close();
+    server.close();
+    throw error;
+  }
+}

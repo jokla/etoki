@@ -1,0 +1,37 @@
+import type { Box } from '../display/list.ts';
+import type { OutputSettings, Theme } from '../project/settings.ts';
+import type { StageInstance } from '../script/schema.ts';
+import type { Timeline } from '../timing/compile.ts';
+
+/**
+ * Everything needed to draw any frame of one Script, as plain JSON: the loaded project
+ * reduced to what the frame function reads. The renderer and the Presentation ship it
+ * into the browser as is; the Components themselves are code and come from a registry.
+ */
+export interface Scene {
+  output: OutputSettings;
+  theme: Theme;
+  timeline: Timeline;
+  stage: StageInstance[];
+  /** Loaded Model data by the name the Script gives it. */
+  models: Record<string, unknown>;
+}
+
+/** Share of the frame height reserved for captions at the bottom, in every version. */
+export const CAPTION_BAND = 0.15;
+
+/** The caption band, in stage coordinates. */
+export function captionBand(output: OutputSettings): Box {
+  const height = Math.round(output.height * CAPTION_BAND);
+  return { x: 0, y: output.height - height, width: output.width, height };
+}
+
+/** Where Components lay out: the whole frame above the caption band. */
+export function stageArea(output: OutputSettings): Box {
+  return { x: 0, y: 0, width: output.width, height: output.height - captionBand(output).height };
+}
+
+/** Frames needed to show [from, to) at `fps`: rounded up, so a Beat's hold is never cut short. */
+export function frameCount(from: number, to: number, fps: number): number {
+  return Math.max(1, Math.ceil((to - from) * fps - 1e-6));
+}

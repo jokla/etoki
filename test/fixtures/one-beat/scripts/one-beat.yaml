@@ -1,0 +1,15 @@
+etoki: 1
+title: One Beat
+stage:
+  - id: note
+    component: callout
+    params:
+      text: Frames arrive sixty times a second.
+timing:
+  wordsPerMinute: 150
+  hold: 1s
+chapters:
+  - id: intro
+    beats:
+      - id: hello
+        say: A {note appear} callout appears on cue.
