@@ -15,7 +15,7 @@ const USAGE = `Usage:
 
 Commands:
   check    List every problem in the project (Script, Models, Cues, layout); exit non-zero if any.
-  render   Check the project, then write the video and subtitles into one folder per Script (default <project>/out/<script>).`;
+  render   Check the project, then write the video, Chapter clips and posters, subtitles and timeline.json into one folder per Script (default <project>/out/<script>).`;
 
 async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;

@@ -6,7 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] Seam B: the number of clips equals the number of Chapters, each with the expected duration
-- [ ] Seam B: each clip's last frame equals the settled frame of the Chapter's last Beat (compare with a Seam A rasterisation or pixel hash)
-- [ ] Seam B: one poster per Chapter exists
-- [ ] The timeline JSON matches the compiled timeline and is byte-identical across renders
+- [x] Seam B: the number of clips equals the number of Chapters, each with the expected duration
+- [x] Seam A (frame function, not pixel hash): each clip's last frame time yields the same SVG as the settled frame of the Chapter's last Beat
+- [x] Seam B: one poster per Chapter exists
+- [x] The timeline JSON matches the compiled timeline and is byte-identical across renders

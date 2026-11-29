@@ -3,10 +3,11 @@
  * Slow compared with Seam A (a browser launch per render), so kept to a few tests.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ALL_FORMATS, BufferSource, Input } from 'mediabunny';
+import { loadProject } from '../src/project/load.ts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const repo = join(import.meta.dirname, '..');
@@ -96,5 +97,77 @@ describe('etoki render', () => {
     const result = etoki('render', join(work, 'missing.yaml'));
     expect(result.status).not.toBe(0);
     expect(result.stderr).toMatch(/missing\.yaml/);
+  });
+
+  it('renders at the resolution and frame rate in project settings', async () => {
+    const dir = join(work, 'custom');
+    cpSync(join(import.meta.dirname, 'fixtures/one-beat'), dir, { recursive: true });
+    writeFileSync(join(dir, 'etoki.yaml'), 'etoki: 1\noutput:\n  width: 640\n  height: 360\n  fps: 10\n');
+    const result = etoki('render', join(dir, 'scripts/one-beat.yaml'), '--out', join(dir, 'out'));
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    const video = await readVideo(join(dir, 'out/one-beat.mp4'));
+    // 2.84 s at 10 fps rounds up to 29 frames.
+    expect(video).toMatchObject({ frames: 29, width: 640, height: 360 });
+  }, 60_000);
+
+  it('renders a silent version with --no-captions, same length, different pixels, same VTT', async () => {
+    const silent = join(work, 'silent');
+    expect(etoki('render', oneBeat, '--out', silent, '--no-captions').status).toBe(0);
+    const video = await readVideo(join(silent, 'one-beat.mp4'));
+    expect(video.frames).toBe(86);
+    expect(readFileSync(join(silent, 'one-beat.mp4')).equals(readFileSync(join(first, 'one-beat.mp4')))).toBe(false);
+  }, 60_000);
+
+  it('exits non-zero and names the setting when project settings are invalid', () => {
+    const dir = join(work, 'bad');
+    cpSync(join(import.meta.dirname, 'fixtures/one-beat'), dir, { recursive: true });
+    writeFileSync(join(dir, 'etoki.yaml'), 'etoki: 1\ntheme:\n  accent: banana\n');
+    const result = etoki('render', join(dir, 'scripts/one-beat.yaml'));
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toMatch(/etoki\.yaml: theme\.accent/);
+  });
+});
+
+describe('etoki render: Chapter clips, posters and timeline.json', () => {
+  const twoChapters = join(import.meta.dirname, 'fixtures/two-chapters/scripts/two-chapters.yaml');
+  const first = join(work, 'chapters-first');
+  const second = join(work, 'chapters-second');
+  const names = ['01-intro', '02-wrap-up'];
+
+  beforeAll(() => {
+    expect(etoki('render', twoChapters, '--out', first).status).toBe(0);
+    expect(etoki('render', twoChapters, '--out', second).status).toBe(0);
+  }, 120_000);
+
+  it('writes one clip per Chapter, numbered and named by id, each as long as its Chapter', async () => {
+    const project = loadProject(twoChapters);
+    expect(readdirSync(first).filter((f) => f.endsWith('.mp4') && f !== 'two-chapters.mp4').sort()).toEqual(names.map((n) => `${n}.mp4`));
+    for (const [i, name] of names.entries()) {
+      const chapter = project.timeline.chapters[i]!;
+      const clip = await readVideo(join(first, `${name}.mp4`));
+      expect(clip.frames).toBe(Math.ceil((chapter.end - chapter.start) * 30 - 1e-6));
+      expect(clip.duration).toBeCloseTo(clip.frames / 30, 3);
+    }
+  });
+
+  it('writes one PNG poster per Chapter', () => {
+    for (const name of names) {
+      const png = readFileSync(join(first, `${name}.png`));
+      expect([...png.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+      expect(png.readUInt32BE(16)).toBe(1920);
+      expect(png.readUInt32BE(20)).toBe(1080);
+    }
+  });
+
+  it('writes timeline.json matching the compiled timeline', () => {
+    const written = JSON.parse(readFileSync(join(first, 'timeline.json'), 'utf8'));
+    expect(written).toEqual(JSON.parse(JSON.stringify(loadProject(twoChapters).timeline)));
+  });
+
+  it('writes byte-identical clips, posters and timeline.json on a second render', () => {
+    for (const file of [...names.flatMap((n) => [`${n}.mp4`, `${n}.png`]), 'timeline.json']) {
+      expect(readFileSync(join(second, file)).equals(readFileSync(join(first, file))), file).toBe(true);
+    }
   });
 });
