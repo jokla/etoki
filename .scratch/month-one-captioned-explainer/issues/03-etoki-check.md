@@ -6,7 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] Each problem type above has a Seam A or loader-level test with a fixture that triggers it and asserts the message
-- [ ] A project with several problems lists all of them in one run
-- [ ] Seam B: `etoki check` exits 0 on a valid project and non-zero with the expected messages on a broken one
-- [ ] `etoki render` refuses to render a project that fails the check and prints the same messages
+- [x] Each problem type above has a Seam A or loader-level test with a fixture that triggers it and asserts the message
+- [x] A project with several problems lists all of them in one run
+- [x] Seam B: `etoki check` exits 0 on a valid project and non-zero with the expected messages on a broken one
+- [x] `etoki render` refuses to render a project that fails the check and prints the same messages

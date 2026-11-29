@@ -33,6 +33,34 @@ beforeAll(() => {
 
 afterAll(() => rmSync(work, { recursive: true, force: true }));
 
+const broken = join(import.meta.dirname, 'fixtures/broken/scripts/broken.yaml');
+
+describe('etoki check', () => {
+  it('exits 0 on a valid project', () => {
+    const result = etoki('check', oneBeat);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toMatch(/no problems/i);
+  });
+
+  it('lists every problem of a broken project with its location and exits non-zero', () => {
+    const result = etoki('check', broken);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('The project has 3 problems');
+    expect(result.stderr).toContain('no element "detector" on the stage (ids: note)');
+    expect(result.stderr).toContain('"note" does not support "pulse"');
+    expect(result.stderr).toContain('outside the Beat');
+    expect(result.stderr).toContain('broken.yaml');
+  });
+
+  it('makes etoki render refuse a project that fails the check, with the same messages', () => {
+    const check = etoki('check', broken);
+    const render = etoki('render', broken, '--out', join(work, 'refused'));
+    expect(render.status).not.toBe(0);
+    expect(render.stderr).toBe(check.stderr);
+    expect(render.stdout).toBe('');
+  });
+});
+
 describe('etoki render', () => {
   const first = join(work, 'first');
   const second = join(work, 'second');
