@@ -72,8 +72,42 @@ async function rasterise(svg: string, ctx: CanvasRenderingContext2D, width: numb
   }
 }
 
+export interface StillsRequest {
+  scene: Scene;
+  /** Settled-frame times, one still each. */
+  times: number[];
+  captions: boolean;
+  fontFaceCss: string;
+}
+
+export interface StillsResult {
+  /** Per requested time: the self-contained SVG and the same frame as a base64 PNG. */
+  stills: { svg: string; png: string }[];
+}
+
+async function renderStills(request: StillsRequest): Promise<StillsResult> {
+  const { width, height } = request.scene.output;
+  const frame = frameRenderer(request.scene);
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d')!;
+  const stills: StillsResult['stills'] = [];
+  for (const time of request.times) {
+    const svg = frame(time, { captions: request.captions, fontFaceCss: request.fontFaceCss });
+    await rasterise(svg, ctx, width, height);
+    const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG encoding failed'))), 'image/png'));
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    stills.push({ svg, png: btoa(binary) });
+  }
+  return { stills };
+}
+
 export interface EtokiPage {
   renderVideo: typeof renderVideo;
+  renderStills: typeof renderStills;
 }
 
 declare global {
@@ -81,4 +115,4 @@ declare global {
     etoki: EtokiPage;
   }
 }
-window.etoki = { renderVideo };
+window.etoki = { renderVideo, renderStills };

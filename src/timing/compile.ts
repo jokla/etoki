@@ -49,6 +49,17 @@ export interface Timeline {
  * Pure and deterministic: the same Script and timer give the same Timeline.
  */
 export function compileTimeline(script: Script, timer?: WordTimer, source = 'Script'): Timeline {
+  const { timeline, problems } = compileTimelineLoose(script, timer);
+  if (problems.length > 0) throw new ScriptError(source, problems);
+  return timeline;
+}
+
+/**
+ * Like compileTimeline, but reports the problems instead of throwing, with a timeline
+ * that leaves out what could not be placed (a Cue outside its Beat, a Beat whose
+ * narration does not parse), so later checks can still run and report theirs too.
+ */
+export function compileTimelineLoose(script: Script, timer?: WordTimer): { timeline: Timeline; problems: string[] } {
   const wordTimer = timer ?? readingSpeedTimer({ wordsPerMinute: script.timing.wordsPerMinute });
   const defaultHold = parseDuration(script.timing.hold);
   const problems: string[] = [];
@@ -116,6 +127,5 @@ export function compileTimeline(script: Script, timer?: WordTimer, source = 'Scr
     chapters.push({ id: chapter.id, ...(chapter.title !== undefined ? { title: chapter.title } : {}), start: chapterStart, end: clock, beats });
   }
 
-  if (problems.length > 0) throw new ScriptError(source, problems);
-  return { title: script.title, duration: clock, chapters };
+  return { timeline: { title: script.title, duration: clock, chapters }, problems };
 }

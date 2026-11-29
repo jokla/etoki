@@ -6,6 +6,6 @@
 
 **Status:** ready-for-agent
 
-- [ ] Seam B: the Presentation is a single file with no external references
-- [ ] Seam B: opened in headless Chromium, it loads without console errors; pressing the next-Beat key advances to the next Beat's settled frame (checked via the frame's state attributes)
+- [x] Seam B: the Presentation is a single file with no external references
+- [x] Seam B: opened in headless Chromium, it loads without console errors; pressing the next-Beat key advances to the next Beat's settled frame (checked via the frame's state attributes)
 - [ ] Back, Chapter jump, notes and caption toggle work when checked by hand in Chrome and Firefox (recorded in the ticket's comments)
