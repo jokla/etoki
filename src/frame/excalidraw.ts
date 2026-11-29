@@ -1,5 +1,5 @@
 import type { ComponentRegistry } from '../components/component.ts';
-import { coreComponents } from '../components/core.ts';
+import { sceneComponents } from '../plugins/plugin.ts';
 import { bounds, type DisplayNode, type Group, type Text } from '../display/list.ts';
 import { ProjectError } from '../project/problems.ts';
 import { resolveStage } from '../stage/stage.ts';
@@ -31,7 +31,7 @@ interface Shape {
  * groups become Excalidraw groups. Coordinates are stage coordinates (the camera is not applied).
  * Output is deterministic: seeds are hashed from ids and there are no timestamps.
  */
-export function excalidrawSnapshot(scene: Scene, time: number, registry: ComponentRegistry = coreComponents): string {
+export function excalidrawSnapshot(scene: Scene, time: number, registry: ComponentRegistry = sceneComponents(scene.plugins)): string {
   const resolved = resolveStage(scene, registry);
   if (!resolved.ok) throw new ProjectError(resolved.problems);
   const nodes = drawStage(scene, resolved.stage, time, new Map());
