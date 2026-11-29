@@ -11,7 +11,6 @@ import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import { loadProject } from '../src/project/load.ts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { loadProject } from '../src/project/load.ts';
 
 const repo = join(import.meta.dirname, '..');
 const cli = join(repo, 'dist/etoki.mjs');
