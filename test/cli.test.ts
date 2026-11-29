@@ -15,6 +15,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 const repo = join(import.meta.dirname, '..');
 const cli = join(repo, 'dist/etoki.mjs');
 const oneBeat = join(import.meta.dirname, 'fixtures/one-beat/scripts/one-beat.yaml');
+const graph = join(import.meta.dirname, 'fixtures/graph/scripts/graph.yaml');
 const work = mkdtempSync(join(tmpdir(), 'etoki-cli-'));
 
 /** Run the bundled CLI with plain Node: no TypeScript stripping involved. */
@@ -287,5 +288,19 @@ describe('etoki render: Presentation', () => {
     } finally {
       await browser.close();
     }
+  }, 60_000);
+});
+
+describe('etoki render with a graph diagram', () => {
+  it('renders a laid-out graph with Cue actions in the browser, as long as the Script', async () => {
+    const out = join(work, 'graph');
+    const result = etoki('render', graph, '--out', out);
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    // As long as the compiled timeline, rounded up to whole frames at 30 fps.
+    const { duration } = loadProject(graph).timeline;
+    const video = await readVideo(join(out, 'graph.mp4'));
+    expect(video.frames).toBe(Math.ceil(duration * 30 - 1e-6));
+    expect(video.duration).toBeCloseTo(video.frames / 30, 3);
   }, 60_000);
 });

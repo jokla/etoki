@@ -22,6 +22,11 @@ interface Base extends Paint {
    * Nodes with an id are addressable by Cues and carry their state as data attributes.
    */
   id?: string;
+  /**
+   * What an unaddressable node is for (e.g. "flow-token"), written as `data-etoki-role`
+   * so tests and exporters can find it. Not a Cue target.
+   */
+  role?: string;
 }
 
 export interface Rect extends Base {
@@ -146,6 +151,36 @@ export function bounds(node: DisplayNode): Box | undefined {
   }
 }
 
+/**
+ * Mix two colours: `t` = 0 gives `from`, 1 gives `to`. Six-digit hex colours are blended;
+ * any other CSS colour switches over halfway.
+ */
+export function mixColour(from: string, to: string, t: number): string {
+  const hex = /^#[0-9a-f]{6}$/i;
+  if (!hex.test(from) || !hex.test(to)) return t < 0.5 ? from : to;
+  if (t <= 0) return from;
+  if (t >= 1) return to;
+  const channel = (c: string, i: number) => parseInt(c.slice(1 + 2 * i, 3 + 2 * i), 16);
+  const mixed = [0, 1, 2].map((i) => Math.round(channel(from, i) + (channel(to, i) - channel(from, i)) * t));
+  return `#${mixed.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** The point `fraction` (0..1) of the way along a polyline, by length. */
+export function pointAlong(points: readonly [number, number][], fraction: number): [number, number] {
+  const lengths = points.slice(1).map((p, i) => Math.hypot(p[0] - points[i]![0], p[1] - points[i]![1]));
+  let remaining = Math.min(1, Math.max(0, fraction)) * lengths.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < lengths.length; i++) {
+    const length = lengths[i]!;
+    if (remaining <= length && length > 0) {
+      const [x0, y0] = points[i]!;
+      const [x1, y1] = points[i + 1]!;
+      return [x0 + ((x1 - x0) * remaining) / length, y0 + ((y1 - y0) * remaining) / length];
+    }
+    remaining -= length;
+  }
+  return points[points.length - 1]!;
+}
+
 /** Extra attributes written onto an addressable node, keyed by Etoki id (e.g. its state). */
 export type Annotate = (id: string) => Record<string, string> | undefined;
 
@@ -159,6 +194,7 @@ export function toSvg(node: DisplayNode, annotate?: Annotate): string {
 
 function write(node: DisplayNode, annotate: Annotate | undefined): string {
   const attrs = paintAttrs(node);
+  if (node.role !== undefined) attrs.unshift(['data-etoki-role', node.role]);
   if (node.id !== undefined) {
     attrs.unshift(['data-etoki-id', node.id]);
     for (const [key, value] of Object.entries(annotate?.(node.id) ?? {})) attrs.push([key, value]);

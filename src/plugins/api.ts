@@ -8,7 +8,7 @@ import type { PluginDefinition } from './plugin.ts';
 export { z } from 'zod';
 export { defineComponent, type Component, type DrawContext, type ElementDecl } from '../components/component.ts';
 export { bounds, textWidth, wrapText, type Box, type DisplayNode } from '../display/list.ts';
-export { DEFAULT_TRANSITION, ease, transitionLength, type ElementState, type ResolvedCue } from '../stage/state.ts';
+export { DEFAULT_TRANSITION, ease, seenOpacity, transitionLength, type ElementState, type ResolvedCue } from '../stage/state.ts';
 export type { Theme } from '../project/settings.ts';
 export type { ModelType, PluginDefinition } from './plugin.ts';
 
