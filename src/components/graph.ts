@@ -5,13 +5,21 @@ import { Id } from '../script/schema.ts';
 import { seenOpacity } from '../stage/state.ts';
 import { defineComponent, type ElementDecl } from './component.ts';
 
-const NodeSchema = z.object({ id: Id, label: z.string().min(1).optional() }).strict();
+const NodeSchema = z
+  .object({
+    id: Id,
+    label: z.string().min(1).optional(),
+    /** A smaller second line inside the box, e.g. "60 fps · 1 ms". */
+    note: z.string().min(1).optional(),
+  })
+  .strict();
 const ConnectionSchema = z
   .object({
     /** Defaults to "from-to". */
     id: Id.optional(),
     from: Id,
     to: Id,
+    /** Written on the connection; the layout keeps room for it so no other arrow crosses it. */
     label: z.string().min(1).optional(),
   })
   .strict();
@@ -62,6 +70,9 @@ export const GRAPH_ACTIONS = {
 } as const;
 
 const FONT = 40;
+const NOTE_FONT = 28;
+const LABEL_FONT = 24;
+const LABEL_PAD = 10;
 const PAD_X = 40;
 const NODE_HEIGHT = 120;
 const MARGIN = 48;
@@ -73,12 +84,15 @@ const TOKEN = 14;
 interface LaidOutNode {
   id: string;
   label: string;
+  note?: string;
   box: Box;
 }
 interface LaidOutConnection {
   id: string;
   label?: string;
   points: [number, number][];
+  /** Centre of the label, when there is one. */
+  labelAt?: [number, number];
 }
 interface Layout {
   /** How much the layout was shrunk to fit its area (1 = drawn at full size). */
@@ -107,18 +121,28 @@ function layout(data: GraphData, direction: 'right' | 'down', area: Box): Layout
   g.setDefaultEdgeLabel(() => ({}));
   for (const n of data.nodes) {
     const label = n.label ?? n.id;
-    g.setNode(n.id, { width: Math.round(textWidth(label, FONT, 600) + 2 * PAD_X), height: NODE_HEIGHT });
+    const width = Math.max(textWidth(label, FONT, 600), n.note === undefined ? 0 : textWidth(n.note, NOTE_FONT));
+    g.setNode(n.id, { width: Math.round(width + 2 * PAD_X), height: NODE_HEIGHT });
   }
-  for (const c of data.connections) g.setEdge(c.from, c.to, {}, connectionId(c));
+  for (const c of data.connections) {
+    // A labelled connection gets a label box in the layout, so dagre routes other arrows round it.
+    const label = c.label === undefined ? {} : { width: Math.round(textWidth(c.label, LABEL_FONT) + 2 * LABEL_PAD), height: Math.round(LABEL_FONT * 1.5), labelpos: 'c' };
+    g.setEdge(c.from, c.to, label, connectionId(c));
+  }
   dagre.layout(g);
 
   const raw = data.nodes.map((n) => {
     const { x, y, width, height } = g.node(n.id) as { x: number; y: number; width: number; height: number };
-    return { id: n.id, label: n.label ?? n.id, box: { x: x - width / 2, y: y - height / 2, width, height } };
+    return { id: n.id, label: n.label ?? n.id, ...(n.note !== undefined ? { note: n.note } : {}), box: { x: x - width / 2, y: y - height / 2, width, height } };
   });
   const rawConnections = data.connections.map((c) => {
-    const edge = g.edge({ v: c.from, w: c.to, name: connectionId(c) }) as { points: { x: number; y: number }[] };
-    return { id: connectionId(c), label: c.label, points: edge.points.map((p) => [p.x, p.y] as [number, number]) };
+    const edge = g.edge({ v: c.from, w: c.to, name: connectionId(c) }) as { points: { x: number; y: number }[]; x?: number; y?: number };
+    return {
+      id: connectionId(c),
+      label: c.label,
+      points: edge.points.map((p) => [p.x, p.y] as [number, number]),
+      ...(c.label !== undefined && edge.x !== undefined && edge.y !== undefined ? { labelAt: [edge.x, edge.y] as [number, number] } : {}),
+    };
   });
 
   const xs = [...raw.flatMap((n) => [n.box.x, n.box.x + n.box.width]), ...rawConnections.flatMap((c) => c.points.map((p) => p[0]))];
@@ -135,7 +159,11 @@ function layout(data: GraphData, direction: 'right' | 'down', area: Box): Layout
   return {
     scale,
     nodes: raw.map((n) => ({ ...n, box: { x: px(n.box.x), y: py(n.box.y), width: n.box.width * scale, height: n.box.height * scale } })),
-    connections: rawConnections.map((c) => ({ ...c, points: c.points.map(([x, y]) => [px(x), py(y)] as [number, number]) })),
+    connections: rawConnections.map((c) => ({
+      ...c,
+      points: c.points.map(([x, y]) => [px(x), py(y)] as [number, number]),
+      ...(c.labelAt !== undefined ? { labelAt: [px(c.labelAt[0]), py(c.labelAt[1])] as [number, number] } : {}),
+    })),
   };
 }
 
@@ -173,7 +201,25 @@ export const graph = defineComponent<GraphParams>({
     for (const c of connections) {
       const s = state(c.id);
       const emphasis = Math.max(s.highlight, s.pulse);
-      children.push({ kind: 'line', id: c.id, points: c.points, arrow: 'end', stroke: mixColour(theme.ink, theme.accent, emphasis), strokeWidth: (4 + 4 * emphasis) * scale });
+      const line: DisplayNode = { kind: 'line', points: c.points, arrow: 'end', stroke: mixColour(theme.ink, theme.accent, emphasis), strokeWidth: (4 + 4 * emphasis) * scale };
+      if (c.label === undefined || c.labelAt === undefined) {
+        children.push({ ...line, id: c.id });
+      } else {
+        // The label sits on its own arrow, on a patch of background that interrupts the line.
+        const font = LABEL_FONT * scale;
+        const w = textWidth(c.label, font) + 2 * LABEL_PAD * scale;
+        const h = font * 1.5;
+        const [lx, ly] = c.labelAt;
+        children.push({
+          kind: 'group',
+          id: c.id,
+          children: [
+            line,
+            { kind: 'rect', x: lx - w / 2, y: ly - h / 2, width: w, height: h, radius: h / 2, fill: theme.background },
+            { kind: 'text', x: lx, y: ly + font * 0.35, lines: [c.label], fontSize: font, align: 'middle', fill: mixColour(theme.ink, theme.accent, emphasis) },
+          ],
+        });
+      }
       if (s.flow !== undefined) {
         const [cx, cy] = pointAlong(c.points, s.flow);
         tokens.push({ kind: 'ellipse', role: 'flow-token', cx, cy, rx: TOKEN * scale, ry: TOKEN * scale, fill: theme.accent, opacity: seenOpacity(s) });
@@ -193,7 +239,12 @@ export const graph = defineComponent<GraphParams>({
         ...(s.pulse > 0 ? { transform: { x: cx - grow * cx, y: cy - grow * cy, scale: grow } } : {}),
         children: [
           { kind: 'rect', x, y, width, height, radius: 16 * scale, fill: theme.surface, stroke: mixColour(theme.ink, theme.accent, s.highlight), strokeWidth: (4 + 4 * s.highlight) * scale },
-          { kind: 'text', x: x + width / 2, y: y + height / 2 + font * 0.35, lines: [n.label], fontSize: font, fontWeight: 600, align: 'middle', fill: theme.ink },
+          ...(n.note === undefined
+            ? [{ kind: 'text', x: x + width / 2, y: y + height / 2 + font * 0.35, lines: [n.label], fontSize: font, fontWeight: 600, align: 'middle', fill: theme.ink } satisfies DisplayNode]
+            : [
+                { kind: 'text', x: x + width / 2, y: y + height * 0.45, lines: [n.label], fontSize: font, fontWeight: 600, align: 'middle', fill: theme.ink } satisfies DisplayNode,
+                { kind: 'text', x: x + width / 2, y: y + height * 0.45 + 38 * scale, lines: [n.note], fontSize: NOTE_FONT * scale, align: 'middle', fill: mixColour(theme.ink, theme.surface, 0.25) } satisfies DisplayNode,
+              ]),
         ],
       });
     }

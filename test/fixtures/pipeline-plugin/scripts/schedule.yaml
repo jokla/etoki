@@ -1,0 +1,19 @@
+etoki: 1
+title: Schedule
+models:
+  pipeline: ../models/pipeline.yaml
+stage:
+  - id: schedule
+    component: pipeline/schedule
+    model: pipeline
+    visible: true
+chapters:
+  - id: main
+    beats:
+      - id: first-frame
+        say: Frame zero goes to the detector {schedule play 0ms..16.7ms} right away.
+        snapshot: frame-zero
+      - id: idle-frame
+        say: The last frames get no model at all. {schedule play 66.7ms..100ms 0.8s}
+        hold: 1s
+        snapshot: schedule-cycle

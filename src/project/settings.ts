@@ -13,6 +13,8 @@ export const ThemeSchema = z
     surface: colour('#eef2f8'),
     /** Emphasis colour. */
     accent: colour('#2457d6'),
+    /** Colour of things that are wrong, such as overlapping work on a timeline. */
+    warning: colour('#d1452c'),
     /** Caption text colour. */
     caption: colour('#1f2a44'),
     /** Font family; Inter is embedded, any other must be installed where frames are rasterised. */

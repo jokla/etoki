@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Example Plugin: a Pipeline Model (stages, rates, latencies, GPU use) drawn as a diagram and a latency bar.",
+  "description": "Example Plugin: a Pipeline Model (stages, rates, latencies, GPU use, schedule) drawn as a diagram, a latency bar and a simulated schedule cycle.",
   "etoki": {
     "plugin": "plugin.ts",
     "notes": "DIRECTOR.md"

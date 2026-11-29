@@ -16,3 +16,11 @@ connections:
   - { from: tracker, to: compositor, rate: 10 }
   - { from: anonymizer, to: compositor, rate: 10 }
   - { from: compositor, to: display, rate: 60 }
+schedule:
+  cycle: 100
+  frameRate: 60
+  models:
+    - { model: detector, offset: 0 }
+    - { model: tracker, offset: 1 }
+    - { model: anonymizer, offset: 2 }
+timeScale: 60

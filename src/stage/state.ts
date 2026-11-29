@@ -92,8 +92,8 @@ function foldLevel(initial: number, changes: readonly LevelChange[], time: numbe
 
 /**
  * The core Cue action vocabulary. `foldState` carries out appear, hide, highlight, dim,
- * pulse and flow, the camera carries out focus; reveal and play are reserved for the
- * Components that will use them. A Plugin adds its own actions, and its Components carry
+ * pulse and flow, the camera carries out focus; Components that use reveal and play
+ * (the timeline's play) carry them out from `DrawContext.cues`. A Plugin adds its own actions, and its Components carry
  * them out by reading `DrawContext.cues`.
  */
 export const CORE_ACTIONS: readonly string[] = ['appear', 'hide', 'highlight', 'dim', 'pulse', 'flow', 'focus', 'reveal', 'play'];

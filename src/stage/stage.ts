@@ -121,6 +121,12 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry): StageRe
           problems.push(`${where}: "${key}" does not support "${cue.action}" (it supports: ${actions.join(', ')})`);
           continue;
         }
+        const inst = instances.find((x) => key === x.id || key.startsWith(`${x.id}.`))!;
+        const wrong = inst.component.checkCue?.({ element: key === inst.id ? undefined : key.slice(inst.id.length + 1), action: cue.action, args: cue.args });
+        if (wrong !== undefined) {
+          problems.push(`${where}: ${wrong}`);
+          continue;
+        }
         if (cue.action === 'focus') {
           cameraCues.push({ key, action: cue.action, args: cue.args, time: cue.time });
           continue;

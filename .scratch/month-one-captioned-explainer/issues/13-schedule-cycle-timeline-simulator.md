@@ -6,7 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] Seam A: for a fixture schedule, frame 0 is assigned to the expected model, starting at 0 ms and lasting that model's latency; an unassigned frame shows as idle
-- [ ] Seam A: a schedule that makes GPU work overlap is shown visibly as an overlap
-- [ ] Seam A: during `play 0ms..16.7ms` the now line moves from 0 to 16.7 ms on the timeline's clock
-- [ ] Changing a model's rate in the Model changes the blocks without touching the Script
+- [x] Seam A: for a fixture schedule, frame 0 is assigned to the expected model, starting at 0 ms and lasting that model's latency; an unassigned frame shows as idle
+- [x] Seam A: a schedule that makes GPU work overlap is shown visibly as an overlap
+- [x] Seam A: during `play 0ms..16.7ms` the now line moves from 0 to 16.7 ms on the timeline's clock
+- [x] Changing a model's rate in the Model changes the blocks without touching the Script

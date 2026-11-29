@@ -31,12 +31,40 @@ export type Connection = z.infer<typeof ConnectionSchema>;
 
 export const connectionId = (c: Connection): string => c.id ?? `${c.from}-${c.to}`;
 
-/** The Pipeline Model. Ticket 13 adds the schedule fields here. */
+const ScheduledModelSchema = z
+  .object({
+    /** The id of a GPU stage (an AI model). */
+    model: Id,
+    /** The first frame of the cycle the model gets (0 is the first). */
+    offset: z.number().int().min(0).default(0),
+    /** Frames from one of its frames to the next; defaults to the frame rate divided by the stage's rate. */
+    period: z.number().int().positive().optional(),
+  })
+  .strict();
+
+const ScheduleSchema = z
+  .object({
+    /** Length of one schedule cycle, in milliseconds. */
+    cycle: z.number().positive().default(100),
+    /** Frames per second arriving at the scheduler. */
+    frameRate: z.number().positive().default(60),
+    models: z.array(ScheduledModelSchema).default([]),
+  })
+  .strict();
+
+export type ScheduledModel = z.infer<typeof ScheduledModelSchema>;
+export type Schedule = z.infer<typeof ScheduleSchema>;
+
+/** The Pipeline Model: stages, connections and the schedule the frame router follows. */
 export const PipelineModel = z
   .object({
     stages: z.array(StageSchema).min(1, 'a pipeline needs at least one stage'),
     connections: z.array(ConnectionSchema).default([]),
-    /** Slow-motion factor for animations: 2 plays at half speed. */
+    schedule: ScheduleSchema.optional(),
+    /**
+     * Seconds of video per second of the schedule's clock, for slow motion: 60 plays a
+     * 16.7 ms frame slot in one second.
+     */
     timeScale: z.number().positive().default(1),
   })
   .strict()
@@ -58,6 +86,11 @@ export const PipelineModel = z
       const id = connectionId(c);
       if (ids.has(id)) ctx.addIssue({ code: 'custom', path: ['connections', i], message: `connection id "${id}" is already used; give the connection its own "id"` });
       ids.add(id);
+    });
+    model.schedule?.models.forEach((m, i) => {
+      const stage = model.stages.find((s) => s.id === m.model);
+      if (stage === undefined) ctx.addIssue({ code: 'custom', path: ['schedule', 'models', i, 'model'], message: `no stage "${m.model}" (stages: ${[...stageIds].join(', ')})` });
+      else if (!stage.gpu) ctx.addIssue({ code: 'custom', path: ['schedule', 'models', i, 'model'], message: `stage "${m.model}" does not run on the GPU; only GPU stages (gpu: true) are scheduled` });
     });
     if (!broken && topological(model).length < model.stages.length) {
       ctx.addIssue({ code: 'custom', path: ['connections'], message: 'the connections form a cycle; a pipeline must have a start and an end' });

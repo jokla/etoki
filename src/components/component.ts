@@ -50,6 +50,12 @@ export interface Component<P = unknown> {
   actions: readonly string[];
   /** Addressable elements inside an instance. */
   elements?(input: { params: P; model: unknown }): ElementDecl[];
+  /**
+   * Checks the arguments of a Cue aimed at the instance (`element` undefined) or one of its
+   * elements, once its action is known to be supported. Returns what is wrong, written for
+   * the author, or undefined if the Cue is fine.
+   */
+  checkCue?(cue: { element: string | undefined; action: string; args: readonly string[] }): string | undefined;
   draw(context: DrawContext<P>): DisplayNode;
 }
 

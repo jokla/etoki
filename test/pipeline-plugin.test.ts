@@ -9,6 +9,7 @@ import { DOMParser } from 'linkedom';
 import { afterAll, describe, expect, it } from 'vitest';
 import { frameRenderer } from '../src/frame/frame.ts';
 import { loadProject } from '../src/project/load.ts';
+import { labelsCrossedByOtherArrows } from './support/labels.ts';
 
 const work = mkdtempSync(join(tmpdir(), 'etoki-pipeline-'));
 afterAll(() => rmSync(work, { recursive: true, force: true }));
@@ -53,6 +54,14 @@ describe('the pipeline diagram', () => {
   it('labels connections with their rates', () => {
     expect(el(doc, 'diagram.router-detector')!.textContent).toContain('20 fps');
     expect(el(doc, 'diagram.camera-router')!.textContent).toContain('60 fps');
+  });
+
+  it('keeps every label clear of the arrows: rates on connections, stage numbers inside their boxes', () => {
+    expect(labelsCrossedByOtherArrows(doc)).toEqual([]);
+    const stage = el(doc, 'diagram.compositor')!;
+    const rect = stage.querySelector('rect')!;
+    const numbers = [...stage.querySelectorAll('text')].find((t) => t.textContent!.includes('60 fps'))!;
+    expect(Number(numbers.getAttribute('y'))).toBeLessThan(Number(rect.getAttribute('y')) + Number(rect.getAttribute('height')));
   });
 });
 
@@ -110,7 +119,72 @@ describe('a Pipeline Model with problems', () => {
   });
 
   it('is reported when its connections form a cycle', () => {
-    expect(problems((m) => m + '  - { from: display, to: camera }\n')).toContainEqual(expect.stringMatching(/^models\/pipeline\.yaml: connections: .*cycle/));
+    expect(problems((m) => m.replace('schedule:\n', '  - { from: display, to: camera }\nschedule:\n'))).toContainEqual(expect.stringMatching(/^models\/pipeline\.yaml: connections: .*cycle/));
+  });
+});
+
+describe('the schedule timeline', () => {
+  const scheduleOf = (script: string) => script.replace(/pipeline\.yaml$/, 'schedule.yaml');
+  const box = (doc: Document, id: string) => el(doc, id)!.getAttribute('data-etoki-box')!.split(' ').map(Number) as [number, number, number, number];
+  const nowX = (doc: Document) => {
+    const [x, , w] = box(doc, 'schedule.now');
+    return x + w / 2;
+  };
+
+  it('starts frame 0 on the detector at 0 ms for the detector latency, and shows unassigned frames as idle', () => {
+    const doc = frameAt(scheduleOf(copy()), 0.1);
+    const [fx, , fw] = box(doc, 'schedule.frame-0');
+    const [dx, , dw] = box(doc, 'schedule.detector-0');
+    expect(dx).toBeCloseTo(fx, 3);
+    // A frame slot lasts 1000 / 60 ms; the detector takes 14 ms.
+    expect(dw / fw).toBeCloseTo(14 / (1000 / 60), 3);
+    expect(el(doc, 'schedule.frame-0')!.textContent).not.toContain('idle');
+    expect(el(doc, 'schedule.frame-4')!.textContent).toContain('idle');
+    expect(el(doc, 'schedule.frame-5')!.textContent).toContain('idle');
+    expect(el(doc, 'schedule.overlap-0')).toBeNull();
+  });
+
+  it('shows GPU work that overlaps in the warning colour', () => {
+    const doc = frameAt(scheduleOf(copy((m) => m.replace('{ model: tracker, offset: 1 }', '{ model: tracker, offset: 0 }'))), 0.1);
+    const overlap = el(doc, 'schedule.overlap-0')!;
+    expect(overlap.querySelector('rect')!.getAttribute('fill')).toBe('#d1452c');
+    // Detector and tracker both start at 0 ms; the tracker's 8 ms are the overlap.
+    const [ox, , ow] = box(doc, 'schedule.overlap-0');
+    const [, , tw] = box(doc, 'schedule.tracker-0');
+    expect(ox).toBeCloseTo(box(doc, 'schedule.frame-0')[0], 3);
+    expect(ow).toBeCloseTo(tw, 3);
+  });
+
+  it('moves the now line from 0 to 16.7 ms during {schedule play 0ms..16.7ms}', () => {
+    const script = scheduleOf(copy());
+    const start = loadProject(script).timeline.chapters[0]!.beats[0]!.cues[0]!.time;
+    const zero = box(frameAt(script, start), 'schedule.frame-0')[0];
+    const one = box(frameAt(script, start), 'schedule.frame-1')[0];
+    expect(nowX(frameAt(script, start))).toBeCloseTo(zero, 3);
+    // timeScale 60: 16.7 ms of the clock last about a second.
+    const middle = nowX(frameAt(script, start + 0.5));
+    expect(middle).toBeGreaterThan(zero + 1);
+    expect(middle).toBeLessThan(one);
+    const end = frameAt(script, start + 1.2);
+    expect(nowX(end)).toBeCloseTo(one, 0);
+    expect(el(end, 'schedule.now')!.textContent).toContain('16.7 ms');
+  });
+
+  it('changes its blocks when a model rate changes in the Model, with the Script untouched', () => {
+    const before = frameAt(scheduleOf(copy()), 0.1);
+    const after = frameAt(scheduleOf(copy((m) => m.replace('rate: 20, latency: 14', 'rate: 30, latency: 14'))), 0.1);
+    expect(['detector-0', 'detector-3'].map((id) => el(before, `schedule.${id}`) !== null)).toEqual([true, true]);
+    expect(el(before, 'schedule.detector-2')).toBeNull();
+    expect(['detector-0', 'detector-2', 'detector-4'].map((id) => el(after, `schedule.${id}`) !== null)).toEqual([true, true, true]);
+  });
+
+  it('is reported when the schedule names a stage that is not on the GPU', () => {
+    try {
+      loadProject(scheduleOf(copy((m) => m.replace('{ model: tracker, offset: 1 }', '{ model: camera, offset: 1 }'))));
+      expect.unreachable();
+    } catch (e) {
+      expect((e as { problems: string[] }).problems).toContainEqual(expect.stringMatching(/^models\/pipeline\.yaml: schedule\.models\.1\.model: .*GPU/));
+    }
   });
 });
 

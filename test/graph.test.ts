@@ -10,6 +10,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { frameRenderer } from '../src/frame/frame.ts';
 import { loadProject, type Project } from '../src/project/load.ts';
 import { ProjectError } from '../src/project/problems.ts';
+import { labelsCrossedByOtherArrows } from './support/labels.ts';
 
 const work = mkdtempSync(join(tmpdir(), 'etoki-graph-'));
 afterAll(() => rmSync(work, { recursive: true, force: true }));
@@ -102,6 +103,21 @@ chapters:
     for (const id of ['camera', 'router', 'display', 'camera-router', 'router-display']) expect(el(after, `flowchart.${id}`), id).not.toBeNull();
     expect(el(after, 'flowchart.archive')).not.toBeNull();
     expect(box(after, 'flowchart.camera')).not.toEqual(box(before, 'flowchart.camera'));
+  });
+
+  it('writes a connection label with its connection, clear of every other arrow', () => {
+    const doc = frames(project(graphScript('Nothing happens here.').replace('{ from: camera, to: router }', '{ from: camera, to: router, label: 60 fps }')))(0);
+    expect(el(doc, 'flowchart.camera-router')!.textContent).toContain('60 fps');
+    expect(el(doc, 'flowchart.router-display')!.textContent).not.toContain('60 fps');
+    expect(labelsCrossedByOtherArrows(doc)).toEqual([]);
+  });
+
+  it('writes a node note as a second line inside its box', () => {
+    const doc = frames(project(graphScript('Nothing happens here.').replace('{ id: router, label: Router }', '{ id: router, label: Router, note: 60 fps · 1 ms }')))(0);
+    expect(el(doc, 'flowchart.router')!.textContent).toBe('Router60 fps · 1 ms');
+    const [, y, , h] = box(doc, 'flowchart.router');
+    const note = [...el(doc, 'flowchart.router')!.querySelectorAll('text')].find((t) => t.textContent === '60 fps · 1 ms')!;
+    expect(Number(note.getAttribute('y'))).toBeLessThan(y + h);
   });
 
   it('reports a Model that is not a graph as a project problem', () => {

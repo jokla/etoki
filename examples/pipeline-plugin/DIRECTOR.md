@@ -8,9 +8,10 @@ Write a Model file that starts with `type: pipeline/pipeline`:
 
 - `stages`: each has `id`, optional `label` (defaults to the id), `rate` (frames per second the stage handles), `latency` (milliseconds one frame spends in it) and `gpu` (true if it runs on the GPU; default false).
 - `connections`: each has `from` and `to` (stage ids), optional `rate` (frames per second that travel along it) and optional `id` (defaults to `from-to`; needed only when two connections join the same stages).
-- `timeScale`: slow-motion factor, default 1 (2 means half speed). Reserved for the schedule simulator.
+- `schedule` (optional; needed by `pipeline/schedule`): `cycle` (milliseconds, default 100), `frameRate` (frames per second reaching the scheduler, default 60) and `models`, a list of `{ model, offset, period }`: `model` is the id of a GPU stage, `offset` the first frame of the cycle it gets (default 0), `period` the frames between its frames (default: `frameRate` divided by the stage's `rate`, so changing the rate changes the schedule). Leave `period` out unless the config states one.
+- `timeScale`: seconds of video per second of the schedule's clock, default 1. Set it so a `play` is watchable: 60 plays a 16.7 ms frame slot in one second.
 
-The graph must have no cycles. Do not write derived numbers into the Model: end-to-end latency is computed as the longest path, by summed stage latency, from a stage with no incoming connection to the end.
+The graph must have no cycles. Do not write derived numbers into the Model: end-to-end latency is computed as the longest path, by summed stage latency, from a stage with no incoming connection to the end. The schedule is simulated, never written out: frame `i` arrives at `i / frameRate`, goes to every model whose offset and period pick it, and keeps the GPU busy for that model's latency. Work is not queued, so two models on the GPU at once show as an overlap.
 
 ## Component `pipeline/diagram`
 
@@ -25,3 +26,12 @@ Draws the end-to-end latency as a bar of consecutive segments, one per stage on 
 
 - Cue `{latency reveal 1s}` grows the bar from empty; its optional duration sets how long it takes.
 - Parameter `align`: `centre` (default) or `bottom`, to share the stage with a diagram. Element `bar` also takes `reveal`.
+
+## Component `pipeline/schedule`
+
+One simulated schedule cycle, drawn with the core `timeline` Component: a `Frames` lane of frame slots (idle frames dashed, labelled "idle"), one lane per scheduled model with its work blocks (labelled with the latency), and a `GPU` lane where overlapping work shows in the warning colour. A "now" line marks the timeline's clock.
+
+- Cue `{schedule play 0ms..16.7ms}` moves the now line through that range of the clock, taking the range times `timeScale` (or the duration written after it: `{schedule play 0ms..100ms 3s}`). Keep a play inside its Beat so the settled frame shows where it ends.
+- Elements (all take `appear`, `hide`, `highlight`, `dim`, `pulse`, `focus`): lanes `frames`, `<model>-lane` (e.g. `detector-lane`) and `gpu`; frame slots `frame-0`, `frame-1`, ...; work blocks `<model>-<frame>` (e.g. `detector-0`); overlaps `overlap-0`, ... . The now line is `now` (`appear`, `hide`). The whole instance also takes `play`.
+- Ids differ from the diagram's stage ids on purpose, so `{detector pulse}` stays unambiguous with both on the stage.
+- Parameter `title`: heading over the lane labels, default "100 ms cycle".
