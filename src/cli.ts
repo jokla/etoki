@@ -7,10 +7,11 @@ import { relative } from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadProject } from './project/load.ts';
 import { ProjectError } from './project/problems.ts';
-import { renderProject } from './render/render.ts';
+import { renderProject, renderSnapshots } from './render/render.ts';
 
 const USAGE = `Usage:
   etoki render <script.yaml> [--out <folder>] [--no-captions]
+  etoki snapshot <script.yaml> [name...] [--out <folder>]
 
 Commands:
   render   Write the video, Chapter clips and posters, subtitles and timeline.json into one folder per Script (default <project>/out/<script>).`;
@@ -21,7 +22,7 @@ async function main(argv: string[]): Promise<number> {
     console.log(USAGE);
     return command === undefined ? 1 : 0;
   }
-  if (command !== 'render') {
+  if (command !== 'render' && command !== 'snapshot') {
     console.error(`Unknown command "${command}".\n\n${USAGE}`);
     return 1;
   }
@@ -32,6 +33,21 @@ async function main(argv: string[]): Promise<number> {
     allowNegative: true,
     options: { out: { type: 'string' }, captions: { type: 'boolean', default: true } },
   });
+  if (command === 'snapshot') {
+    if (positionals.length < 1) {
+      console.error(`etoki snapshot needs a Script file.\n\n${USAGE}`);
+      return 1;
+    }
+    const [scriptFile, ...names] = positionals;
+    const project = loadProject(scriptFile!);
+    const report = await renderSnapshots(project, { ...(values.out !== undefined ? { outDir: values.out } : {}), names });
+    console.log(`Exported ${report.names.length} Snapshot${report.names.length === 1 ? '' : 's'} of "${project.script.title}" in ${(report.renderMs / 1000).toFixed(2)} s`);
+    for (const file of report.files) {
+      const shown = relative(process.cwd(), file);
+      console.log(`  wrote ${shown.startsWith('..') ? file : shown}`);
+    }
+    return 0;
+  }
   if (positionals.length !== 1) {
     console.error(`etoki render needs exactly one Script file.\n\n${USAGE}`);
     return 1;

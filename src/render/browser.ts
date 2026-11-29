@@ -4,14 +4,14 @@ import type { AddressInfo } from 'node:net';
 import { chromium, type Browser, type Page } from 'playwright';
 import type { Scene } from '../frame/scene.ts';
 import { interFontFaceCss } from './fonts.ts';
-import type { PosterRequest, VideoRequest, VideoResult } from './page.ts';
+import type { StillsRequest, StillsResult, VideoRequest, VideoResult } from './page.ts';
 
 /** One open render page in Etoki's pinned headless Chromium. Reuse it for every output of a render. */
 export interface RenderSession {
   /** Encode [from, to) seconds of the Scene as an MP4. */
   video(scene: Scene, range: { from: number; to: number; captions: boolean }): Promise<{ bytes: Uint8Array; frames: number; renderMs: number }>;
-  /** One frame of the Scene at `time` seconds as a PNG. */
-  png(scene: Scene, frame: { time: number; captions: boolean }): Promise<Uint8Array>;
+  /** The frames at `times` as SVG (fonts embedded, no external references) and PNG. */
+  stills(scene: Scene, times: number[], options?: { captions?: boolean }): Promise<{ svg: string; png: Uint8Array }[]>;
   close(): Promise<void>;
 }
 
@@ -34,7 +34,7 @@ export async function openRenderSession(pageScript = readFileSync(new URL('./pag
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`);
-    await page.waitForFunction(() => typeof window.etoki?.renderVideo === 'function').catch(() => {
+    await page.waitForFunction(() => typeof window.etoki?.renderStills === 'function').catch(() => {
       throw new Error(`the render page did not start${errors.length > 0 ? `: ${errors.join('; ')}` : ''}`);
     });
     const fontFaceCss = interFontFaceCss();
@@ -45,9 +45,10 @@ export async function openRenderSession(pageScript = readFileSync(new URL('./pag
         const result: VideoResult = await page.evaluate((r) => window.etoki.renderVideo(r), request);
         return { bytes: Buffer.from(result.base64, 'base64'), frames: result.frames, renderMs: result.renderMs };
       },
-      async png(scene, frame) {
-        const request: PosterRequest = { scene, ...frame, fontFaceCss };
-        return Buffer.from(await page.evaluate((r) => window.etoki.renderPng(r), request), 'base64');
+      async stills(scene, times, options = {}) {
+        const request: StillsRequest = { scene, times, captions: options.captions ?? false, fontFaceCss };
+        const result: StillsResult = await page.evaluate((r) => window.etoki.renderStills(r), request);
+        return result.stills.map((s) => ({ svg: s.svg, png: Buffer.from(s.png, 'base64') }));
       },
       async close() {
         await opened.close();

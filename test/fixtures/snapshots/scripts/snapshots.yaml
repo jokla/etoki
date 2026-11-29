@@ -1,0 +1,25 @@
+etoki: 1
+title: Snapshots
+stage:
+  - id: first
+    component: callout
+    params:
+      text: First callout.
+  - id: second
+    component: callout
+    params:
+      text: Second callout.
+timing:
+  wordsPerMinute: 150
+  hold: 1s
+chapters:
+  - id: intro
+    beats:
+      - id: opening
+        say: A {first appear} callout appears.
+        snapshot: true
+      - id: closing
+        say: Then {second appear} another one does.
+        snapshot: both-shown
+      - id: unmarked
+        say: Nothing is exported here.
