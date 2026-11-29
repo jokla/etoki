@@ -13,6 +13,7 @@ export { toSvg, bounds, wrapText, textWidth, mixColour, pointAlong } from './dis
 export { defineComponent, type Component, type ComponentRegistry, type DrawContext, type ElementDecl } from './components/component.ts';
 export { coreComponents } from './components/core.ts';
 export { graph, graphData, GraphDataSchema, GRAPH_ACTIONS, type GraphData } from './components/graph.ts';
+export { latencyBar, latencyBarData, LatencyBarDataSchema, LATENCY_BAR_ACTIONS, type LatencyBarData } from './components/latency-bar.ts';
 export { resolveStage, WHOLE_STAGE, type Stage, type StageResult } from './stage/stage.ts';
 export { seenOpacity, DEFAULT_TRANSITION, type ElementState, type Visibility, type Emphasis } from './stage/state.ts';
 export { frameRenderer, type FrameFunction, type FrameOptions } from './frame/frame.ts';

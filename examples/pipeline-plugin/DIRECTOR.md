@@ -22,10 +22,10 @@ Draws every stage as a box with its label, its rate and latency, and a GPU badge
 
 ## Component `pipeline/latency-bar`
 
-Draws the end-to-end latency as a bar of consecutive segments, one per stage on the slowest path, with the total in milliseconds. The bar is empty until revealed.
+The end-to-end latency, drawn by the core `latency-bar` Component: one segment per stage on the slowest path, named by its label, with its milliseconds (GPU stages in the accent colour), and the total. Segments too narrow for their label get a leader label under the bar. The bar is empty until revealed.
 
-- Cue `{latency reveal 1s}` grows the bar from empty; its optional duration sets how long it takes.
-- Element `bar` also takes `reveal`. Below a diagram, give it the bottom of the stage: `area: { y: 0.68, height: 0.32 }`.
+- Cue `{latency reveal 1s}` grows the bar from empty; its optional duration sets how long it takes. Element `bar` also takes `reveal`.
+- Parameters: `title` (default "End-to-end latency") and `width` (fraction of its area, default 0.9). Below a diagram, give it the bottom of the stage: `area: { y: 0.68, height: 0.32 }`.
 
 ## Component `pipeline/schedule`
 

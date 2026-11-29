@@ -7,6 +7,7 @@ import { relative } from 'node:path';
 import { z } from 'zod';
 import type { Component } from '../components/component.ts';
 import { GRAPH_ACTIONS, GraphDataSchema } from '../components/graph.ts';
+import { LATENCY_BAR_ACTIONS, LatencyBarDataSchema } from '../components/latency-bar.ts';
 import { TIMELINE_ACTIONS, TimelineDataSchema } from '../components/timeline.ts';
 import { componentRegistry, pluginComponents } from '../plugins/plugin.ts';
 import { CORE_ACTIONS } from '../stage/state.ts';
@@ -54,6 +55,14 @@ const CORE_DETAILS: Record<string, () => string[]> = {
     'The graph (the Model, or nodes and connections in params):',
     '',
     ...json(GraphDataSchema),
+  ],
+  'latency-bar': () => [
+    'Draws a measured span as named segments laid end to end, with its total in milliseconds, from its Model or from `params.segments`. Every segment is labelled with its name and milliseconds: inside it when they fit, else under the bar on a leader line.',
+    `Cue \`{<instance> reveal 1.5s}\` grows the bar from empty (it is empty until revealed). Element: \`bar\` (${LATENCY_BAR_ACTIONS.bar.join(', ')}).`,
+    '',
+    'The segments (the Model, or `segments` in params):',
+    '',
+    ...json(LatencyBarDataSchema),
   ],
   timeline: () => [
     'Draws lanes of blocks over a clock (milliseconds) with a "now" line, from its Model.',

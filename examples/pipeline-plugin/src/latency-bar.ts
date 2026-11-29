@@ -1,53 +1,37 @@
-import { defineComponent, ease, textWidth, transitionLength, z, type DisplayNode } from 'etoki';
+import { defineComponent, latencyBar as coreLatencyBar, z, type LatencyBarData } from 'etoki';
 import { endToEndLatency, type Pipeline } from './model.ts';
 
 const Params = z
   .object({
-    width: z.number().min(0.1).max(1).default(0.8),
+    /** Bar width as a fraction of the instance's area. */
+    width: z.number().min(0.1).max(1).default(0.9),
+    /** Written before the total. */
+    title: z.string().min(1).default('End-to-end latency'),
   })
   .strict();
 
-const HEIGHT = 96;
+/** The slowest path of the Pipeline Model as the segments the core latency bar draws: stage names, latencies, GPU stages in the accent colour. */
+const segmentsOf = new WeakMap<object, LatencyBarData>();
+function asSegments(model: Pipeline): LatencyBarData {
+  let result = segmentsOf.get(model);
+  if (result === undefined) {
+    const { path } = endToEndLatency(model);
+    result = { segments: path.map((s) => ({ name: s.label ?? s.id, ms: s.latency, style: s.gpu ? ('accent' as const) : ('plain' as const) })) };
+    segmentsOf.set(model, result);
+  }
+  return result;
+}
 
 /**
- * The end-to-end latency derived from the Model, drawn as one segment per stage on the
- * slowest path. The `reveal` Cue grows the bar from empty.
+ * The end-to-end latency derived from the Model, drawn by the core latency bar: one
+ * segment per stage on the slowest path. The `reveal` Cue grows the bar from empty.
  */
 export const latencyBar = defineComponent<z.infer<typeof Params>>({
   type: 'latency-bar',
   params: Params,
-  actions: ['appear', 'hide', 'dim', 'focus', 'reveal'],
-  elements: () => [{ id: 'bar', actions: ['appear', 'hide', 'reveal'] }],
-  draw({ params, model, area, theme, cues, time }) {
-    const { total, path } = endToEndLatency(model as Pipeline);
-    const full = Math.round(area.width * params.width);
-    const x = Math.round(area.x + (area.width - full) / 2);
-    const y = Math.round(area.y + (area.height - HEIGHT) / 2);
-    const reveal = [...cues(), ...cues('bar')]
-      .filter((c) => c.action === 'reveal')
-      .sort((a, b) => a.time - b.time)
-      .at(-1);
-    const progress = reveal === undefined ? 0 : ease(Math.min(1, Math.max(0, (time - reveal.time) / transitionLength(reveal.args))));
-    const width = full * progress;
-
-    // The filled rect gives the bar a box even while it is empty.
-    const segments: DisplayNode[] = [{ kind: 'rect', x, y, width, height: HEIGHT, stroke: theme.ink, strokeWidth: 3 }];
-    let at = 0;
-    for (const stage of path) {
-      const w = total === 0 ? 0 : (stage.latency / total) * width;
-      if (w > 0) {
-        segments.push({ kind: 'rect', x: x + at, y, width: w, height: HEIGHT, fill: stage.gpu ? theme.accent : theme.surface, stroke: theme.ink, strokeWidth: 3 });
-        if (w > textWidth(stage.id, 28) + 24) segments.push({ kind: 'text', x: x + at + w / 2, y: y + HEIGHT / 2 + 10, lines: [stage.id], fontSize: 28, align: 'middle', fill: stage.gpu ? theme.surface : theme.ink });
-      }
-      at += w;
-    }
-    return {
-      kind: 'group',
-      children: [
-        { kind: 'text', x, y: y - 28, lines: [`End-to-end latency: ${Math.round(total * 10) / 10} ms`], fontSize: 48, fontWeight: 600, fill: theme.ink },
-        { kind: 'rect', x, y, width: full, height: HEIGHT, stroke: theme.ink, strokeWidth: 2, dash: [10, 8], opacity: 0.4 },
-        { kind: 'group', id: 'bar', children: segments },
-      ],
-    };
+  actions: coreLatencyBar.actions,
+  elements: ({ model }) => coreLatencyBar.elements!({ params: { title: 'Total', width: 0.9 }, model: asSegments(model as Pipeline) }),
+  draw(context) {
+    return coreLatencyBar.draw({ ...context, model: asSegments(context.model as Pipeline) });
   },
 });
