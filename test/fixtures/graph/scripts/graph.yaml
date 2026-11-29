@@ -1,0 +1,21 @@
+etoki: 1
+title: Graph
+stage:
+  - id: flowchart
+    component: graph
+    params:
+      nodes:
+        - { id: camera, label: Camera }
+        - { id: router, label: Router }
+      connections:
+        - { from: camera, to: router }
+timing:
+  wordsPerMinute: 150
+  hold: 0.5s
+chapters:
+  - id: intro
+    beats:
+      - id: build
+        say: A {camera appear} camera feeds the {router appear} router.
+      - id: zoom
+        say: Frames {camera-router flow} flow {router focus} here.

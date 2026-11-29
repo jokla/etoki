@@ -32,7 +32,8 @@ export interface DrawContext<P> {
  *
  * The engine wraps what `draw` returns in a group carrying the instance id and applies
  * visibility (appear/hide) to the instance and to every node whose `id` is a declared
- * element, so Components only draw; they read `state()` for anything else (emphasis).
+ * element, and fades dimmed elements, so Components only draw; they read `state()` for
+ * anything else (highlight, pulse, flow). The camera (`focus`) is the engine's too.
  */
 export interface Component<P = unknown> {
   /** Core type ("callout") or Plugin type ("plugin-name/type"). */

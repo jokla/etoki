@@ -4,6 +4,7 @@ import { coreComponents } from '../components/core.ts';
 import { bounds, escape, num, toSvg, wrapText, type Box, type DisplayNode } from '../display/list.ts';
 import { ProjectError } from '../project/problems.ts';
 import { resolveStage, type Stage } from '../stage/stage.ts';
+import { seenOpacity } from '../stage/state.ts';
 import { captionBand, stageArea, type Scene } from './scene.ts';
 
 export interface FrameOptions {
@@ -24,8 +25,13 @@ const CAPTION_LINE = 56;
  * frame function: same Scene, time and options give the same SVG, in Node or a browser.
  *
  * Every addressable element is drawn with `data-etoki-id` (its canonical id),
- * `data-etoki-visibility` (hidden | showing | visible | hiding) and `data-etoki-box`
- * ("x y width height" in frame pixels). The caption band is the group with
+ * `data-etoki-visibility` (hidden | showing | visible | hiding), `data-etoki-emphasis`
+ * (normal | highlighted | dimmed: where its emphasis is heading), `data-etoki-highlight` and
+ * `data-etoki-dim` (0..1 progress), `data-etoki-pulse` (0..1..0, only while pulsing),
+ * `data-etoki-flow` (0..1 token position, only while flowing) and `data-etoki-box`
+ * ("x y width height" in stage coordinates, which are frame pixels when the camera is home).
+ * The stage is a nested `<svg data-etoki-role="stage">` over the area above the caption
+ * band; its `viewBox` is the camera (`focus`), so the caption band never moves. The caption band is the group with
  * `data-etoki-role="caption-band"`.
  *
  * Throws ProjectError if the stage does not resolve (loadProject reports this earlier).
@@ -46,10 +52,20 @@ export function frameRenderer(scene: Scene, registry: ComponentRegistry = coreCo
       const box = boxes.get(key);
       return {
         'data-etoki-visibility': state.visibility,
+        'data-etoki-emphasis': state.emphasis,
+        'data-etoki-highlight': num(state.highlight),
+        'data-etoki-dim': num(state.dim),
+        ...(state.pulse > 0 ? { 'data-etoki-pulse': num(state.pulse) } : {}),
+        ...(state.flow !== undefined ? { 'data-etoki-flow': num(state.flow) } : {}),
         ...(box !== undefined ? { 'data-etoki-box': `${num(box.x)} ${num(box.y)} ${num(box.width)} ${num(box.height)}` } : {}),
       };
     };
-    const body = nodes.map((n) => toSvg(n, annotate)).join('');
+    const area = stageArea(scene.output);
+    const view = stage.cameraAt(time, area, (key) => boxes.get(key));
+    const body =
+      `<svg data-etoki-role="stage" x="${num(area.x)}" y="${num(area.y)}" width="${num(area.width)}" height="${num(area.height)}" viewBox="${num(view.x)} ${num(view.y)} ${num(view.width)} ${num(view.height)}" overflow="hidden">` +
+      nodes.map((n) => toSvg(n, annotate)).join('') +
+      `</svg>`;
     const band = captionBandSvg(scene, drawCaptions ? captionAt(captions, time) : undefined);
     const style = options.fontFaceCss ? `<style>${options.fontFaceCss}</style>` : '';
     return (
@@ -82,7 +98,8 @@ function drawStage(scene: Scene, stage: Stage, time: number, boxes: Map<string, 
       let out = node;
       if (node.id !== undefined && declared.has(node.id)) {
         const key = `${inst.id}.${node.id}`;
-        out = { ...node, id: key, opacity: (node.opacity ?? 1) * stage.stateAt(key, time).opacity };
+        const state = stage.stateAt(key, time);
+        out = { ...node, id: key, opacity: (node.opacity ?? 1) * seenOpacity(state) };
         const box = bounds(node);
         if (box !== undefined) boxes.set(key, box);
       } else if (node.id !== undefined) {
