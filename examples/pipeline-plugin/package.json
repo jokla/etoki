@@ -1,0 +1,11 @@
+{
+  "name": "etoki-plugin-pipeline",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Example Plugin: a Pipeline Model (stages, rates, latencies, GPU use) drawn as a diagram and a latency bar.",
+  "etoki": {
+    "plugin": "plugin.ts",
+    "notes": "DIRECTOR.md"
+  }
+}
