@@ -338,3 +338,51 @@ chapters:
     expect(box(doc, 'flowchart.camera')[0]).toBeLessThan(box(doc, 'flowchart.router')[0]);
   });
 });
+
+describe('hide and appear on a whole instance', () => {
+  /**
+   * The instance comes in through the camera; the router appears and is then hidden by its
+   * own Cue; the display never gets a Cue of its own. Then the whole instance is hidden and
+   * brought back.
+   */
+  const script = `etoki: 1
+title: Instance
+stage:
+  - id: flowchart
+    component: graph
+    params:
+      nodes:
+        - { id: camera }
+        - { id: router }
+        - { id: display }
+chapters:
+  - id: intro
+    beats:
+      - id: build
+        say: "{camera appear} Camera, {router appear} router, {router hide} gone."
+      - id: away
+        say: "{flowchart hide} All gone."
+      - id: back
+        say: "{flowchart appear} Back again."
+`;
+  const p = project(script);
+  const at = frames(p);
+  const settled = (beat: number) => at(p.timeline.chapters[0]!.beats[beat]!.end - 0.01);
+  const visibility = (doc: Document, id: string) => attr(doc, id, 'visibility');
+
+  it('hide keeps every element in the state it had, so the instance can come back as it was', () => {
+    const away = settled(1);
+    expect(visibility(away, 'flowchart')).toBe('hidden');
+    expect(visibility(away, 'flowchart.camera')).toBe('visible');
+    expect(visibility(away, 'flowchart.router')).toBe('hidden');
+    expect(visibility(away, 'flowchart.display')).toBe('hidden');
+  });
+
+  it('appear shows the instance and every element not hidden by its own Cue; elements that only started hidden appear with it', () => {
+    const back = settled(2);
+    expect(visibility(back, 'flowchart')).toBe('visible');
+    expect(visibility(back, 'flowchart.camera')).toBe('visible');
+    expect(visibility(back, 'flowchart.display')).toBe('visible');
+    expect(visibility(back, 'flowchart.router')).toBe('hidden');
+  });
+});

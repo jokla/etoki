@@ -95,6 +95,8 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry): StageRe
 
   const cuesByKey = new Map<string, ResolvedCue[]>();
   const cameraCues: ResolvedCue[] = [];
+  // Cues as written, each aimed at its own target, before expand() derives the rest.
+  const direct: ResolvedCue[] = [];
   for (const chapter of scene.timeline.chapters) {
     for (const beat of chapter.beats) {
       for (const cue of beat.cues) {
@@ -134,14 +136,18 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry): StageRe
           cameraCues.push({ key, action: cue.action, args: cue.args, time: cue.time });
           continue;
         }
-        for (const resolved of expand({ key, action: cue.action, args: cue.args, time: cue.time }, instances)) {
-          cuesByKey.set(resolved.key, [...(cuesByKey.get(resolved.key) ?? []), resolved]);
-        }
+        direct.push({ key, action: cue.action, args: cue.args, time: cue.time });
       }
     }
   }
 
   if (problems.length > 0) return { ok: false, problems };
+  direct.forEach((cue, i) => {
+    const earlier = direct.filter((c, j) => c.time < cue.time || (c.time === cue.time && j < i));
+    for (const resolved of expand(cue, instances, earlier)) {
+      cuesByKey.set(resolved.key, [...(cuesByKey.get(resolved.key) ?? []), resolved]);
+    }
+  });
   for (const cues of cuesByKey.values()) cues.sort((a, b) => a.time - b.time);
   cameraCues.sort((a, b) => a.time - b.time);
 
@@ -170,17 +176,23 @@ function unknownComponent(type: string, registry: ComponentRegistry): string {
 
 /**
  * Turn a Cue into the per-element changes it causes. `appear` on an element also shows
- * its instance. `dim` on an element dims every
- * other element of its instance and keeps the target clear (`undim`); `dim` on a whole
- * instance brings all its elements back to normal (`restore`).
+ * its instance. `appear` on a whole instance shows it and every element not hidden by its
+ * own Cue (`earlier` holds the Cues that fire before this one); `hide` on a whole instance
+ * leaves its elements' states alone, so it comes back as it was. `dim` on an element dims
+ * every other element of its instance and keeps the target clear (`undim`); `dim` on a
+ * whole instance brings all its elements back to normal (`restore`).
  */
-function expand(cue: ResolvedCue, instances: readonly ResolvedInstance[]): ResolvedCue[] {
+function expand(cue: ResolvedCue, instances: readonly ResolvedInstance[], earlier: readonly ResolvedCue[]): ResolvedCue[] {
   const [instanceId, elementId] = cue.key.split('.') as [string, string | undefined];
   // An element can only be seen if its instance is: appearing brings the instance in too.
   if (cue.action === 'appear' && elementId !== undefined) return [cue, { ...cue, key: instanceId }];
   const inst = instances.find((i) => i.id === instanceId)!;
-  // Appearing as a whole shows the whole Component: the instance and every element in it.
-  if (cue.action === 'appear') return [cue, ...inst.elements.map((el) => ({ ...cue, key: `${instanceId}.${el.id}` }))];
+  // Appearing as a whole shows the instance and its elements, except those an own Cue hid
+  // last (an element that only started hidden appears with it).
+  if (cue.action === 'appear') {
+    const hiddenByOwnCue = (key: string) => earlier.filter((c) => c.key === key && (c.action === 'appear' || c.action === 'hide')).at(-1)?.action === 'hide';
+    return [cue, ...inst.elements.map((el) => `${instanceId}.${el.id}`).filter((key) => !hiddenByOwnCue(key)).map((key) => ({ ...cue, key }))];
+  }
   if (cue.action !== 'dim') return [cue];
   return inst.elements.map((el) => ({
     ...cue,
