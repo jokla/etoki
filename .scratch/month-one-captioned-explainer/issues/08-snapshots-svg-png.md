@@ -6,7 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] Seam B: Snapshots named after the Beat or by explicit name are written as SVG and PNG
-- [ ] `etoki snapshot` with names exports only those; an unknown name is reported
-- [ ] The SVG has no external references
-- [ ] `etoki snapshot` on the example is much faster than a full render
+- [x] Seam B: Snapshots named after the Beat or by explicit name are written as SVG and PNG
+- [x] `etoki snapshot` with names exports only those; an unknown name is reported
+- [x] The SVG has no external references
+- [x] `etoki snapshot` on the example is much faster than a full render

@@ -3,7 +3,7 @@
  * Slow compared with Seam A (a browser launch per render), so kept to a few tests.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ALL_FORMATS, BufferSource, Input } from 'mediabunny';
@@ -69,4 +69,60 @@ describe('etoki render', () => {
     expect(result.status).not.toBe(0);
     expect(result.stderr).toMatch(/missing\.yaml/);
   });
+});
+
+describe('etoki snapshot', () => {
+  const script = join(import.meta.dirname, 'fixtures/snapshots/scripts/snapshots.yaml');
+  const out = join(work, 'snapshots');
+
+  /** PNG header: signature, then width and height in the IHDR chunk. */
+  const pngSize = (file: string) => {
+    const bytes = readFileSync(file);
+    expect(bytes.subarray(1, 4).toString()).toBe('PNG');
+    return [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
+  };
+
+  it('exports every Snapshot as SVG and PNG, named after the Beat or explicitly, without video', () => {
+    const result = etoki('snapshot', script, '--out', out);
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    expect(readdirSync(join(out, 'snapshots')).sort()).toEqual(['both-shown.png', 'both-shown.svg', 'opening.png', 'opening.svg']);
+    expect(existsSync(join(out, 'snapshots.mp4'))).toBe(false);
+    expect(readdirSync(out)).toEqual(['snapshots']);
+    expect(pngSize(join(out, 'snapshots/opening.png'))).toEqual([1920, 1080]);
+  }, 60_000);
+
+  it('writes a self-contained SVG with the fonts embedded and no external references', () => {
+    const svg = readFileSync(join(out, 'snapshots/both-shown.svg'), 'utf8');
+    expect(svg.startsWith('<svg')).toBe(true);
+    expect(svg).toContain('@font-face');
+    expect(svg).not.toMatch(/(?:href|src)\s*=\s*["'](?!#)|url\(\s*["']?(?!data:|#)/);
+    expect(svg).not.toContain('Nothing is exported');
+  });
+
+  it('exports only the named Snapshots and reports an unknown name', () => {
+    const only = join(work, 'only');
+    expect(etoki('snapshot', script, 'both-shown', '--out', only).status).toBe(0);
+    expect(readdirSync(join(only, 'snapshots')).sort()).toEqual(['both-shown.png', 'both-shown.svg']);
+
+    const unknown = etoki('snapshot', script, 'nope', '--out', join(work, 'unknown'));
+    expect(unknown.status).not.toBe(0);
+    expect(unknown.stderr).toMatch(/Snapshot "nope" not found.*"opening".*"both-shown"/);
+    expect(existsSync(join(work, 'unknown'))).toBe(false);
+  }, 60_000);
+
+  it('is byte-identical on a second run and faster than a full render', () => {
+    const again = join(work, 'again');
+    const started = performance.now();
+    expect(etoki('snapshot', script, '--out', again).status).toBe(0);
+    const snapshotMs = performance.now() - started;
+    for (const file of ['opening.svg', 'opening.png', 'both-shown.svg', 'both-shown.png']) {
+      expect(readFileSync(join(again, 'snapshots', file)).equals(readFileSync(join(out, 'snapshots', file))), file).toBe(true);
+    }
+    const renderStarted = performance.now();
+    const full = join(work, 'full');
+    expect(etoki('render', script, '--out', full).status).toBe(0);
+    expect(readdirSync(join(full, 'snapshots')).length).toBe(4);
+    expect(snapshotMs).toBeLessThan(performance.now() - renderStarted);
+  }, 90_000);
 });
