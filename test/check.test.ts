@@ -50,6 +50,48 @@ const longText = Array.from({ length: 80 }, () => 'words').join(' ');
 const overflowing = (visible: boolean) =>
   `etoki: 1\ntitle: T\nstage:\n  - id: note\n    component: callout\n    visible: ${visible}\n    params: { text: "${longText}" }\nchapters:\n  - id: intro\n    beats:\n      - id: a\n        say: Hello.\n`;
 
+const twoCards = (left: string, right: string) => `etoki: 1
+title: T
+stage:
+  - id: one
+    component: callout
+    params: { text: One, width: 0.3 }${left}
+  - id: two
+    component: callout
+    params: { text: Two, width: 0.3 }${right}
+chapters:
+  - id: intro
+    beats:
+      - id: a
+        say: "{one appear} One, {two appear} two."
+      - id: b
+        say: "{two hide} Just one."
+`;
+
+describe('stage areas', () => {
+  it('reports two instances on screen together whose areas overlap, once, with how to fix it', () => {
+    const problems = problemsOf(twoCards('', ''));
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain('beat "a"');
+    expect(problems[0]).toContain('"one" and "two" are both on screen and their areas overlap');
+    expect(problems[0]).toContain('area');
+  });
+
+  it('accepts instances whose areas do not overlap, and areas that only touch', () => {
+    expect(problemsOf(twoCards('\n    area: { width: 0.5 }', '\n    area: { x: 0.5, width: 0.5 }'))).toEqual([]);
+  });
+
+  it('reports partly overlapping areas', () => {
+    expect(problemsOf(twoCards('\n    area: { width: 0.6 }', '\n    area: { x: 0.5, width: 0.5 }'))).toHaveLength(1);
+  });
+
+  it('rejects an area that leaves the stage', () => {
+    const [problem] = problemsOf(twoCards('\n    area: { x: 0.6, width: 0.6 }', '\n    area: { width: 0.5 }'));
+    expect(problem).toContain('stage.0.area');
+    expect(problem).toContain('x + width');
+  });
+});
+
 describe('project check', () => {
   it('finds nothing wrong with a valid project', () => {
     expect(problemsOf(`${head}      - id: a\n        say: A {note appear} callout.\n`)).toEqual([]);

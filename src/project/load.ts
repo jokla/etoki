@@ -4,7 +4,7 @@ import { parse as parseYaml, YAMLParseError } from 'yaml';
 import type { z } from 'zod';
 import type { ComponentRegistry } from '../components/component.ts';
 import { elementBoxes } from '../frame/frame.ts';
-import { captionBand, type Scene } from '../frame/scene.ts';
+import { captionBand, settledTime, type Scene } from '../frame/scene.ts';
 import { loadPlugins, type LoadedPlugin } from '../plugins/load.ts';
 import { componentRegistry, type ModelType } from '../plugins/plugin.ts';
 import { loadScript, ScriptError } from '../script/load.ts';
@@ -106,7 +106,7 @@ export function loadProject(scriptPath: string, options: LoadOptions = {}): Proj
   if (settings !== undefined && script !== undefined && timeline !== undefined) {
     scene = { output: settings.output, theme: settings.theme, timeline, stage: script.stage, models, plugins: plugins.map((p) => p.bundle) };
     const stage = resolveStage(scene, components);
-    const found = stage.ok ? [...actionProblems(stage.stage, actions), ...(modelsLoaded ? bandProblems(scene, stage.stage) : [])] : stage.problems;
+    const found = stage.ok ? [...actionProblems(stage.stage, actions), ...(modelsLoaded ? bandProblems(scene, stage.stage) : []), ...areaProblems(scene, stage.stage)] : stage.problems;
     problems.push(...found.map((p) => `${show(absScript)}: ${p}`));
   }
 
@@ -157,9 +157,10 @@ function bandProblems(scene: Scene, stage: Stage): string[] {
   const reported = new Set<string>();
   for (const chapter of scene.timeline.chapters) {
     for (const beat of chapter.beats) {
-      for (const [key, box] of elementBoxes(scene, stage, beat.end)) {
+      const time = settledTime(beat, scene.output.fps);
+      for (const [key, box] of elementBoxes(scene, stage, time)) {
         const instance = key.split('.')[0]!;
-        if (reported.has(key) || reported.has(instance) || stage.stateAt(key, beat.end).visibility === 'hidden') continue;
+        if (reported.has(key) || reported.has(instance) || stage.stateAt(key, time).visibility === 'hidden') continue;
         const bottom = Math.round(box.y + box.height);
         if (bottom <= bandTop) continue;
         reported.add(key);
@@ -171,6 +172,39 @@ function bandProblems(scene: Scene, stage: Stage): string[] {
   }
   return problems;
 }
+
+/** Two instances on screen together on a Beat's settled frame whose areas overlap: one problem per pair, at its first Beat. */
+function areaProblems(scene: Scene, stage: Stage): string[] {
+  const problems: string[] = [];
+  const reported = new Set<string>();
+  const eps = 1e-9;
+  for (const chapter of scene.timeline.chapters) {
+    for (const beat of chapter.beats) {
+      const time = settledTime(beat, scene.output.fps);
+      const shown = stage.instances.filter((inst) => stage.stateAt(inst.id, time).visibility !== 'hidden');
+      for (let i = 0; i < shown.length; i++) {
+        for (let j = i + 1; j < shown.length; j++) {
+          const a = shown[i]!;
+          const b = shown[j]!;
+          const pair = `${a.id} ${b.id}`;
+          if (reported.has(pair)) continue;
+          const overlap =
+            Math.min(a.area.x + a.area.width, b.area.x + b.area.width) - Math.max(a.area.x, b.area.x) > eps &&
+            Math.min(a.area.y + a.area.height, b.area.y + b.area.height) - Math.max(a.area.y, b.area.y) > eps;
+          if (!overlap) continue;
+          reported.add(pair);
+          problems.push(
+            `beat "${beat.id}": "${a.id}" and "${b.id}" are both on screen and their areas overlap ("${a.id}": ${showArea(a.area)}; "${b.id}": ${showArea(b.area)}), so one draws over the other; give each its own "area" on the stage (fractions of the stage, e.g. { y: 0, height: 0.6 } and { y: 0.6, height: 0.4 }), or hide one before the other appears`,
+          );
+        }
+      }
+    }
+  }
+  return problems;
+}
+
+const showArea = (a: { x: number; y: number; width: number; height: number }) =>
+  a.x === 0 && a.y === 0 && a.width === 1 && a.height === 1 ? 'the whole stage' : `x ${a.x}, y ${a.y}, width ${a.width}, height ${a.height}`;
 
 /**
  * The Plugins of the project holding `path` (a Script, or any folder or file inside the

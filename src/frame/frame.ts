@@ -5,7 +5,7 @@ import { sceneComponents } from '../plugins/plugin.ts';
 import { ProjectError } from '../project/problems.ts';
 import { resolveStage, type Stage } from '../stage/stage.ts';
 import { DIMMED, seenOpacity } from '../stage/state.ts';
-import { captionBand, stageArea, type Scene } from './scene.ts';
+import { areaBox, captionBand, stageArea, type Scene } from './scene.ts';
 
 export interface FrameOptions {
   /** Draw the caption text (default true). The band is reserved either way. */
@@ -98,7 +98,7 @@ export function drawStage(scene: Scene, stage: Stage, time: number, boxes: Map<s
       id: inst.id,
       params: inst.params,
       model: inst.model,
-      area,
+      area: areaBox(inst.area, area),
       state: (elementId) => stage.stateAt(elementId === undefined ? inst.id : `${inst.id}.${elementId}`, time),
       cues: (elementId) => stage.cuesAt(elementId === undefined ? inst.id : `${inst.id}.${elementId}`, time),
       time,

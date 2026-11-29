@@ -18,14 +18,14 @@ The graph must have no cycles. Do not write derived numbers into the Model: end-
 Draws every stage as a box with its label, its rate and latency, and a GPU badge on GPU stages; every connection is an arrow labelled with its rate. Layout is automatic: adding a stage to the Model re-lays out the diagram.
 
 - Elements: each stage id (`detector`) and each connection id (`router-detector`). Both take the core actions `appear`, `hide`, `highlight`, `dim`, `pulse` and `focus`; connections also take `flow`. The whole instance takes `appear`, `hide`, `dim` and `focus`.
-- Parameters: `direction` (`right` by default, or `down`) and `reserve` (pixels kept free at the bottom of the stage, e.g. 300 when a latency bar shares it).
+- Parameter `direction`: `right` by default, or `down`. To share the stage with a latency bar, give each instance its own `area` (e.g. `area: { height: 0.68 }` for the diagram).
 
 ## Component `pipeline/latency-bar`
 
 Draws the end-to-end latency as a bar of consecutive segments, one per stage on the slowest path, with the total in milliseconds. The bar is empty until revealed.
 
 - Cue `{latency reveal 1s}` grows the bar from empty; its optional duration sets how long it takes.
-- Parameter `align`: `centre` (default) or `bottom`, to share the stage with a diagram. Element `bar` also takes `reveal`.
+- Element `bar` also takes `reveal`. Below a diagram, give it the bottom of the stage: `area: { y: 0.68, height: 0.32 }`.
 
 ## Component `pipeline/schedule`
 

@@ -91,9 +91,9 @@ describe('a project using a Plugin', () => {
 
 describe('core Components next to a Plugin', () => {
   it("draw from the same registry: a graph takes core actions while the meter takes the Plugin's", () => {
-    const graph = '  - id: flow\n    component: graph\n    visible: true\n    params:\n      nodes:\n        - { id: camera, label: Camera }\n';
+    const graph = '  - id: flow\n    component: graph\n    visible: true\n    area: { height: 0.5 }\n    params:\n      nodes:\n        - { id: camera, label: Camera }\n';
     const script = project('graph-and-meter', {
-      'scripts/main.yaml': SCRIPT.replace('stage:\n', `stage:\n${graph}`).replace('{level fill} busy.', '{level fill} busy and the {camera highlight} camera waits.'),
+      'scripts/main.yaml': SCRIPT.replace('stage:\n', `stage:\n${graph}`).replace('    component: gauges/meter\n', '    component: gauges/meter\n    area: { y: 0.5, height: 0.5 }\n').replace('{level fill} busy.', '{level fill} busy and the {camera highlight} camera waits.'),
     });
     const doc = new DOMParser().parseFromString(frameRenderer(loadProject(script).scene)(5), 'image/svg+xml') as unknown as Document;
     expect(element(doc, 'flow.camera')?.getAttribute('data-etoki-emphasis')).toBe('highlighted');

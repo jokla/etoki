@@ -5,12 +5,12 @@ models:
 stage:
   - id: diagram
     component: pipeline/diagram
-    params: { reserve: 300 }
+    area: { height: 0.68 }
     model: pipeline
     visible: true
   - id: latency
     component: pipeline/latency-bar
-    params: { align: bottom }
+    area: { y: 0.68, height: 0.32 }
     model: pipeline
     visible: true
 chapters:

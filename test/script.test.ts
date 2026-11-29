@@ -78,8 +78,8 @@ chapters:
         say: Hello there.
 `);
     expect(script.models).toEqual({ pipeline: '../models/pipeline.yaml' });
-    expect(script.stage[0]).toEqual({ id: 'diagram', component: 'pipeline/diagram', model: 'pipeline', params: { layout: 'lanes' }, visible: true });
-    expect(script.stage[1]).toEqual({ id: 'note', component: 'callout', params: {}, visible: false });
+    expect(script.stage[0]).toEqual({ id: 'diagram', component: 'pipeline/diagram', model: 'pipeline', params: { layout: 'lanes' }, visible: true, area: { x: 0, y: 0, width: 1, height: 1 } });
+    expect(script.stage[1]).toEqual({ id: 'note', component: 'callout', params: {}, visible: false, area: { x: 0, y: 0, width: 1, height: 1 } });
   });
 
   it('rejects the old list form of models with a fixable message', () => {
@@ -112,7 +112,7 @@ chapters:
   it('exports the new fields in the JSON Schema', () => {
     const schema = scriptJsonSchema() as { properties: { models: { type: string }; stage: { items: { properties: object } } } };
     expect(schema.properties.models.type).toBe('object');
-    expect(Object.keys(schema.properties.stage.items.properties).sort()).toEqual(['component', 'id', 'model', 'params', 'visible']);
+    expect(Object.keys(schema.properties.stage.items.properties).sort()).toEqual(['area', 'component', 'id', 'model', 'params', 'visible']);
   });
 
   it('exports a JSON Schema for editors and the Director', () => {

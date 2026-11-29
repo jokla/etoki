@@ -41,6 +41,26 @@ describe('frame function', () => {
   });
 });
 
+describe('stage instance areas', () => {
+  const areas = join(import.meta.dirname, 'fixtures/areas/scripts/areas.yaml');
+
+  // The stage is the 1920 x 918 area above the caption band; areas are fractions of it.
+  it('lays each instance out inside its own area of the stage', () => {
+    const doc = frameAt(areas, 1.0);
+    const [lx, ly, lw, lh] = box(element(doc, 'left')!);
+    expect(lx).toBeGreaterThanOrEqual(0);
+    expect(lx + lw).toBeLessThanOrEqual(960);
+    // Centred in its area: the left half.
+    expect(lx + lw / 2).toBeCloseTo(480, -0.5);
+    expect(ly + lh / 2).toBeCloseTo(459, -0.5);
+    const [rx, ry, rw, rh] = box(element(doc, 'lower-right')!);
+    expect(rx).toBeGreaterThanOrEqual(960);
+    expect(ry).toBeGreaterThanOrEqual(459);
+    expect(rx + rw / 2).toBeCloseTo(1440, -0.5);
+    expect(ry + rh / 2).toBeCloseTo(688.5, -0.5);
+  });
+});
+
 function box(el: Element): [number, number, number, number] {
   return el.getAttribute('data-etoki-box')!.split(' ').map(Number) as [number, number, number, number];
 }

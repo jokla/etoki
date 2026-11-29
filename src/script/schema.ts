@@ -15,6 +15,21 @@ export const ComponentType = z
   .string()
   .regex(/^([a-z][a-z0-9-]*\/)?[a-z][a-z0-9-]*$/, 'write a core Component type such as "callout" or a Plugin one as "plugin-name/type"');
 
+const fraction = (fallback: number) => z.number().min(0).max(1).default(fallback);
+
+/**
+ * The region of the stage (the frame above the caption band) an instance lays out in, as
+ * fractions of the stage: `{ x: 0.5, width: 0.5 }` is the right half. Default: the whole stage.
+ */
+export const AreaSchema = z
+  .object({ x: fraction(0), y: fraction(0), width: fraction(1), height: fraction(1) })
+  .strict()
+  .refine((a) => a.x + a.width <= 1 + 1e-9, { message: 'x + width must be at most 1, so the area stays on the stage' })
+  .refine((a) => a.y + a.height <= 1 + 1e-9, { message: 'y + height must be at most 1, so the area stays on the stage' })
+  .refine((a) => a.width > 0 && a.height > 0, { message: 'width and height must be more than 0' });
+
+export type Area = z.infer<typeof AreaSchema>;
+
 /** One Component instance on the stage. */
 export const StageInstanceSchema = z
   .object({
@@ -24,6 +39,8 @@ export const StageInstanceSchema = z
     model: Id.optional(),
     /** Parameters passed to the Component. */
     params: z.record(z.string(), z.unknown()).default({}),
+    /** Where on the stage the instance lays out, as fractions of the stage; the whole stage by default. */
+    area: AreaSchema.default({ x: 0, y: 0, width: 1, height: 1 }),
     /** Elements start hidden unless the instance is declared visible; `{<instance> appear}` shows the instance with every element. */
     visible: z.boolean().default(false),
   })

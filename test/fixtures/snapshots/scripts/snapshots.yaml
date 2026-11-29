@@ -3,10 +3,12 @@ title: Snapshots
 stage:
   - id: first
     component: callout
+    area: { height: 0.5 }
     params:
       text: First callout.
   - id: second
     component: callout
+    area: { y: 0.5, height: 0.5 }
     params:
       text: Second callout.
 timing:

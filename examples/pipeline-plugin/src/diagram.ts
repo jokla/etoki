@@ -4,8 +4,6 @@ import { connectionId, type Pipeline } from './model.ts';
 const Params = z
   .object({
     direction: z.enum(['right', 'down']).default('right'),
-    /** Pixels kept free at the bottom of the stage, for a latency bar or another Component. */
-    reserve: z.number().min(0).default(0),
   })
   .strict();
 type Params = z.infer<typeof Params>;
@@ -64,7 +62,7 @@ export const diagram = defineComponent<Params>({
   },
   draw(context) {
     const pipeline = context.model as Pipeline;
-    const drawn = graph.draw({ ...context, params: paramsFor(context.params), area: { ...context.area, height: context.area.height - context.params.reserve }, model: asGraph(pipeline) });
+    const drawn = graph.draw({ ...context, params: paramsFor(context.params), model: asGraph(pipeline) });
     if (drawn.kind !== 'group') return drawn;
     return { ...drawn, children: drawn.children.map((c) => annotateStage(c, pipeline, context.theme)) };
   },

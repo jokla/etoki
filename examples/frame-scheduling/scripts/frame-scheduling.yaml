@@ -11,11 +11,11 @@ stage:
   - id: diagram
     component: pipeline/diagram
     model: pipeline
-    params: { reserve: 300 }
+    area: { height: 0.68 }
   - id: latency
     component: pipeline/latency-bar
     model: pipeline
-    params: { align: bottom }
+    area: { y: 0.68, height: 0.32 }
   - id: schedule
     component: pipeline/schedule
     model: pipeline

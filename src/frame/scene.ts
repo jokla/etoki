@@ -35,6 +35,11 @@ export function stageArea(output: OutputSettings): Box {
   return { x: 0, y: 0, width: output.width, height: output.height - captionBand(output).height };
 }
 
+/** An instance's area (fractions of the stage) in frame pixels, inside `stage` (the stage area). */
+export function areaBox(area: { x: number; y: number; width: number; height: number }, stage: Box): Box {
+  return { x: stage.x + area.x * stage.width, y: stage.y + area.y * stage.height, width: area.width * stage.width, height: area.height * stage.height };
+}
+
 /** Frames needed to show [from, to) at `fps`: rounded up, so a Beat's hold is never cut short. */
 export function frameCount(from: number, to: number, fps: number): number {
   return Math.max(1, Math.ceil((to - from) * fps - 1e-6));

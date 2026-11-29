@@ -4,8 +4,6 @@ import { endToEndLatency, type Pipeline } from './model.ts';
 const Params = z
   .object({
     width: z.number().min(0.1).max(1).default(0.8),
-    /** Where in the stage the bar sits: `bottom` leaves the rest of the stage to a diagram. */
-    align: z.enum(['centre', 'bottom']).default('centre'),
   })
   .strict();
 
@@ -24,7 +22,7 @@ export const latencyBar = defineComponent<z.infer<typeof Params>>({
     const { total, path } = endToEndLatency(model as Pipeline);
     const full = Math.round(area.width * params.width);
     const x = Math.round(area.x + (area.width - full) / 2);
-    const y = Math.round(params.align === 'bottom' ? area.y + area.height - HEIGHT - 48 : area.y + (area.height - HEIGHT) / 2);
+    const y = Math.round(area.y + (area.height - HEIGHT) / 2);
     const reveal = [...cues(), ...cues('bar')]
       .filter((c) => c.action === 'reveal')
       .sort((a, b) => a.time - b.time)

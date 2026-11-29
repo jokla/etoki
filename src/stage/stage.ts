@@ -1,6 +1,7 @@
 import type { Component, ComponentRegistry, ElementDecl } from '../components/component.ts';
 import type { Scene } from '../frame/scene.ts';
 import type { Box } from '../display/list.ts';
+import type { Area } from '../script/schema.ts';
 import { foldCamera, foldState, type ElementState, type ResolvedCue } from './state.ts';
 
 /** A stage instance bound to its Component, validated params and Model. */
@@ -10,6 +11,8 @@ export interface ResolvedInstance {
   params: unknown;
   model: unknown;
   visible: boolean;
+  /** The region of the stage it lays out in, as fractions of the stage. */
+  area: Area;
   /** Addressable elements inside the instance (bare ids). */
   elements: ElementDecl[];
 }
@@ -72,7 +75,7 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry): StageRe
       problems.push(`${where}: ${error instanceof Error ? error.message : String(error)}`);
       return;
     }
-    instances.push({ id: decl.id, component, params: parsed.data, model, visible: decl.visible, elements });
+    instances.push({ id: decl.id, component, params: parsed.data, model, visible: decl.visible, area: decl.area ?? { x: 0, y: 0, width: 1, height: 1 }, elements });
   });
 
   // Every addressable key, and which keys a bare element id could mean.

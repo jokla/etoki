@@ -1,0 +1,18 @@
+etoki: 1
+title: Areas
+stage:
+  - id: left
+    component: callout
+    visible: true
+    area: { x: 0, y: 0, width: 0.5, height: 1 }
+    params: { text: On the left., width: 0.8 }
+  - id: lower-right
+    component: callout
+    visible: true
+    area: { x: 0.5, y: 0.5, width: 0.5, height: 0.5 }
+    params: { text: Bottom right., width: 0.8 }
+chapters:
+  - id: intro
+    beats:
+      - id: a
+        say: Two cards, side by side.

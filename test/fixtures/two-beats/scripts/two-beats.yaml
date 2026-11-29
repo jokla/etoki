@@ -3,10 +3,12 @@ title: Two Beats
 stage:
   - id: first-note
     component: callout
+    area: { height: 0.5 }
     params:
       text: First point.
   - id: second-note
     component: callout
+    area: { y: 0.5, height: 0.5 }
     params:
       text: Second point.
 timing:

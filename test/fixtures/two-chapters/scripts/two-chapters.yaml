@@ -3,10 +3,12 @@ title: Two Chapters
 stage:
   - id: first
     component: callout
+    area: { height: 0.5 }
     params:
       text: The first note.
   - id: second
     component: callout
+    area: { y: 0.5, height: 0.5 }
     params:
       text: The second note.
 timing:

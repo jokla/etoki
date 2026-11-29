@@ -17,7 +17,7 @@ export interface DrawContext<P> {
   params: P;
   /** The Model the instance draws, as loaded (undefined if it draws none). */
   model: unknown;
-  /** The area the Component lays out in; always above the caption band. */
+  /** The area the Component lays out in, in frame pixels: the instance's `area` of the stage (the whole stage by default), always above the caption band. */
   area: Box;
   /** State of the whole instance (`state()`) or of one of its elements (`state("detector")`). */
   state(elementId?: string): ElementState;
