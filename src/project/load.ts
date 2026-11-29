@@ -4,11 +4,12 @@ import { parse as parseYaml, YAMLParseError } from 'yaml';
 import type { z } from 'zod';
 import type { ComponentRegistry } from '../components/component.ts';
 import { coreComponents } from '../components/core.ts';
-import type { Scene } from '../frame/scene.ts';
+import { elementBoxes } from '../frame/frame.ts';
+import { captionBand, type Scene } from '../frame/scene.ts';
 import { loadScript, ScriptError } from '../script/load.ts';
 import type { Script } from '../script/schema.ts';
-import { resolveStage } from '../stage/stage.ts';
-import { compileTimeline, type Timeline } from '../timing/compile.ts';
+import { resolveStage, type Stage } from '../stage/stage.ts';
+import { compileTimelineLoose, type Timeline } from '../timing/compile.ts';
 import type { WordTimer } from '../timing/word-timer.ts';
 import { ProjectError } from './problems.ts';
 import { ProjectSettingsSchema, SETTINGS_FILE, type ProjectSettings } from './settings.ts';
@@ -77,14 +78,12 @@ export function loadProject(scriptPath: string, options: LoadOptions = {}): Proj
     if (data !== undefined) models[name] = data;
   }
 
+  // Timing problems and Cue/layout problems are independent: collect both in one run.
   let timeline: Timeline | undefined;
   if (script !== undefined) {
-    try {
-      timeline = compileTimeline(script, options.timer, show(absScript));
-    } catch (error) {
-      if (!(error instanceof ScriptError)) throw error;
-      problems.push(...error.problems.map((p) => `${show(absScript)}: ${p}`));
-    }
+    const compiled = compileTimelineLoose(script, options.timer);
+    timeline = compiled.timeline;
+    problems.push(...compiled.problems.map((p) => `${show(absScript)}: ${p}`));
   }
 
   const components = coreComponents;
@@ -92,13 +91,36 @@ export function loadProject(scriptPath: string, options: LoadOptions = {}): Proj
   if (settings !== undefined && script !== undefined && timeline !== undefined) {
     scene = { output: settings.output, theme: settings.theme, timeline, stage: script.stage, models };
     const stage = resolveStage(scene, components);
-    if (!stage.ok) problems.push(...stage.problems.map((p) => `${show(absScript)}: ${p}`));
+    const found = stage.ok ? bandProblems(scene, stage.stage) : stage.problems;
+    problems.push(...found.map((p) => `${show(absScript)}: ${p}`));
   }
 
   if (problems.length > 0 || root === undefined || settings === undefined || script === undefined || timeline === undefined || scene === undefined) {
     throw new ProjectError(problems);
   }
   return { root, settings, scriptPath: absScript, scriptName: basename(absScript, extname(absScript)), script, timeline, scene, components };
+}
+
+/** Content showing on a Beat's settled frame that reaches into the caption band, one problem per element. */
+function bandProblems(scene: Scene, stage: Stage): string[] {
+  const bandTop = captionBand(scene.output).y;
+  const problems: string[] = [];
+  const reported = new Set<string>();
+  for (const chapter of scene.timeline.chapters) {
+    for (const beat of chapter.beats) {
+      for (const [key, box] of elementBoxes(scene, stage, beat.end)) {
+        const instance = key.split('.')[0]!;
+        if (reported.has(key) || reported.has(instance) || stage.stateAt(key, beat.end).visibility === 'hidden') continue;
+        const bottom = Math.round(box.y + box.height);
+        if (bottom <= bandTop) continue;
+        reported.add(key);
+        problems.push(
+          `beat "${beat.id}": "${key}" overlaps the caption band (it reaches y=${bottom}, the band starts at y=${bandTop}); shorten its text or params, or use a smaller Component, so it fits above the band`,
+        );
+      }
+    }
+  }
+  return problems;
 }
 
 function findRoot(from: string): string | undefined {

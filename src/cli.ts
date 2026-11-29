@@ -10,17 +10,29 @@ import { ProjectError } from './project/problems.ts';
 import { renderProject, renderSnapshots } from './render/render.ts';
 
 const USAGE = `Usage:
+  etoki check <script.yaml>
   etoki render <script.yaml> [--out <folder>] [--no-captions]
   etoki snapshot <script.yaml> [name...] [--out <folder>]
 
 Commands:
-  render   Write the video, Chapter clips and posters, subtitles and timeline.json into one folder per Script (default <project>/out/<script>).`;
+  check    List every problem in the project (Script, Models, Cues, layout); exit non-zero if any.
+  render   Check the project, then write the video, Chapter clips and posters, Presentation, Snapshots, subtitles and timeline.json into one folder per Script (default <project>/out/<script>).
+  snapshot Export only the Snapshots (SVG and PNG), all or the named ones.`;
 
 async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;
   if (command === undefined || command === '--help' || command === '-h') {
     console.log(USAGE);
     return command === undefined ? 1 : 0;
+  }
+  if (command === 'check') {
+    if (rest.length !== 1 || rest[0]!.startsWith('-')) {
+      console.error(`etoki check needs exactly one Script file.\n\n${USAGE}`);
+      return 1;
+    }
+    const project = loadProject(rest[0]!);
+    console.log(`No problems found in "${project.script.title}" (${project.timeline.chapters.length} Chapters, ${project.timeline.duration.toFixed(2)} s).`);
+    return 0;
   }
   if (command !== 'render' && command !== 'snapshot') {
     console.error(`Unknown command "${command}".\n\n${USAGE}`);
