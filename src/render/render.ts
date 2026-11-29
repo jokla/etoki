@@ -40,18 +40,18 @@ export interface SnapshotReport {
  * With `names`, only those; an unknown name throws a ProjectError listing the valid ones.
  * Snapshots are drawn without captions.
  */
-export async function renderSnapshots(project: Project, options: { outDir?: string; names?: string[] } = {}): Promise<SnapshotReport> {
+export async function renderSnapshots(project: Project, options: { outDir?: string; names?: string[]; everyBeat?: boolean } = {}): Promise<SnapshotReport> {
   const outDir = options.outDir ?? join(project.root, 'out', project.scriptName);
   const session = await openRenderSession();
   try {
-    return await writeSnapshots(session, project, outDir, options.names);
+    return await writeSnapshots(session, project, outDir, options.names, options.everyBeat);
   } finally {
     await session.close();
   }
 }
 
-async function writeSnapshots(session: RenderSession, project: Project, outDir: string, names?: string[]): Promise<SnapshotReport> {
-  const all = snapshotPoints(project.scene);
+async function writeSnapshots(session: RenderSession, project: Project, outDir: string, names?: string[], everyBeat = false): Promise<SnapshotReport> {
+  const all = snapshotPoints(project.scene, { everyBeat });
   if (names !== undefined && names.length > 0) {
     const known = all.map((p) => p.name);
     const unknown = names.filter((n) => !known.includes(n));
