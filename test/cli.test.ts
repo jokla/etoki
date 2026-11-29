@@ -103,6 +103,9 @@ describe('etoki render', () => {
     const dir = join(work, 'custom');
     cpSync(join(import.meta.dirname, 'fixtures/one-beat'), dir, { recursive: true });
     writeFileSync(join(dir, 'etoki.yaml'), 'etoki: 1\noutput:\n  width: 640\n  height: 360\n  fps: 10\n');
+    // Callout text is a fixed size, so use a short one that fits above the caption band of a 360-pixel frame.
+    const script = join(dir, 'scripts/one-beat.yaml');
+    writeFileSync(script, readFileSync(script, 'utf8').replace('Frames arrive sixty times a second.', 'Hi.'));
     const result = etoki('render', join(dir, 'scripts/one-beat.yaml'), '--out', join(dir, 'out'));
     expect(result.stderr).toBe('');
     expect(result.status).toBe(0);
