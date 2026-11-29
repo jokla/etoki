@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { mixColour, textWidth, type DisplayNode } from '../display/list.ts';
 import { Id, parseDuration } from '../script/schema.ts';
+import { ACTION_PRESETS, type CoreAction } from '../stage/state.ts';
 import { defineComponent, type ElementDecl } from './component.ts';
 
 const BlockSchema = z
@@ -61,11 +62,11 @@ const Params = z
   .strict();
 
 export const TIMELINE_ACTIONS = {
-  instance: ['appear', 'hide', 'dim', 'focus', 'play'],
-  lane: ['appear', 'hide', 'highlight', 'dim', 'pulse', 'focus'],
-  block: ['appear', 'hide', 'highlight', 'dim', 'pulse', 'focus'],
-  now: ['appear', 'hide'],
-} as const;
+  instance: [...ACTION_PRESETS.instance, 'play'],
+  lane: ACTION_PRESETS.part,
+  block: ACTION_PRESETS.part,
+  now: ACTION_PRESETS.shown,
+} as const satisfies Record<string, readonly CoreAction[]>;
 
 const parsedData = new WeakMap<object, TimelineData>();
 

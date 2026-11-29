@@ -7,6 +7,7 @@ import type { ElementState, ResolvedCue } from '../stage/state.ts';
 export interface ElementDecl {
   /** Bare id, unique within the instance (e.g. a Model's stage id). */
   id: string;
+  /** Core actions (`CoreAction`, often an `ACTION_PRESETS` set) and any the Component's Plugin declares. */
   actions: readonly string[];
 }
 

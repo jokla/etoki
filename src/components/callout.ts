@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { wrapText, type DisplayNode } from '../display/list.ts';
+import { ACTION_PRESETS } from '../stage/state.ts';
 import { defineComponent } from './component.ts';
 
 const Params = z
@@ -21,7 +22,7 @@ const PAD = 48;
 export const callout = defineComponent<z.infer<typeof Params>>({
   type: 'callout',
   params: Params,
-  actions: ['appear', 'hide'],
+  actions: ACTION_PRESETS.shown,
   draw({ params, area, theme }) {
     const width = Math.round(area.width * params.width);
     const inner = width - 2 * PAD;

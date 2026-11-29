@@ -96,10 +96,30 @@ function foldLevel(initial: number, changes: readonly LevelChange[], time: numbe
  * (the timeline's play) carry them out from `DrawContext.cues`. A Plugin adds its own actions, and its Components carry
  * them out by reading `DrawContext.cues`.
  */
-export const CORE_ACTIONS: readonly string[] = ['appear', 'hide', 'highlight', 'dim', 'pulse', 'flow', 'focus', 'reveal', 'play'];
+export const CORE_ACTIONS = ['appear', 'hide', 'highlight', 'dim', 'pulse', 'flow', 'focus', 'reveal', 'play'] as const;
+
+/** A core Cue action. Plugin actions are plain strings. */
+export type CoreAction = (typeof CORE_ACTIONS)[number];
+
+/** Whether an action name is a core one. */
+export const isCoreAction = (action: string): action is CoreAction => (CORE_ACTIONS as readonly string[]).includes(action);
+
+/**
+ * The sets of core actions Components give their instances and elements, so the same kind
+ * of thing takes the same actions everywhere. Components add their own on top (a graph
+ * connection takes `flow`, a timeline `play`, a latency bar `reveal`).
+ */
+export const ACTION_PRESETS = {
+  /** Comes and goes, nothing else (a text card, a timeline's now line). */
+  shown: ['appear', 'hide'],
+  /** A whole instance: comes and goes, dims back to normal, takes the camera. */
+  instance: ['appear', 'hide', 'dim', 'focus'],
+  /** A part of a picture that can be pointed at (a node, a lane, a block). */
+  part: ['appear', 'hide', 'highlight', 'dim', 'pulse', 'focus'],
+} as const satisfies Record<string, readonly CoreAction[]>;
 
 /** Actions the stage derives from `dim` (see ResolvedCue); no Cue or Plugin may use these names. */
-export const DERIVED_ACTIONS: readonly string[] = ['undim', 'restore'];
+export const DERIVED_ACTIONS = ['undim', 'restore'] as const;
 
 /** Target highlight and dim levels of each emphasis action (undefined: unchanged). */
 const EMPHASIS: Record<string, { highlight?: number; dim?: number }> = {

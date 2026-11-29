@@ -21,4 +21,4 @@ export { captionBand, stageArea, frameCount, CAPTION_BAND, type Scene } from './
 export { definePlugin } from './plugins/api.ts';
 export { evaluatePlugin, componentRegistry, sceneComponents, type PluginDefinition, type ModelType, type PluginBundle } from './plugins/plugin.ts';
 export { loadPlugins, type LoadedPlugin } from './plugins/load.ts';
-export { CORE_ACTIONS, type ResolvedCue } from './stage/state.ts';
+export { ACTION_PRESETS, CORE_ACTIONS, type CoreAction, type ResolvedCue } from './stage/state.ts';

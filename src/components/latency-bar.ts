@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { textWidth, type DisplayNode } from '../display/list.ts';
-import { ease, transitionLength } from '../stage/state.ts';
+import { ACTION_PRESETS, ease, transitionLength, type CoreAction } from '../stage/state.ts';
 import { defineComponent, type ElementDecl } from './component.ts';
 
 const SegmentSchema = z
@@ -37,9 +37,9 @@ const Params = z
 type LatencyBarParams = z.infer<typeof Params>;
 
 export const LATENCY_BAR_ACTIONS = {
-  instance: ['appear', 'hide', 'dim', 'focus', 'reveal'],
-  bar: ['appear', 'hide', 'reveal'],
-} as const;
+  instance: [...ACTION_PRESETS.instance, 'reveal'],
+  bar: [...ACTION_PRESETS.shown, 'reveal'],
+} as const satisfies Record<string, readonly CoreAction[]>;
 
 /** The segments an instance draws: its Model if it has one, else its params. Throws with every problem. */
 export function latencyBarData(params: Pick<LatencyBarParams, 'segments'>, model: unknown): LatencyBarData {

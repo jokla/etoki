@@ -11,7 +11,7 @@ export { graph, GRAPH_ACTIONS } from '../components/graph.ts';
 export { latencyBar, LATENCY_BAR_ACTIONS, type LatencyBarData } from '../components/latency-bar.ts';
 export { timeline, TIMELINE_ACTIONS, type TimelineData } from '../components/timeline.ts';
 export { bounds, mixColour, pointAlong, textWidth, wrapText, type Box, type DisplayNode } from '../display/list.ts';
-export { DEFAULT_TRANSITION, ease, seenOpacity, transitionLength, type ElementState, type ResolvedCue } from '../stage/state.ts';
+export { ACTION_PRESETS, CORE_ACTIONS, DEFAULT_TRANSITION, ease, seenOpacity, transitionLength, type CoreAction, type ElementState, type ResolvedCue } from '../stage/state.ts';
 export type { Theme } from '../project/settings.ts';
 export type { ModelType, PluginDefinition } from './plugin.ts';
 

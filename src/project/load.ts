@@ -105,7 +105,7 @@ export function loadProject(scriptPath: string, options: LoadOptions = {}): Proj
   }
 
   const components = componentRegistry(plugins.map((p) => p.definition));
-  const actions = new Set([...CORE_ACTIONS, ...plugins.flatMap((p) => p.definition.actions ?? [])]);
+  const actions = new Set<string>([...CORE_ACTIONS, ...plugins.flatMap((p) => p.definition.actions ?? [])]);
   let scene: Scene | undefined;
   if (settings !== undefined && script !== undefined && timeline !== undefined) {
     // Frames name the font by family; a font file gets its own family name.

@@ -7,7 +7,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { buildSync, type Message } from 'esbuild';
-import { CORE_ACTIONS, DERIVED_ACTIONS } from '../stage/state.ts';
+import { DERIVED_ACTIONS, isCoreAction } from '../stage/state.ts';
 import { BUNDLE_GLOBAL, evaluatePlugin, type PluginBundle, type PluginDefinition } from './plugin.ts';
 
 /** A Plugin loaded for a project. */
@@ -191,7 +191,7 @@ function checkDefinition(exported: unknown, entry: string, problem: (p: string) 
   if (!ID.test(definition.name)) fail(`Plugin name "${definition.name}" must use lowercase letters, digits and dashes, starting with a letter`);
   for (const action of definition.actions ?? []) {
     if (!ID.test(action)) fail(`Cue action "${action}" must be a lowercase word such as "fill"`);
-    else if (CORE_ACTIONS.includes(action) || DERIVED_ACTIONS.includes(action)) fail(`Cue action "${action}" is a core action already; give the Plugin's action another name`);
+    else if (isCoreAction(action) || (DERIVED_ACTIONS as readonly string[]).includes(action)) fail(`Cue action "${action}" is a core action already; give the Plugin's action another name`);
   }
   for (const [type, model] of Object.entries(definition.models ?? {})) {
     if (!ID.test(type)) fail(`Model type "${type}" must use lowercase letters, digits and dashes (Etoki prefixes it with "${definition.name}/")`);
