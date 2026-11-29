@@ -1,7 +1,7 @@
 import { captions as captionList, type Caption } from '../captions/vtt.ts';
 import type { ComponentRegistry } from '../components/component.ts';
-import { coreComponents } from '../components/core.ts';
 import { bounds, escape, num, toSvg, wrapText, type Box, type DisplayNode } from '../display/list.ts';
+import { sceneComponents } from '../plugins/plugin.ts';
 import { ProjectError } from '../project/problems.ts';
 import { resolveStage, type Stage } from '../stage/stage.ts';
 import { captionBand, stageArea, type Scene } from './scene.ts';
@@ -28,9 +28,11 @@ const CAPTION_LINE = 56;
  * ("x y width height" in frame pixels). The caption band is the group with
  * `data-etoki-role="caption-band"`.
  *
- * Throws ProjectError if the stage does not resolve (loadProject reports this earlier).
+ * Components are the core ones plus those of the Plugins the Scene carries, unless a
+ * registry is given. Throws ProjectError if the stage does not resolve (loadProject
+ * reports this earlier).
  */
-export function frameRenderer(scene: Scene, registry: ComponentRegistry = coreComponents): FrameFunction {
+export function frameRenderer(scene: Scene, registry: ComponentRegistry = sceneComponents(scene.plugins)): FrameFunction {
   const resolved = resolveStage(scene, registry);
   if (!resolved.ok) throw new ProjectError(resolved.problems);
   const stage = resolved.stage;
@@ -75,6 +77,7 @@ function drawStage(scene: Scene, stage: Stage, time: number, boxes: Map<string, 
       model: inst.model,
       area,
       state: (elementId) => stage.stateAt(elementId === undefined ? inst.id : `${inst.id}.${elementId}`, time),
+      cues: (elementId) => stage.cuesAt(elementId === undefined ? inst.id : `${inst.id}.${elementId}`, time),
       time,
       theme: scene.theme,
     });

@@ -18,6 +18,9 @@ export interface ResolvedCue {
   time: number;
 }
 
+/** The core Cue action vocabulary; Plugins add actions for their own Components. */
+export const CORE_ACTIONS: readonly string[] = ['appear', 'hide', 'highlight', 'dim', 'pulse', 'flow', 'focus', 'reveal', 'play'];
+
 /** Default length of a Cue's transition, in seconds. */
 export const DEFAULT_TRANSITION = 0.4;
 

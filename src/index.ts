@@ -16,3 +16,7 @@ export { resolveStage, type Stage, type StageResult } from './stage/stage.ts';
 export type { ElementState, Visibility } from './stage/state.ts';
 export { frameRenderer, type FrameFunction, type FrameOptions } from './frame/frame.ts';
 export { captionBand, stageArea, frameCount, CAPTION_BAND, type Scene } from './frame/scene.ts';
+export { definePlugin } from './plugins/api.ts';
+export { evaluatePlugin, componentRegistry, sceneComponents, type PluginDefinition, type ModelType, type PluginBundle } from './plugins/plugin.ts';
+export { loadPlugins, type LoadedPlugin } from './plugins/load.ts';
+export { CORE_ACTIONS, type ResolvedCue } from './stage/state.ts';

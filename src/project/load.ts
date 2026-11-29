@@ -3,11 +3,13 @@ import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { parse as parseYaml, YAMLParseError } from 'yaml';
 import type { z } from 'zod';
 import type { ComponentRegistry } from '../components/component.ts';
-import { coreComponents } from '../components/core.ts';
 import type { Scene } from '../frame/scene.ts';
+import { loadPlugins, type LoadedPlugin } from '../plugins/load.ts';
+import { componentRegistry, type ModelType } from '../plugins/plugin.ts';
 import { loadScript, ScriptError } from '../script/load.ts';
 import type { Script } from '../script/schema.ts';
 import { resolveStage } from '../stage/stage.ts';
+import { CORE_ACTIONS } from '../stage/state.ts';
 import { compileTimeline, type Timeline } from '../timing/compile.ts';
 import type { WordTimer } from '../timing/word-timer.ts';
 import { ProjectError } from './problems.ts';
@@ -25,8 +27,10 @@ export interface Project {
   timeline: Timeline;
   /** What the frame function needs, as plain JSON. */
   scene: Scene;
-  /** Components available to this project (core, later plus Plugins'). */
+  /** Components available to this project: core plus the Plugins'. */
   components: ComponentRegistry;
+  /** The Plugins `etoki.yaml` lists, in order, each with its Director notes. */
+  plugins: LoadedPlugin[];
 }
 
 export interface LoadOptions {
@@ -52,6 +56,11 @@ export function loadProject(scriptPath: string, options: LoadOptions = {}): Proj
     const file = join(root, SETTINGS_FILE);
     settings = parseFile(file, ProjectSettingsSchema, show(file), problems);
   }
+  const plugins = root !== undefined && settings !== undefined ? loadPlugins(root, settings.plugins, SETTINGS_FILE, problems) : [];
+  const modelTypes = new Map<string, ModelType>();
+  for (const plugin of plugins) {
+    for (const [type, modelType] of Object.entries(plugin.definition.models ?? {})) modelTypes.set(`${plugin.name}/${type}`, modelType);
+  }
 
   let script: Script | undefined;
   if (!existsSync(absScript)) {
@@ -72,9 +81,11 @@ export function loadProject(scriptPath: string, options: LoadOptions = {}): Proj
       problems.push(`${show(absScript)}: models.${name}: Model file "${path}" not found (looked for ${show(file)})`);
       continue;
     }
-    // Model types and their schemas come from Plugins (ticket 06); until then Models load as plain data.
     const data = parseYamlFile(file, show(file), problems);
-    if (data !== undefined) models[name] = data;
+    if (data !== undefined) {
+      const model = checkModel(data, modelTypes, show(file), problems);
+      if (model !== undefined) models[name] = model.data;
+    }
   }
 
   let timeline: Timeline | undefined;
@@ -87,18 +98,50 @@ export function loadProject(scriptPath: string, options: LoadOptions = {}): Proj
     }
   }
 
-  const components = coreComponents;
+  const components = componentRegistry(plugins.map((p) => p.definition));
+  const actions = new Set([...CORE_ACTIONS, ...plugins.flatMap((p) => p.definition.actions ?? [])]);
   let scene: Scene | undefined;
   if (settings !== undefined && script !== undefined && timeline !== undefined) {
-    scene = { output: settings.output, theme: settings.theme, timeline, stage: script.stage, models };
+    scene = { output: settings.output, theme: settings.theme, timeline, stage: script.stage, models, plugins: plugins.map((p) => p.bundle) };
     const stage = resolveStage(scene, components);
     if (!stage.ok) problems.push(...stage.problems.map((p) => `${show(absScript)}: ${p}`));
+    else {
+      // A Component may only support actions that exist, so a typo in a Plugin is caught here, not at render.
+      for (const inst of stage.stage.instances) {
+        const declared = [...inst.component.actions, ...inst.elements.flatMap((e) => e.actions)];
+        for (const action of new Set(declared.filter((a) => !actions.has(a)))) {
+          problems.push(`Component "${inst.component.type}" (stage "${inst.id}") supports "${action}", which is neither a core Cue action nor one its Plugin declares in "actions"`);
+        }
+      }
+    }
   }
 
   if (problems.length > 0 || root === undefined || settings === undefined || script === undefined || timeline === undefined || scene === undefined) {
     throw new ProjectError(problems);
   }
-  return { root, settings, scriptPath: absScript, scriptName: basename(absScript, extname(absScript)), script, timeline, scene, components };
+  return { root, settings, scriptPath: absScript, scriptName: basename(absScript, extname(absScript)), script, timeline, scene, components, plugins };
+}
+
+/**
+ * A Model file names its type as `type: plugin-name/type` and is validated by that
+ * Plugin's schema (without the `type` field). A Model without a type loads as plain data.
+ */
+function checkModel(data: unknown, types: ReadonlyMap<string, ModelType>, shown: string, problems: string[]): { data: unknown } | undefined {
+  if (typeof data !== 'object' || data === null || Array.isArray(data) || !('type' in data)) return { data };
+  const { type, ...rest } = data as Record<string, unknown>;
+  const known = [...types.keys()];
+  if (typeof type !== 'string' || !types.has(type)) {
+    problems.push(`${shown}: type: unknown Model type ${JSON.stringify(type)} (${known.length > 0 ? `Plugins provide: ${known.join(', ')}` : 'no Plugin providing Model types is loaded'})`);
+    return undefined;
+  }
+  const result = types.get(type)!.schema.safeParse(rest);
+  if (!result.success) {
+    for (const issue of result.error.issues) {
+      problems.push(`${shown}: ${issue.path.length > 0 ? issue.path.map(String).join('.') : '(top level)'}: ${issue.message} (Model type ${type})`);
+    }
+    return undefined;
+  }
+  return { data: result.data };
 }
 
 function findRoot(from: string): string | undefined {

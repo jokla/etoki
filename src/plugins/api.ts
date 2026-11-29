@@ -1,0 +1,18 @@
+/**
+ * The Plugin API: what a Plugin's code gets when it imports from "etoki". Etoki hands
+ * this module to the Plugin at run time (in Node and in the render page), so a Plugin
+ * needs no build step and no copy of Etoki or zod of its own.
+ */
+import type { PluginDefinition } from './plugin.ts';
+
+export { z } from 'zod';
+export { defineComponent, type Component, type DrawContext, type ElementDecl } from '../components/component.ts';
+export { bounds, textWidth, wrapText, type Box, type DisplayNode } from '../display/list.ts';
+export { DEFAULT_TRANSITION, ease, transitionLength, type ElementState, type ResolvedCue } from '../stage/state.ts';
+export type { Theme } from '../project/settings.ts';
+export type { ModelType, PluginDefinition } from './plugin.ts';
+
+/** Identity helper that keeps a Plugin's definition type checked; its entry file default-exports the result. */
+export function definePlugin(definition: PluginDefinition): PluginDefinition {
+  return definition;
+}

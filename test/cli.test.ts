@@ -64,6 +64,15 @@ describe('etoki render', () => {
     }
   }, 60_000);
 
+  it("renders a project whose stage uses a Plugin's Component", async () => {
+    // The Plugin's code reaches the render page inside the Scene; an unknown Component would fail the page.
+    const out = join(work, 'with-plugin');
+    const result = etoki('render', join(import.meta.dirname, 'fixtures/with-plugin/scripts/gauge.yaml'), '--out', out);
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    expect((await readVideo(join(out, 'gauge.mp4'))).frames).toBeGreaterThan(30);
+  }, 60_000);
+
   it('exits non-zero and explains the problem for a Script that does not exist', () => {
     const result = etoki('render', join(work, 'missing.yaml'));
     expect(result.status).not.toBe(0);

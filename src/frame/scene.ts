@@ -1,4 +1,5 @@
 import type { Box } from '../display/list.ts';
+import type { PluginBundle } from '../plugins/plugin.ts';
 import type { OutputSettings, Theme } from '../project/settings.ts';
 import type { StageInstance } from '../script/schema.ts';
 import type { Timeline } from '../timing/compile.ts';
@@ -6,7 +7,8 @@ import type { Timeline } from '../timing/compile.ts';
 /**
  * Everything needed to draw any frame of one Script, as plain JSON: the loaded project
  * reduced to what the frame function reads. The renderer and the Presentation ship it
- * into the browser as is; the Components themselves are code and come from a registry.
+ * into the browser as is. Core Components are part of the frame function; Plugin
+ * Components travel inside the Scene as bundled code, so the browser draws them too.
  */
 export interface Scene {
   output: OutputSettings;
@@ -15,6 +17,8 @@ export interface Scene {
   stage: StageInstance[];
   /** Loaded Model data by the name the Script gives it. */
   models: Record<string, unknown>;
+  /** The project's Plugins, bundled; their Components join the core ones. */
+  plugins?: PluginBundle[];
 }
 
 /** Share of the frame height reserved for captions at the bottom, in every version. */

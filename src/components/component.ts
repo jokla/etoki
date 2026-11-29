@@ -1,7 +1,7 @@
 import type { z } from 'zod';
 import type { Box, DisplayNode } from '../display/list.ts';
 import type { Theme } from '../project/settings.ts';
-import type { ElementState } from '../stage/state.ts';
+import type { ElementState, ResolvedCue } from '../stage/state.ts';
 
 /** An element inside a Component instance that Cues can address, and the actions it supports. */
 export interface ElementDecl {
@@ -21,6 +21,12 @@ export interface DrawContext<P> {
   area: Box;
   /** State of the whole instance (`state()`) or of one of its elements (`state("detector")`). */
   state(elementId?: string): ElementState;
+  /**
+   * The Cues aimed at the instance (`cues()`) or one of its elements (`cues("level")`)
+   * that have fired by `time`, in order. How a Component carries out its own actions,
+   * such as a Plugin's.
+   */
+  cues(elementId?: string): readonly ResolvedCue[];
   /** Seconds from the start of the video. */
   time: number;
   theme: Theme;
