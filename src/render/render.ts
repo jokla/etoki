@@ -5,7 +5,7 @@ import { snapshotPoints } from '../frame/snapshots.ts';
 import { toVtt } from '../captions/vtt.ts';
 import { buildPresentation } from '../presentation/html.ts';
 import type { Project } from '../project/load.ts';
-import { interFontFaceCss } from './fonts.ts';
+import { projectFontFaceCss } from './fonts.ts';
 import { chapterClips } from './chapters.ts';
 import { ProjectError } from '../project/problems.ts';
 import { openRenderSession, type RenderSession } from './browser.ts';
@@ -59,7 +59,7 @@ export interface SnapshotReport {
  */
 export async function renderSnapshots(project: Project, options: { outDir?: string; names?: string[]; everyBeat?: boolean } = {}): Promise<SnapshotReport> {
   const outDir = options.outDir ?? join(project.root, 'out', project.scriptName);
-  const session = await openRenderSession();
+  const session = await openRenderSession(projectFontFaceCss(project));
   try {
     return await writeSnapshots(session, project, outDir, options.names, options.everyBeat);
   } finally {
@@ -113,7 +113,7 @@ export async function renderProject(project: Project, options: RenderOptions = {
   let video: RenderReport['video'];
   let renderMs = 0;
   // The browser is started only for outputs drawn in it.
-  const session = wanted.has('video') || wanted.has('clips') || wanted.has('snapshots') ? await openRenderSession() : undefined;
+  const session = wanted.has('video') || wanted.has('clips') || wanted.has('snapshots') ? await openRenderSession(projectFontFaceCss(project)) : undefined;
   try {
     if (session !== undefined && wanted.has('video')) {
       const full = await session.video(project.scene, { from: 0, to: project.timeline.duration, captions });
@@ -124,7 +124,7 @@ export async function renderProject(project: Project, options: RenderOptions = {
     if (wanted.has('vtt')) write(`${project.scriptName}.vtt`, toVtt(project.timeline));
     if (wanted.has('presentation')) {
       const pageScript = readFileSync(new URL('./presentation.js', import.meta.url), 'utf8');
-      write(`${project.scriptName}.html`, buildPresentation({ scene: project.scene, pageScript, fontFaceCss: interFontFaceCss() }));
+      write(`${project.scriptName}.html`, buildPresentation({ scene: project.scene, pageScript, fontFaceCss: projectFontFaceCss(project) }));
     }
     if (session !== undefined && wanted.has('clips')) {
       // Each Chapter clip is rendered on its own (own keyframe, own settled last frame), not cut from the full video.

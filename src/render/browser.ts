@@ -3,7 +3,6 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { chromium, type Browser, type Page } from 'playwright';
 import type { Scene } from '../frame/scene.ts';
-import { interFontFaceCss } from './fonts.ts';
 import type { StillsRequest, StillsResult, VideoRequest, VideoResult } from './page.ts';
 
 /** One open render page in Etoki's pinned headless Chromium. Reuse it for every output of a render. */
@@ -18,9 +17,10 @@ export interface RenderSession {
 /**
  * Start the pinned browser on a page holding the bundled frame function and Mediabunny.
  * The page is served from 127.0.0.1 because WebCodecs needs a secure context.
+ * `fontFaceCss` (the project's fonts, as data URIs) is embedded into every frame.
  * `pageScript` is the bundled `dist/page.js`, which sits next to the bundled CLI.
  */
-export async function openRenderSession(pageScript = readFileSync(new URL('./page.js', import.meta.url), 'utf8')): Promise<RenderSession> {
+export async function openRenderSession(fontFaceCss: string, pageScript = readFileSync(new URL('./page.js', import.meta.url), 'utf8')): Promise<RenderSession> {
   const html = `<!doctype html><meta charset="utf-8"><script>${pageScript.replace(/<\/script/gi, '<\\/script')}</script>`;
   const server = createServer((_req, res) => {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
@@ -37,7 +37,6 @@ export async function openRenderSession(pageScript = readFileSync(new URL('./pag
     await page.waitForFunction(() => typeof window.etoki?.renderStills === 'function').catch(() => {
       throw new Error(`the render page did not start${errors.length > 0 ? `: ${errors.join('; ')}` : ''}`);
     });
-    const fontFaceCss = interFontFaceCss();
     const opened = browser;
     return {
       async video(scene, range) {

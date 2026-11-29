@@ -5,6 +5,7 @@
  * A project with problems is shown as a page listing them (and printed to the terminal)
  * instead of stopping the server.
  */
+import { projectFontFaceCss } from '../render/fonts.ts';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -17,7 +18,7 @@ import { SETTINGS_FILE } from '../project/settings.ts';
 export interface PreviewOptions {
   /** The bundled in-page code of the Presentation (`dist/presentation.js`). */
   pageScript: string;
-  /** `@font-face` rules with fonts as data URIs (none by default). */
+  /** `@font-face` rules with fonts as data URIs; by default the project's theme font, embedded. */
   fontFaceCss?: string;
   /** Port to listen on; 0 (default) picks a free one. */
   port?: number;
@@ -100,7 +101,7 @@ export async function startPreview(scriptPath: string, options: PreviewOptions):
         pluginFolders = folders;
         version = fingerprint(root, pluginFolders);
       }
-      const html = buildPresentation({ scene: project.scene, pageScript: options.pageScript, fontFaceCss: options.fontFaceCss ?? '' });
+      const html = buildPresentation({ scene: project.scene, pageScript: options.pageScript, fontFaceCss: options.fontFaceCss ?? projectFontFaceCss(project) });
       const end = html.lastIndexOf('</body>');
       return { html: `${html.slice(0, end)}${RELOAD_SCRIPT(version)}${html.slice(end)}`, version };
     } catch (error) {

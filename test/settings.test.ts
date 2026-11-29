@@ -1,11 +1,13 @@
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { DOMParser } from 'linkedom';
 import { afterAll, describe, expect, it } from 'vitest';
 import { frameRenderer } from '../src/frame/frame.ts';
 import { loadProject } from '../src/project/load.ts';
 import { ProjectError } from '../src/project/problems.ts';
+import { projectFontFaceCss } from '../src/render/fonts.ts';
 
 const work = mkdtempSync(join(tmpdir(), 'etoki-settings-'));
 afterAll(() => rmSync(work, { recursive: true, force: true }));
@@ -43,10 +45,46 @@ describe('theme settings', () => {
     expect(themed.querySelector('rect')!.getAttribute('stroke')).toBe('#112233');
   });
 
-  it('uses the theme font and caption colour', () => {
-    const doc = frame(projectWith('theme:\n  font: Georgia\n  caption: "#aa0000"\n'));
-    expect(doc.documentElement.getAttribute('font-family')).toMatch(/^Georgia/);
+  it('uses the theme caption colour', () => {
+    const doc = frame(projectWith('theme:\n  caption: "#aa0000"\n'));
     expect(doc.querySelector('[data-etoki-role="caption-band"] text')!.getAttribute('fill')).toBe('#aa0000');
+  });
+});
+
+describe('theme font', () => {
+  /** A font file standing in for a team's own: Inter's 600 weight under another name. */
+  const brandFont = readFileSync(join(dirname(createRequire(import.meta.url).resolve('@fontsource/inter/package.json')), 'files/inter-latin-600-normal.woff2'));
+  const withFontFile = (font: string) => {
+    const script = projectWith(`theme:\n  font: ${font}\n`);
+    mkdirSync(join(script, '../../fonts'), { recursive: true });
+    writeFileSync(join(script, '../../fonts/brand.woff2'), brandFont);
+    return script;
+  };
+
+  it('embeds Inter by default', () => {
+    const project = loadProject(projectWith(''));
+    expect(frame(projectWith('')).documentElement.getAttribute('font-family')).toMatch(/^Inter/);
+    expect(projectFontFaceCss(project)).toMatch(/font-family:Inter;.*url\(data:font\/woff2;base64,/);
+  });
+
+  it('embeds a font file named relative to the project, once, and draws every frame in it', () => {
+    const script = withFontFile('fonts/brand.woff2');
+    const css = projectFontFaceCss(loadProject(script));
+    expect(css.match(/@font-face/g)).toHaveLength(1);
+    expect(css).toContain(`url(data:font/woff2;base64,${brandFont.toString('base64')})`);
+    const family = /font-family:"([^"]+)"/.exec(css)![1]!;
+    expect(frame(script).documentElement.getAttribute('font-family')).toMatch(new RegExp(`^"?${family}`));
+    expect(css).not.toContain('font-family:Inter');
+  });
+
+  it('rejects a system font name, since output would depend on the machine and not be self-contained', () => {
+    const message = problemsOf(projectWith('theme:\n  font: Georgia\n'));
+    expect(message).toMatch(/etoki\.yaml: theme\.font: "Georgia" is not Inter or a font file/);
+    expect(message).toContain('.woff2');
+  });
+
+  it('reports a font file that does not exist, with where it looked', () => {
+    expect(problemsOf(withFontFile('fonts/missing.ttf'))).toMatch(/theme\.font: font file "fonts\/missing\.ttf" not found/);
   });
 });
 

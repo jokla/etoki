@@ -11,7 +11,6 @@ import { directorNotes } from './project/notes.ts';
 import { ProjectError } from './project/problems.ts';
 import { scriptJsonSchema } from './script/schema.ts';
 import { startPreview } from './preview/server.ts';
-import { interFontFaceCss } from './render/fonts.ts';
 import { parseOutputs, renderProject, renderSnapshots } from './render/render.ts';
 
 const USAGE = `Usage:
@@ -65,7 +64,6 @@ async function main(argv: string[]): Promise<number> {
     }
     const preview = await startPreview(positionals[0]!, {
       pageScript: readFileSync(new URL('./presentation.js', import.meta.url), 'utf8'),
-      fontFaceCss: interFontFaceCss(),
       port: values.port === undefined ? 4173 : Number(values.port),
       log: (line) => console.error(line),
     });

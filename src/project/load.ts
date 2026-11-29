@@ -15,6 +15,7 @@ import { compileTimelineLoose, type Timeline } from '../timing/compile.ts';
 import type { WordTimer } from '../timing/word-timer.ts';
 import { ProjectError } from './problems.ts';
 import { ProjectSettingsSchema, SETTINGS_FILE, type ProjectSettings } from './settings.ts';
+import { DEFAULT_FONT, FONT_FILES, fontFamilyOf } from '../render/fonts.ts';
 
 /** A Script loaded together with its project, ready to render. */
 export interface Project {
@@ -32,6 +33,8 @@ export interface Project {
   components: ComponentRegistry;
   /** The Plugins `etoki.yaml` lists, in order, each with its Director notes. */
   plugins: LoadedPlugin[];
+  /** The theme's font file (absolute), when it names one instead of Inter. */
+  fontFile?: string;
 }
 
 export interface LoadOptions {
@@ -57,6 +60,7 @@ export function loadProject(scriptPath: string, options: LoadOptions = {}): Proj
     const file = join(root, SETTINGS_FILE);
     settings = parseFile(file, ProjectSettingsSchema, show(file), problems);
   }
+  const fontFile = root !== undefined && settings !== undefined ? checkFont(root, settings.theme.font, problems) : undefined;
   const plugins = root !== undefined && settings !== undefined ? loadPlugins(root, settings.plugins, SETTINGS_FILE, problems) : [];
   const modelTypes = new Map<string, ModelType>();
   for (const plugin of plugins) {
@@ -104,7 +108,9 @@ export function loadProject(scriptPath: string, options: LoadOptions = {}): Proj
   const actions = new Set([...CORE_ACTIONS, ...plugins.flatMap((p) => p.definition.actions ?? [])]);
   let scene: Scene | undefined;
   if (settings !== undefined && script !== undefined && timeline !== undefined) {
-    scene = { output: settings.output, theme: settings.theme, timeline, stage: script.stage, models, plugins: plugins.map((p) => p.bundle) };
+    // Frames name the font by family; a font file gets its own family name.
+    const theme = fontFile === undefined ? settings.theme : { ...settings.theme, font: fontFamilyOf(fontFile) };
+    scene = { output: settings.output, theme, timeline, stage: script.stage, models, plugins: plugins.map((p) => p.bundle) };
     const stage = resolveStage(scene, components);
     const found = stage.ok ? [...actionProblems(stage.stage, actions), ...(modelsLoaded ? bandProblems(scene, stage.stage) : []), ...areaProblems(scene, stage.stage)] : stage.problems;
     problems.push(...found.map((p) => `${show(absScript)}: ${p}`));
@@ -113,7 +119,28 @@ export function loadProject(scriptPath: string, options: LoadOptions = {}): Proj
   if (problems.length > 0 || root === undefined || settings === undefined || script === undefined || timeline === undefined || scene === undefined) {
     throw new ProjectError(problems);
   }
-  return { root, settings, scriptPath: absScript, scriptName: basename(absScript, extname(absScript)), script, timeline, scene, components, plugins };
+  return { root, settings, scriptPath: absScript, scriptName: basename(absScript, extname(absScript)), script, timeline, scene, components, plugins, ...(fontFile !== undefined ? { fontFile } : {}) };
+}
+
+/**
+ * The theme font must be Inter or a font file in the project, so every render embeds the
+ * same font and the output is self-contained. Returns the file's absolute path, if any.
+ */
+function checkFont(root: string, font: string, problems: string[]): string | undefined {
+  if (font === DEFAULT_FONT) return undefined;
+  const kinds = Object.keys(FONT_FILES).join(', ');
+  if (!(extname(font).toLowerCase() in FONT_FILES)) {
+    problems.push(
+      `${SETTINGS_FILE}: theme.font: "${font}" is not Inter or a font file; a font installed on one machine would make renders differ between machines and could not be embedded, so name a font file in the project (${kinds}), e.g. "fonts/brand.woff2", or leave it out for Inter`,
+    );
+    return undefined;
+  }
+  const file = resolve(root, font);
+  if (!existsSync(file)) {
+    problems.push(`${SETTINGS_FILE}: theme.font: font file "${font}" not found (looked for ${relative(root, file)} in the project folder)`);
+    return undefined;
+  }
+  return file;
 }
 
 /**

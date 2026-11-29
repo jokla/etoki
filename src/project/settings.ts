@@ -17,8 +17,8 @@ export const ThemeSchema = z
     warning: colour('#d1452c'),
     /** Caption text colour. */
     caption: colour('#1f2a44'),
-    /** Font family; Inter is embedded, any other must be installed where frames are rasterised. */
-    font: z.string().min(1).regex(/^[^"<>&;{}]+$/, { error: 'expected a font family name' }).default('Inter'),
+    /** "Inter" (embedded) or a font file (.woff2, .woff, .ttf) relative to the project folder, embedded into every frame. */
+    font: z.string().min(1).regex(/^[^"<>&;{}()]+$/, { error: 'expected "Inter" or a font file such as "fonts/brand.woff2"' }).default('Inter'),
   })
   .strict();
 
