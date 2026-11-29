@@ -1,0 +1,56 @@
+# Month-one example: how a frame router shares one GPU between three AI models.
+# All names are generic. Visuals come later from the Pipeline Model (example Plugin);
+# for now this Script exercises the format: Chapters, Beats, Cues, holds and Snapshots.
+etoki: 1
+title: Sharing one GPU between three AI models
+models: [../models/pipeline.yaml]
+timing:
+  wordsPerMinute: 150
+  hold: 1s
+
+chapters:
+  - id: pipeline
+    title: The pipeline
+    beats:
+      - id: source
+        say: >
+          A {camera appear} camera sends sixty frames per second
+          into the {router appear} frame router.
+      - id: models
+        say: >
+          The router can hand a frame to one of three AI models:
+          a {detector appear} detector, a {tracker appear} tracker
+          and an {anonymizer appear} anonymizer.
+          They all run on {gpu highlight} the same GPU.
+      - id: output
+        say: >
+          Results meet in the {compositor appear} compositor,
+          and the {display appear} display shows sixty frames per second.
+        snapshot: pipeline-overview
+
+  - id: schedule
+    title: One schedule cycle
+    beats:
+      - id: cycle
+        say: >
+          Every {schedule appear} hundred milliseconds, the router plans six frames.
+          Each frame goes to at most one model.
+      - id: first-frame
+        say: >
+          Frame zero goes to the {detector pulse} detector,
+          which keeps the GPU busy for {schedule play 0ms..16.7ms} fourteen milliseconds.
+      - id: idle-frame
+        say: >
+          Frame five gets no model at all. {schedule play 83.3ms..100ms +0.2s}
+          That idle slot is what keeps the GPU from falling behind.
+        hold: 2s
+        snapshot: schedule-cycle
+
+  - id: latency
+    title: End-to-end latency
+    beats:
+      - id: total
+        say: >
+          From camera to display, a frame that goes through the detector
+          takes {latency reveal} under thirty milliseconds.
+        hold: 2s

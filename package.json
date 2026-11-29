@@ -1,0 +1,29 @@
+{
+  "name": "etoki",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Explainer videos as code, directed with AI.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "spike:svg-video": "esbuild spike/svg-video/run.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=out/spike/run.mjs && node out/spike/run.mjs"
+  },
+  "dependencies": {
+    "yaml": "^2.8.0",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@fontsource/inter": "^5.2.0",
+    "@types/node": "^22.15.0",
+    "esbuild": "^0.28.2",
+    "mediabunny": "^1.0.0",
+    "playwright": "^1.55.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

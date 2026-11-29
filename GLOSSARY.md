@@ -1,0 +1,57 @@
+# Etoki
+
+Etoki turns a written Script into clear, pausable explainer videos and stills, with an AI acting as director's assistant. The output is a set of plain files; where they are published is up to the user.
+
+## Language
+
+### Story
+
+**Script**:
+The single, deterministic source of truth for one explainer: narration, visuals and their timing. The same Script always exports the same video.
+_Avoid_: storyboard, project, config
+
+**Beat**:
+One idea within a Script: a stretch of narration with its animations, ending on a settled, complete frame the viewer can pause on.
+_Avoid_: step, scene, segment, shot
+
+**Chapter**:
+An ordered group of Beats that is delivered as one unit, such as one slide or one clip.
+_Avoid_: section, part, slide
+
+**Cue**:
+A marker on a word of a Beat's narration that names a target and an action, so the action happens when that word is spoken.
+_Avoid_: trigger, keyframe, event
+
+### Subject
+
+**Model**:
+A data description of the thing being explained, such as services, connections and a schedule, kept apart from any Script so many Scripts can tell stories about it.
+_Avoid_: config, spec, source data
+
+**Component**:
+A visual drawn from parameters and a time position, such as a diagram, a timeline or a plot.
+_Avoid_: widget, visual, element
+
+**Plugin**:
+A separately owned package that adds Model types, Components or behaviour to Etoki, which its author can keep private or share.
+_Avoid_: extension, add-on, module
+
+### Outputs
+
+**Snapshot**:
+A named still of the settled frame at the end of a Beat, exported for reuse in static documents, slides or PDFs, including as an editable diagram file.
+_Avoid_: screenshot, frame grab, thumbnail
+
+**Presentation**:
+The HTML version of a Script that a presenter steps through Beat by Beat while talking live.
+_Avoid_: deck, slideshow
+
+### Tools
+
+**Director**:
+The AI skill that reads source material (code, Markdown, docs), drafts and revises the Script, and reviews the result with the user.
+_Avoid_: generator, agent, bot
+
+**Editor**:
+The visual tool where the user adjusts a Script by direct manipulation; every change it makes is written back into the Script.
+_Avoid_: studio, timeline app, GUI

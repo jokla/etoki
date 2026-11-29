@@ -1,0 +1,121 @@
+import { CueSyntaxError, parseNarration } from '../script/cues.ts';
+import { ScriptError } from '../script/load.ts';
+import { parseDuration, type Script } from '../script/schema.ts';
+import { readingSpeedTimer, round, type WordTimer, type WordTiming } from './word-timer.ts';
+
+/** A Cue placed on the video's clock. */
+export interface TimedCue {
+  target: string;
+  action: string;
+  args: string[];
+  /** Seconds from the start of the video. */
+  time: number;
+  beatId: string;
+}
+
+export interface TimedBeat {
+  id: string;
+  chapterId: string;
+  /** Seconds from the start of the video. */
+  start: number;
+  narrationEnd: number;
+  /** The settled frame shown at this time is the Beat's Snapshot and pause point. */
+  end: number;
+  /** Absolute word timings. */
+  words: WordTiming[];
+  cues: TimedCue[];
+  /** Narration as spoken, without Cues. */
+  caption: string;
+  snapshot?: string;
+}
+
+export interface TimedChapter {
+  id: string;
+  title?: string;
+  start: number;
+  end: number;
+  beats: TimedBeat[];
+}
+
+/** Everything a renderer needs to know about *when* things happen. */
+export interface Timeline {
+  title: string;
+  duration: number;
+  chapters: TimedChapter[];
+}
+
+/**
+ * Place every Beat, word and Cue of a Script on one clock.
+ * Pure and deterministic: the same Script and timer give the same Timeline.
+ */
+export function compileTimeline(script: Script, timer?: WordTimer, source = 'Script'): Timeline {
+  const wordTimer = timer ?? readingSpeedTimer({ wordsPerMinute: script.timing.wordsPerMinute });
+  const defaultHold = parseDuration(script.timing.hold);
+  const problems: string[] = [];
+  const chapters: TimedChapter[] = [];
+  let clock = 0;
+
+  for (const chapter of script.chapters) {
+    const chapterStart = clock;
+    const beats: TimedBeat[] = [];
+
+    for (const beat of chapter.beats) {
+      const where = `beat "${beat.id}"`;
+      let narration;
+      try {
+        narration = parseNarration(beat.say ?? '');
+      } catch (error) {
+        if (error instanceof CueSyntaxError) {
+          problems.push(`${where}: ${error.message}`);
+          continue;
+        }
+        throw error;
+      }
+
+      const relative = wordTimer.time(narration.words);
+      const spoken = relative.length > 0 ? relative[relative.length - 1]!.end : 0;
+      const hold = beat.hold !== undefined ? parseDuration(beat.hold) : defaultHold;
+      let length = spoken + hold;
+      if (beat.duration !== undefined) {
+        const fixed = parseDuration(beat.duration);
+        if (fixed < spoken) {
+          problems.push(`${where}: duration ${beat.duration} is shorter than its narration (about ${spoken.toFixed(1)}s); lengthen it or shorten the narration`);
+        }
+        length = fixed;
+      }
+
+      const start = clock;
+      const end = round(start + length);
+      const words = relative.map((w) => ({ text: w.text, start: round(start + w.start), end: round(start + w.end) }));
+      const cues: TimedCue[] = [];
+      for (const cue of narration.cues) {
+        const anchor = cue.wordIndex < words.length ? words[cue.wordIndex]!.start : round(start + spoken);
+        const time = round(anchor + cue.offset);
+        if (time < start || time > end) {
+          problems.push(`${where}: Cue ${cue.raw} would fire at ${(time - start).toFixed(2)}s, outside the Beat (0–${length.toFixed(2)}s); reduce its offset`);
+          continue;
+        }
+        cues.push({ target: cue.target, action: cue.action, args: cue.args, time, beatId: beat.id });
+      }
+
+      const snapshot = beat.snapshot === true ? beat.id : typeof beat.snapshot === 'string' ? beat.snapshot : undefined;
+      beats.push({
+        id: beat.id,
+        chapterId: chapter.id,
+        start,
+        narrationEnd: round(start + spoken),
+        end,
+        words,
+        cues,
+        caption: narration.words.join(' '),
+        ...(snapshot !== undefined ? { snapshot } : {}),
+      });
+      clock = end;
+    }
+
+    chapters.push({ id: chapter.id, ...(chapter.title !== undefined ? { title: chapter.title } : {}), start: chapterStart, end: clock, beats });
+  }
+
+  if (problems.length > 0) throw new ScriptError(source, problems);
+  return { title: script.title, duration: clock, chapters };
+}
