@@ -2,7 +2,6 @@
  * Seam B for `etoki preview`: a real server on 127.0.0.1 (free port), real files, real
  * page in Playwright's Chromium for what the author sees.
  */
-import { execFileSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -18,7 +17,6 @@ let pageScript = '';
 const previews: Preview[] = [];
 
 beforeAll(() => {
-  execFileSync(process.execPath, [join(repo, 'scripts/build.mjs')], { cwd: repo });
   pageScript = readFileSync(join(repo, 'dist/presentation.js'), 'utf8');
   cpSync(join(import.meta.dirname, 'fixtures/two-beats'), project, { recursive: true });
 }, 60_000);

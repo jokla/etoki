@@ -202,6 +202,17 @@ describe('core Cue actions on the graph', () => {
     expect(attr(at(cueTime(p, 1) + 0.4), 'flowchart.camera', 'visibility')).toBe('hidden');
   });
 
+  it('appear on a hidden diagram as a whole shows it with every element', () => {
+    const script = graphScript('Here is {flowchart appear} the whole pipeline.').replace('    visible: true\n', '');
+    const p = project(script);
+    const at = frames(p);
+    expect(attr(at(cueTime(p) - 0.01), 'flowchart.router', 'visibility')).toBe('hidden');
+    const settled = at(cueTime(p) + 0.4);
+    for (const id of ['flowchart', 'flowchart.camera', 'flowchart.router', 'flowchart.display', 'flowchart.camera-router']) {
+      expect(attr(settled, id, 'visibility'), id).toBe('visible');
+    }
+  });
+
   it('flow: a token travels along the named connection, at the eased fraction of its path', () => {
     const p = project(graphScript('Frames travel {camera-router flow 1s} onwards.'));
     const at = frames(p);

@@ -140,12 +140,15 @@ The month-one proof: the pipeline-and-scheduler explainer (camera, frame router 
 - New `stage` section (Script-wide in month one): a list of Component instances, each with an id, a Component type (core or `plugin-name/type`), the Model name it draws (if any) and parameters. A per-Chapter stage is a later extension.
 - Element ids are either an instance id (the whole Component) or an element id the Component exposes (for the pipeline diagram, the Model's stage ids). A bare id must be unique across the stage; otherwise it must be written qualified as `instance.element`. The Cue target grammar is extended to allow one dot.
 - Elements start hidden unless the stage declares them initially visible.
+- `appear` on a whole instance shows the instance and every element in it; `appear` on one element also brings in its instance; `hide` on an instance hides it as a whole (its elements keep their state, so the instance can come back as it was). Found building the example: a finished schedule had to come in mid-Script without one Cue per lane and block.
+- Stage instance ids share one namespace with Chapter, Beat and Snapshot ids, so a Chapter can't be called `schedule` when an instance is.
 - Format version stays `etoki: 1` until the first public release; breaking changes before then are allowed.
 
 ### Cues
 
 - Core action vocabulary: `appear`, `hide`, `highlight`, `dim` (everything else fades back), `pulse` (a brief emphasis), `flow` (a token travels along a connection), `focus` (camera pans and zooms to the target; `focus all` resets), `reveal` (draws progressively, e.g. a latency bar growing) and `play <from>..<to>` (advances a time-based Component such as the timeline through a range of its own clock).
 - Components declare which actions each of their elements supports; Plugins can add actions for their Components.
+- `dim` on an element keeps that element clear, even when it is nested inside another element that dims (a block in a lane), and fades everything else in its instance.
 - Each action has a default transition length (about 0.4 s, eased in and out), overridable by an argument; state at any time is a deterministic function of the Cues before it.
 - Captions on/off is a render switch; the timing is identical either way.
 

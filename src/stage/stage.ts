@@ -175,8 +175,10 @@ function expand(cue: ResolvedCue, instances: readonly ResolvedInstance[]): Resol
   const [instanceId, elementId] = cue.key.split('.') as [string, string | undefined];
   // An element can only be seen if its instance is: appearing brings the instance in too.
   if (cue.action === 'appear' && elementId !== undefined) return [cue, { ...cue, key: instanceId }];
-  if (cue.action !== 'dim') return [cue];
   const inst = instances.find((i) => i.id === instanceId)!;
+  // Appearing as a whole shows the whole Component: the instance and every element in it.
+  if (cue.action === 'appear') return [cue, ...inst.elements.map((el) => ({ ...cue, key: `${instanceId}.${el.id}` }))];
+  if (cue.action !== 'dim') return [cue];
   return inst.elements.map((el) => ({
     ...cue,
     key: `${instanceId}.${el.id}`,

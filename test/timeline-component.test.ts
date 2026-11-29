@@ -131,6 +131,28 @@ describe('play', () => {
   });
 });
 
+describe('dim on one block', () => {
+  /** The opacity a node is seen at: its own times every ancestor's, each clamped to 0..1 as SVG does. */
+  const seen = (node: Element | null): number =>
+    node === null ? 1 : Math.min(1, Math.max(0, Number(node.getAttribute('opacity') ?? 1))) * seen(node.parentElement);
+  /** The lowest opacity any drawn shape inside a node is seen at. */
+  const faintest = (node: Element | null): number => Math.min(...[...node!.querySelectorAll('rect, text')].map(seen));
+
+  it('keeps that block clear while its own lane and every other block fade', () => {
+    const p = project('Frame zero goes to the {detector-0 dim} detector.');
+    const at = frames(p);
+    const before = at(cueTime(p) - 0.01);
+    const after = at(cueTime(p) + 1);
+    /** How far an element has faded since before the Cue. */
+    const faded = (id: string) => faintest(el(after, `schedule.${id}`)) / faintest(el(before, `schedule.${id}`));
+    expect(faded('detector-0')).toBeCloseTo(1, 3);
+    expect(faded('frame-0')).toBeCloseTo(0.3, 3);
+    expect(faded('clash')).toBeCloseTo(0.3, 3);
+    // The lane's own background and label fade too.
+    expect(faded('gpu')).toBeCloseTo(0.3, 3);
+  });
+});
+
 describe('a timeline Model with problems', () => {
   it('is reported with the field at fault', () => {
     try {

@@ -33,7 +33,7 @@ describe('loadScript', () => {
 
   it('loads the month-one example', () => {
     const text = readFileSync(new URL('../examples/frame-scheduling/scripts/frame-scheduling.yaml', import.meta.url), 'utf8');
-    expect(loadScript(text).chapters.map((c) => c.id)).toEqual(['pipeline', 'schedule', 'latency']);
+    expect(loadScript(text).chapters.map((c) => c.id)).toEqual(['pipeline', 'scheduling', 'end-to-end']);
   });
 
   it('points at the exact field when something is wrong', () => {

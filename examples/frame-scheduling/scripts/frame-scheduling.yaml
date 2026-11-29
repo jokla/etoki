@@ -1,6 +1,5 @@
 # Month-one example: how a frame router shares one GPU between three AI models.
-# All names are generic. Visuals come later from the Pipeline Model (example Plugin);
-# for now this Script exercises the format: Chapters, Beats, Cues, holds and Snapshots.
+# All names are generic. Every number on screen comes from models/pipeline.yaml.
 etoki: 1
 title: Sharing one GPU between three AI models
 models:
@@ -8,6 +7,18 @@ models:
 timing:
   wordsPerMinute: 150
   hold: 1s
+stage:
+  - id: diagram
+    component: pipeline/diagram
+    model: pipeline
+    params: { reserve: 300 }
+  - id: latency
+    component: pipeline/latency-bar
+    model: pipeline
+    params: { align: bottom }
+  - id: schedule
+    component: pipeline/schedule
+    model: pipeline
 
 chapters:
   - id: pipeline
@@ -16,42 +27,49 @@ chapters:
       - id: source
         say: >
           A {camera appear} camera sends sixty frames per second
-          into the {router appear} frame router.
+          {camera-router appear} into the {router appear} frame router.
       - id: models
         say: >
-          The router can hand a frame to one of three AI models:
-          a {detector appear} detector, a {tracker appear} tracker
-          and an {anonymizer appear} anonymizer.
-          They all run on {gpu highlight} the same GPU.
+          The router hands each frame to at most one of three AI models:
+          {router-detector appear} a {detector appear} detector,
+          {router-tracker appear} a {tracker appear} tracker
+          {router-anonymizer appear} and an {anonymizer appear} anonymizer.
+          All three share one GPU.
       - id: output
         say: >
-          Results meet in the {compositor appear} compositor,
-          and the {display appear} display shows sixty frames per second.
+          Their results {detector-compositor appear} {tracker-compositor appear}
+          {anonymizer-compositor appear} meet in the {compositor appear} compositor,
+          {compositor-display appear} and the {display appear} display shows sixty frames per second.
         snapshot: pipeline-overview
 
-  - id: schedule
+  - id: scheduling
     title: One schedule cycle
     beats:
       - id: cycle
         say: >
-          Every {schedule appear} hundred milliseconds, the router plans six frames.
-          Each frame goes to at most one model.
+          {diagram hide} Every {schedule appear} hundred milliseconds, the router plans six frames,
+          one every sixteen point seven milliseconds.
       - id: first-frame
         say: >
-          Frame zero goes to the {detector pulse} detector,
-          which keeps the GPU busy for {schedule play 0ms..16.7ms} fourteen milliseconds.
+          Frame zero goes to the {detector-0 dim} detector,
+          which keeps the GPU busy {schedule play 0ms..16.7ms} for fourteen milliseconds.
+      - id: next-frames
+        say: >
+          {schedule dim} Frame one goes to the tracker {schedule play 16.7ms..50ms 2s} and frame two to the anonymizer.
+          Frame three is the detector's again.
       - id: idle-frame
         say: >
-          Frame five gets no model at all. {schedule play 83.3ms..100ms +0.2s}
-          That idle slot is what keeps the GPU from falling behind.
+          {frame-4 highlight} Frames four {frame-5 highlight} and five {schedule play 50ms..100ms 2s} get no model at all.
+          That idle time is what keeps the GPU from falling behind.
         hold: 2s
         snapshot: schedule-cycle
 
-  - id: latency
+  - id: end-to-end
     title: End-to-end latency
     beats:
       - id: total
         say: >
-          From camera to display, a frame that goes through the detector
-          takes {latency reveal} under thirty milliseconds.
+          {schedule hide} {diagram appear} From camera to display, the slowest path runs through the {detector highlight} detector.
+          {latency appear} Adding up its stages gives {latency reveal 1.5s} the end-to-end latency.
         hold: 2s
+        snapshot: end-to-end-latency

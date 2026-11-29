@@ -1,0 +1,5 @@
+# The month-one example: a frame router sharing one GPU between three AI models.
+# All names are generic and made up.
+etoki: 1
+plugins:
+  - ../pipeline-plugin

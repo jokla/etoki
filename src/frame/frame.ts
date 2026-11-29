@@ -4,7 +4,7 @@ import { bounds, escape, num, toSvg, wrapText, type Box, type DisplayNode } from
 import { sceneComponents } from '../plugins/plugin.ts';
 import { ProjectError } from '../project/problems.ts';
 import { resolveStage, type Stage } from '../stage/stage.ts';
-import { seenOpacity } from '../stage/state.ts';
+import { DIMMED, seenOpacity } from '../stage/state.ts';
 import { captionBand, stageArea, type Scene } from './scene.ts';
 
 export interface FrameOptions {
@@ -104,20 +104,36 @@ export function drawStage(scene: Scene, stage: Stage, time: number, boxes: Map<s
       time,
       theme: scene.theme,
     });
-    const qualify = (node: DisplayNode): DisplayNode => {
+    // A nested element is seen at its own dim level, not its container's too, so `dim` on a
+    // block inside a lane keeps the block clear while the lane fades. An element holding other
+    // elements therefore passes its dim fade down (`fade`) to its own shapes instead of
+    // fading as a group; SVG opacity cannot brighten a child again.
+    const holdsElements = (node: DisplayNode): boolean =>
+      node.kind === 'group' && node.children.some((c) => (c.id !== undefined && declared.has(c.id)) || holdsElements(c));
+    const qualify = (node: DisplayNode, fade = 1): DisplayNode => {
       let out = node;
+      let inner = fade;
       if (node.id !== undefined && declared.has(node.id)) {
         const key = `${inst.id}.${node.id}`;
         const state = stage.stateAt(key, time);
-        out = { ...node, id: key, opacity: (node.opacity ?? 1) * seenOpacity(state) };
+        const nested = holdsElements(node);
+        inner = nested ? 1 - DIMMED * state.dim : 1;
+        out = { ...node, id: key, opacity: (node.opacity ?? 1) * (nested ? state.opacity : seenOpacity(state)) };
         const box = bounds(node);
         if (box !== undefined) boxes.set(key, box);
-      } else if (node.id !== undefined) {
-        // Ids a Component did not declare are not addressable; drop them so ids stay meaningful.
-        const { id: _undeclared, ...rest } = node;
-        out = rest as DisplayNode;
+      } else {
+        if (node.id !== undefined) {
+          // Ids a Component did not declare are not addressable; drop them so ids stay meaningful.
+          const { id: _undeclared, ...rest } = node;
+          out = rest as DisplayNode;
+        }
+        // Shapes of a dimmed container (with no element inside them) take its fade here.
+        if (fade !== 1 && !holdsElements(out)) {
+          out = { ...out, opacity: (out.opacity ?? 1) * fade };
+          inner = 1;
+        }
       }
-      return out.kind === 'group' ? { ...out, children: out.children.map(qualify) } : out;
+      return out.kind === 'group' ? { ...out, children: out.children.map((child) => qualify(child, inner)) } : out;
     };
     const content = qualify(drawn);
     const box = bounds(content);

@@ -24,7 +24,7 @@ export const StageInstanceSchema = z
     model: Id.optional(),
     /** Parameters passed to the Component. */
     params: z.record(z.string(), z.unknown()).default({}),
-    /** Elements start hidden unless the instance is declared visible. */
+    /** Elements start hidden unless the instance is declared visible; `{<instance> appear}` shows the instance with every element. */
     visible: z.boolean().default(false),
   })
   .strict();

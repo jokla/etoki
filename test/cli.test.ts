@@ -2,7 +2,7 @@
  * Seam B: the bundled CLI, end to end, in Playwright's pinned headless Chromium.
  * Slow compared with Seam A (a browser launch per render), so kept to a few tests.
  */
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -30,10 +30,6 @@ async function readVideo(file: string) {
   const stats = await track.computePacketStats();
   return { duration: await track.computeDuration(), frames: stats.packetCount, width: track.displayWidth, height: track.displayHeight, codec: track.codec };
 }
-
-beforeAll(() => {
-  execFileSync(process.execPath, [join(repo, 'scripts/build.mjs')], { cwd: repo });
-}, 60_000);
 
 afterAll(() => rmSync(work, { recursive: true, force: true }));
 
