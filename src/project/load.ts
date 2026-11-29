@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { parse as parseYaml, YAMLParseError } from 'yaml';
 import type { z } from 'zod';
@@ -170,6 +170,23 @@ function bandProblems(scene: Scene, stage: Stage): string[] {
     }
   }
   return problems;
+}
+
+/**
+ * The Plugins of the project holding `path` (a Script, or any folder or file inside the
+ * project), without needing a valid Script. Throws ProjectError listing every problem.
+ */
+export function loadProjectPlugins(path: string): { root: string; plugins: LoadedPlugin[] } {
+  const abs = resolve(path);
+  const root = findRoot(existsSync(abs) && statSync(abs).isDirectory() ? abs : dirname(abs));
+  if (root === undefined) {
+    throw new ProjectError([`${path}: no ${SETTINGS_FILE} found in this folder or any folder above; create one at the project root containing "etoki: 1"`]);
+  }
+  const problems: string[] = [];
+  const settings = parseFile(join(root, SETTINGS_FILE), ProjectSettingsSchema, SETTINGS_FILE, problems);
+  const plugins = settings !== undefined ? loadPlugins(root, settings.plugins, SETTINGS_FILE, problems) : [];
+  if (problems.length > 0) throw new ProjectError(problems);
+  return { root, plugins };
 }
 
 function findRoot(from: string): string | undefined {

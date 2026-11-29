@@ -312,3 +312,60 @@ describe('etoki render with a graph diagram', () => {
     expect(video.duration).toBeCloseTo(video.frames / 30, 3);
   }, 60_000);
 });
+
+describe('what the Director reads before writing a Script', () => {
+  const withPlugin = join(import.meta.dirname, 'fixtures/with-plugin');
+
+  it('etoki schema prints the Script JSON Schema', () => {
+    const result = etoki('schema');
+    expect(result.status).toBe(0);
+    const schema = JSON.parse(result.stdout) as { type: string; required: string[]; properties: Record<string, unknown> };
+    expect(schema.type).toBe('object');
+    expect(schema.required).toEqual(expect.arrayContaining(['etoki', 'title', 'chapters']));
+    expect(Object.keys(schema.properties)).toEqual(expect.arrayContaining(['models', 'stage', 'timing', 'chapters']));
+  });
+
+  it("etoki notes lists Cue actions, Components with their params, Model types and every Plugin's Director notes", () => {
+    const result = etoki('notes', withPlugin);
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    const text = result.stdout;
+    expect(text).toMatch(/Cue actions.*appear, hide, highlight/s);
+    expect(text).toContain('fill (Plugin gauges)');
+    expect(text).toContain('### callout');
+    expect(text).toContain('### graph');
+    expect(text).toContain('### gauges/meter');
+    expect(text).toContain('"width"'); // a params schema
+    expect(text).toContain('"label"'); // the gauges/meter Model type schema
+    expect(text).toContain('# Gauges'); // the Plugin's DIRECTOR.md, verbatim
+    expect(text).toContain(join('plugins', 'gauges', 'DIRECTOR.md'));
+  });
+
+  it('etoki notes also takes a Script and finds its project', () => {
+    const result = etoki('notes', join(withPlugin, 'scripts/gauge.yaml'));
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('# Gauges');
+  });
+
+  it('etoki notes on a project without Plugins says there are none', () => {
+    const result = etoki('notes', oneBeat);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toMatch(/no Plugins/i);
+  });
+
+  it('etoki snapshot --every-beat exports the settled frame of every Beat, marked or not', () => {
+    const script = join(import.meta.dirname, 'fixtures/snapshots/scripts/snapshots.yaml');
+    const out = join(work, 'every-beat');
+    const result = etoki('snapshot', script, '--every-beat', '--out', out);
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    // Marked Beats keep their Snapshot name; the others are named after the Beat.
+    expect(readdirSync(join(out, 'snapshots')).filter((f) => f.endsWith('.png')).sort()).toEqual(['both-shown.png', 'opening.png', 'unmarked.png']);
+  }, 60_000);
+
+  it('etoki notes explains a folder that is not inside a project', () => {
+    const result = etoki('notes', tmpdir());
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('etoki.yaml');
+  });
+});

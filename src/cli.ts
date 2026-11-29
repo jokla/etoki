@@ -7,7 +7,9 @@ import { readFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadProject } from './project/load.ts';
+import { directorNotes } from './project/notes.ts';
 import { ProjectError } from './project/problems.ts';
+import { scriptJsonSchema } from './script/schema.ts';
 import { startPreview } from './preview/server.ts';
 import { interFontFaceCss } from './render/fonts.ts';
 import { renderProject, renderSnapshots } from './render/render.ts';
@@ -15,14 +17,18 @@ import { renderProject, renderSnapshots } from './render/render.ts';
 const USAGE = `Usage:
   etoki check <script.yaml>
   etoki render <script.yaml> [--out <folder>] [--no-captions]
-  etoki snapshot <script.yaml> [name...] [--out <folder>]
+  etoki snapshot <script.yaml> [name...] [--every-beat] [--out <folder>]
   etoki preview <script.yaml> [--port <number>]
+  etoki schema
+  etoki notes <project folder | script.yaml>
 
 Commands:
   check    List every problem in the project (Script, Models, Cues, layout); exit non-zero if any.
   render   Check the project, then write the video, Chapter clips and posters, Presentation, Snapshots, subtitles and timeline.json into one folder per Script (default <project>/out/<script>).
-  snapshot Export only the Snapshots (SVG, PNG and Excalidraw), all or the named ones.
-  preview  Serve the Presentation at http://127.0.0.1:<port>/ and reload it when the Script, a Model or a Plugin is saved; problems are shown in the page and here.`;
+  snapshot Export only the Snapshots (SVG, PNG and Excalidraw), all or the named ones; --every-beat adds the settled frame of every Beat, named after the Beat.
+  preview  Serve the Presentation at http://127.0.0.1:<port>/ and reload it when the Script, a Model or a Plugin is saved; problems are shown in the page and here.
+  schema   Print the JSON Schema of a Script.
+  notes    Print what a project offers a Script author: Cue actions, Components and their params, Model types and every Plugin's Director notes.`;
 
 async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;
@@ -37,6 +43,18 @@ async function main(argv: string[]): Promise<number> {
     }
     const project = loadProject(rest[0]!);
     console.log(`No problems found in "${project.script.title}" (${project.timeline.chapters.length} Chapters, ${project.timeline.duration.toFixed(2)} s).`);
+    return 0;
+  }
+  if (command === 'schema') {
+    console.log(JSON.stringify(scriptJsonSchema(), null, 2));
+    return 0;
+  }
+  if (command === 'notes') {
+    if (rest.length !== 1 || rest[0]!.startsWith('-')) {
+      console.error(`etoki notes needs the project folder or one of its Scripts.\n\n${USAGE}`);
+      return 1;
+    }
+    console.log(directorNotes(rest[0]!));
     return 0;
   }
   if (command === 'preview') {
@@ -65,7 +83,7 @@ async function main(argv: string[]): Promise<number> {
     args: rest,
     allowPositionals: true,
     allowNegative: true,
-    options: { out: { type: 'string' }, captions: { type: 'boolean', default: true } },
+    options: { out: { type: 'string' }, captions: { type: 'boolean', default: true }, 'every-beat': { type: 'boolean', default: false } },
   });
   if (command === 'snapshot') {
     if (positionals.length < 1) {
@@ -74,7 +92,7 @@ async function main(argv: string[]): Promise<number> {
     }
     const [scriptFile, ...names] = positionals;
     const project = loadProject(scriptFile!);
-    const report = await renderSnapshots(project, { ...(values.out !== undefined ? { outDir: values.out } : {}), names });
+    const report = await renderSnapshots(project, { ...(values.out !== undefined ? { outDir: values.out } : {}), names, everyBeat: values['every-beat'] });
     console.log(`Exported ${report.names.length} Snapshot${report.names.length === 1 ? '' : 's'} of "${project.script.title}" in ${(report.renderMs / 1000).toFixed(2)} s`);
     for (const file of report.files) {
       const shown = relative(process.cwd(), file);

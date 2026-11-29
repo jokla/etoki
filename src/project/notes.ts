@@ -1,0 +1,72 @@
+/**
+ * `etoki notes`: everything the Director needs to know about a project before writing a
+ * Script, as Markdown: the Cue actions, every Component with its params schema, every
+ * Model type with its schema, and each Plugin's Director notes, verbatim.
+ */
+import { relative } from 'node:path';
+import { z } from 'zod';
+import type { Component } from '../components/component.ts';
+import { GRAPH_ACTIONS, GraphDataSchema } from '../components/graph.ts';
+import { componentRegistry, pluginComponents } from '../plugins/plugin.ts';
+import { CORE_ACTIONS } from '../stage/state.ts';
+import { loadProjectPlugins } from './load.ts';
+
+/** Markdown reference for the project holding `path` (a Script or a folder in the project). Throws ProjectError. */
+export function directorNotes(path: string): string {
+  const { root, plugins } = loadProjectPlugins(path);
+  const owner = new Map<string, string>();
+  for (const plugin of plugins) for (const c of pluginComponents(plugin.definition)) owner.set(c.type, plugin.name);
+  const components = [...componentRegistry(plugins.map((p) => p.definition)).values()];
+
+  const out: string[] = [`# Etoki project at ${root}`, ''];
+  out.push('Script format: run `etoki schema` for the JSON Schema of a Script.', '');
+
+  out.push('## Cue actions', '');
+  out.push(`Core: ${CORE_ACTIONS.join(', ')}`);
+  for (const plugin of plugins) for (const action of plugin.definition.actions ?? []) out.push(`${action} (Plugin ${plugin.name})`);
+  out.push('', 'Which element supports which action depends on the Component; `etoki check` names the supported ones when a Cue uses another.', '');
+
+  out.push('## Components', '');
+  for (const c of components) out.push(...component(c, owner.get(c.type)));
+
+  const modelTypes = plugins.flatMap((p) => Object.entries(p.definition.models ?? {}).map(([type, m]) => ({ type: `${p.name}/${type}`, schema: m.schema })));
+  out.push('## Model types', '');
+  if (modelTypes.length === 0) out.push('None: Models are plain data (a `graph` instance takes `nodes` and `connections`).', '');
+  for (const m of modelTypes) {
+    out.push(`### ${m.type}`, '', `A Model file starts with \`type: ${m.type}\`; the rest must match:`, '', ...json(m.schema));
+  }
+
+  out.push('## Plugin Director notes', '');
+  if (plugins.length === 0) out.push('This project lists no Plugins in etoki.yaml.', '');
+  for (const plugin of plugins) {
+    out.push(`<!-- Plugin ${plugin.name}: ${relative(root, plugin.notesFile)} -->`, '', plugin.notes.trim(), '');
+  }
+  return out.join('\n');
+}
+
+/** What a core Component's params schema cannot say on its own. */
+const CORE_DETAILS: Record<string, () => string[]> = {
+  graph: () => [
+    'Draws a laid-out node-and-connection diagram, from its Model or from `params.nodes` and `params.connections`.',
+    `Elements: each node id and each connection id (default "from-to"). Nodes support: ${GRAPH_ACTIONS.node.join(', ')}. Connections support: ${GRAPH_ACTIONS.connection.join(', ')}.`,
+    '',
+    'The graph (the Model, or nodes and connections in params):',
+    '',
+    ...json(GraphDataSchema),
+  ],
+};
+
+function component(c: Component<any>, plugin: string | undefined): string[] {
+  const details = plugin === undefined ? (CORE_DETAILS[c.type]?.() ?? []) : [];
+  return [`### ${c.type}`, '', `${plugin !== undefined ? `Plugin ${plugin}` : 'Core'}. The whole instance supports: ${c.actions.join(', ')}.`, '', ...details, 'params:', '', ...json(c.params)];
+}
+
+function json(schema: z.ZodType): string[] {
+  let text: string;
+  try {
+    text = JSON.stringify(z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' }), null, 2);
+  } catch {
+    text = '{} (this schema cannot be shown as JSON Schema)';
+  }
+  return ['```json', text, '```', ''];
+}
