@@ -3,3 +3,4 @@ out/
 dist/
 .~lock*
 *.zip
+.claude/worktrees/
