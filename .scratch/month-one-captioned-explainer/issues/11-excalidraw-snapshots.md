@@ -6,7 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] Seam B: the `.excalidraw` file is valid JSON in Excalidraw's format and contains the expected readable ids
-- [ ] Arrows reference the ids of the shapes they connect
-- [ ] Hidden elements at the settled frame are absent
+- [x] Seam B: the `.excalidraw` file is valid JSON in Excalidraw's format and contains the expected readable ids
+- [x] Arrows reference the ids of the shapes they connect
+- [x] Hidden elements at the settled frame are absent
 - [ ] Opened by hand in excalidraw.com, the file looks like the SVG Snapshot and stays editable (recorded in the ticket's comments)
