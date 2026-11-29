@@ -8,7 +8,7 @@
  */
 import { frameRenderer } from '../frame/frame.ts';
 import type { Scene } from '../frame/scene.ts';
-import { back, current, jumpToChapter, next, start, tick, type Position } from './player.ts';
+import { back, current, currentCue, jumpToChapter, next, start, tick, type Position } from './player.ts';
 
 export interface PresentationData {
   scene: Scene;
@@ -57,7 +57,10 @@ function draw(): void {
   document.body.dataset.etokiPhase = view.phase;
   document.body.dataset.etokiCaptions = String(captions);
   const index = beats.findIndex((b) => b.id === view.beatId);
-  status.textContent = `Beat ${index + 1} of ${beats.length} · ${view.beatId}`;
+  const cue = currentCue(timeline, view);
+  const cueText = cue === undefined ? '' : [cue.target, cue.action, ...cue.args].join(' ');
+  document.body.dataset.etokiCue = cueText;
+  status.textContent = `Beat ${index + 1} of ${beats.length} · ${view.beatId}${cueText === '' ? '' : ` · Cue: ${cueText}`}`;
   notes.textContent = beats[index]!.caption;
   for (const b of chapterList.querySelectorAll<HTMLElement>('button')) b.classList.toggle('current', b.dataset.etokiChapter === view.chapterId);
 }

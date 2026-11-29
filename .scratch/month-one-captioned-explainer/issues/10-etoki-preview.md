@@ -6,6 +6,6 @@
 
 **Status:** ready-for-agent
 
-- [ ] Seam B: preview starts, serves the page, and after the Script file changes the served content reflects the change
-- [ ] A Script with a problem shows the check messages in the page instead of a blank screen
-- [ ] Current Beat id and Cue are visible in the page
+- [x] Seam B: preview starts, serves the page, and after the Script file changes the served content reflects the change
+- [x] A Script with a problem shows the check messages in the page instead of a blank screen
+- [x] Current Beat id and Cue are visible in the page

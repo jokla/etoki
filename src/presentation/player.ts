@@ -1,4 +1,4 @@
-import type { TimedBeat, Timeline } from '../timing/compile.ts';
+import type { TimedBeat, TimedCue, Timeline } from '../timing/compile.ts';
 
 /**
  * Where a presenter is in a Script. Pure and serialisable: the Presentation page keeps one
@@ -55,6 +55,12 @@ export function jumpToChapter(timeline: Timeline, chapterId: string, position: P
   const beats = beatsOf(timeline);
   const index = beats.findIndex((b) => b.chapterId === chapterId);
   return index < 0 ? position : { beat: index, phase: 'ready', elapsed: 0 };
+}
+
+/** The last Cue of the view's Beat that has fired by its time, so the author can find it in the Script. */
+export function currentCue(timeline: Timeline, view: Pick<View, 'beatId' | 'time'>): TimedCue | undefined {
+  const beat = beatsOf(timeline).find((b) => b.id === view.beatId);
+  return beat?.cues.filter((c) => c.time <= view.time).at(-1);
 }
 
 /** Advance the clock by `seconds` while playing; the Beat settles when it has run its length. */

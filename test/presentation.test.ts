@@ -2,7 +2,7 @@
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { loadProject } from '../src/project/load.ts';
-import { back, current, jumpToChapter, next, start, tick } from '../src/presentation/player.ts';
+import { back, current, currentCue, jumpToChapter, next, start, tick } from '../src/presentation/player.ts';
 
 const twoBeats = loadProject(join(import.meta.dirname, 'fixtures/two-beats/scripts/two-beats.yaml')).timeline;
 const [first, second] = twoBeats.chapters.flatMap((c) => c.beats);
@@ -44,5 +44,15 @@ describe('Presentation stepping', () => {
 
   it('jumps to a Chapter, ready at its first Beat', () => {
     expect(current(twoBeats, jumpToChapter(twoBeats, 'closing', start()))).toMatchObject({ beatId: 'second', phase: 'ready', time: second!.start });
+  });
+});
+
+describe("Presentation current Cue", () => {
+  it("names the last Cue that has fired in the Beat, or none before the first", () => {
+    const cue = first!.cues[0]!;
+    const view = current(twoBeats, start());
+    expect(currentCue(twoBeats, { ...view, time: first!.start })).toBeUndefined();
+    expect(currentCue(twoBeats, { ...view, time: cue.time })).toMatchObject({ target: cue.target, action: cue.action });
+    expect(currentCue(twoBeats, current(twoBeats, next(twoBeats, next(twoBeats, start()))))).toMatchObject({ target: cue.target });
   });
 });
