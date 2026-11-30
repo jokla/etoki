@@ -45,6 +45,18 @@ export const VoiceSchema = z
       }),
     /** 1 is the voice's natural pace. */
     speed: z.number({ error: 'must be a number between 0.5 and 2' }).min(0.5, { error: 'must be between 0.5 and 2' }).max(2, { error: 'must be between 0.5 and 2' }).default(1),
+    /**
+     * Words the voice says wrongly: a word as written to what to say instead, plain words
+     * (`cube control`) or Kokoro phonemes between slashes (`/kjˈub kəntɹˈOl/`).
+     */
+    pronounce: z
+      .record(
+        z.string(),
+        z.string().refine((said) => said.trim() !== '' && said.trim() !== '//', {
+          error: 'the pronunciation is empty; say what the voice should say instead, as words or as phonemes between slashes',
+        }),
+      )
+      .default({}),
   })
   .strict();
 

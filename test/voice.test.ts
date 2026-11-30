@@ -72,6 +72,67 @@ describe('a voiced project', () => {
   });
 });
 
+describe('pronunciations', () => {
+  const work = mkdtempSync(join(tmpdir(), 'etoki-voice-pronounce-'));
+  afterAll(() => rmSync(work, { recursive: true, force: true }));
+  let counter = 0;
+
+  /** A temporary voiced project whose Beats say `first` and `second`, with `pronounce` as YAML lines. */
+  function project(pronounce: string[], first = 'Run kubectl, then MP4 {note appear} plays.', second = 'Nothing special here.') {
+    const root = join(work, `p${counter++}`);
+    mkdirSync(join(root, 'scripts'), { recursive: true });
+    const write = (lines: string[]) =>
+      writeFileSync(join(root, 'etoki.yaml'), ['etoki: 1', 'voice:', '  pronounce:', ...lines.map((l) => `    ${l}`), ''].join('\n'));
+    write(pronounce);
+    const script = join(root, 'scripts/s.yaml');
+    writeFileSync(
+      script,
+      ['etoki: 1', 'title: T', 'stage:', '  - id: note', '    component: callout', '    params:', '      text: x', 'chapters:', '  - id: c', '    beats:', '      - id: a', `        say: ${JSON.stringify(first)}`, '      - id: b', `        say: ${JSON.stringify(second)}`, ''].join('\n'),
+    );
+    return { root, script, write };
+  }
+
+  async function load(script: string) {
+    const fake = fakeVoiceEngine();
+    const loaded = await loadVoicedProject(script, { openEngine: async () => fake, engineName: 'fake' });
+    return { ...loaded, requests: fake.requests };
+  }
+
+  it('keeps one timing and the written word, with its punctuation, in the timeline', async () => {
+    const { script } = project(['kubectl: cube control', 'MP4: /ɛm pˈi fˈɔɹ/']);
+    const { project: loaded } = await load(script);
+    const beat = loaded.timeline.chapters[0]!.beats[0]!;
+    expect(beat.words.map((w) => w.text)).toEqual(['Run', 'kubectl,', 'then', 'MP4', 'plays.']);
+    expect(beat.cues).toHaveLength(1);
+  });
+
+  it('asks the engine to say the pronunciation for the written word, matching case-sensitively past punctuation', async () => {
+    const { script } = project(['kubectl: cube control', 'MP4: /ɛm pˈi fˈɔɹ/', 'plays: nope']);
+    const { requests } = await load(script);
+    expect(requests[0]).toMatchObject({ words: ['Run', 'kubectl,', 'then', 'MP4', 'plays.'], pronounce: { kubectl: 'cube control', MP4: '/ɛm pˈi fˈɔɹ/', plays: 'nope' } });
+    const { script: s2 } = project(['Kubectl: x', 'mp4: y']);
+    expect((await load(s2)).requests[0]!.pronounce).toBeUndefined();
+  });
+
+  it('sends a Beat only the pronunciations its words use, and accepts entries no Script uses', async () => {
+    const { script } = project(['kubectl: cube control', 'unused: whatever']);
+    const { requests } = await load(script);
+    expect(requests[0]!.pronounce).toEqual({ kubectl: 'cube control' });
+    expect(requests[1]!.pronounce).toBeUndefined();
+  });
+
+  it('speaks again only the Beats that use a changed pronunciation', async () => {
+    const { script, write } = project(['kubectl: cube control']);
+    await load(script);
+    write(['kubectl: cube cuddle']);
+    const after = await load(script);
+    expect(after.requests.map((r) => r.words[1])).toEqual(['kubectl,']);
+    expect(after.voice).toMatchObject({ spoken: 1, cached: 1 });
+    write(['kubectl: cube cuddle', 'unused: x']);
+    expect((await load(script)).requests).toEqual([]);
+  });
+});
+
 describe('the speech cache', () => {
   const work = mkdtempSync(join(tmpdir(), 'etoki-voice-cache-'));
   afterAll(() => rmSync(work, { recursive: true, force: true }));

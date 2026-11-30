@@ -13,6 +13,7 @@ import { chromium, type Browser } from 'playwright';
 import type { VoiceEngine } from './engine.ts';
 import { brokenVoiceModel, MODEL_ID, MODEL_REVISION } from './model.ts';
 import type { VoicePageSpeech } from './page.ts';
+import { speechItems } from './pronounce.ts';
 
 /** The folder of an installed npm package, found from its main module (not every package exports package.json). */
 function packageDir(name: string, from = import.meta.url): string {
@@ -154,7 +155,7 @@ export async function openHeadTtsEngine(options: HeadTtsOptions): Promise<VoiceE
       async speak(request) {
         let speech: VoicePageSpeech;
         try {
-          speech = await page.evaluate((r) => window.etokiVoice.speak(r), { text: request.words.join(' '), voice: request.voice, speed: request.speed });
+          speech = await page.evaluate((r) => window.etokiVoice.speak(r), { text: request.words.join(' '), items: speechItems(request.words, request.pronounce), voice: request.voice, speed: request.speed });
         } catch (error) {
           throw failed(`could not speak "${request.words.join(' ')}"`, error);
         }

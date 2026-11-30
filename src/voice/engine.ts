@@ -14,6 +14,12 @@ export interface SpeakRequest {
   voice: string;
   /** 1 is the voice's natural pace. */
   speed: number;
+  /**
+   * What to say instead of a written word: plain words, or Kokoro phonemes between
+   * slashes. Only the entries whose word is in `words`; absent when there are none, so
+   * the cache key changes only for Beats that use a pronunciation.
+   */
+  pronounce?: Record<string, string>;
 }
 
 /** One word as the engine timed it, in seconds from the start of its speech. */
