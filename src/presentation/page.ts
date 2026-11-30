@@ -61,8 +61,7 @@ const autoplayButton = element('button', 'autoplay');
 autoplayButton.id = 'autoplay';
 autoplayButton.title = 'Autoplay (A)';
 autoplayButton.addEventListener('click', () => {
-  autoplaying = !autoplaying;
-  draw();
+  toggleAutoplay();
   autoplayButton.blur();
 });
 outline.append(autoplayButton);
@@ -164,6 +163,12 @@ function frameLoop(now: number): void {
 
 const toggle = (id: string) => document.body.classList.toggle(id);
 
+/** The A key and the outline's button both turn autoplay on or off. */
+function toggleAutoplay(): void {
+  autoplaying = !autoplaying;
+  draw();
+}
+
 document.addEventListener('keydown', (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   switch (event.key) {
@@ -193,8 +198,9 @@ document.addEventListener('keydown', (event) => {
       break;
     case 'a':
     case 'A':
-      autoplaying = !autoplaying;
-      break;
+      toggleAutoplay();
+      event.preventDefault();
+      return;
     default:
       return;
   }

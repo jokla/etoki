@@ -124,13 +124,15 @@ export function autoplay(timeline: Timeline, position: Position, seconds: number
 /**
  * What the presenter should do at a Position:
  * - play: press Next to play the Beat
- * - wait: the Beat is animating; `coming` more Cues have yet to fire
+ * - wait: the Beat is playing; `cues - fired` Cues have yet to fire
  * - next: the Beat is done; press Next for the following one
  * - end: the last Beat is done
  */
 export type Step = 'play' | 'wait' | 'next' | 'end';
 
+/** Where the presenter is in the current Beat, for the Beat outline. */
 export interface Progress {
+  /** What the presenter should do next. */
   step: Step;
   /** Cues in the Beat; each starts an animation. */
   cues: number;
@@ -138,6 +140,7 @@ export interface Progress {
   fired: number;
 }
 
+/** The current Beat's Progress at a Position: its step and how many of its Cues have fired. */
 export function progress(timeline: Timeline, position: Position): Progress {
   const beats = beatsOf(timeline);
   const beat = beats[position.beat]!;

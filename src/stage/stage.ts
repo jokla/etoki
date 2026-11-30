@@ -102,13 +102,13 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry): StageRe
   const cameraCues: ResolvedCue[] = [];
   // Cues as written, each aimed at its own target, before expand() derives the rest.
   const direct: ResolvedCue[] = [];
-  const animationEnds = new Map<string, number>();
+  const endByBeat = new Map<string, number>();
   for (const chapter of scene.timeline.chapters) {
     for (const beat of chapter.beats) {
-      animationEnds.set(beat.id, beat.start);
+      endByBeat.set(beat.id, beat.start);
       // A Cue's animation runs its Component's length for it, or a plain transition.
       const animates = (cue: { time: number; args: readonly string[] }, length = transitionLength(cue.args)) =>
-        animationEnds.set(beat.id, Math.max(animationEnds.get(beat.id)!, cue.time + length));
+        endByBeat.set(beat.id, Math.max(endByBeat.get(beat.id)!, cue.time + length));
       for (const cue of beat.cues) {
         const where = `beat "${beat.id}": Cue {${cue.target} ${cue.action}}`;
         if (cue.target === WHOLE_STAGE && !actionsByKey.has(WHOLE_STAGE) && !bare.has(WHOLE_STAGE)) {
@@ -172,7 +172,7 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry): StageRe
       stateAt: (key, time) => foldState(initiallyVisible.get(key) ?? false, cuesByKey.get(key) ?? [], time),
       cuesAt: (key, time) => (cuesByKey.get(key) ?? []).filter((c) => c.time <= time),
       cameraAt: (time, home, boxOf) => foldCamera(home, cameraCues, time, (key) => (key === WHOLE_STAGE ? home : boxOf(key))),
-      animationEnd: (beatId) => animationEnds.get(beatId) ?? 0,
+      animationEnd: (beatId) => endByBeat.get(beatId) ?? 0,
     },
   };
 }

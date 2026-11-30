@@ -165,7 +165,9 @@ function captionBandSvg(scene: Scene, caption: Caption | undefined, time: number
   const lines = wrapText(caption.text, band.width * 0.8, CAPTION_FONT);
   const centre = band.y + band.height / 2;
   const firstBaseline = centre - ((lines.length - 1) * CAPTION_LINE) / 2 + CAPTION_FONT * 0.35;
-  // Karaoke: each word turns the accent colour as it is spoken and stays that colour.
+  // Karaoke: each word turns the accent colour as it is spoken and stays that colour. The
+  // wrapped lines hold the caption's words in order (narration words never contain spaces),
+  // so a running index matches each one to its timing.
   const spoken = caption.words.findLastIndex((w) => w.start <= time);
   let next = 0;
   const x = num(band.width / 2);
