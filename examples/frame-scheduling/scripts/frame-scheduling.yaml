@@ -12,6 +12,13 @@ stage:
     component: pipeline/diagram
     model: pipeline
     area: { height: 0.68 }
+  - id: gpu-note
+    component: callout
+    area: { y: 0.68, height: 0.32 }
+    params:
+      title: One GPU, three AI models
+      text: Each frame goes to at most one of them.
+      width: 0.6
   - id: latency
     component: pipeline/latency-bar
     model: pipeline
@@ -34,7 +41,7 @@ chapters:
           {router-detector appear} a {detector appear} detector,
           {router-tracker appear} a {tracker appear} tracker
           {router-anonymizer appear} and an {anonymizer appear} anonymizer.
-          All three share one GPU.
+          All three {gpu-note appear} share one GPU.
       - id: output
         say: >
           Their results {detector-compositor appear} {tracker-compositor appear}
@@ -47,7 +54,7 @@ chapters:
     beats:
       - id: cycle
         say: >
-          {diagram hide} Every {schedule appear} hundred milliseconds, the router plans six frames,
+          {diagram hide} {gpu-note hide} Every {schedule appear} hundred milliseconds, the router plans six frames,
           one every sixteen point seven milliseconds.
       - id: first-frame
         say: >

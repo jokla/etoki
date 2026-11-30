@@ -62,6 +62,8 @@ const HEAD = 76;
 /** Distance between rows of leader labels under the bar. */
 const ROW = 44;
 const LABEL_GAP = 24;
+/** How far a leader label reaches back past its leader line. */
+const LEADER_INSET = 16;
 
 const ms = (t: number) => `${Math.round(t * 10) / 10} ms`;
 
@@ -90,7 +92,10 @@ function place(data: LatencyBarData, full: number): Placed[] {
     } else {
       const at0 = at + width / 2;
       const w = textWidth(`${s.name} · ${ms(s.ms)}`, NAME_FONT);
-      const centre = Math.min(full - w / 2, Math.max(w / 2, at0));
+      // The label starts at its leader and runs towards the middle of the bar, so labels of
+      // neighbouring narrow segments step down in rows instead of covering each other's leaders.
+      const towards = at0 < full / 2 ? 1 : -1;
+      const centre = Math.min(full - w / 2, Math.max(w / 2, at0 + towards * (w / 2 - LEADER_INSET)));
       const from = centre - w / 2 - LABEL_GAP / 2;
       const to = centre + w / 2 + LABEL_GAP / 2;
       const sideBySide = (row: number) => leaders.some((l) => l.row === row && l.from < to && from < l.to);

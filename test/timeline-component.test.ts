@@ -30,7 +30,7 @@ lanes:
       - { id: clash, start: 50, end: 60, style: overlap }
 `;
 
-function project(say: string, model = MODEL): Project {
+function project(say: string, model = MODEL, params = ''): Project {
   const root = join(work, `p${counter++}`);
   mkdirSync(join(root, 'scripts'), { recursive: true });
   writeFileSync(join(root, 'etoki.yaml'), 'etoki: 1\n');
@@ -45,7 +45,7 @@ stage:
   - id: schedule
     component: timeline
     model: cycle
-    visible: true
+    visible: true${params}
 chapters:
   - id: main
     beats:
@@ -161,5 +161,19 @@ describe('a timeline Model with problems', () => {
     } catch (e) {
       expect((e as ProjectError).problems.join('\n')).toMatch(/end/);
     }
+  });
+});
+
+describe('the timeline title', () => {
+  it('sits above the now line and its time, so the two never read as one line, even at 0 ms', () => {
+    const doc = frames(project('Watch the cycle.', MODEL, '\n    params: { title: 100 ms cycle }'))(0.1);
+    const title = [...el(doc, 'schedule')!.querySelectorAll('text')].find((t) => t.textContent === '100 ms cycle')!;
+    const [nx, ny, nw] = box(doc, 'schedule.now');
+    const size = Number(title.getAttribute('font-size'));
+    const tx = Number(title.getAttribute('x'));
+    const ty = Number(title.getAttribute('y'));
+    const [, tt, , th] = [tx, ty - size * 0.8, title.textContent!.length * size * 0.55, size * 1.05];
+    expect(tt + th + 8).toBeLessThanOrEqual(ny);
+    expect(nx + nw).toBeGreaterThan(tx);
   });
 });

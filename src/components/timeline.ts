@@ -118,7 +118,8 @@ const BLOCK_FONT = 28;
 const TICK_FONT = 26;
 const LANE_GAP = 24;
 const AXIS = 70;
-const HEAD = 70;
+/** Space above the lanes: the title on top, the now line's time under it. */
+const HEAD = 120;
 
 const ms = (t: number) => `${Math.round(t * 10) / 10} ms`;
 
@@ -159,7 +160,7 @@ export const timeline = defineComponent<z.infer<typeof Params>>({
     const muted = mixColour(theme.ink, theme.surface, 0.45);
 
     const children: DisplayNode[] = [];
-    if (params.title !== undefined) children.push({ kind: 'text', x: area.x + MARGIN, y: top - HEAD / 2, lines: [params.title], fontSize: LABEL_FONT, fontWeight: 600, fill: theme.ink });
+    if (params.title !== undefined) children.push({ kind: 'text', x: area.x + MARGIN, y: top - HEAD + 44, lines: [params.title], fontSize: LABEL_FONT, fontWeight: 600, fill: theme.ink });
 
     // Axis and ticks under the lanes, with faint guides up through them.
     const ticks = data.ticks ?? Array.from({ length: 11 }, (_, i) => (i * data.length) / 10);

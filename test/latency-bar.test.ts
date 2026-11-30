@@ -53,7 +53,14 @@ describe('the core latency bar', () => {
       // A label sits inside its own segment, or outside the bar altogether.
       expect(own.length, label.textContent!).toBeLessThanOrEqual(1);
     });
-    expect(bar.querySelectorAll('[data-etoki-role="leader"]').length).toBeGreaterThan(0);
+    const leaders = [...bar.querySelectorAll('[data-etoki-role="leader"]')];
+    expect(leaders.length).toBeGreaterThan(0);
+    // No leader line runs through a label.
+    for (const leader of leaders) {
+      const [[x, y1], [, y2]] = leader.getAttribute('points')!.split(' ').map((p) => p.split(',').map(Number)) as [[number, number], [number, number]];
+      const crossed = labels.filter((_, i) => overlap(boxes[i]!, [x - 1, Math.min(y1, y2), 2, Math.abs(y2 - y1)]));
+      expect(crossed.map((t) => t.textContent)).toEqual([]);
+    }
   });
 
   it('stays inside its area of the stage', () => {
