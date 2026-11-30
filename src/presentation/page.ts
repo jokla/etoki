@@ -9,6 +9,10 @@
  * C captions; M Beat outline; A autoplay (steps on by itself at the video's pace);
  * V voice, in a voiced project (off by default).
  *
+ * On a phone or tablet: tap the stage or swipe left for next, swipe right for back. On a small
+ * screen a bar of Back, Next and Beat outline buttons sits by the stage; on a phone held
+ * sideways the stage fills the screen and the Beat outline opens over it from that bar.
+ *
  * The voice: each narrated Beat's speech has an `<audio data-etoki-beat>` element. While the
  * voice is on, a Beat plays its speech from the start whenever it starts playing, and any
  * step away (Next to its settled frame, another Beat, Back, Home) stops it. While it speaks,
@@ -122,16 +126,18 @@ for (const chapter of timeline.chapters) {
   }
 }
 
+/** On a touch screen the hints say Tap, not →. */
+const press = matchMedia('(pointer:coarse)').matches ? 'Tap Next' : 'Press →';
 const ICONS = { play: '●', wait: '▶', next: '✓', end: '■' } as const;
 
 function hintFor(p: Progress): string {
   switch (p.step) {
     case 'play':
-      return p.cues === 0 ? 'Press → · no animation' : 'Press → to play';
+      return p.cues === 0 ? `${press} · no animation` : `${press} to play`;
     case 'wait':
       return p.fired < p.cues ? `${p.cues - p.fired} more coming…` : 'Finishing…';
     case 'next':
-      return autoplaying ? `Done · next Beat in ${Math.ceil(holdLeft(timeline, position))} s` : 'Done · press → for the next Beat';
+      return autoplaying ? `Done · next Beat in ${Math.ceil(holdLeft(timeline, position))} s` : `Done · ${press.toLowerCase()} for the next Beat`;
     case 'end':
       return 'End of the Script';
   }
@@ -300,6 +306,31 @@ document.addEventListener('keydown', (event) => {
   const to = position;
   position = before;
   step(to);
+});
+
+// Touch: the control bar (shown on small screens), and taps and swipes on the stage.
+const controls = document.getElementById('controls')!;
+onClick(controls.querySelector('.back')!, () => back(timeline, position));
+onClick(controls.querySelector('.next')!, () => next(timeline, position));
+controls.querySelector('.beats')!.addEventListener('click', () => toggle('hide-outline'));
+// A phone held sideways has no room beside the stage, so its Beat outline starts closed.
+if (matchMedia('(max-height:500px) and (orientation:landscape)').matches) toggle('hide-outline');
+
+const SWIPE = 40;
+let touchStart: { x: number; y: number } | undefined;
+stage.addEventListener('pointerdown', (event) => {
+  touchStart = event.pointerType === 'mouse' ? undefined : { x: event.clientX, y: event.clientY };
+});
+stage.addEventListener('pointerup', (event) => {
+  if (touchStart === undefined) return;
+  const dx = event.clientX - touchStart.x;
+  const dy = event.clientY - touchStart.y;
+  touchStart = undefined;
+  if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > SWIPE) return; // a scroll, not a step
+  step(dx > SWIPE ? back(timeline, position) : next(timeline, position));
+});
+stage.addEventListener('pointercancel', () => {
+  touchStart = undefined;
 });
 
 draw();

@@ -16,9 +16,9 @@ export interface PresentationInput {
 
 const STYLE = `
 html,body{margin:0;height:100%;background:#111;color:#eee;font:14px Inter,sans-serif}
-body{display:grid;grid-template-columns:auto 1fr;grid-template-rows:1fr auto auto;height:100vh}
+body{display:grid;grid-template-columns:auto 1fr;grid-template-rows:1fr auto auto;grid-template-areas:"outline stage" "outline notes" "outline status";height:100vh;height:100dvh}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}
-#outline{grid-row:1/4;width:300px;overflow:auto;display:flex;flex-direction:column;gap:2px;padding:8px;background:#1b1b1b}
+#outline{grid-area:outline;width:300px;overflow:auto;display:flex;flex-direction:column;gap:2px;padding:8px;background:#1b1b1b}
 #outline .autoplay{padding:6px 8px;border:1px solid #333;border-radius:5px;color:#bbb;font-size:12px}
 #outline .toggles{display:flex;gap:4px}
 #outline .toggles button{flex:1}
@@ -44,12 +44,30 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 #outline .step-next .hint{color:#3ecf8e;animation:etoki-pulse 1.6s infinite}
 #outline .step-end .hint{color:#aaa}
 @keyframes etoki-pulse{50%{opacity:.45}}
-#stage{min-height:0;display:flex}
+#stage{grid-area:stage;min-height:0;display:flex;touch-action:pan-y}
 #stage svg{width:100%;height:100%}
-#notes{padding:10px 16px;background:#1b1b1b;font-size:18px;min-height:2.4em}
-#status{padding:4px 16px;background:#1b1b1b;color:#888;font-size:12px}
+#notes{grid-area:notes;padding:10px 16px;background:#1b1b1b;font-size:18px;min-height:2.4em}
+#status{grid-area:status;padding:4px 16px;background:#1b1b1b;color:#888;font-size:12px}
 body.hide-outline #outline,body.hide-notes #notes,body.hide-notes #status{display:none}
-body.hide-outline{grid-template-columns:1fr}
+body.hide-outline{grid-template-columns:1fr;grid-template-areas:"stage" "notes" "status"}
+#controls{grid-area:controls;display:none;gap:6px;padding:6px 8px;background:#1b1b1b}
+#controls button{flex:1;min-height:44px;padding:0 12px;border:1px solid #333;border-radius:6px;text-align:center;font-size:16px;color:#ddd}
+#controls button:active{background:#262c3a}
+#controls .next{flex:2;border-color:#5b8cff;background:#1e2a4a;color:#fff}
+@media (max-width:800px) and (orientation:portrait){
+body,body.hide-outline{grid-template-columns:1fr;grid-template-rows:auto auto auto auto minmax(0,1fr);grid-template-areas:"stage" "controls" "notes" "status" "outline"}
+#stage>svg{height:auto}
+#controls{display:flex}
+#outline{width:auto;padding-bottom:max(8px,env(safe-area-inset-bottom))}
+#notes{font-size:16px;min-height:0}
+}
+@media (max-height:500px) and (orientation:landscape){
+body,body.hide-outline{grid-template-columns:1fr auto;grid-template-rows:minmax(0,1fr);grid-template-areas:"stage controls"}
+#notes,#status{display:none}
+#controls{display:flex;flex-direction:column;padding-right:max(8px,env(safe-area-inset-right))}
+#controls button{min-width:64px}
+#outline{position:fixed;inset:0 auto 0 0;z-index:1;width:min(300px,80vw);box-shadow:0 0 24px #000}
+}
 `;
 
 /** Embed data inside a `<script>` element without letting it close the element or open a comment. */
@@ -69,6 +87,7 @@ export function buildPresentation({ scene, pageScript, fontFaceCss, voice }: Pre
     `<title>${scene.timeline.title.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</title>` +
     `<style>${fontFaceCss}${STYLE}</style></head><body>` +
     `<nav id="outline" aria-label="Beats"></nav><main id="stage"></main>` +
+    `<div id="controls"><button class="back" aria-label="Back">◀</button><button class="next" aria-label="Next">Next ▶</button><button class="beats" aria-label="Beat outline">☰</button></div>` +
     `<div id="notes" aria-label="Speaker notes"></div><div id="status"></div>` +
     `<script type="application/json" id="etoki-data">${safeJson(data)}</script>` +
     `<script>${safeScript(pageScript)}</script></body></html>`

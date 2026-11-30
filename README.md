@@ -149,6 +149,8 @@ Narration text never leaves your machine. The only download is the model itself.
 | N | Show or hide the notes |
 | M | Show or hide the Beat outline |
 
+On a phone or tablet, tap the stage or swipe left for the next step and swipe right to go back. On a small screen, Back, Next and ☰ (Beat outline) buttons sit next to the stage. Held upright, the stage spans the full width with the notes and Beat outline below it. Held sideways, the stage fills the screen and ☰ opens the Beat outline over it.
+
 ## Theme and output size
 
 ```yaml

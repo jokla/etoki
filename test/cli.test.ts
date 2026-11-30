@@ -338,6 +338,47 @@ describe('etoki render: Presentation', () => {
       await browser.close();
     }
   }, 60_000);
+
+  it('on a phone, puts the stage full width above touch controls, and steps with taps and swipes', async () => {
+    const browser = await chromium.launch();
+    try {
+      const phone = { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true };
+      const page = await browser.newPage(phone);
+      await page.goto(pathToFileURL(file).href);
+      const at = (beat: string, phase: string) =>
+        page.waitForFunction(([b, p]) => document.body.dataset.etokiBeat === b && document.body.dataset.etokiPhase === p, [beat, phase] as const);
+      await at('first', 'ready');
+      const stage = (await page.locator('#stage > svg').boundingBox())!;
+      expect(stage.width).toBeCloseTo(375, 0);
+      expect((await page.locator('#controls').boundingBox())!.y).toBeGreaterThanOrEqual(stage.y + stage.height - 1);
+      expect(await page.locator('#outline [aria-current="step"] .hint').textContent()).toContain('Tap Next');
+      await page.locator('#controls .next').tap(); // play
+      await page.locator('#stage').tap(); // a tap on the stage is Next: the settled frame
+      await at('first', 'settled');
+      const swipe = (from: number, to: number) =>
+        page.evaluate(([a, b]) => {
+          const el = document.getElementById('stage')!;
+          const at = (type: string, x: number) => el.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', clientX: x, clientY: 100, bubbles: true }));
+          at('pointerdown', a);
+          at('pointerup', b);
+        }, [from, to] as const);
+      await swipe(300, 100); // swipe left: next
+      await at('second', 'settled');
+      await page.locator('#controls .back').tap();
+      await at('first', 'settled');
+      await page.locator('#controls .beats').tap(); // the outline button hides the Beat outline
+      expect(await page.locator('#outline').isVisible()).toBe(false);
+      await page.close();
+
+      // Held sideways, the stage fills the screen and the outline starts closed.
+      const sideways = await browser.newPage({ ...phone, viewport: { width: 812, height: 375 } });
+      await sideways.goto(pathToFileURL(file).href);
+      expect(await sideways.locator('#outline').isVisible()).toBe(false);
+      expect((await sideways.locator('#stage').boundingBox())!.height).toBeCloseTo(375, 0);
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
 });
 
 describe('etoki render with a graph diagram', () => {
