@@ -1,0 +1,201 @@
+# Etoki
+
+Explainer videos as code, directed with AI.
+
+Etoki turns something worth explaining (a pipeline, a workflow, a config, a piece of code) into a short explainer from one YAML **Script**. One Script renders into:
+
+| Output | Use |
+| --- | --- |
+| Video (MP4) | Next to a doc page, for viewing on demand |
+| One clip per Chapter, with a poster image | Dropped into PowerPoint slides to talk over |
+| HTML Presentation | Presenting live, stepping Beat by Beat with the arrow keys |
+| Snapshots (SVG, PNG, `.excalidraw`) | Stills for Markdown, PDFs and slides |
+| Subtitles (`.vtt`) and `timeline.json` | Captions outside the video, and exact timings |
+
+Narration can be spoken by a local voice (Kokoro), never a cloud service. Every Beat ends on a settled frame, so the video has natural pause points.
+
+Terms such as Script, Beat, Cue and Model are defined in [GLOSSARY.md](GLOSSARY.md).
+
+## Install
+
+Etoki is not on npm yet. Run it from a checkout. You need Node 22 or later.
+
+```bash
+npm install
+npx playwright install chromium
+npm run build
+```
+
+Then run the CLI with `node dist/etoki.mjs <command>`, or with `npm run etoki -- <command>`, which rebuilds first. `node dist/etoki.mjs --help` lists every command.
+
+## Try the example
+
+The repo includes a narrated explainer of a frame router sharing one GPU between three AI models:
+
+```bash
+npm run etoki -- check examples/frame-scheduling/scripts/frame-scheduling.yaml
+npm run etoki -- render examples/frame-scheduling/scripts/frame-scheduling.yaml
+```
+
+The outputs land in `examples/frame-scheduling/out/frame-scheduling/`. The first voiced run downloads the voice model once (about 330 MB).
+
+## A project
+
+A project is a folder with an `etoki.yaml` at its root:
+
+```
+etoki.yaml        # Plugins, theme, output size, voice
+models/*.yaml     # data about the subject, reused by many Scripts
+scripts/*.yaml    # one explainer each
+out/              # everything rendered, one folder per Script
+```
+
+It can live in a docs repo or in its own repo. The smallest `etoki.yaml` is:
+
+```yaml
+etoki: 1
+```
+
+## Writing a Script
+
+A Script is Chapters of Beats. Each Beat has narration (`say`), and Cues inside the narration change what is on screen as the words are said.
+
+```yaml
+etoki: 1
+title: How a request is served
+stage:
+  - id: flow
+    component: graph
+    params:
+      nodes:
+        - { id: client, label: Client }
+        - { id: api, label: API }
+        - { id: db, label: Database }
+      connections:
+        - { from: client, to: api }
+        - { from: api, to: db }
+
+chapters:
+  - id: request
+    title: The request
+    beats:
+      - id: arrive
+        say: >
+          A {client appear} client sends a request {client-api appear} {client-api flow} to the {api appear} API.
+      - id: lookup
+        say: >
+          The API {api-db appear} asks the {db appear} database {db highlight +0.3s} for the data.
+        hold: 2s
+        snapshot: database-lookup
+```
+
+- **Stage:** the Components shown, each with an `id`. Give each one a `model`, `params` or both, and an optional `area` of the frame.
+- **Cue:** `{target action}`, written just before the word it fires on. The target is a Stage id or `id.element`, such as a node or connection. Add an offset at the end, such as `+0.3s`, to fire later.
+- **Actions:** elements start hidden, so make one `appear` before you `flow`, `highlight` or `pulse` it. The actions are `appear`, `hide`, `highlight`, `dim`, `pulse`, `flow`, `focus`, `reveal` and `play`. Which elements support which action depends on the Component. `etoki check` tells you when a Cue uses one that isn't supported.
+- **Timing:** a Beat lasts its narration plus its `hold` (default `1s`). A Beat with no narration needs a fixed `duration`, such as `duration: 2s`.
+- **Snapshots:** `snapshot: <name>` exports the Beat's settled frame as a Snapshot.
+
+Run `etoki schema` for the full JSON Schema of a Script. Run `etoki notes <project>` for every Component, its params and elements, the Model types, and each Plugin's notes.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `etoki check <script.yaml>` | Lists every problem (Script, Models, Cues, layout), each with how to fix it. Exits non-zero if there are any. |
+| `etoki render <script.yaml>` | Checks, then writes every output into `<project>/out/<script>/`. |
+| `etoki preview <script.yaml>` | Serves the Presentation at `http://127.0.0.1:<port>/` and reloads it when the Script, a Model or a Plugin is saved. |
+| `etoki snapshot <script.yaml> [name...]` | Exports only the Snapshots. `--every-beat` adds every Beat's settled frame. |
+| `etoki schema` | Prints the JSON Schema of a Script. |
+| `etoki notes <project>` | Prints what the project offers a Script author. |
+
+`render` options:
+- `--out <folder>`: write somewhere else.
+- `--only video,clips,presentation,snapshots,vtt,timeline`: write only some outputs.
+- `--no-captions`: no captions burnt into the video.
+- `--no-voice`: no audio, same timing.
+
+## Voice
+
+Add a `voice` section to `etoki.yaml` and every Beat is spoken by Kokoro, on your machine:
+
+```yaml
+voice:
+  name: af_heart      # optional, this is the default
+  speed: 1            # 0.5 to 2
+  pronounce:
+    GPU: gee pee you
+    kubectl: /kjˈub kəntɹˈOl/
+```
+
+- **Timing follows the voice.** Each Cue fires on its spoken word, and the karaoke captions highlight words as they are said. A Beat lasts its speech plus its hold. Run `etoki check` after editing narration: it lists each Beat's length and catches a Cue that the speech has pushed out of its Beat.
+- **Voices:** `af_heart`, `af_alloy`, `af_aoede`, `af_bella`, `af_jessica`, `af_kore`, `af_nicole`, `af_nova`, `af_river`, `af_sarah`, `af_sky` (female), and `am_adam`, `am_echo`, `am_eric`, `am_fenrir`, `am_liam`, `am_michael`, `am_onyx`, `am_puck`, `am_santa` (male). US English only.
+- **Pronunciations:** map a word as written to what the voice should say. The value can be plain words, or Kokoro phonemes between slashes. Captions keep the written word, and matching ignores punctuation attached to the word.
+- **Outputs:** the video and each Chapter clip get the voice track. In the Presentation, press V to turn the voice on.
+- **Cache:** speech is cached per Beat in `<project>/.etoki/voice/`, so only new or edited Beats are spoken again. Committing that folder is optional; it lets CI render without the model.
+- **Model:** the Kokoro model is downloaded once into `~/.cache/etoki/voice/`. On an offline machine, copy the files into a folder and set `ETOKI_VOICE_MODEL=<folder>`.
+
+Narration text never leaves your machine. The only download is the model itself.
+
+## Presentation keys
+
+| Key | Action |
+| --- | --- |
+| → / Space / Page Down | Next step |
+| ← / Page Up | Back |
+| Home | Back to the start |
+| A | Autoplay on or off |
+| V | Voice on or off (off by default) |
+| C | Captions on or off |
+| N | Show or hide the notes |
+| M | Show or hide the Beat outline |
+
+## Theme and output size
+
+```yaml
+theme:
+  background: "#ffffff"
+  ink: "#1f2a44"
+  surface: "#eef2f8"
+  accent: "#2457d6"
+  warning: "#d1452c"
+  caption: "#1f2a44"
+  font: Inter            # or a font file such as fonts/brand.woff2
+output:
+  width: 1920
+  height: 1080
+  fps: 30
+```
+
+Every field is optional, and the values above are the defaults.
+
+## Plugins
+
+Domain-specific Models and Components live in Plugins, outside the core. List them in `etoki.yaml` by local path, git URL or npm name:
+
+```yaml
+plugins:
+  - ../pipeline-plugin
+```
+
+A Plugin is a folder with a `package.json` whose `etoki` field names its entry file and its Director notes. See [examples/pipeline-plugin](examples/pipeline-plugin) for one with a Model, three Components and a scheduler simulator.
+
+## Directing with AI
+
+The **Director** is a Claude Code skill in this repo ([.claude/skills/director](.claude/skills/director/SKILL.md)). Point it at source material and it:
+
+1. proposes Chapters and Beats;
+2. writes the Script and Models;
+3. renders Snapshots and checks them itself;
+4. revises them with you.
+
+It cannot hear the voice, so it asks you to listen to a narrated video before calling it done.
+
+## Further reading
+
+- [PLAN.md](PLAN.md): goals and milestones
+- [docs/adr](docs/adr): decisions and their reasons
+- [docs/research](docs/research): spikes and library research
+
+## Licence
+
+Apache-2.0.
