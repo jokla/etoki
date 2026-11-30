@@ -75,8 +75,8 @@ It can live in a docs repo or its own repo. Etoki doesn't assume MkDocs, Docusau
 
 ## Milestones
 
-1. **Month one: a frame-scheduling explainer, captioned, no voice.** Rebuild the reference pipeline-and-scheduler animation with **generic, made-up names**: a camera source, a frame router with a scheduler, three AI models at different rates on one GPU, a compositor and a display sink. Show the end-to-end latency and an animated 100 ms schedule cycle. It is built from a Pipeline Model in an example Plugin with a small deterministic scheduler simulator, so adding a service or changing a rate re-renders everything. Deliver it as a video, Chapter clips, a Presentation, and SVG plus `.excalidraw` Snapshots, drafted by the Director from a short prompt plus the config.
-2. **Voice:** run the voice-engine spike, then add narration; word timings replace the reading-speed estimate and Cues follow.
+1. **Month one: a frame-scheduling explainer, captioned.** Rebuild the reference pipeline-and-scheduler animation with **generic, made-up names**: a camera source, a frame router with a scheduler, three AI models at different rates on one GPU, a compositor and a display sink. Show the end-to-end latency and an animated 100 ms schedule cycle. It is built from a Pipeline Model in an example Plugin with a small deterministic scheduler simulator, so adding a service or changing a rate re-renders everything. Deliver it as a video, Chapter clips, a Presentation, and SVG plus `.excalidraw` Snapshots, drafted by the Director from a short prompt plus the config.
+2. **Voice:** done after the voice-engine spike. The frame-scheduling example is narrated with the local Kokoro voice (`voice` in `etoki.yaml`): speech sets Beat length, word timings replace the reading-speed estimate, Cues follow, and the video, Chapter clips and Presentation carry the audio. The voice cache in `.etoki/` is git-ignored; committing it is optional.
 3. **Two more explainers on different topics:** an AI processing pipeline, and a ticket workflow (states and transitions).
 4. **Extract and polish:** move what the three have in common into the core, finish the Editor, write the docs, publish.
 

@@ -4,3 +4,6 @@ dist/
 .~lock*
 *.zip
 .claude/worktrees/
+
+# Voice cache; committing it is optional (it lets CI render without the model)
+.etoki/
