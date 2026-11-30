@@ -4,13 +4,14 @@
 
 **Blocked by:** 05, 08
 
-**Status:** ready-for-human
+**Status:** resolved
 
 - [x] Seam B: the `.excalidraw` file is valid JSON in Excalidraw's format and contains the expected readable ids
 - [x] Arrows reference the ids of the shapes they connect
 - [x] Hidden elements at the settled frame are absent
-- [ ] Opened by hand in excalidraw.com, the file looks like the SVG Snapshot and stays editable (recorded in the ticket's comments)
+- [x] Opened by hand in excalidraw.com, the file looks like the SVG Snapshot and stays editable (recorded in the ticket's comments)
 
 ## Comments
 
 - 2026-11-30: Built and merged on month-one-captioned-explainer. The unticked box needs a person.
+- 2026-11-30: Hand-checked by the user: all good.

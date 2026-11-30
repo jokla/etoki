@@ -1,4 +1,4 @@
-Status: ready-for-human
+Status: resolved
 
 # Spec: month one — a captioned explainer, end to end
 
@@ -214,3 +214,4 @@ One folder per Script containing: the full video, one clip and one poster per Ch
 ## Comments
 
 - 2026-11-30: All 15 tickets built and merged on month-one-captioned-explainer, plus a code-review fix pass. Hand checks left in tickets 09, 11 and 14.
+- 2026-11-30: Hand checks in tickets 09, 11 and 14 done by the user: all good. Added after the review: the Beat outline, autoplay and karaoke captions in the Presentation and video (see ticket 09).

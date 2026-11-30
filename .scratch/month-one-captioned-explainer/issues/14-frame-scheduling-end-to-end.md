@@ -4,12 +4,12 @@
 
 **Blocked by:** 03, 07, 09, 11, 13
 
-**Status:** ready-for-human
+**Status:** resolved
 
 - [x] `etoki check` passes on the example
 - [x] Seam B tests run on the example itself and check every output
 - [x] Two renders of the example are byte-identical
-- [ ] The rendered video and Snapshots are reviewed by the user and the review is recorded in the ticket's comments
+- [x] The rendered video and Snapshots are reviewed by the user and the review is recorded in the ticket's comments
 - [x] Any format change discovered is reflected in the spec and the glossary
 
 ## Comments
@@ -26,3 +26,4 @@ Still weak: each Chapter poster shows the previous Chapter's picture (the swap C
 Waiting on the user: watch the video, open a `.excalidraw` Snapshot in excalidraw.com and try the clips in PowerPoint, then record the review here.
 
 - 2026-11-30: Built and merged on month-one-captioned-explainer. The unticked box needs a person.
+- 2026-11-30: Hand-checked by the user: all good.
