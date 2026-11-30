@@ -6,8 +6,9 @@
 
 **Status:** ready-for-agent
 
-- [ ] Seam B: each clip's audio duration matches its video duration, and the clips' audio laid end to end matches the full video's audio
-- [ ] Seam B: `--no-voice` gives videos and clips with no audio track and the same frame counts as the voiced render
+- [x] Seam B: each clip's audio duration matches its video duration, and the clips' audio laid end to end matches the full video's audio
+- [x] Seam B: `--no-voice` gives videos and clips with no audio track and the same frame counts as the voiced render
 - [ ] By hand: a Chapter clip inserted into PowerPoint plays with sound (recorded in Comments)
 
 ## Comments
+- 2026-11-30: Clips now lay their slice of the same voice track as the full video (`layVoiceTrack` over the clip's range; one request shared by both). `--no-voice` maps to `RenderOptions.voiceTrack: false`: voiced timing kept, no audio. Seam B in test/voice-clips.test.ts (2-Chapter fixture test/fixtures/voiced-chapters); sample-exact slice test in test/voice-track.test.ts. Clips end to end match the full audio within AAC framing, not sample-exact after lossy encoding. PowerPoint hand check still to do.

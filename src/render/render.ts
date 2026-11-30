@@ -36,8 +36,10 @@ export interface RenderOptions {
   captions?: boolean;
   /** Which outputs to write (default all of OUTPUTS). */
   only?: readonly Output[];
-  /** The prepared voice of a voiced project: the video gets its voice track. */
+  /** The prepared voice of a voiced project: the video and every Chapter clip get their slice of its voice track. */
   voice?: PreparedVoice;
+  /** Lay the voice track (default true); false keeps the voiced timing but leaves every audio track out. */
+  voiceTrack?: boolean;
 }
 
 export interface RenderReport {
@@ -116,13 +118,14 @@ export async function renderProject(project: Project, options: RenderOptions = {
     files.push(file);
   };
 
+  // One voice track request, so a clip's audio is a slice of the same track as the full video's.
+  const voice = options.voice !== undefined && options.voiceTrack !== false ? voiceTrack(project.timeline, options.voice) : undefined;
   let video: RenderReport['video'];
   let renderMs = 0;
   // The browser is started only for outputs drawn in it.
   const session = wanted.has('video') || wanted.has('clips') || wanted.has('snapshots') ? await openRenderSession(projectFontFaceCss(project)) : undefined;
   try {
     if (session !== undefined && wanted.has('video')) {
-      const voice = options.voice !== undefined ? voiceTrack(project.timeline, options.voice) : undefined;
       const full = await session.video(project.scene, { from: 0, to: project.timeline.duration, captions, ...(voice !== undefined ? { voice } : {}) });
       write(`${project.scriptName}.mp4`, full.bytes);
       video = { frames: full.frames, duration: full.frames / project.settings.output.fps, renderMs: full.renderMs };
@@ -136,7 +139,7 @@ export async function renderProject(project: Project, options: RenderOptions = {
     if (session !== undefined && wanted.has('clips')) {
       // Each Chapter clip is rendered on its own (own keyframe, own settled last frame), not cut from the full video.
       for (const chapter of chapterClips(project.timeline, project.settings.output.fps)) {
-        const clip = await session.video(project.scene, { from: chapter.from, to: chapter.to, captions });
+        const clip = await session.video(project.scene, { from: chapter.from, to: chapter.to, captions, ...(voice !== undefined ? { voice } : {}) });
         write(`${chapter.name}.mp4`, clip.bytes);
         renderMs += clip.renderMs;
         write(`${chapter.name}.png`, (await session.stills(project.scene, [chapter.poster], { captions }))[0]!.png);
