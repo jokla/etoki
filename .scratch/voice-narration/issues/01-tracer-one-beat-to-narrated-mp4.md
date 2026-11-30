@@ -4,7 +4,7 @@
 
 **Blocked by:** none
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] Seam A (fake engine): the Cue fires at its word's voiced start; each word's end is capped at the next word's start; the Beat lasts its speech plus its hold
 - [x] Seam A (fake engine): a word-count mismatch between the engine and Etoki is an error naming the Beat
