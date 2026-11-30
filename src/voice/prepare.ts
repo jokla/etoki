@@ -9,6 +9,7 @@ import type { VoiceSettings } from '../project/settings.ts';
 import { ProjectError } from '../project/problems.ts';
 import type { WordTimer, WordTiming } from '../timing/word-timer.ts';
 import type { SpeechCache } from './cache.ts';
+import { pronunciationsUsed } from './pronounce.ts';
 import { VOICE_SAMPLE_RATE, type SpeakRequest, type Speech, type VoiceEngine } from './engine.ts';
 
 /** One Beat's speech: its audio and its word timings, in seconds from the Beat's start. */
@@ -65,7 +66,8 @@ export async function prepareVoice(script: Script, settings: VoiceSettings, opti
           throw error;
         }
         if (words.length === 0) continue;
-        const request: SpeakRequest = { words, voice: settings.name, speed: settings.speed };
+        const pronounce = pronunciationsUsed(words, settings.pronounce);
+        const request: SpeakRequest = { words, voice: settings.name, speed: settings.speed, ...(pronounce !== undefined ? { pronounce } : {}) };
         let speech = options.cache?.get(request);
         if (speech !== undefined) {
           cached++;

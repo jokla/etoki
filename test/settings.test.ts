@@ -134,6 +134,15 @@ describe('voice settings', () => {
     expect(problemsOf(projectWith('voice:\n  pitch: 2\n'))).toMatch(/etoki\.yaml: voice: .*"pitch"/);
   });
 
+  it('reports an empty pronunciation, naming the word', () => {
+    expect(problemsOf(projectWith('voice:\n  pronounce:\n    kubectl: ""\n'))).toMatch(/etoki\.yaml: voice\.pronounce\.kubectl: .*empty/);
+    expect(problemsOf(projectWith('voice:\n  pronounce:\n    kubectl: "  "\n'))).toMatch(/voice\.pronounce\.kubectl: .*empty/);
+  });
+
+  it('accepts pronunciations as plain words or as phonemes', () => {
+    expect(problemsOf(projectWith('voice:\n  pronounce:\n    kubectl: cube control\n    MP4: /ɛm pˈi fˈɔɹ/\n'))).toBe('');
+  });
+
   it('accepts a known voice at a speed in range', () => {
     expect(problemsOf(projectWith('voice:\n  name: am_adam\n  speed: 1.25\n'))).toBe('');
   });

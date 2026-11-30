@@ -15,7 +15,7 @@ export interface VoicePageSpeech {
 
 export interface VoicePage {
   connect(options: { voice: string; model: string }): Promise<void>;
-  speak(request: { text: string; voice: string; speed: number }): Promise<VoicePageSpeech>;
+  speak(request: { text: string; items?: unknown[]; voice: string; speed: number }): Promise<VoicePageSpeech>;
 }
 
 declare global {
@@ -49,12 +49,12 @@ async function connect({ voice, model }: { voice: string; model: string }): Prom
   if (failures.length > 0) throw new Error(`HeadTTS did not start: ${failures.map(String).join('; ')}`);
 }
 
-async function speak({ text, voice, speed }: { text: string; voice: string; speed: number }): Promise<VoicePageSpeech> {
+async function speak({ text, items, voice, speed }: { text: string; items?: unknown[]; voice: string; speed: number }): Promise<VoicePageSpeech> {
   if (current.voice !== voice || current.speed !== speed) {
     await tts.setup({ voice, language: 'en-us', speed, audioEncoding: 'pcm' });
     current = { voice, speed };
   }
-  const messages: any[] = await tts.synthesize({ input: text });
+  const messages: any[] = await tts.synthesize({ input: items ?? text });
   const chunks: Uint8Array[] = [];
   const words: VoicePageSpeech['words'] = [];
   let offset = 0;

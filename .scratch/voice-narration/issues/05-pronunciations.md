@@ -6,9 +6,11 @@
 
 **Status:** ready-for-agent
 
-- [ ] Seam A (fake engine): a pronounced word keeps one timing and its written text in captions and `timeline.json`; its punctuation stays attached
-- [ ] Seam A: an empty pronunciation is a check error; an entry that no Script uses is fine
-- [ ] Seam B (real engine): a Beat containing `kubectl` with a pronunciation is spoken with the right number of word timings, and the caption shows `kubectl`
-- [ ] Changing a pronunciation re-speaks only the Beats that use the word
+- [x] Seam A (fake engine): a pronounced word keeps one timing and its written text in captions and `timeline.json`; its punctuation stays attached
+- [x] Seam A: an empty pronunciation is a check error; an entry that no Script uses is fine
+- [x] Seam B (real engine): a Beat containing `kubectl` with a pronunciation is spoken with the right number of word timings, and the caption shows `kubectl`
+- [x] Changing a pronunciation re-speaks only the Beats that use the word
 
 ## Comments
+
+- 2026-11-30: Built. `voice.pronounce` maps a written word to plain words (`cube control`) or Kokoro phonemes between slashes (`/kjˈub kəntɹˈOl/`); empty is a check error. The `SpeakRequest` carries only the entries a Beat uses (`pronounce`), so the cache key changes only for those Beats. HeadTTS gets one speech/phonetic item per word, captioned as the written word, punctuation kept after the pronunciation. Real-engine test: test/voice-pronounce.test.ts.
