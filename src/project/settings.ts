@@ -37,11 +37,43 @@ export const OutputSchema = z
 export const VoiceSchema = z
   .object({
     /** A Kokoro voice id. */
-    name: z.string().min(1).default('af_heart'),
+    name: z
+      .string()
+      .default('af_heart')
+      .refine((name) => (VOICE_NAMES as readonly string[]).includes(name), {
+        error: (issue) => `unknown voice ${JSON.stringify(issue.input)}; choose one of: ${VOICE_NAMES.join(', ')}`,
+      }),
     /** 1 is the voice's natural pace. */
-    speed: z.number().default(1),
+    speed: z.number({ error: 'must be a number between 0.5 and 2' }).min(0.5, { error: 'must be between 0.5 and 2' }).max(2, { error: 'must be between 0.5 and 2' }).default(1),
   })
   .strict();
+
+/**
+ * The Kokoro-82M v1.0 voices Etoki offers: the American English ones (`af_` female,
+ * `am_` male), since narration is US English only.
+ */
+export const VOICE_NAMES = [
+  'af_heart',
+  'af_alloy',
+  'af_aoede',
+  'af_bella',
+  'af_jessica',
+  'af_kore',
+  'af_nicole',
+  'af_nova',
+  'af_river',
+  'af_sarah',
+  'af_sky',
+  'am_adam',
+  'am_echo',
+  'am_eric',
+  'am_fenrir',
+  'am_liam',
+  'am_michael',
+  'am_onyx',
+  'am_puck',
+  'am_santa',
+] as const;
 
 /** The project settings file, `etoki.yaml`, at the root of a user's project. */
 export const ProjectSettingsSchema = z

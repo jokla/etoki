@@ -118,3 +118,23 @@ describe('settings problems', () => {
     expect(message).toMatch(/etoki\.yaml: output\.fps: /);
   });
 });
+
+describe('voice settings', () => {
+  it('reports an unknown voice name, listing the valid ones', () => {
+    const message = problemsOf(projectWith('voice:\n  name: af_nobody\n'));
+    expect(message).toMatch(/etoki\.yaml: voice\.name: unknown voice "af_nobody"; choose one of: .*af_heart.*am_adam/);
+  });
+
+  it('reports a speed outside 0.5–2', () => {
+    expect(problemsOf(projectWith('voice:\n  speed: 3\n'))).toMatch(/etoki\.yaml: voice\.speed: .*between 0\.5 and 2/);
+    expect(problemsOf(projectWith('voice:\n  speed: 0.2\n'))).toMatch(/etoki\.yaml: voice\.speed: .*between 0\.5 and 2/);
+  });
+
+  it('reports an unknown key in the voice section', () => {
+    expect(problemsOf(projectWith('voice:\n  pitch: 2\n'))).toMatch(/etoki\.yaml: voice: .*"pitch"/);
+  });
+
+  it('accepts a known voice at a speed in range', () => {
+    expect(problemsOf(projectWith('voice:\n  name: am_adam\n  speed: 1.25\n'))).toBe('');
+  });
+});
