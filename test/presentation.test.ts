@@ -6,7 +6,7 @@ import { animationEnds, frameRenderer } from '../src/frame/frame.ts';
 import { settledTime } from '../src/frame/scene.ts';
 import { DEFAULT_TRANSITION } from '../src/stage/state.ts';
 import { loadProject } from '../src/project/load.ts';
-import { autoplay, back, current as view, currentCue, holdLeft, jumpToBeat, jumpToChapter, next, progress, start, tick } from '../src/presentation/player.ts';
+import { autoplay, back, current as view, currentCue, holdLeft, jumpToBeat, playLength, jumpToChapter, next, progress, start, tick } from '../src/presentation/player.ts';
 
 const project = loadProject(join(import.meta.dirname, 'fixtures/two-beats/scripts/two-beats.yaml'));
 const twoBeats = project.timeline;
@@ -14,6 +14,8 @@ const fps = project.settings.output.fps;
 const [first, second] = twoBeats.chapters.flatMap((c) => c.beats);
 const current = (timeline: typeof twoBeats, position: Parameters<typeof view>[1]) => view(timeline, position, fps);
 const ends = animationEnds(project.scene);
+/** Captions off: a Beat settles when its animation ends. */
+const pacing = { ends, captions: false };
 
 describe('Presentation stepping', () => {
   it('starts ready on the first Beat, showing the frame before it plays', () => {
@@ -37,20 +39,30 @@ describe('Presentation stepping', () => {
 
   it('plays on with the clock and settles as soon as the last animation has ended', () => {
     const playing = next(twoBeats, start());
-    const midway = tick(twoBeats, playing, 0.1, ends);
+    const midway = tick(twoBeats, playing, 0.1, pacing);
     const view = current(twoBeats, midway);
     expect(view.phase).toBe('playing');
     expect(view.time).toBeCloseTo(first!.start + 0.1, 6);
     const lastEnds = ends.get('first')! - first!.start;
     expect(lastEnds).toBeLessThan(first!.end - first!.start);
-    expect(current(twoBeats, tick(twoBeats, playing, lastEnds - 0.01, ends)).phase).toBe('playing');
-    expect(current(twoBeats, tick(twoBeats, playing, lastEnds, ends))).toMatchObject({ phase: 'settled', time: settledTime(first!, fps) });
+    expect(current(twoBeats, tick(twoBeats, playing, lastEnds - 0.01, pacing)).phase).toBe('playing');
+    expect(current(twoBeats, tick(twoBeats, playing, lastEnds, pacing))).toMatchObject({ phase: 'settled', time: settledTime(first!, fps) });
+  });
+
+  it('with captions shown, plays on to the end of the narration so the karaoke highlight finishes, then skips the hold', () => {
+    const captioned = { ends, captions: true };
+    expect(ends.get('first')!).toBeLessThan(first!.narrationEnd);
+    expect(playLength(twoBeats, start(), captioned)).toBeCloseTo(first!.narrationEnd - first!.start, 6);
+    expect(first!.narrationEnd).toBeLessThan(first!.end);
+    const playing = next(twoBeats, start());
+    expect(tick(twoBeats, playing, first!.narrationEnd - first!.start - 0.01, captioned).phase).toBe('playing');
+    expect(tick(twoBeats, playing, first!.narrationEnd - first!.start, captioned).phase).toBe('settled');
   });
 
   it('settles a Beat with no animation at once, and one whose animation runs past it at its end', () => {
     const playing = next(twoBeats, start());
-    expect(tick(twoBeats, playing, 0, new Map([['first', first!.start]])).phase).toBe('settled');
-    const long = new Map([['first', first!.end + 5]]);
+    expect(tick(twoBeats, playing, 0, { ends: new Map([['first', first!.start]]), captions: false }).phase).toBe('settled');
+    const long = { ends: new Map([['first', first!.end + 5]]), captions: false };
     expect(tick(twoBeats, playing, first!.end - first!.start - 0.01, long).phase).toBe('playing');
     expect(tick(twoBeats, playing, first!.end - first!.start, long).phase).toBe('settled');
   });
@@ -70,6 +82,13 @@ describe('Presentation stepping', () => {
     expect(doc.querySelector('[data-etoki-id="second-note"]')?.getAttribute('data-etoki-visibility')).toBe('hidden');
   });
 
+  it("shows the Beat's last caption, fully coloured, on its settled frame, even when its animation ends early", () => {
+    const settled = current(twoBeats, next(twoBeats, next(twoBeats, start())));
+    const doc = new DOMParser().parseFromString(frameRenderer(project.scene)(settled.time), 'image/svg+xml') as unknown as Document;
+    expect(doc.querySelector('[data-etoki-role="caption-band"]')!.textContent).toBe(first!.caption);
+    expect([...doc.querySelectorAll('[data-etoki-role="spoken-word"]')].map((w) => w.textContent).join(' ')).toBe(first!.caption);
+  });
+
   it('jumps to a Chapter, ready at its first Beat', () => {
     expect(current(twoBeats, jumpToChapter(twoBeats, 'closing', start()))).toMatchObject({ beatId: 'second', phase: 'ready', time: second!.start });
   });
@@ -83,15 +102,15 @@ describe('Presentation stepping', () => {
 
 describe('Presentation autoplay', () => {
   it('plays a ready Beat, settles it when its animation ends, holds for the rest of its length, then plays the next', () => {
-    const playing = autoplay(twoBeats, start(), 0, ends);
+    const playing = autoplay(twoBeats, start(), 0, pacing);
     expect(playing).toMatchObject({ beat: 0, phase: 'playing' });
-    const settled = autoplay(twoBeats, playing, ends.get('first')! - first!.start, ends);
+    const settled = autoplay(twoBeats, playing, ends.get('first')! - first!.start, pacing);
     expect(settled.phase).toBe('settled');
     const length = first!.end - first!.start;
     expect(holdLeft(twoBeats, settled)).toBeCloseTo(length - (ends.get('first')! - first!.start), 6);
-    const holding = autoplay(twoBeats, settled, holdLeft(twoBeats, settled) - 0.01, ends);
+    const holding = autoplay(twoBeats, settled, holdLeft(twoBeats, settled) - 0.01, pacing);
     expect(current(twoBeats, holding)).toMatchObject({ beatId: 'first', phase: 'settled' });
-    expect(current(twoBeats, autoplay(twoBeats, holding, 0.01, ends))).toMatchObject({ beatId: 'second', phase: 'playing' });
+    expect(current(twoBeats, autoplay(twoBeats, holding, 0.01, pacing))).toMatchObject({ beatId: 'second', phase: 'playing' });
   });
 
   it('holds a whole Beat length on a settled frame reached with Back, and stays on the last Beat', () => {
@@ -99,7 +118,7 @@ describe('Presentation autoplay', () => {
     expect(holdLeft(twoBeats, backed)).toBeCloseTo(first!.end - first!.start, 6);
     const last = next(twoBeats, next(twoBeats, backed));
     expect(current(twoBeats, last)).toMatchObject({ beatId: 'second', phase: 'settled' });
-    expect(current(twoBeats, autoplay(twoBeats, last, 100, ends))).toMatchObject({ beatId: 'second', phase: 'settled' });
+    expect(current(twoBeats, autoplay(twoBeats, last, 100, pacing))).toMatchObject({ beatId: 'second', phase: 'settled' });
   });
 });
 
@@ -109,7 +128,7 @@ describe('Presentation progress', () => {
     const playing = next(twoBeats, start());
     expect(progress(twoBeats, playing)).toEqual({ step: 'wait', cues: 1, fired: 0 });
     const cueAt = first!.cues[0]!.time - first!.start;
-    expect(progress(twoBeats, tick(twoBeats, playing, cueAt, ends))).toEqual({ step: 'wait', cues: 1, fired: 1 });
+    expect(progress(twoBeats, tick(twoBeats, playing, cueAt, pacing))).toEqual({ step: 'wait', cues: 1, fired: 1 });
     const settled = next(twoBeats, playing);
     expect(progress(twoBeats, settled)).toEqual({ step: 'next', cues: 1, fired: 1 });
     expect(progress(twoBeats, next(twoBeats, next(twoBeats, settled))).step).toBe('end');

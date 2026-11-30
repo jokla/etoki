@@ -77,7 +77,7 @@ describe('etoki render', () => {
     const video = await readVideo(join(first, 'one-beat.mp4'));
     expect(video).toMatchObject({ frames: 86, width: 1920, height: 1080, codec: 'avc' });
     expect(video.duration).toBeCloseTo(86 / 30, 3);
-    expect(readFileSync(join(first, 'one-beat.vtt'), 'utf8')).toBe('WEBVTT\n\n00:00:00.000 --> 00:00:01.840\nA callout appears on cue.\n');
+    expect(readFileSync(join(first, 'one-beat.vtt'), 'utf8')).toBe('WEBVTT\n\n00:00:00.000 --> 00:00:02.840\nA <00:00:00.240>callout <00:00:00.800>appears <00:00:01.360>on <00:00:01.600>cue.\n');
   });
 
   it('renders faster than real time', () => {

@@ -97,7 +97,7 @@ describe('the frame-scheduling example', () => {
   it('writes subtitles with the narration, Cues left out', () => {
     const vtt = readFileSync(join(first, 'frame-scheduling.vtt'), 'utf8');
     expect(vtt.startsWith('WEBVTT')).toBe(true);
-    expect(vtt).toContain('A camera sends sixty frames per second into the frame router.');
+    expect(vtt.replace(/<[^>]+>/g, '')).toContain('A camera sends sixty frames per second into the frame router.');
     expect(vtt).not.toContain('{');
   });
 

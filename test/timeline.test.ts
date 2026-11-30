@@ -114,18 +114,44 @@ describe('readingSpeedTimer', () => {
 });
 
 describe('toVtt', () => {
-  it('writes one caption per sentence with exact timestamps', () => {
+  it('writes one caption per sentence, the last one held until its Beat ends', () => {
     const t = timeline(`
       - id: a
         say: One two. Three.`);
-    expect(toVtt(t)).toBe(['WEBVTT', '', '00:00:00.000 --> 00:00:02.000', 'One two.', '', '00:00:02.000 --> 00:00:03.000', 'Three.', ''].join('\n'));
+    expect(toVtt(t)).toBe(['WEBVTT', '', '00:00:00.000 --> 00:00:02.000', 'One <00:00:01.000>two.', '', '00:00:02.000 --> 00:00:04.000', 'Three.', ''].join('\n'));
+  });
+
+  it('stamps the start of every word after the first, so players that support it can show karaoke captions', () => {
+    const t = timeline(`
+      - id: a
+        say: Frames go to the detector.`);
+    const words = t.chapters[0]!.beats[0]!.words;
+    const line = toVtt(t).split('\n')[3]!;
+    expect(line.startsWith('Frames <')).toBe(true);
+    expect(line.replace(/<[^>]+>/g, '')).toBe('Frames go to the detector.');
+    expect(line.match(/<(\d\d:\d\d:\d\d\.\d{3})>/g)).toHaveLength(words.length - 1);
+  });
+
+  it('escapes the characters WebVTT reserves', () => {
+    const t = timeline(`
+      - id: a
+        say: R&D is fast.`);
+    expect(toVtt(t)).toContain('R&amp;D');
+  });
+
+  it('splits a long sentence into parts of about equal length, with no short stub at the end', () => {
+    const t = timeline(`
+      - id: a
+        say: Every hundred milliseconds, the router plans six frames, one every sixteen point seven milliseconds.`);
+    const lines = toVtt(t).split('\n').filter((l) => /[a-z]/.test(l) && !l.startsWith('WEBVTT')).map((l) => l.replace(/<[^>]+>/g, ''));
+    expect(lines).toEqual(['Every hundred milliseconds, the router plans six', 'frames, one every sixteen point seven milliseconds.']);
   });
 
   it('splits long sentences', () => {
     const t = timeline(`
       - id: a
         say: aaaa bbbb cccc dddd`);
-    const captions = toVtt(t, { maxChars: 9 }).split('\n').filter((l) => /^[a-d ]+$/.test(l));
+    const captions = toVtt(t, { maxChars: 9 }).split('\n').map((l) => l.replace(/<[^>]+>/g, '')).filter((l) => /^[a-d ]+$/.test(l));
     expect(captions).toEqual(['aaaa bbbb', 'cccc dddd']);
   });
 });

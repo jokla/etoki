@@ -10,7 +10,7 @@
  */
 import { animationEnds, frameRenderer } from '../frame/frame.ts';
 import type { Scene } from '../frame/scene.ts';
-import { autoplay, back, current, currentCue, holdLeft, jumpToBeat, jumpToChapter, next, progress, start, tick, type Position, type Progress } from './player.ts';
+import { autoplay, back, current, currentCue, holdLeft, jumpToBeat, jumpToChapter, next, playLength, progress, start, tick, type Pacing, type Position, type Progress } from './player.ts';
 
 export interface PresentationData {
   scene: Scene;
@@ -31,6 +31,7 @@ const status = document.getElementById('status')!;
 let position: Position = start();
 let captions = true;
 let autoplaying = false;
+const pacing = (): Pacing => ({ ends, captions });
 let lastTick: number | undefined;
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = ''): HTMLElementTagNameMap[K] {
@@ -124,8 +125,7 @@ function drawOutline(): void {
     r.dots.forEach((d, k) => d.classList.toggle('fired', i < index || (isCurrent && k < p.fired)));
     r.hint.textContent = isCurrent ? hintFor(p) : '';
   });
-  const beat = beats[index]!;
-  const settleAt = Math.min(ends.get(beat.id) ?? beat.start, beat.end) - beat.start;
+  const settleAt = playLength(timeline, position, pacing());
   const bar = rows[index]!.bar.firstElementChild as HTMLElement;
   bar.style.width = `${p.step === 'wait' && settleAt > 0 ? Math.min(1, position.elapsed / settleAt) * 100 : 0}%`;
   if (index !== shownBeat) {
@@ -153,8 +153,8 @@ function draw(): void {
 function frameLoop(now: number): void {
   const seconds = lastTick === undefined ? 0 : Math.min((now - lastTick) / 1000, 0.25);
   const before = position;
-  if (autoplaying) position = autoplay(timeline, position, seconds, ends);
-  else if (position.phase === 'playing') position = tick(timeline, position, seconds, ends);
+  if (autoplaying) position = autoplay(timeline, position, seconds, pacing());
+  else if (position.phase === 'playing') position = tick(timeline, position, seconds, pacing());
   // A new frame while playing or on a change of Beat or phase; a held frame only counts down.
   if (position.phase === 'playing' || position.phase !== before.phase || position.beat !== before.beat) draw();
   else if (position !== before) drawOutline();

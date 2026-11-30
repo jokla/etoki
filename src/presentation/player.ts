@@ -10,8 +10,8 @@ import type { TimedBeat, TimedCue, Timeline } from '../timing/compile.ts';
  * - settled: holding on the Beat's settled frame (the one the video and Snapshots show);
  *   `elapsed` counts on from the Beat's start, so autoplay knows when to move on
  *
- * A Beat settles as soon as its last animation ends: the Presentation has no narration to
- * wait for, since the presenter talks over it.
+ * A Beat settles as soon as its last animation ends, or, while captions are shown, once its
+ * narration has also ended (see `playLength`). The hold after the narration is skipped.
  */
 export type Phase = 'ready' | 'playing' | 'settled';
 
@@ -78,16 +78,29 @@ export function currentCue(timeline: Timeline, view: Pick<View, 'beatId' | 'time
 /** When each Beat's last animation ends, by Beat id, on the Script's clock (`animationEnds`). */
 export type AnimationEnds = ReadonlyMap<string, number>;
 
+/** What decides how long a Beat plays before it settles. */
+export interface Pacing {
+  ends: AnimationEnds;
+  /** Whether captions are shown: their karaoke highlight keeps the Beat playing to the end of its narration. */
+  captions: boolean;
+}
+
 /**
- * Advance the clock by `seconds` while playing. The Beat settles when its last animation has
- * ended (at once if it has none), or at its end if an animation runs past it.
+ * Seconds a Beat plays before it settles: until its last animation ends (at once if it has
+ * none) and, with captions shown, until its narration ends too. Never past the Beat's end;
+ * the hold after the narration is skipped.
  */
-export function tick(timeline: Timeline, position: Position, seconds: number, ends: AnimationEnds): Position {
-  if (position.phase !== 'playing') return position;
+export function playLength(timeline: Timeline, position: Position, { ends, captions }: Pacing): number {
   const beat = beatsOf(timeline)[position.beat]!;
-  const settleAt = Math.min(ends.get(beat.id) ?? beat.start, beat.end) - beat.start;
+  const until = Math.max(ends.get(beat.id) ?? beat.start, captions ? beat.narrationEnd : beat.start);
+  return Math.min(until, beat.end) - beat.start;
+}
+
+/** Advance the clock by `seconds` while playing; the Beat settles once it has played its `playLength`. */
+export function tick(timeline: Timeline, position: Position, seconds: number, pacing: Pacing): Position {
+  if (position.phase !== 'playing') return position;
   const elapsed = position.elapsed + seconds;
-  return elapsed >= settleAt ? { ...position, phase: 'settled', elapsed } : { ...position, elapsed };
+  return elapsed >= playLength(timeline, position, pacing) ? { ...position, phase: 'settled', elapsed } : { ...position, elapsed };
 }
 
 /** Seconds autoplay still holds a settled Beat before playing the next one. */
@@ -101,9 +114,9 @@ export function holdLeft(timeline: Timeline, position: Position): number {
  * settles as with `tick`, and a settled one holds for the rest of its length in the video
  * (its narration and hold) before the next Beat plays. The last Beat stays settled.
  */
-export function autoplay(timeline: Timeline, position: Position, seconds: number, ends: AnimationEnds): Position {
+export function autoplay(timeline: Timeline, position: Position, seconds: number, pacing: Pacing): Position {
   if (position.phase === 'ready') return { ...position, phase: 'playing', elapsed: 0 };
-  if (position.phase === 'playing') return tick(timeline, position, seconds, ends);
+  if (position.phase === 'playing') return tick(timeline, position, seconds, pacing);
   const held = { ...position, elapsed: position.elapsed + seconds };
   return holdLeft(timeline, held) > 1e-6 ? held : next(timeline, position);
 }

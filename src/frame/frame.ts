@@ -68,7 +68,7 @@ export function frameRenderer(scene: Scene, registry: ComponentRegistry = sceneC
       `<svg data-etoki-role="stage" x="${num(area.x)}" y="${num(area.y)}" width="${num(area.width)}" height="${num(area.height)}" viewBox="${num(view.x)} ${num(view.y)} ${num(view.width)} ${num(view.height)}" overflow="hidden">` +
       nodes.map((n) => toSvg(n, annotate)).join('') +
       `</svg>`;
-    const band = captionBandSvg(scene, drawCaptions ? captionAt(captions, time) : undefined);
+    const band = captionBandSvg(scene, drawCaptions ? captionAt(captions, time) : undefined, time);
     const style = options.fontFaceCss ? `<style>${options.fontFaceCss}</style>` : '';
     return (
       `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${escape(scene.theme.font)}, sans-serif">` +
@@ -153,24 +153,30 @@ export function drawStage(scene: Scene, stage: Stage, time: number, boxes: Map<s
   });
 }
 
-/** The caption on screen at `time`: from its first word until the next caption starts or its Beat's narration ends. */
+/** The caption on screen at `time`, if any. */
 function captionAt(captions: readonly Caption[], time: number): Caption | undefined {
-  for (let i = 0; i < captions.length; i++) {
-    const c = captions[i]!;
-    const next = captions[i + 1];
-    const until = next !== undefined && next.beatId === c.beatId ? next.start : c.end;
-    if (time >= c.start && time < until) return c;
-  }
-  return undefined;
+  return captions.find((c) => time >= c.start && time < c.end);
 }
 
-function captionBandSvg(scene: Scene, caption: Caption | undefined): string {
+function captionBandSvg(scene: Scene, caption: Caption | undefined, time: number): string {
   const band = captionBand(scene.output);
   const attrs = `data-etoki-role="caption-band" data-etoki-box="${band.x} ${band.y} ${band.width} ${band.height}"`;
   if (caption === undefined) return `<g ${attrs}/>`;
   const lines = wrapText(caption.text, band.width * 0.8, CAPTION_FONT);
   const centre = band.y + band.height / 2;
   const firstBaseline = centre - ((lines.length - 1) * CAPTION_LINE) / 2 + CAPTION_FONT * 0.35;
-  const text: DisplayNode = { kind: 'text', x: band.width / 2, y: firstBaseline, lines, fontSize: CAPTION_FONT, lineHeight: CAPTION_LINE, align: 'middle', fill: scene.theme.caption };
-  return `<g ${attrs}>${toSvg(text)}</g>`;
+  // Karaoke: each word turns the accent colour as it is spoken and stays that colour.
+  const spoken = caption.words.findLastIndex((w) => w.start <= time);
+  let next = 0;
+  const x = num(band.width / 2);
+  const body = lines
+    .map((line, i) => {
+      const words = line.split(' ').map((text) => {
+        const index = next++;
+        return index <= spoken ? `<tspan data-etoki-role="spoken-word" fill="${escape(scene.theme.accent)}">${escape(text)}</tspan>` : escape(text);
+      });
+      return `<tspan x="${x}" dy="${i === 0 ? 0 : num(CAPTION_LINE)}">${words.join(' ')}</tspan>`;
+    })
+    .join('');
+  return `<g ${attrs}><text x="${x}" y="${num(firstBaseline)}" font-size="${CAPTION_FONT}" text-anchor="middle" fill="${escape(scene.theme.caption)}">${body}</text></g>`;
 }

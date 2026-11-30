@@ -34,9 +34,27 @@ describe('frame function', () => {
     expect(noteTop + noteHeight).toBeLessThanOrEqual(bandTop);
   });
 
-  it('shows no caption text once the narration has ended, and none at all when captions are off', () => {
+  it('colours each word in the accent colour once it is spoken, karaoke style, and keeps it coloured', () => {
+    const project = loadProject(oneBeat);
+    const frame = frameRenderer(project.scene);
+    const words = project.timeline.chapters[0]!.beats[0]!.words;
+    const spokenAt = (time: number) => {
+      const doc = new DOMParser().parseFromString(frame(time), 'image/svg+xml') as unknown as Document;
+      const spoken = [...doc.querySelectorAll('[data-etoki-role="spoken-word"]')];
+      for (const s of spoken) expect(s.getAttribute('fill')).toBe(project.scene.theme.accent);
+      return spoken.map((s) => s.textContent);
+    };
+    words.forEach((word, i) => expect(spokenAt(word.start + 0.01)).toEqual(words.slice(0, i + 1).map((w) => w.text)));
+  });
+
+  it('keeps the last caption up, fully coloured, while the Beat holds after its narration', () => {
     // Narration ends at 1.84 s; the Beat holds for 1 s after that.
-    expect(frameAt(oneBeat, 2.5).querySelector('[data-etoki-role="caption-band"]')!.textContent).toBe('');
+    const holding = frameAt(oneBeat, 2.5);
+    expect(holding.querySelector('[data-etoki-role="caption-band"]')!.textContent).toBe('A callout appears on cue.');
+    expect([...holding.querySelectorAll('[data-etoki-role="spoken-word"]')].map((w) => w.textContent).join(' ')).toBe('A callout appears on cue.');
+  });
+
+  it('shows no caption text when captions are off', () => {
     expect(frameAt(oneBeat, 1.0, { captions: false }).querySelector('[data-etoki-role="caption-band"]')!.textContent).toBe('');
   });
 });
