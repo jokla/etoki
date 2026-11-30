@@ -119,7 +119,8 @@ export async function renderProject(project: Project, options: RenderOptions = {
   let video: RenderReport['video'];
   let renderMs = 0;
   // The browser is started only for outputs drawn in it.
-  const session = wanted.has('video') || wanted.has('clips') || wanted.has('snapshots') ? await openRenderSession(projectFontFaceCss(project)) : undefined;
+  const voicedPresentation = wanted.has('presentation') && options.voice !== undefined;
+  const session = wanted.has('video') || wanted.has('clips') || wanted.has('snapshots') || voicedPresentation ? await openRenderSession(projectFontFaceCss(project)) : undefined;
   try {
     if (session !== undefined && wanted.has('video')) {
       const voice = options.voice !== undefined ? voiceTrack(project.timeline, options.voice) : undefined;
@@ -131,7 +132,8 @@ export async function renderProject(project: Project, options: RenderOptions = {
     if (wanted.has('vtt')) write(`${project.scriptName}.vtt`, toVtt(project.timeline));
     if (wanted.has('presentation')) {
       const pageScript = readFileSync(new URL('./presentation.js', import.meta.url), 'utf8');
-      write(`${project.scriptName}.html`, buildPresentation({ scene: project.scene, pageScript, fontFaceCss: projectFontFaceCss(project) }));
+      const voice = session !== undefined && options.voice !== undefined ? await presentationVoice(session, project.timeline, options.voice) : undefined;
+      write(`${project.scriptName}.html`, buildPresentation({ scene: project.scene, pageScript, fontFaceCss: projectFontFaceCss(project), ...(voice !== undefined ? { voice } : {}) }));
     }
     if (session !== undefined && wanted.has('clips')) {
       // Each Chapter clip is rendered on its own (own keyframe, own settled last frame), not cut from the full video.
@@ -163,4 +165,14 @@ function voiceTrack(timeline: Timeline, voice: PreparedVoice): VoiceTrackRequest
     return [{ start: beat.start, end: beat.end, pcm: bytes.toString('base64') }];
   });
   return { sampleRate: VOICE_SAMPLE_RATE, beats };
+}
+
+/**
+ * The Presentation's voice: each narrated Beat's speech encoded as Opus in WebM in the render
+ * browser, by Beat id, for `buildPresentation`. Silent Beats have none.
+ */
+export async function presentationVoice(session: RenderSession, timeline: Timeline, voice: PreparedVoice): Promise<Map<string, Uint8Array>> {
+  const ids = timeline.chapters.flatMap((c) => c.beats).filter((b) => voice.beats.has(b.id)).map((b) => b.id);
+  const clips = await session.voiceClips(voiceTrack(timeline, voice));
+  return new Map(ids.map((id, i) => [id, clips[i]!]));
 }

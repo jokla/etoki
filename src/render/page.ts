@@ -4,7 +4,7 @@
  * with Mediabunny (WebCodecs). Proven by spike/svg-video.
  */
 import { registerAacEncoder } from '@mediabunny/aac-encoder';
-import { AudioSample, AudioSampleSource, BufferTarget, CanvasSource, canEncodeVideo, Mp4OutputFormat, Output } from 'mediabunny';
+import { AudioSample, AudioSampleSource, BufferTarget, CanvasSource, canEncodeAudio, canEncodeVideo, Mp4OutputFormat, Output, WebMOutputFormat } from 'mediabunny';
 import { frameRenderer } from '../frame/frame.ts';
 import { frameCount, type Scene } from '../frame/scene.ts';
 import { layVoiceTrack } from '../voice/track.ts';
@@ -95,10 +95,52 @@ async function renderVideo(request: VideoRequest): Promise<VideoResult> {
   }
   await output.finalize();
 
-  const bytes = new Uint8Array(output.target.buffer!);
+  return { frames, base64: toBase64(new Uint8Array(output.target.buffer!)), renderMs: performance.now() - started };
+}
+
+function toBase64(bytes: Uint8Array): string {
   let binary = '';
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return { frames, base64: btoa(binary), renderMs: performance.now() - started };
+  return btoa(binary);
+}
+
+/** Each Beat's speech for the Presentation, cut at its Beat's end as in the video. */
+export type VoiceClipsRequest = VoiceTrackRequest;
+
+export interface VoiceClipsResult {
+  /** Per requested Beat, in order: Opus in WebM, base64-encoded. */
+  clips: string[];
+}
+
+/** Opus at 32 kbps: clear for one voice and small enough to embed every Beat in the Presentation. */
+const CLIP_BITRATE = 32_000;
+
+/**
+ * Encode each Beat's speech as its own Opus-in-WebM clip with WebCodecs, for the Presentation
+ * to play when it steps to the Beat. A clip lasts the Beat's speech, cut at its end.
+ */
+async function encodeVoiceClips(request: VoiceClipsRequest): Promise<VoiceClipsResult> {
+  const { sampleRate } = request;
+  if (!(await canEncodeAudio('opus', { numberOfChannels: 1, sampleRate }))) {
+    throw new Error(`this browser cannot encode Opus at ${sampleRate} Hz; render with Etoki's pinned Chromium (npx playwright install chromium)`);
+  }
+  const clips: string[] = [];
+  for (const beat of request.beats) {
+    const pcm = decodePcm(beat.pcm);
+    const samples = Math.min(pcm.length, Math.round((beat.end - beat.start) * sampleRate));
+    const data = layVoiceTrack([{ start: beat.start, end: beat.end, pcm }], beat.start, samples, sampleRate);
+    const output = new Output({ format: new WebMOutputFormat(), target: new BufferTarget() });
+    const source = new AudioSampleSource({ codec: 'opus', bitrate: CLIP_BITRATE });
+    output.addAudioTrack(source);
+    output.setMetadataTags({ creationTime: CREATION_TIME });
+    await output.start();
+    const sample = new AudioSample({ data, format: 'f32', numberOfChannels: 1, sampleRate, timestamp: 0 });
+    await source.add(sample);
+    sample.close();
+    await output.finalize();
+    clips.push(toBase64(new Uint8Array(output.target.buffer!)));
+  }
+  return { clips };
 }
 
 /** Encode the voice track for [from, from + seconds), one second per sample, so it lasts exactly as long as the frames. */
@@ -162,10 +204,7 @@ async function renderStills(request: StillsRequest): Promise<StillsResult> {
     const svg = frame(time, { captions: request.captions, fontFaceCss: request.fontFaceCss });
     await rasterise(svg, ctx, width, height);
     const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG encoding failed'))), 'image/png'));
-    const bytes = new Uint8Array(await blob.arrayBuffer());
-    let binary = '';
-    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    stills.push({ svg, png: btoa(binary) });
+    stills.push({ svg, png: toBase64(new Uint8Array(await blob.arrayBuffer())) });
   }
   return { stills };
 }
@@ -173,6 +212,7 @@ async function renderStills(request: StillsRequest): Promise<StillsResult> {
 export interface EtokiPage {
   renderVideo: typeof renderVideo;
   renderStills: typeof renderStills;
+  encodeVoiceClips: typeof encodeVoiceClips;
 }
 
 declare global {
@@ -180,4 +220,4 @@ declare global {
     etoki: EtokiPage;
   }
 }
-window.etoki = { renderVideo, renderStills };
+window.etoki = { renderVideo, renderStills, encodeVoiceClips };

@@ -59,6 +59,14 @@ describe('Presentation stepping', () => {
     expect(tick(twoBeats, playing, first!.narrationEnd - first!.start, captioned).phase).toBe('settled');
   });
 
+  it('with the voice on, plays on to the end of the narration even without captions, so the speech is never cut', () => {
+    const voiced = { ends, captions: false, voice: true };
+    expect(playLength(twoBeats, start(), voiced)).toBeCloseTo(first!.narrationEnd - first!.start, 6);
+    const playing = next(twoBeats, start());
+    expect(tick(twoBeats, playing, first!.narrationEnd - first!.start - 0.01, voiced).phase).toBe('playing');
+    expect(tick(twoBeats, playing, first!.narrationEnd - first!.start, voiced).phase).toBe('settled');
+  });
+
   it('settles a Beat with no animation at once, and one whose animation runs past it at its end', () => {
     const playing = next(twoBeats, start());
     expect(tick(twoBeats, playing, 0, { ends: new Map([['first', first!.start]]), captions: false }).phase).toBe('settled');

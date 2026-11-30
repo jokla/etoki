@@ -7,6 +7,11 @@ export interface PresentationInput {
   pageScript: string;
   /** `@font-face` rules with fonts as data URIs. */
   fontFaceCss: string;
+  /**
+   * The voice of a voiced project: each narrated Beat's speech as Opus in WebM, by Beat id
+   * (`presentationVoice`). Without it the Presentation is silent and has no voice toggle.
+   */
+  voice?: ReadonlyMap<string, Uint8Array>;
 }
 
 const STYLE = `
@@ -15,6 +20,8 @@ body{display:grid;grid-template-columns:auto 1fr;grid-template-rows:1fr auto aut
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}
 #outline{grid-row:1/4;width:300px;overflow:auto;display:flex;flex-direction:column;gap:2px;padding:8px;background:#1b1b1b}
 #outline .autoplay{padding:6px 8px;border:1px solid #333;border-radius:5px;color:#bbb;font-size:12px}
+#outline .toggles{display:flex;gap:4px}
+#outline .toggles button{flex:1}
 #outline .autoplay[aria-pressed="true"]{border-color:#5b8cff;color:#fff;background:#1e2a4a}
 #outline .chapter{margin:10px 0 2px;padding:4px 6px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#888}
 #outline .chapter.current{color:#fff}
@@ -49,9 +56,14 @@ body.hide-outline{grid-template-columns:1fr}
 const safeJson = (value: unknown) => JSON.stringify(value).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
 const safeScript = (code: string) => code.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--');
 
-/** The Presentation: one HTML file holding the scene, the frame function and the fonts. */
-export function buildPresentation({ scene, pageScript, fontFaceCss }: PresentationInput): string {
+/**
+ * The Presentation: one HTML file holding the scene, the frame function, the fonts and, for a
+ * voiced project, each narrated Beat's speech. The speech sits in the embedded data, not in
+ * markup, so the file still references nothing outside itself.
+ */
+export function buildPresentation({ scene, pageScript, fontFaceCss, voice }: PresentationInput): string {
   const data: PresentationData = { scene };
+  if (voice !== undefined) data.voice = Object.fromEntries([...voice].map(([beatId, webm]) => [beatId, Buffer.from(webm).toString('base64')]));
   return (
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
     `<title>${scene.timeline.title.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</title>` +

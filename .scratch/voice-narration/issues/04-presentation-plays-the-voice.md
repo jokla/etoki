@@ -6,9 +6,11 @@
 
 **Status:** ready-for-agent
 
-- [ ] Seam B: the Presentation is still a single file with no external references, and holds one audio clip per narrated Beat
-- [ ] Seam B: in headless Chromium, with the voice toggled on, stepping to a Beat starts its audio element at 0 and stepping on stops it (checked through page state, not sound)
-- [ ] Silent Beats (fixed duration, no narration) have no audio and behave as before
+- [x] Seam B: the Presentation is still a single file with no external references, and holds one audio clip per narrated Beat
+- [x] Seam B: in headless Chromium, with the voice toggled on, stepping to a Beat starts its audio element at 0 and stepping on stops it (checked through page state, not sound)
+- [x] Silent Beats (fixed duration, no narration) have no audio and behave as before
 - [ ] By hand: the voice toggle, stepping and autoplay sound right in Chrome and Firefox (recorded in Comments)
 
 ## Comments
+
+- 2026-11-30: Built on `voice-04-presentation`. The render browser encodes each narrated Beat's speech (cut at the Beat's end, as in the video) as Opus 32 kbps in WebM (`encodeVoiceClips`, creation time pinned; byte-identical across renders). `presentationVoice(session, timeline, voice)` in `src/render/render.ts` returns them by Beat id, and `buildPresentation({..., voice?})` puts them in the embedded JSON (`PresentationData.voice`), so the markup still has no `src`/`href`. The page makes one `<audio data-etoki-beat>` per narrated Beat, V or the `#voice` outline button toggles it (shown only in a voiced Presentation; `data-etoki-voice` on the body), and while a Beat speaks its clock follows the audio, so it settles and autoplay moves on only after the narration. `Pacing.voice` (optional) settles at the narration end like captions. Tests: `test/voice-presentation.test.ts` (real engine, skips with a hint without the model), fixture `test/fixtures/voiced-presentation` (two spoken Beats around a silent one), plus a pure `playLength` case. `renderProject` only embeds the voice when `RenderOptions.voice` is given, so `--no-voice` (03) drops it by not passing the voice. The Chrome/Firefox hand check is still to do.
