@@ -117,7 +117,7 @@ describe.skipIf(!modelReady)('etoki render of a voiced project', () => {
 
   it('records the voice as the timing source in timeline.json', () => {
     const timeline = JSON.parse(readFileSync(join(first, 'timeline.json'), 'utf8')) as Timeline;
-    expect(timeline.timing).toEqual({ source: 'voice', name: 'af_heart', speed: 1, engine: expect.stringMatching(/^headtts .*Kokoro-82M.*wasm fp32/) });
+    expect(timeline.timing).toEqual({ kind: 'voice', name: 'af_heart', speed: 1, engine: expect.stringMatching(/^headtts .*Kokoro-82M.*wasm fp32/) });
   });
 
   it('speaks nothing the second time and renders byte-identical files', () => {

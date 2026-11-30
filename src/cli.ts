@@ -32,6 +32,7 @@ Commands:
 
 Voice (when etoki.yaml has a voice section):
   check, render, snapshot and preview speak the narration first and use the voice's timings; check then lists each Beat's length.
+  render --no-voice leaves the voice out of the video, clips and Presentation, but still prepares it (and may download the model): the voice's timings set the timeline.
   Speech is cached per Beat in <project>/.etoki/voice/. The Kokoro model is downloaded once (about 330 MB) into ~/.cache/etoki/voice/.
   ETOKI_VOICE_MODEL=<folder> uses the model files in that folder instead and never downloads (for offline machines).`;
 

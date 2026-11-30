@@ -17,9 +17,9 @@ export interface WordTimer {
 
 /** Where a timeline's word timings come from: the reading-speed estimate or a voice. */
 export type TimingSource =
-  | { source: 'reading-speed'; wordsPerMinute: number }
+  | { kind: 'reading-speed'; wordsPerMinute: number }
   | {
-      source: 'voice';
+      kind: 'voice';
       /** The Kokoro voice id. */
       name: string;
       speed: number;
@@ -41,7 +41,7 @@ const SENTENCE_PAUSE = 0.4;
 export function readingSpeedTimer({ wordsPerMinute }: ReadingSpeedOptions): WordTimer {
   const perWord = 60 / wordsPerMinute;
   return {
-    source: { source: 'reading-speed', wordsPerMinute },
+    source: { kind: 'reading-speed', wordsPerMinute },
     time(words) {
       const timings: WordTiming[] = [];
       let t = 0;

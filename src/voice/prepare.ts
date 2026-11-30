@@ -95,7 +95,7 @@ export async function prepareVoice(script: Script, settings: VoiceSettings, opti
   if (problems.length > 0) throw new ProjectError(problems);
   const engineName = options.cache?.engine ?? engine?.name;
   const timer: WordTimer = {
-    ...(engineName !== undefined ? { source: { source: 'voice', name: settings.name, speed: settings.speed, engine: engineName } } : {}),
+    ...(engineName !== undefined ? { source: { kind: 'voice', name: settings.name, speed: settings.speed, engine: engineName } } : {}),
     time(words) {
       if (words.length === 0) return [];
       const found = byWords.get(key(words));

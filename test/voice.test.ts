@@ -227,7 +227,7 @@ describe('the speech cache', () => {
   it('records the voice as the timing source', async () => {
     const { script } = twoBeatProject();
     const { project } = await load(script);
-    expect(project.timeline.timing).toEqual({ source: 'voice', name: 'af_heart', speed: 1, engine: 'fake' });
+    expect(project.timeline.timing).toEqual({ kind: 'voice', name: 'af_heart', speed: 1, engine: 'fake' });
   });
 });
 
@@ -274,7 +274,7 @@ describe('checking a voiced project', () => {
 describe('a project without a voice', () => {
   it('records the reading speed as the timing source', () => {
     const oneBeat = join(import.meta.dirname, 'fixtures/one-beat/scripts/one-beat.yaml');
-    expect(loadProject(oneBeat).timeline.timing).toEqual({ source: 'reading-speed', wordsPerMinute: expect.any(Number) });
+    expect(loadProject(oneBeat).timeline.timing).toEqual({ kind: 'reading-speed', wordsPerMinute: expect.any(Number) });
   });
 
   it('never opens a voice engine and keeps the reading-speed timing', async () => {

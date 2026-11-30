@@ -174,7 +174,7 @@ describe('etoki render: Chapter clips, posters and timeline.json', () => {
   it('writes timeline.json matching the compiled timeline', () => {
     const written = JSON.parse(readFileSync(join(first, 'timeline.json'), 'utf8'));
     expect(written).toEqual(JSON.parse(JSON.stringify(loadProject(twoChapters).timeline)));
-    expect(written.timing).toEqual({ source: 'reading-speed', wordsPerMinute: expect.any(Number) });
+    expect(written.timing).toEqual({ kind: 'reading-speed', wordsPerMinute: expect.any(Number) });
   });
 
   it('writes byte-identical clips, posters and timeline.json on a second render', () => {

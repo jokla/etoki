@@ -109,7 +109,7 @@ describe.skipIf(!modelReady)('the frame-scheduling example', () => {
   });
 
   it('is narrated: the timeline names the voice and every Beat lasts its speech plus its hold', () => {
-    expect(timeline.timing).toMatchObject({ source: 'voice', name: 'af_heart', speed: 1 });
+    expect(timeline.timing).toMatchObject({ kind: 'voice', name: 'af_heart', speed: 1 });
     for (const beat of timeline.chapters.flatMap((c) => c.beats)) {
       expect(beat.narrationEnd, beat.id).toBeGreaterThan(beat.start + 3); // seconds of real speech, not a placeholder
       expect(beat.end - beat.narrationEnd, beat.id).toBeGreaterThanOrEqual(1 - 1e-6); // the 1 s hold
