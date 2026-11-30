@@ -31,6 +31,7 @@ Commands:
   notes    Print what a project offers a Script author: Cue actions, Components and their params, Model types and every Plugin's Director notes.
 
 Voice (when etoki.yaml has a voice section):
+  check, render, snapshot and preview speak the narration first and use the voice's timings; check then lists each Beat's length.
   Speech is cached per Beat in <project>/.etoki/voice/. The Kokoro model is downloaded once (about 330 MB) into ~/.cache/etoki/voice/.
   ETOKI_VOICE_MODEL=<folder> uses the model files in that folder instead and never downloads (for offline machines).`;
 

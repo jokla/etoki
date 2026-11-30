@@ -1,7 +1,9 @@
 /**
  * `etoki preview`: serve the Presentation of a Script from a local server and tell open
  * pages to reload when the Script, a Model or a local Plugin is saved. The Presentation is
- * rebuilt from the files on every request, so what is served is always what is on disk.
+ * rebuilt from the files whenever they change, so what is served is always what is on disk.
+ * A voiced project's voice is prepared first (speaking only Beats whose narration changed)
+ * and played in the Presentation.
  * A project with problems is shown as a page listing them (and printed to the terminal)
  * instead of stopping the server.
  */
@@ -11,9 +13,12 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { buildPresentation } from '../presentation/html.ts';
-import { loadProject } from '../project/load.ts';
 import { ProjectError } from '../project/problems.ts';
 import { SETTINGS_FILE } from '../project/settings.ts';
+import { openRenderSession, type RenderSession } from '../render/browser.ts';
+import { presentationVoice } from '../render/render.ts';
+import { VoiceModelError } from '../voice/model.ts';
+import { loadVoicedProject, localVoice, spokeLine, type VoicedLoadOptions } from '../voice/project.ts';
 
 export interface PreviewOptions {
   /** The bundled in-page code of the Presentation (`dist/presentation.js`). */
@@ -24,6 +29,10 @@ export interface PreviewOptions {
   port?: number;
   /** Called with a line of terminal output on each (re)load; defaults to nothing. */
   log?: (line: string) => void;
+  /** The bundled render page (`dist/page.js`) that encodes a voiced project's speech; by default the one next to the bundle. */
+  renderPageScript?: string;
+  /** How a voiced project's voice is spoken; by default the local engine with the project's speech cache. */
+  voice?: VoicedLoadOptions;
 }
 
 export interface Preview {
@@ -35,7 +44,8 @@ export interface Preview {
 }
 
 const WATCHED = /\.(ya?ml|json|[cm]?[jt]s)$/;
-const SKIPPED = new Set(['node_modules', 'out', 'dist', '.git', '.scratch', '.claude']);
+// `.etoki` holds the speech cache, which the preview itself writes.
+const SKIPPED = new Set(['node_modules', 'out', 'dist', '.git', '.scratch', '.claude', '.etoki']);
 const VERSION_PATH = '/__etoki/version';
 
 /** Reload the page when the project's version changes. */
@@ -91,34 +101,72 @@ export async function startPreview(scriptPath: string, options: PreviewOptions):
   // Plugin folders known from the last load that found them; kept while the project has problems.
   let pluginFolders: string[] = [];
 
-  function page(): { html: string; version: string } {
-    let version = fingerprint(root, pluginFolders);
+  const voiceOptions = options.voice ?? localVoice(log);
+  // Opened when a voiced project is first shown and kept until the preview closes: it encodes the speech the page plays.
+  let session: Promise<RenderSession> | undefined;
+  // The page of the files' current version; rebuilt only when they change.
+  let built: { version: string; page: Promise<string> } | undefined;
+
+  async function build(version: string): Promise<string> {
     problems.length = 0;
     try {
-      const project = loadProject(scriptPath);
+      const started = performance.now();
+      // The speech cache means only Beats whose narration changed are spoken again.
+      const { project, voice } = await loadVoicedProject(scriptPath, voiceOptions);
+      if (voice !== undefined) log(spokeLine(voice, performance.now() - started));
       const folders = project.plugins.map((p) => p.folder);
       if (folders.join('\n') !== pluginFolders.join('\n')) {
         pluginFolders = folders;
         version = fingerprint(root, pluginFolders);
       }
-      const html = buildPresentation({ scene: project.scene, pageScript: options.pageScript, fontFaceCss: options.fontFaceCss ?? projectFontFaceCss(project) });
+      const fontFaceCss = options.fontFaceCss ?? projectFontFaceCss(project);
+      let clips: Map<string, Uint8Array> | undefined;
+      if (voice !== undefined) {
+        if (session === undefined) {
+          const opening = openRenderSession(fontFaceCss, options.renderPageScript);
+          opening.catch(() => {
+            if (session === opening) session = undefined;
+          });
+          session = opening;
+        }
+        clips = await presentationVoice(await session, project.timeline, voice);
+      }
+      const html = buildPresentation({ scene: project.scene, pageScript: options.pageScript, fontFaceCss, ...(clips !== undefined ? { voice: clips } : {}) });
       const end = html.lastIndexOf('</body>');
-      return { html: `${html.slice(0, end)}${RELOAD_SCRIPT(version)}${html.slice(end)}`, version };
+      return `${html.slice(0, end)}${RELOAD_SCRIPT(version)}${html.slice(end)}`;
     } catch (error) {
+      if (error instanceof VoiceModelError) {
+        log(error.message);
+        return problemsPage('Etoki preview: no voice', [error.message]).replace('</body>', `${RELOAD_SCRIPT(version)}</body>`);
+      }
       if (!(error instanceof ProjectError)) throw error;
       problems.push(...error.problems);
       log(error.message);
-      return { html: problemsPage('Etoki preview: problems', problems).replace('</body>', `${RELOAD_SCRIPT(version)}</body>`), version };
+      return problemsPage('Etoki preview: problems', problems).replace('</body>', `${RELOAD_SCRIPT(version)}</body>`);
     }
   }
 
-  const server: Server = createServer((request, response) => {
+  function page(): Promise<string> {
+    const version = fingerprint(root, pluginFolders);
+    if (built?.version !== version) {
+      const current = { version, page: build(version) };
+      // A failure is not kept: the next request tries again.
+      current.page.catch(() => {
+        if (built === current) built = undefined;
+      });
+      built = current;
+    }
+    return built.page;
+  }
+
+  const server: Server = createServer(async (request, response) => {
     const path = (request.url ?? '/').split('?')[0];
     try {
       if (path === VERSION_PATH) {
         response.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(fingerprint(root, pluginFolders));
       } else if (path === '/') {
-        response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(page().html);
+        const html = await page();
+        response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(html);
       } else {
         response.writeHead(404, { 'content-type': 'text/plain' }).end('Not found');
       }
@@ -137,10 +185,12 @@ export async function startPreview(scriptPath: string, options: PreviewOptions):
   return {
     url: `http://127.0.0.1:${port}/`,
     problems,
-    close: () =>
-      new Promise<void>((done) => {
+    close: async () => {
+      await new Promise<void>((done) => {
         server.close(() => done());
         server.closeAllConnections();
-      }),
+      });
+      await (await session?.catch(() => undefined))?.close();
+    },
   };
 }
