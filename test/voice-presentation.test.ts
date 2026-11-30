@@ -73,6 +73,21 @@ describe.skipIf(!modelReady)('the Presentation of a voiced project', () => {
     expect(readFileSync(join(again, 'voiced-presentation.html')).equals(readFileSync(file))).toBe(true);
   }, 180_000);
 
+  it('with --no-voice, has no voice and no voice toggle', async () => {
+    const silent = join(work, 'silent');
+    expect(etoki('render', script, '--out', silent, '--only', 'presentation', '--no-voice').status).toBe(0);
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      await page.goto(pathToFileURL(join(silent, 'voiced-presentation.html')).href);
+      await page.waitForFunction(() => document.body.dataset.etokiBeat === 'hello');
+      expect(await page.locator('audio').count()).toBe(0);
+      expect(await page.locator('#voice').count()).toBe(0);
+    } finally {
+      await browser.close();
+    }
+  }, 180_000);
+
   it('plays each narrated Beat from its start while the voice is on, and stops it on stepping away', async () => {
     const browser = await chromium.launch();
     try {

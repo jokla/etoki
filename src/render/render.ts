@@ -38,7 +38,7 @@ export interface RenderOptions {
   only?: readonly Output[];
   /** The prepared voice of a voiced project: the video and every Chapter clip get their slice of its voice track. */
   voice?: PreparedVoice;
-  /** Lay the voice track (default true); false keeps the voiced timing but leaves every audio track out. */
+  /** Lay the voice track (default true); false keeps the voiced timing but leaves every audio track, and the Presentation's voice, out. */
   voiceTrack?: boolean;
 }
 
@@ -123,7 +123,8 @@ export async function renderProject(project: Project, options: RenderOptions = {
   let video: RenderReport['video'];
   let renderMs = 0;
   // The browser is started only for outputs drawn in it.
-  const voicedPresentation = wanted.has('presentation') && options.voice !== undefined;
+  const spoken = options.voiceTrack !== false ? options.voice : undefined;
+  const voicedPresentation = wanted.has('presentation') && spoken !== undefined;
   const session = wanted.has('video') || wanted.has('clips') || wanted.has('snapshots') || voicedPresentation ? await openRenderSession(projectFontFaceCss(project)) : undefined;
   try {
     if (session !== undefined && wanted.has('video')) {
@@ -135,7 +136,7 @@ export async function renderProject(project: Project, options: RenderOptions = {
     if (wanted.has('vtt')) write(`${project.scriptName}.vtt`, toVtt(project.timeline));
     if (wanted.has('presentation')) {
       const pageScript = readFileSync(new URL('./presentation.js', import.meta.url), 'utf8');
-      const voice = session !== undefined && options.voice !== undefined ? await presentationVoice(session, project.timeline, options.voice) : undefined;
+      const voice = session !== undefined && spoken !== undefined ? await presentationVoice(session, project.timeline, spoken) : undefined;
       write(`${project.scriptName}.html`, buildPresentation({ scene: project.scene, pageScript, fontFaceCss: projectFontFaceCss(project), ...(voice !== undefined ? { voice } : {}) }));
     }
     if (session !== undefined && wanted.has('clips')) {
