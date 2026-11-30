@@ -12,7 +12,8 @@ import { ProjectError } from './project/problems.ts';
 import { scriptJsonSchema } from './script/schema.ts';
 import { startPreview } from './preview/server.ts';
 import { parseOutputs, renderProject, renderSnapshots } from './render/render.ts';
-import { loadVoicedProject, localVoiceEngine } from './voice/project.ts';
+import { VoiceModelError } from './voice/model.ts';
+import { loadVoicedProject, localVoice } from './voice/project.ts';
 
 const USAGE = `Usage:
   etoki check <script.yaml>
@@ -28,7 +29,11 @@ Commands:
   snapshot Export only the Snapshots (SVG, PNG and Excalidraw), all or the named ones; --every-beat adds the settled frame of every Beat, named after the Beat.
   preview  Serve the Presentation at http://127.0.0.1:<port>/ and reload it when the Script, a Model or a Plugin is saved; problems are shown in the page and here.
   schema   Print the JSON Schema of a Script.
-  notes    Print what a project offers a Script author: Cue actions, Components and their params, Model types and every Plugin's Director notes.`;
+  notes    Print what a project offers a Script author: Cue actions, Components and their params, Model types and every Plugin's Director notes.
+
+Voice (when etoki.yaml has a voice section):
+  Speech is cached per Beat in <project>/.etoki/voice/. The Kokoro model is downloaded once (about 330 MB) into ~/.cache/etoki/voice/.
+  ETOKI_VOICE_MODEL=<folder> uses the model files in that folder instead and never downloads (for offline machines).`;
 
 async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;
@@ -107,9 +112,11 @@ async function main(argv: string[]): Promise<number> {
   // An unknown output name is reported before any work, so nothing is written.
   const only = values.only === undefined ? undefined : parseOutputs(values.only);
   const started = performance.now();
-  const { project, voice } = await loadVoicedProject(positionals[0]!, { openEngine: localVoiceEngine((line) => console.error(line)) });
+  const { project, voice } = await loadVoicedProject(positionals[0]!, localVoice((line) => console.error(line)));
   if (voice !== undefined) {
-    console.log(`Spoke ${voice.spoken} Beat${voice.spoken === 1 ? '' : 's'} with ${voice.settings.name} in ${((performance.now() - started) / 1000).toFixed(2)} s`);
+    console.log(
+      `Spoke ${voice.spoken} Beat${voice.spoken === 1 ? '' : 's'} with ${voice.settings.name}, ${voice.cached} from the cache, in ${((performance.now() - started) / 1000).toFixed(2)} s`,
+    );
   }
   const report = await renderProject(project, {
     ...(values.out !== undefined ? { outDir: values.out } : {}),
@@ -138,7 +145,7 @@ main(process.argv.slice(2)).then(
     process.exitCode = code;
   },
   (error: unknown) => {
-    if (error instanceof ProjectError) {
+    if (error instanceof ProjectError || error instanceof VoiceModelError) {
       console.error(error.message);
     } else if (error instanceof Error && error.name === 'TypeError' && 'code' in error && String(error.code).startsWith('ERR_PARSE_ARGS')) {
       console.error(`${error.message}\n\n${USAGE}`);

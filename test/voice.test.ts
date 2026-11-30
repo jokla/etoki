@@ -2,8 +2,10 @@
  * Seam A for the voice: a voiced project loaded with the fake voice engine, observed
  * through its timeline (what frames, captions and the VTT are drawn from).
  */
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { loadProject } from '../src/project/load.ts';
 import { ProjectError } from '../src/project/problems.ts';
 import { fakeVoiceEngine } from '../src/voice/fake.ts';
@@ -70,7 +72,109 @@ describe('a voiced project', () => {
   });
 });
 
+describe('the speech cache', () => {
+  const work = mkdtempSync(join(tmpdir(), 'etoki-voice-cache-'));
+  afterAll(() => rmSync(work, { recursive: true, force: true }));
+  let counter = 0;
+
+  /** A temporary voiced project with two Beats; returns its Script path and a way to rewrite it. */
+  function twoBeatProject() {
+    const root = join(work, `p${counter++}`);
+    mkdirSync(join(root, 'scripts'), { recursive: true });
+    const script = join(root, 'scripts/s.yaml');
+    const write = (o: { voice?: string; first?: string; second?: string; text?: string } = {}) => {
+      writeFileSync(join(root, 'etoki.yaml'), `etoki: 1\nvoice: ${o.voice ?? '{}'}\n`);
+      writeFileSync(
+        script,
+        [
+          'etoki: 1',
+          'title: Two Voiced Beats',
+          'stage:',
+          '  - id: note',
+          '    component: callout',
+          '    params:',
+          `      text: ${o.text ?? 'A note.'}`,
+          'chapters:',
+          '  - id: intro',
+          '    beats:',
+          '      - id: first',
+          `        say: ${o.first ?? 'A {note appear} callout appears.'}`,
+          '      - id: second',
+          `        say: ${o.second ?? 'Then it stays.'}`,
+          '',
+        ].join('\n'),
+      );
+    };
+    write();
+    return { root, script, write };
+  }
+
+  /** Load with a fresh fake engine named `engine`; returns what it was asked to speak. */
+  async function load(script: string, engine = 'fake') {
+    const fake = fakeVoiceEngine();
+    const { project, voice } = await loadVoicedProject(script, { openEngine: async () => fake, engineName: engine });
+    return { project, voice: voice!, spokenWords: fake.requests.map((r) => r.words.join(' ')) };
+  }
+
+  it('speaks every Beat once, then takes them all from the cache, with the same timeline', async () => {
+    const { script } = twoBeatProject();
+    const first = await load(script);
+    expect(first.spokenWords).toEqual(['A callout appears.', 'Then it stays.']);
+    expect(first.voice).toMatchObject({ spoken: 2, cached: 0 });
+    const second = await load(script);
+    expect(second.spokenWords).toEqual([]);
+    expect(second.voice).toMatchObject({ spoken: 0, cached: 2 });
+    expect(second.project.timeline).toEqual(first.project.timeline);
+    expect([...second.voice.beats.values()]).toEqual([...first.voice.beats.values()]);
+  });
+
+  it('keeps the cache in the project, in .etoki/voice', async () => {
+    const { root, script } = twoBeatProject();
+    await load(script);
+    expect(existsSync(join(root, '.etoki/voice'))).toBe(true);
+    expect(readdirSync(join(root, '.etoki/voice')).length).toBeGreaterThan(0);
+  });
+
+  it('hits the cache for every Beat after a visual-only edit', async () => {
+    const { script, write } = twoBeatProject();
+    await load(script);
+    write({ text: 'Another note.', first: 'A callout {note appear +0.2s} appears.' });
+    expect((await load(script)).spokenWords).toEqual([]);
+  });
+
+  it('speaks only the Beat whose narration changed', async () => {
+    const { script, write } = twoBeatProject();
+    await load(script);
+    write({ second: 'Then it goes.' });
+    const after = await load(script);
+    expect(after.spokenWords).toEqual(['Then it goes.']);
+    expect(after.voice).toMatchObject({ spoken: 1, cached: 1 });
+  });
+
+  it('speaks every Beat again for another voice, speed or engine', async () => {
+    const { script, write } = twoBeatProject();
+    await load(script);
+    write({ voice: '{ name: am_adam }' });
+    expect((await load(script)).spokenWords).toHaveLength(2);
+    write({ voice: '{ name: am_adam, speed: 1.2 }' });
+    expect((await load(script)).spokenWords).toHaveLength(2);
+    expect((await load(script, 'fake 2')).spokenWords).toHaveLength(2);
+    expect((await load(script, 'fake 2')).spokenWords).toHaveLength(0);
+  });
+
+  it('records the voice as the timing source', async () => {
+    const { script } = twoBeatProject();
+    const { project } = await load(script);
+    expect(project.timeline.timing).toEqual({ source: 'voice', name: 'af_heart', speed: 1, engine: 'fake' });
+  });
+});
+
 describe('a project without a voice', () => {
+  it('records the reading speed as the timing source', () => {
+    const oneBeat = join(import.meta.dirname, 'fixtures/one-beat/scripts/one-beat.yaml');
+    expect(loadProject(oneBeat).timeline.timing).toEqual({ source: 'reading-speed', wordsPerMinute: expect.any(Number) });
+  });
+
   it('never opens a voice engine and keeps the reading-speed timing', async () => {
     const oneBeat = join(import.meta.dirname, 'fixtures/one-beat/scripts/one-beat.yaml');
     const { project, voice } = await loadVoicedProject(oneBeat, { openEngine: async () => expect.fail('opened a voice engine') });

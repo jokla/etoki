@@ -6,14 +6,20 @@
 import { relative, resolve } from 'node:path';
 import { loadProject, readSettingsAndScript, type Project } from '../project/load.ts';
 import type { VoiceSettings } from '../project/settings.ts';
+import { speechCache, speechCacheDir } from './cache.ts';
 import type { VoiceEngine } from './engine.ts';
-import { openHeadTtsEngine } from './headtts.ts';
+import { headTtsEngineName, openHeadTtsEngine } from './headtts.ts';
 import { ensureVoiceModel } from './model.ts';
 import { prepareVoice, type PreparedVoice } from './prepare.ts';
 
 export interface VoicedLoadOptions {
   /** Opens the voice engine for these settings; called only when a Beat has to be spoken. */
   openEngine: (settings: VoiceSettings) => Promise<VoiceEngine>;
+  /**
+   * The name the opened engine will have (VoiceEngine.name). Given, speech is cached in
+   * the project's `.etoki/voice/` under it, and only Beats missing there are spoken.
+   */
+  engineName?: string;
 }
 
 export interface VoicedProject {
@@ -31,8 +37,17 @@ export async function loadVoicedProject(scriptPath: string, options: VoicedLoadO
   const voice = await prepareVoice(inputs.script, settings, {
     openEngine: () => options.openEngine(settings),
     source: relative(inputs.root, resolve(scriptPath)),
+    ...(options.engineName !== undefined ? { cache: speechCache(speechCacheDir(inputs.root), options.engineName) } : {}),
   });
   return { project: loadProject(scriptPath, { timer: voice.timer }), voice };
+}
+
+/**
+ * The real engine with the speech cache: Beats already in the project's cache are not
+ * spoken, so the model is needed (and downloaded) only when one is missing.
+ */
+export function localVoice(log: (line: string) => void): VoicedLoadOptions {
+  return { openEngine: localVoiceEngine(log), engineName: headTtsEngineName() };
 }
 
 /**

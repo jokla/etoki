@@ -8,7 +8,8 @@ import type { Script } from '../script/schema.ts';
 import type { VoiceSettings } from '../project/settings.ts';
 import { ProjectError } from '../project/problems.ts';
 import type { WordTimer, WordTiming } from '../timing/word-timer.ts';
-import { VOICE_SAMPLE_RATE, type Speech, type VoiceEngine } from './engine.ts';
+import type { SpeechCache } from './cache.ts';
+import { VOICE_SAMPLE_RATE, type SpeakRequest, type Speech, type VoiceEngine } from './engine.ts';
 
 /** One Beat's speech: its audio and its word timings, in seconds from the Beat's start. */
 export interface BeatSpeech {
@@ -20,7 +21,7 @@ export interface BeatSpeech {
 
 export interface PreparedVoice {
   settings: VoiceSettings;
-  /** The engine's name, or undefined when nothing had to be spoken. */
+  /** The engine's name: the cache's, or the opened engine's; undefined when neither is known. */
   engine?: string;
   /** Word timings for the timing compiler: Beats are looked up by their words. */
   timer: WordTimer;
@@ -28,6 +29,8 @@ export interface PreparedVoice {
   beats: Map<string, BeatSpeech>;
   /** How many Beats the engine spoke. */
   spoken: number;
+  /** How many Beats came from the speech cache. */
+  cached: number;
 }
 
 export interface PrepareVoiceOptions {
@@ -35,6 +38,8 @@ export interface PrepareVoiceOptions {
   openEngine: () => Promise<VoiceEngine>;
   /** Prefixes problems, such as the Script's file name. */
   source?: string;
+  /** Speech already spoken; Beats found here are not spoken again, and new speech is added. */
+  cache?: SpeechCache;
 }
 
 /**
@@ -48,6 +53,7 @@ export async function prepareVoice(script: Script, settings: VoiceSettings, opti
   let engine: VoiceEngine | undefined;
   const problems: string[] = [];
   let spoken = 0;
+  let cached = 0;
   try {
     for (const chapter of script.chapters) {
       for (const beat of chapter.beats) {
@@ -59,9 +65,16 @@ export async function prepareVoice(script: Script, settings: VoiceSettings, opti
           throw error;
         }
         if (words.length === 0) continue;
-        engine ??= await options.openEngine();
-        const speech = await engine.speak({ words, voice: settings.name, speed: settings.speed });
-        spoken++;
+        const request: SpeakRequest = { words, voice: settings.name, speed: settings.speed };
+        let speech = options.cache?.get(request);
+        if (speech !== undefined) {
+          cached++;
+        } else {
+          engine ??= await options.openEngine();
+          speech = await engine.speak(request);
+          spoken++;
+          if (speech.words.length === words.length) options.cache?.set(request, speech);
+        }
         if (speech.words.length !== words.length) {
           problems.push(
             `${options.source !== undefined ? `${options.source}: ` : ''}beat "${beat.id}": the voice spoke ${speech.words.length} words where the narration has ${words.length} ` +
@@ -78,7 +91,9 @@ export async function prepareVoice(script: Script, settings: VoiceSettings, opti
     await engine?.close();
   }
   if (problems.length > 0) throw new ProjectError(problems);
+  const engineName = options.cache?.engine ?? engine?.name;
   const timer: WordTimer = {
+    ...(engineName !== undefined ? { source: { source: 'voice', name: settings.name, speed: settings.speed, engine: engineName } } : {}),
     time(words) {
       if (words.length === 0) return [];
       const found = byWords.get(key(words));
@@ -86,7 +101,7 @@ export async function prepareVoice(script: Script, settings: VoiceSettings, opti
       return found;
     },
   };
-  return { settings, ...(engine !== undefined ? { engine: engine.name } : {}), timer, beats, spoken };
+  return { settings, ...(engineName !== undefined ? { engine: engineName } : {}), timer, beats, spoken, cached };
 }
 
 const key = (words: readonly string[]) => words.join(' ');

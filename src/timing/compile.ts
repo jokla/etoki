@@ -1,7 +1,7 @@
 import { CueSyntaxError, parseNarration } from '../script/cues.ts';
 import { ScriptError } from '../script/load.ts';
 import { parseDuration, type Script } from '../script/schema.ts';
-import { readingSpeedTimer, round, type WordTimer, type WordTiming } from './word-timer.ts';
+import { readingSpeedTimer, round, type TimingSource, type WordTimer, type WordTiming } from './word-timer.ts';
 
 /** A Cue placed on the video's clock. */
 export interface TimedCue {
@@ -41,6 +41,8 @@ export interface TimedChapter {
 export interface Timeline {
   title: string;
   duration: number;
+  /** Where the word timings come from; absent only for a timer that does not say. */
+  timing?: TimingSource;
   chapters: TimedChapter[];
 }
 
@@ -127,5 +129,5 @@ export function compileTimelineLoose(script: Script, timer?: WordTimer): { timel
     chapters.push({ id: chapter.id, ...(chapter.title !== undefined ? { title: chapter.title } : {}), start: chapterStart, end: clock, beats });
   }
 
-  return { timeline: { title: script.title, duration: clock, chapters }, problems };
+  return { timeline: { title: script.title, duration: clock, ...(wordTimer.source !== undefined ? { timing: wordTimer.source } : {}), chapters }, problems };
 }

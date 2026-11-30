@@ -4,9 +4,9 @@
  * without it these tests are skipped, so they never fail just because a machine is offline.
  */
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { ALL_FORMATS, BufferSource, Input } from 'mediabunny';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadProject } from '../src/project/load.ts';
@@ -26,9 +26,49 @@ if (!modelReady) {
 }
 
 function etoki(...args: string[]) {
-  const result = spawnSync(process.execPath, ['--no-experimental-strip-types', cli, ...args], { encoding: 'utf8' });
+  return etokiWith({}, ...args);
+}
+
+function etokiWith(env: Record<string, string>, ...args: string[]) {
+  const result = spawnSync(process.execPath, ['--no-experimental-strip-types', cli, ...args], { encoding: 'utf8', env: { ...process.env, ...env } });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
+
+describe('the voice model folder', () => {
+  const work = mkdtempSync(join(tmpdir(), 'etoki-voice-model-'));
+  afterAll(() => rmSync(work, { recursive: true, force: true }));
+
+  it('fails to render, naming the variable and the download, when ETOKI_VOICE_MODEL points to an empty folder', () => {
+    const project = join(work, 'project');
+    const empty = join(work, 'empty');
+    mkdirSync(empty);
+    cpSync(join(import.meta.dirname, 'fixtures/voiced-one-beat'), project, { recursive: true });
+    const render = etokiWith({ ETOKI_VOICE_MODEL: empty }, 'render', join(project, 'scripts/voiced-one-beat.yaml'), '--out', join(work, 'out'));
+    expect(render.status).not.toBe(0);
+    expect(render.stderr).toContain('ETOKI_VOICE_MODEL');
+    expect(render.stderr).toContain(empty);
+    expect(render.stderr).toMatch(/onnx\/model\.onnx/);
+    expect(render.stderr).toMatch(/download/i);
+    expect(render.stderr).not.toMatch(/\n\s+at /); // a message for people, not a stack trace
+    expect(existsSync(join(work, 'out'))).toBe(false);
+  });
+
+  it('fails to render, saying how to fix it, when the model there is broken', () => {
+    const project = join(work, 'broken-project');
+    const broken = join(work, 'broken');
+    for (const file of ['config.json', 'tokenizer.json', 'tokenizer_config.json', 'onnx/model.onnx', 'voices/af_heart.bin']) {
+      mkdirSync(dirname(join(broken, file)), { recursive: true });
+      writeFileSync(join(broken, file), 'not a model');
+    }
+    cpSync(join(import.meta.dirname, 'fixtures/voiced-one-beat'), project, { recursive: true });
+    const render = etokiWith({ ETOKI_VOICE_MODEL: broken }, 'render', join(project, 'scripts/voiced-one-beat.yaml'), '--out', join(work, 'out'));
+    expect(render.status).not.toBe(0);
+    expect(render.stderr).toContain('could not load the voice model');
+    expect(render.stderr).toContain(broken);
+    expect(render.stderr).toContain('ETOKI_VOICE_MODEL');
+    expect(render.stderr).not.toMatch(/\n\s+at /);
+  }, 60_000);
+});
 
 describe.skipIf(!modelReady)('etoki render of a voiced project', () => {
   const work = mkdtempSync(join(tmpdir(), 'etoki-voice-'));
@@ -47,7 +87,7 @@ describe.skipIf(!modelReady)('etoki render of a voiced project', () => {
   it('writes an MP4 with one video track and one AAC voice track as long as the video', async () => {
     expect(render.stderr).toBe('');
     expect(render.status).toBe(0);
-    expect(render.stdout).toMatch(/Spoke 1 Beat/);
+    expect(render.stdout).toMatch(/Spoke 1 Beat with af_heart, 0 from the cache,/);
     const input = new Input({ source: new BufferSource(readFileSync(join(first, 'voiced-one-beat.mp4'))), formats: ALL_FORMATS });
     const tracks = await input.getTracks();
     expect(tracks.map((t) => t.type)).toEqual(['video', 'audio']);
@@ -75,9 +115,15 @@ describe.skipIf(!modelReady)('etoki render of a voiced project', () => {
     expect(beat.end).toBeCloseTo(beat.narrationEnd + 1, 3);
   });
 
-  it('renders byte-identical files twice', () => {
+  it('records the voice as the timing source in timeline.json', () => {
+    const timeline = JSON.parse(readFileSync(join(first, 'timeline.json'), 'utf8')) as Timeline;
+    expect(timeline.timing).toEqual({ source: 'voice', name: 'af_heart', speed: 1, engine: expect.stringMatching(/^headtts .*Kokoro-82M.*wasm fp32/) });
+  });
+
+  it('speaks nothing the second time and renders byte-identical files', () => {
     const again = etoki('render', script, '--out', second, '--only', 'video,vtt,timeline');
     expect(again.status).toBe(0);
+    expect(again.stdout).toMatch(/Spoke 0 Beats with af_heart, 1 from the cache,/);
     for (const file of ['voiced-one-beat.mp4', 'voiced-one-beat.vtt', 'timeline.json']) {
       expect(readFileSync(join(second, file)).equals(readFileSync(join(first, file))), file).toBe(true);
     }

@@ -11,7 +11,7 @@ import type { AddressInfo } from 'node:net';
 import { dirname, extname, join, normalize, sep } from 'node:path';
 import { chromium, type Browser } from 'playwright';
 import type { VoiceEngine } from './engine.ts';
-import { MODEL_ID, MODEL_REVISION } from './model.ts';
+import { brokenVoiceModel, MODEL_ID, MODEL_REVISION } from './model.ts';
 import type { VoicePageSpeech } from './page.ts';
 
 /** The folder of an installed npm package, found from its main module (not every package exports package.json). */
@@ -62,6 +62,16 @@ const TYPES: Record<string, string> = {
 // Cross-origin isolation lets ONNX Runtime use threads (SharedArrayBuffer).
 const ISOLATED = { 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp', 'cross-origin-resource-policy': 'same-origin' };
 
+/**
+ * The name the HeadTTS engine will have, known without starting it (so the speech cache
+ * can be read without the model): HeadTTS's version, the model and its revision, the
+ * backend, precision and thread count.
+ */
+export function headTtsEngineName(): string {
+  const version = JSON.parse(readFileSync(join(packageDir('@met4citizen/headtts'), 'package.json'), 'utf8')).version as string;
+  return `headtts ${version}, Kokoro-82M v1.0 ONNX @${MODEL_REVISION.slice(0, 12)}, wasm fp32, ${ORT_THREADS} threads`;
+}
+
 export interface HeadTtsOptions {
   /** The folder holding the model files (see model.ts). */
   modelDir: string;
@@ -82,7 +92,6 @@ export async function openHeadTtsEngine(options: HeadTtsOptions): Promise<VoiceE
     '/npm/onnxruntime-web/': packageDir('onnxruntime-web', join(transformers, 'package.json')),
     [`/model/${MODEL_ID}/`]: options.modelDir,
   };
-  const version = JSON.parse(readFileSync(join(headtts, 'package.json'), 'utf8')).version as string;
   const html = `<!doctype html><meta charset="utf-8"><script type="module">${pageScript.replace(/<\/script/gi, '<\\/script')}</script>`;
   const server = createServer((req, res) => {
     const path = decodeURIComponent((req.url ?? '/').split('?')[0]!);
@@ -137,11 +146,11 @@ export async function openHeadTtsEngine(options: HeadTtsOptions): Promise<VoiceE
       throw failed('did not start', error);
     });
     await page.evaluate((o) => window.etokiVoice.connect(o), { voice: options.voice, model: MODEL_ID }).catch((error: unknown) => {
-      throw failed('could not load the model', error);
+      throw brokenVoiceModel(options.voice, options.modelDir, failed('could not load the model', error).message);
     });
     const opened = browser;
     return {
-      name: `headtts ${version}, Kokoro-82M v1.0 ONNX @${MODEL_REVISION.slice(0, 12)}, wasm fp32, ${ORT_THREADS} threads`,
+      name: headTtsEngineName(),
       async speak(request) {
         let speech: VoicePageSpeech;
         try {
