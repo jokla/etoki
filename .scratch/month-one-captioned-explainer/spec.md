@@ -71,7 +71,7 @@ The month-one proof: the pipeline-and-scheduler explainer (camera, frame router 
 36. As a doc reader, I want each Beat to end on a complete, readable frame, so that pausing anywhere near a Beat end shows something that makes sense.
 37. As a doc reader, I want captions in a reserved band at the bottom, so that they never hide the diagram.
 38. As a doc reader, I want a `.vtt` subtitle file as well, so that players and accessibility tools can show captions their own way.
-39. As a presenter using PowerPoint, I want one clip per Chapter plus a poster image of its first frame, so that I can put one Chapter on each slide and talk over it.
+39. As a presenter using PowerPoint, I want one clip per Chapter plus a poster image of its finished picture (the settled frame of its last Beat), so that I can put one Chapter on each slide and talk over it.
 40. As a presenter, I want each Chapter clip to end on its settled frame, so that the slide holds the finished picture while I talk.
 41. As a presenter, I want a self-contained HTML Presentation, so that I can present from any modern browser, offline, with nothing installed.
 42. As a presenter, I want to step through the Presentation Beat by Beat with the arrow keys, playing each Beat's animation and then holding, so that I control the pace while talking.
@@ -130,7 +130,7 @@ The month-one proof: the pipeline-and-scheduler explainer (camera, frame router 
 - **Renderer**: bundles the frame function and the compiled scene into a page, runs it in Playwright's pinned Chromium, rasterises each frame, and encodes video with Mediabunny. Fonts are embedded once as data URIs. Writes the full video and the Chapter clips (each rendered as its own segment, not cut from the full video, so each starts on a keyframe and ends on its settled frame).
 - **Exporters**: VTT (exists), timeline JSON, Snapshot SVG, Snapshot PNG (rasterised in the same browser), Snapshot Excalidraw, Chapter poster PNG, and the Presentation.
 - **Presentation**: a single self-contained HTML file that embeds the compiled scene, the frame function and the fonts, and renders frames live as SVG in the page (no video inside). Arrow keys step Beats (play the Beat, then hold); back jumps to the previous settled frame; a Chapter list allows jumps; a presenter view shows narration as speaker notes; captions toggle. Works offline in current Chrome, Firefox and Safari.
-- **CLI**: `etoki check <script>`, `etoki render <script>`, `etoki snapshot <script> [name…]`, `etoki preview <script>`. `render` takes switches for captions on/off and for which outputs to produce. Exit codes are non-zero on any problem; messages are written for both people and the Director.
+- **CLI**: `etoki check <script>`, `etoki render <script>`, `etoki snapshot <script> [name…]`, `etoki preview <script>`. `render` takes switches for captions on/off (`--no-captions`) and for which outputs to produce (`--only video,clips,presentation,snapshots,vtt,timeline`, default all; an unknown name is an error listing the valid ones, and nothing is written). Exit codes are non-zero on any problem; messages are written for both people and the Director.
 - **Pipeline example Plugin**: a Pipeline Model type (stages with rate, latency and whether they run on the GPU; connections with rates; a schedule with cycle length, per-model rate, offset and period; a time scale for slow motion), a deterministic scheduler simulator that derives, per cycle, which frame goes to which model and when the GPU is busy, the derived end-to-end latency, Director notes, and the generic frame-scheduling example project.
 - **Director skill**: a Claude Code skill in the repo. It gathers source material, proposes Chapters and Beats, writes Model and Script, loops on `etoki check`, renders Snapshots (PNG) and inspects them, then reviews with the author. It loads the Director notes of every Plugin in the project. It only ever edits Scripts and Models.
 
@@ -140,7 +140,7 @@ The month-one proof: the pipeline-and-scheduler explainer (camera, frame router 
 - New `stage` section (Script-wide in month one): a list of Component instances, each with an id, a Component type (core or `plugin-name/type`), the Model name it draws (if any) and parameters. A per-Chapter stage is a later extension.
 - Element ids are either an instance id (the whole Component) or an element id the Component exposes (for the pipeline diagram, the Model's stage ids). A bare id must be unique across the stage; otherwise it must be written qualified as `instance.element`. The Cue target grammar is extended to allow one dot.
 - Elements start hidden unless the stage declares them initially visible.
-- `appear` on a whole instance shows the instance and every element in it; `appear` on one element also brings in its instance; `hide` on an instance hides it as a whole (its elements keep their state, so the instance can come back as it was). Found building the example: a finished schedule had to come in mid-Script without one Cue per lane and block.
+- `appear` on a whole instance shows the instance and every element that has not been explicitly hidden by its own Cue (elements hidden only because they start hidden appear with it); `appear` on one element also brings in its instance; `hide` on an instance hides it as a whole and keeps its elements' states, so the instance can come back as it was. Found building the example: a finished schedule had to come in mid-Script without one Cue per lane and block.
 - Stage instance ids share one namespace with Chapter, Beat and Snapshot ids, so a Chapter can't be called `schedule` when an instance is.
 - Format version stays `etoki: 1` until the first public release; breaking changes before then are allowed.
 
@@ -156,11 +156,27 @@ The month-one proof: the pipeline-and-scheduler explainer (camera, frame router 
 
 - 1920×1080 at 30 fps by default, configurable in project settings.
 - The bottom band (about 15% of the height) is reserved for captions in every version; Components lay out only above it, so captioned and silent versions differ only in the caption text.
-- Default theme: clean, Inter (embedded, OFL), restrained palette; theme colours and font are project settings. A sketchy theme is a later spec.
+- Default theme: clean, Inter (embedded, OFL), restrained palette; theme colours and font are project settings. `theme.font` is Inter (default) or a font file (woff2, woff, ttf) relative to the project, embedded once into SVG frames, Snapshots and the Presentation; a system font name is a check error, since it would make renders machine-dependent and the output not self-contained. A sketchy theme is a later spec.
 
 ### Outputs on disk
 
 One folder per Script containing: the full video, one clip and one poster per Chapter (numbered in order and named by Chapter id), the Presentation file, a Snapshots folder (SVG, PNG and Excalidraw per Snapshot name), the VTT file and the timeline JSON. Determinism: same project, same Etoki version and same pinned browser give byte-identical files.
+
+### Settled frame, areas, lanes and the latency bar (from the review fix pass)
+
+- A Beat's settled frame is at `max(beat.start, beat.end - 0.5/fps)`, half a frame before its end, so a Cue on the next Beat's first word has not fired. One function defines it; Snapshots, Chapter posters, the Presentation's settled phase and the caption-band and area checks all use it.
+- A Chapter's poster is the settled frame of its last Beat (not its first frame, which showed the previous Chapter's picture).
+- A stage instance may declare an `area`: a region of the stage above the caption band, as fractions `{x, y, width, height}` from 0 to 1, default the whole stage. A Component lays out in that region (`DrawContext.area`). `etoki check` reports two instances on screen together on a settled frame whose areas overlap, with how to fix it. The pipeline Plugin's `reserve` and `align` params are gone.
+- The latency bar is a core Component (`latency-bar`): named segments (name, milliseconds, plain or accent) laid end to end with their total, from params or a Model; `reveal` grows it. Every segment is labelled with its name and milliseconds, inside it when they fit, else under the bar on a leader line. The pipeline Plugin's `latency-bar` is a thin wrapper feeding it the Model's slowest path.
+- The core graph takes optional lanes: a node may name a `lane`, and `lanes` (optional) lists them in order with labels. Lanes are drawn as labelled bands (rows when the graph runs right, columns when it runs down) and are elements Cues can target; nodes keep dagre's ranks along the flow. Without lanes, dagre lays the graph out as before.
+- Core Cue actions are a `CoreAction` type with shared presets (`ACTION_PRESETS`) that core Components use; Plugin actions stay strings.
+
+### Accepted additions (found while building)
+
+- `etoki schema` prints the Script's JSON Schema; `etoki notes <project|script>` prints the Cue actions, Components with their params, Model types and every Plugin's Director notes; `etoki snapshot --every-beat` exports the settled frame of every Beat for the Director's review.
+- The stage derives two actions from `dim`, `undim` (the dimmed target stays clear) and `restore` (a `dim` on a whole instance brings its elements back); Cues and Plugins cannot use these names.
+- A Component may provide `checkCue` to validate a Cue's arguments at check time (e.g. the timeline's `play <from>..<to>`).
+- `theme.warning` is the colour of things that are wrong, such as overlapping work on a timeline.
 
 ### Excalidraw export
 
