@@ -7,18 +7,12 @@ import { registerAacEncoder } from '@mediabunny/aac-encoder';
 import { AudioSample, AudioSampleSource, BufferTarget, CanvasSource, canEncodeAudio, canEncodeVideo, Mp4OutputFormat, Output, WebMOutputFormat } from 'mediabunny';
 import { frameRenderer } from '../frame/frame.ts';
 import { frameCount, type Scene } from '../frame/scene.ts';
-import { layVoiceTrack } from '../voice/track.ts';
+import { layVoiceTrack, type TrackBeat } from '../voice/track.ts';
 
 /** Every Beat's speech, for the voice track. */
 export interface VoiceTrackRequest {
   sampleRate: number;
-  beats: {
-    /** Seconds from the start of the video. */
-    start: number;
-    end: number;
-    /** Base64 16-bit little-endian mono PCM at `sampleRate`. */
-    pcm: string;
-  }[];
+  beats: TrackBeat<string>[];
 }
 
 export interface VideoRequest {
@@ -104,9 +98,6 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-/** Each Beat's speech for the Presentation, cut at its Beat's end as in the video. */
-export type VoiceClipsRequest = VoiceTrackRequest;
-
 export interface VoiceClipsResult {
   /** Per requested Beat, in order: Opus in WebM, base64-encoded. */
   clips: string[];
@@ -119,7 +110,7 @@ const CLIP_BITRATE = 32_000;
  * Encode each Beat's speech as its own Opus-in-WebM clip with WebCodecs, for the Presentation
  * to play when it steps to the Beat. A clip lasts the Beat's speech, cut at its end.
  */
-async function encodeVoiceClips(request: VoiceClipsRequest): Promise<VoiceClipsResult> {
+async function encodeVoiceClips(request: VoiceTrackRequest): Promise<VoiceClipsResult> {
   const { sampleRate } = request;
   if (!(await canEncodeAudio('opus', { numberOfChannels: 1, sampleRate }))) {
     throw new Error(`this browser cannot encode Opus at ${sampleRate} Hz; render with Etoki's pinned Chromium (npx playwright install chromium)`);

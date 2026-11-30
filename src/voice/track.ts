@@ -3,13 +3,15 @@
  * the render page; a Chapter clip lays the same track for its own time range.
  */
 
-/** One Beat's speech on the video's clock. */
-export interface TrackBeat {
+/**
+ * One Beat's speech on the video's clock. Its PCM is 16-bit mono at the track's sample
+ * rate: samples, or their little-endian bytes in base64 on the way into the render page.
+ */
+export interface TrackBeat<Pcm = Int16Array> {
   /** Seconds from the start of the video. */
   start: number;
   end: number;
-  /** 16-bit mono PCM at the track's sample rate. */
-  pcm: Int16Array;
+  pcm: Pcm;
 }
 
 /** Speech that runs past its Beat's end is cut with a fade this long. */

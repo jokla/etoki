@@ -5,9 +5,10 @@
  */
 // @ts-expect-error: served by the voice server, untyped
 import { HeadTTS } from '/npm/@met4citizen/headtts/modules/headtts.mjs';
+import { VOICE_SAMPLE_RATE } from './engine.ts';
 
 export interface VoicePageSpeech {
-  /** Base64 16-bit little-endian mono PCM at 24 kHz. */
+  /** Base64 16-bit little-endian mono PCM at VOICE_SAMPLE_RATE. */
   pcm: string;
   /** Seconds from the start of the speech; `end` is null when HeadTTS gives none. */
   words: { text: string; start: number; end: number | null }[];
@@ -24,7 +25,6 @@ declare global {
   }
 }
 
-const RATE = 24000;
 const origin = location.origin;
 let tts: any;
 let current = { voice: '', speed: 0 };
@@ -73,7 +73,7 @@ async function speak({ text, items, voice, speed }: { text: string; items?: unkn
       });
     });
     chunks.push(bytes);
-    offset += bytes.length / 2 / RATE;
+    offset += bytes.length / 2 / VOICE_SAMPLE_RATE;
   }
   let binary = '';
   for (const chunk of chunks) for (let i = 0; i < chunk.length; i += 0x8000) binary += String.fromCharCode(...chunk.subarray(i, i + 0x8000));
