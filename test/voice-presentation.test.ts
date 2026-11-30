@@ -1,0 +1,173 @@
+/**
+ * Seam B for the Presentation's voice: the bundled CLI renders a narrated project's
+ * Presentation with the real engine, and headless Chromium steps through it. Playback is
+ * checked through the page's audio elements (playing or paused, and where), not by sound.
+ * Needs the Kokoro model in the per-user cache; without it these tests are skipped.
+ */
+import { spawnSync } from 'node:child_process';
+import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { chromium, type Page } from 'playwright';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { Timeline } from '../src/timing/compile.ts';
+import { hasVoiceModel, voiceModelDir } from '../src/voice/model.ts';
+
+const repo = join(import.meta.dirname, '..');
+const cli = join(repo, 'dist/etoki.mjs');
+const modelReady = hasVoiceModel('af_heart');
+
+if (!modelReady) {
+  process.stderr.write(
+    `Skipping the narrated-Presentation tests: the Kokoro voice model is not in ${voiceModelDir()}. ` +
+      'Download it once (about 330 MB) by rendering a voiced project with network access: ' +
+      'npm run etoki -- render test/fixtures/voiced-one-beat/scripts/voiced-one-beat.yaml --out out/voiced\n',
+  );
+}
+
+function etoki(...args: string[]) {
+  const result = spawnSync(process.execPath, ['--no-experimental-strip-types', cli, ...args], { encoding: 'utf8' });
+  return { status: result.status, stdout: result.stdout, stderr: result.stderr };
+}
+
+/** The audio element of a Beat's voice: whether it is playing and where it is, in seconds. */
+const audioOf = (page: Page, beat: string) =>
+  page.evaluate((b) => {
+    const audio = document.querySelector<HTMLAudioElement>(`audio[data-etoki-beat="${b}"]`);
+    return audio === null ? undefined : { paused: audio.paused, time: audio.currentTime, ended: audio.ended };
+  }, beat);
+
+describe.skipIf(!modelReady)('the Presentation of a voiced project', () => {
+  const work = mkdtempSync(join(tmpdir(), 'etoki-voice-presentation-'));
+  const project = join(work, 'project');
+  const script = join(project, 'scripts/voiced-presentation.yaml');
+  const out = join(work, 'out');
+  const file = join(out, 'voiced-presentation.html');
+  let render: ReturnType<typeof etoki>;
+  let timeline: Timeline;
+  const spoken = (id: string) => {
+    const beat = timeline.chapters.flatMap((c) => c.beats).find((b) => b.id === id)!;
+    return beat.narrationEnd - beat.start;
+  };
+
+  beforeAll(() => {
+    cpSync(join(import.meta.dirname, 'fixtures/voiced-presentation'), project, { recursive: true });
+    render = etoki('render', script, '--out', out, '--only', 'presentation,timeline');
+    timeline = JSON.parse(readFileSync(join(out, 'timeline.json'), 'utf8')) as Timeline;
+  }, 180_000);
+  afterAll(() => rmSync(work, { recursive: true, force: true }));
+
+  it('is still one file with no external references', () => {
+    expect(render.stderr).toBe('');
+    expect(render.status).toBe(0);
+    expect(render.stdout).toMatch(/Spoke 2 Beats/);
+    const html = readFileSync(file, 'utf8').replace(/(<script[^>]*>)[\s\S]*?<\/script>/g, '$1</script>');
+    expect(html).not.toMatch(/\b(src|href)\s*=/i);
+    expect(html).not.toMatch(/@import|url\((?!\s*["']?data:)/i);
+  });
+
+  it('is byte-identical on a second render', () => {
+    const again = join(work, 'again');
+    expect(etoki('render', script, '--out', again, '--only', 'presentation').status).toBe(0);
+    expect(readFileSync(join(again, 'voiced-presentation.html')).equals(readFileSync(file))).toBe(true);
+  }, 180_000);
+
+  it('with --no-voice, has no voice and no voice toggle', async () => {
+    const silent = join(work, 'silent');
+    expect(etoki('render', script, '--out', silent, '--only', 'presentation', '--no-voice').status).toBe(0);
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      await page.goto(pathToFileURL(join(silent, 'voiced-presentation.html')).href);
+      await page.waitForFunction(() => document.body.dataset.etokiBeat === 'hello');
+      expect(await page.locator('audio').count()).toBe(0);
+      expect(await page.locator('#voice').count()).toBe(0);
+    } finally {
+      await browser.close();
+    }
+  }, 180_000);
+
+  it('plays each narrated Beat from its start while the voice is on, and stops it on stepping away', async () => {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      const problems: string[] = [];
+      page.on('pageerror', (e) => problems.push(e.message));
+      page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
+      await page.goto(pathToFileURL(file).href);
+      const at = (beat: string, phase: string) =>
+        page.waitForFunction(([b, p]) => document.body.dataset.etokiBeat === b && document.body.dataset.etokiPhase === p, [beat, phase] as const);
+      const playingFor = (beat: string) =>
+        page.waitForFunction((b) => {
+          const audio = document.querySelector<HTMLAudioElement>(`audio[data-etoki-beat="${b}"]`);
+          return audio !== null && !audio.paused && audio.currentTime > 0;
+        }, beat);
+      await at('hello', 'ready');
+
+      // One clip per narrated Beat; the silent Beat has none.
+      expect(await page.evaluate(() => [...document.querySelectorAll('audio')].map((a) => a.dataset.etokiBeat))).toEqual(['hello', 'bye']);
+
+      // The voice is off by default: the Beat plays silently.
+      expect(await page.evaluate(() => document.body.dataset.etokiVoice)).toBe('false');
+      expect(await page.locator('#voice').getAttribute('aria-pressed')).toBe('false');
+      await page.keyboard.press('ArrowRight');
+      await at('hello', 'playing');
+      expect((await audioOf(page, 'hello'))!.paused).toBe(true);
+      await page.keyboard.press('Home');
+
+      // V turns it on, and the Beat outline shows it.
+      await page.keyboard.press('v');
+      expect(await page.evaluate(() => document.body.dataset.etokiVoice)).toBe('true');
+      expect(await page.locator('#voice').getAttribute('aria-pressed')).toBe('true');
+      await page.keyboard.press('ArrowRight');
+      await playingFor('hello');
+      expect((await audioOf(page, 'hello'))!.time).toBeLessThan(0.5);
+
+      // The Beat settles only once its narration has been spoken.
+      await at('hello', 'settled');
+      expect((await audioOf(page, 'hello'))!.time).toBeGreaterThan(spoken('hello') - 0.1);
+
+      // Stepping on: the silent Beat has no voice and settles at once, as before.
+      await page.keyboard.press('ArrowRight');
+      await at('pause', 'settled');
+      expect((await audioOf(page, 'hello'))!.paused).toBe(true);
+
+      // The next narrated Beat starts from 0; stepping back stops it.
+      await page.keyboard.press('ArrowRight');
+      await playingFor('bye');
+      expect((await audioOf(page, 'bye'))!.time).toBeLessThan(0.5);
+      await page.keyboard.press('ArrowLeft');
+      await at('pause', 'settled');
+      expect((await audioOf(page, 'bye'))!.paused).toBe(true);
+
+      // Stepping to the same Beat again starts it from 0 again.
+      await page.keyboard.press('ArrowRight');
+      await playingFor('bye');
+      expect((await audioOf(page, 'bye'))!.time).toBeLessThan(0.5);
+      // V turns it off at once.
+      await page.keyboard.press('v');
+      expect((await audioOf(page, 'bye'))!.paused).toBe(true);
+      expect(problems).toEqual([]);
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+
+  it('waits for the narration with autoplay and the voice on', async () => {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      await page.goto(pathToFileURL(file).href);
+      await page.waitForFunction(() => document.body.dataset.etokiBeat === 'hello');
+      await page.locator('#voice').click();
+      await page.keyboard.press('a');
+      await page.waitForFunction(() => document.body.dataset.etokiBeat === 'hello' && document.body.dataset.etokiPhase === 'settled');
+      expect((await audioOf(page, 'hello'))!.time).toBeGreaterThan(spoken('hello') - 0.1);
+      await page.waitForFunction(() => document.body.dataset.etokiBeat === 'bye' && document.body.dataset.etokiPhase === 'settled', undefined, { timeout: 20_000 });
+      expect((await audioOf(page, 'bye'))!.time).toBeGreaterThan(spoken('bye') - 0.1);
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+});
