@@ -1,0 +1,18 @@
+etoki: 1
+title: Two Voiced Chapters
+stage:
+  - id: note
+    component: callout
+    params:
+      text: Frames arrive sixty times a second.
+timing:
+  hold: 1s
+chapters:
+  - id: first
+    beats:
+      - id: hello
+        say: A {note appear} callout appears on cue.
+  - id: second
+    beats:
+      - id: again
+        say: Then the second chapter speaks too.

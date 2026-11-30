@@ -16,7 +16,7 @@ import { loadVoicedProject, localVoiceEngine } from './voice/project.ts';
 
 const USAGE = `Usage:
   etoki check <script.yaml>
-  etoki render <script.yaml> [--out <folder>] [--no-captions] [--only <outputs>]
+  etoki render <script.yaml> [--out <folder>] [--no-captions] [--no-voice] [--only <outputs>]
   etoki snapshot <script.yaml> [name...] [--every-beat] [--out <folder>]
   etoki preview <script.yaml> [--port <number>]
   etoki schema
@@ -82,7 +82,7 @@ async function main(argv: string[]): Promise<number> {
     args: rest,
     allowPositionals: true,
     allowNegative: true,
-    options: { out: { type: 'string' }, only: { type: 'string' }, captions: { type: 'boolean', default: true }, 'every-beat': { type: 'boolean', default: false } },
+    options: { out: { type: 'string' }, only: { type: 'string' }, captions: { type: 'boolean', default: true }, voice: { type: 'boolean', default: true }, 'every-beat': { type: 'boolean', default: false } },
   });
   if (command === 'snapshot') {
     if (positionals.length < 1) {
@@ -114,6 +114,7 @@ async function main(argv: string[]): Promise<number> {
   const report = await renderProject(project, {
     ...(values.out !== undefined ? { outDir: values.out } : {}),
     captions: values.captions,
+    voiceTrack: values.voice,
     ...(only !== undefined ? { only } : {}),
     ...(voice !== undefined ? { voice } : {}),
   });
