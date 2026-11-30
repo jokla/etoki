@@ -3,7 +3,7 @@
  * the SVG onto a canvas (Blob URL → img.decode → drawImage) and encodes it in the page
  * with Mediabunny (WebCodecs). Proven by spike/svg-video.
  */
-import { BufferTarget, CanvasSource, canEncodeVideo, Mp4OutputFormat, Output, QUALITY_HIGH } from 'mediabunny';
+import { BufferTarget, CanvasSource, canEncodeVideo, Mp4OutputFormat, Output } from 'mediabunny';
 import { frameRenderer } from '../frame/frame.ts';
 import { frameCount, type Scene } from '../frame/scene.ts';
 
@@ -27,6 +27,15 @@ export interface VideoResult {
 /** Muxers stamp the current time into the file header; pin it so the bytes are reproducible. */
 const CREATION_TIME = new Date('2000-01-01T00:00:00Z');
 
+/**
+ * H.264 Constrained Baseline: no B-frames and no CABAC, so every player (PowerPoint, QuickTime,
+ * hardware decoders) decodes it the same way. Level 4.2 covers 1080p at 60 fps.
+ */
+const H264_CODEC = 'avc1.42e02a';
+
+/** Bits per pixel per frame. Explainers are mostly flat colour, so this stays small on disk but keeps edges clean. */
+const BITS_PER_PIXEL = 0.12;
+
 async function renderVideo(request: VideoRequest): Promise<VideoResult> {
   const started = performance.now();
   const { width, height, fps } = request.scene.output;
@@ -36,11 +45,16 @@ async function renderVideo(request: VideoRequest): Promise<VideoResult> {
   canvas.height = height;
   const ctx = canvas.getContext('2d')!;
 
-  if (!(await canEncodeVideo('avc', { width, height }))) {
+  if (!(await canEncodeVideo('avc', { width, height, fullCodecString: H264_CODEC }))) {
     throw new Error(`this browser cannot encode H.264 at ${width}×${height}; render with Etoki's pinned Chromium (npx playwright install chromium)`);
   }
   const output = new Output({ format: new Mp4OutputFormat(), target: new BufferTarget() });
-  const source = new CanvasSource(canvas, { codec: 'avc', bitrate: QUALITY_HIGH });
+  const source = new CanvasSource(canvas, {
+    codec: 'avc',
+    fullCodecString: H264_CODEC,
+    bitrate: Math.round(width * height * fps * BITS_PER_PIXEL),
+    keyFrameInterval: 2,
+  });
   output.addVideoTrack(source, { frameRate: fps });
   output.setMetadataTags({ creationTime: CREATION_TIME });
   await output.start();
