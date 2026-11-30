@@ -63,14 +63,25 @@ const TYPES: Record<string, string> = {
 // Cross-origin isolation lets ONNX Runtime use threads (SharedArrayBuffer).
 const ISOLATED = { 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp', 'cross-origin-resource-policy': 'same-origin' };
 
+/** The folders of the packages the voice page loads; ONNX Runtime is the one transformers.js depends on. */
+function enginePackages(): { headtts: string; transformers: string; ort: string } {
+  const transformers = packageDir('@huggingface/transformers');
+  return { headtts: packageDir('@met4citizen/headtts'), transformers, ort: packageDir('onnxruntime-web', join(transformers, 'package.json')) };
+}
+
+const packageVersion = (dir: string) => JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).version as string;
+
 /**
  * The name the HeadTTS engine will have, known without starting it (so the speech cache
- * can be read without the model): HeadTTS's version, the model and its revision, the
- * backend, precision and thread count.
+ * can be read without the model): the versions of HeadTTS, transformers.js and ONNX
+ * Runtime, the model and its revision, the backend, precision and thread count.
  */
 export function headTtsEngineName(): string {
-  const version = JSON.parse(readFileSync(join(packageDir('@met4citizen/headtts'), 'package.json'), 'utf8')).version as string;
-  return `headtts ${version}, Kokoro-82M v1.0 ONNX @${MODEL_REVISION.slice(0, 12)}, wasm fp32, ${ORT_THREADS} threads`;
+  const { headtts, transformers, ort } = enginePackages();
+  return (
+    `headtts ${packageVersion(headtts)}, transformers.js ${packageVersion(transformers)}, onnxruntime-web ${packageVersion(ort)}, ` +
+    `Kokoro-82M v1.0 ONNX @${MODEL_REVISION.slice(0, 12)}, wasm fp32, ${ORT_THREADS} threads`
+  );
 }
 
 export interface HeadTtsOptions {
@@ -85,12 +96,11 @@ export interface HeadTtsOptions {
 /** Start the pinned browser on the voice page and load the model. Close it when done. */
 export async function openHeadTtsEngine(options: HeadTtsOptions): Promise<VoiceEngine> {
   const pageScript = options.pageScript ?? readFileSync(new URL('./voice-page.js', import.meta.url), 'utf8');
-  const headtts = packageDir('@met4citizen/headtts');
-  const transformers = packageDir('@huggingface/transformers');
+  const { headtts, transformers, ort } = enginePackages();
   const roots: Record<string, string> = {
     '/npm/@met4citizen/headtts/': headtts,
     '/npm/@huggingface/transformers/': transformers,
-    '/npm/onnxruntime-web/': packageDir('onnxruntime-web', join(transformers, 'package.json')),
+    '/npm/onnxruntime-web/': ort,
     [`/model/${MODEL_ID}/`]: options.modelDir,
   };
   const html = `<!doctype html><meta charset="utf-8"><script type="module">${pageScript.replace(/<\/script/gi, '<\\/script')}</script>`;

@@ -2,13 +2,14 @@
  * Seam A for the voice: a voiced project loaded with the fake voice engine, observed
  * through its timeline (what frames, captions and the VTT are drawn from).
  */
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { loadProject } from '../src/project/load.ts';
 import { ProjectError } from '../src/project/problems.ts';
 import { fakeVoiceEngine } from '../src/voice/fake.ts';
+import { headTtsEngineName } from '../src/voice/headtts.ts';
 import { loadVoicedProject } from '../src/voice/project.ts';
 
 const voicedOneBeat = join(import.meta.dirname, 'fixtures/voiced-one-beat/scripts/voiced-one-beat.yaml');
@@ -281,5 +282,14 @@ describe('a project without a voice', () => {
     const { project, voice } = await loadVoicedProject(oneBeat, { openEngine: async () => expect.fail('opened a voice engine') });
     expect(voice).toBeUndefined();
     expect(project.timeline).toEqual(loadProject(oneBeat).timeline);
+  });
+});
+
+describe('the real engine’s name, part of every speech cache key', () => {
+  it('names the transformers.js and ONNX Runtime versions, so upgrading either speaks again', () => {
+    const version = (pkg: string) => JSON.parse(readFileSync(join(import.meta.dirname, '../node_modules', pkg, 'package.json'), 'utf8')).version as string;
+    const name = headTtsEngineName();
+    expect(name).toContain(`transformers.js ${version('@huggingface/transformers')}`);
+    expect(name).toContain(`onnxruntime-web ${version('onnxruntime-web')}`);
   });
 });

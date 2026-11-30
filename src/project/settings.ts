@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { VOICE_NAMES } from '../voice/voices.ts';
 
 const colour = (fallback: string) =>
   z.string().regex(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, { error: 'expected a hex colour such as "#2457d6"' }).default(fallback);
@@ -52,40 +53,19 @@ export const VoiceSchema = z
     pronounce: z
       .record(
         z.string(),
-        z.string().refine((said) => said.trim() !== '' && said.trim() !== '//', {
+        z.string().refine((said) => said.trim().replace(/^\/(.*)\/$/s, '$1').trim() !== '', {
           error: 'the pronunciation is empty; say what the voice should say instead, as words or as phonemes between slashes',
         }),
       )
+      // A key with a space could never match: narration is matched one word at a time.
+      .superRefine((pronounce, ctx) => {
+        for (const word of Object.keys(pronounce).filter((w) => /\s/.test(w))) {
+          ctx.addIssue({ code: 'custom', message: `the pronounced word ${JSON.stringify(word)} contains a space; keys are single words, as written in the narration` });
+        }
+      })
       .default({}),
   })
   .strict();
-
-/**
- * The Kokoro-82M v1.0 voices Etoki offers: the American English ones (`af_` female,
- * `am_` male), since narration is US English only.
- */
-export const VOICE_NAMES = [
-  'af_heart',
-  'af_alloy',
-  'af_aoede',
-  'af_bella',
-  'af_jessica',
-  'af_kore',
-  'af_nicole',
-  'af_nova',
-  'af_river',
-  'af_sarah',
-  'af_sky',
-  'am_adam',
-  'am_echo',
-  'am_eric',
-  'am_fenrir',
-  'am_liam',
-  'am_michael',
-  'am_onyx',
-  'am_puck',
-  'am_santa',
-] as const;
 
 /** The project settings file, `etoki.yaml`, at the root of a user's project. */
 export const ProjectSettingsSchema = z

@@ -139,6 +139,15 @@ describe('voice settings', () => {
     expect(problemsOf(projectWith('voice:\n  pronounce:\n    kubectl: "  "\n'))).toMatch(/voice\.pronounce\.kubectl: .*empty/);
   });
 
+  it('reports blank phonemes between slashes as an empty pronunciation', () => {
+    expect(problemsOf(projectWith('voice:\n  pronounce:\n    kubectl: "/ /"\n'))).toMatch(/voice\.pronounce\.kubectl: .*empty/);
+    expect(problemsOf(projectWith('voice:\n  pronounce:\n    kubectl: " //"\n'))).toMatch(/voice\.pronounce\.kubectl: .*empty/);
+  });
+
+  it('reports a pronounced word containing a space, naming it, since keys are single words', () => {
+    expect(problemsOf(projectWith('voice:\n  pronounce:\n    "kube ctl": cube control\n'))).toMatch(/voice\.pronounce: .*"kube ctl".*single word/);
+  });
+
   it('accepts pronunciations as plain words or as phonemes', () => {
     expect(problemsOf(projectWith('voice:\n  pronounce:\n    kubectl: cube control\n    MP4: /ɛm pˈi fˈɔɹ/\n'))).toBe('');
   });
