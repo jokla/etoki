@@ -9,6 +9,10 @@ import { projectFontFaceCss } from './fonts.ts';
 import { chapterClips } from './chapters.ts';
 import { ProjectError } from '../project/problems.ts';
 import { openRenderSession, type RenderSession } from './browser.ts';
+import type { VoiceTrackRequest } from './page.ts';
+import type { Timeline } from '../timing/compile.ts';
+import { VOICE_SAMPLE_RATE } from '../voice/engine.ts';
+import type { PreparedVoice } from '../voice/prepare.ts';
 
 /** The outputs `etoki render` can write, in the order it writes them. */
 export const OUTPUTS = ['video', 'clips', 'presentation', 'snapshots', 'vtt', 'timeline'] as const;
@@ -32,6 +36,8 @@ export interface RenderOptions {
   captions?: boolean;
   /** Which outputs to write (default all of OUTPUTS). */
   only?: readonly Output[];
+  /** The prepared voice of a voiced project: the video gets its voice track. */
+  voice?: PreparedVoice;
 }
 
 export interface RenderReport {
@@ -116,7 +122,8 @@ export async function renderProject(project: Project, options: RenderOptions = {
   const session = wanted.has('video') || wanted.has('clips') || wanted.has('snapshots') ? await openRenderSession(projectFontFaceCss(project)) : undefined;
   try {
     if (session !== undefined && wanted.has('video')) {
-      const full = await session.video(project.scene, { from: 0, to: project.timeline.duration, captions });
+      const voice = options.voice !== undefined ? voiceTrack(project.timeline, options.voice) : undefined;
+      const full = await session.video(project.scene, { from: 0, to: project.timeline.duration, captions, ...(voice !== undefined ? { voice } : {}) });
       write(`${project.scriptName}.mp4`, full.bytes);
       video = { frames: full.frames, duration: full.frames / project.settings.output.fps, renderMs: full.renderMs };
       renderMs += full.renderMs;
@@ -145,4 +152,15 @@ export async function renderProject(project: Project, options: RenderOptions = {
   } finally {
     await session?.close();
   }
+}
+
+/** Every spoken Beat's speech placed at the Beat's time, for the render page to lay on one track. */
+function voiceTrack(timeline: Timeline, voice: PreparedVoice): VoiceTrackRequest {
+  const beats = timeline.chapters.flatMap((c) => c.beats).flatMap((beat) => {
+    const speech = voice.beats.get(beat.id);
+    if (speech === undefined) return [];
+    const bytes = Buffer.from(speech.pcm.buffer, speech.pcm.byteOffset, speech.pcm.byteLength);
+    return [{ start: beat.start, end: beat.end, pcm: bytes.toString('base64') }];
+  });
+  return { sampleRate: VOICE_SAMPLE_RATE, beats };
 }

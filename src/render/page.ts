@@ -3,9 +3,23 @@
  * the SVG onto a canvas (Blob URL → img.decode → drawImage) and encodes it in the page
  * with Mediabunny (WebCodecs). Proven by spike/svg-video.
  */
-import { BufferTarget, CanvasSource, canEncodeVideo, Mp4OutputFormat, Output } from 'mediabunny';
+import { registerAacEncoder } from '@mediabunny/aac-encoder';
+import { AudioSample, AudioSampleSource, BufferTarget, CanvasSource, canEncodeVideo, Mp4OutputFormat, Output } from 'mediabunny';
 import { frameRenderer } from '../frame/frame.ts';
 import { frameCount, type Scene } from '../frame/scene.ts';
+import { layVoiceTrack } from '../voice/track.ts';
+
+/** Every Beat's speech, for the voice track. */
+export interface VoiceTrackRequest {
+  sampleRate: number;
+  beats: {
+    /** Seconds from the start of the video. */
+    start: number;
+    end: number;
+    /** Base64 16-bit little-endian mono PCM at `sampleRate`. */
+    pcm: string;
+  }[];
+}
 
 export interface VideoRequest {
   scene: Scene;
@@ -14,6 +28,8 @@ export interface VideoRequest {
   to: number;
   captions: boolean;
   fontFaceCss: string;
+  /** The voice, for an AAC voice track; no audio track without it. */
+  voice?: VoiceTrackRequest;
 }
 
 export interface VideoResult {
@@ -32,6 +48,15 @@ const CREATION_TIME = new Date('2000-01-01T00:00:00Z');
  * hardware decoders) decodes it the same way. Level 4.2 covers 1080p at 60 fps.
  */
 const H264_CODEC = 'avc1.42e02a';
+
+/** AAC-LC at 64 kbps: plays in PowerPoint and every browser, and is plenty for one voice. */
+const VOICE_BITRATE = 64_000;
+
+/**
+ * The pinned Chromium's WebCodecs has no AAC encoder, so Mediabunny's WASM build of FFmpeg's
+ * is registered, and always used, so the bytes do not depend on the browser.
+ */
+registerAacEncoder();
 
 /** Bits per pixel per frame. Explainers are mostly flat colour, so this stays small on disk but keeps edges clean. */
 const BITS_PER_PIXEL = 0.12;
@@ -56,10 +81,13 @@ async function renderVideo(request: VideoRequest): Promise<VideoResult> {
     keyFrameInterval: 2,
   });
   output.addVideoTrack(source, { frameRate: fps });
+  const voice = request.voice !== undefined ? new AudioSampleSource({ codec: 'aac', bitrate: VOICE_BITRATE }) : undefined;
+  if (voice !== undefined) output.addAudioTrack(voice);
   output.setMetadataTags({ creationTime: CREATION_TIME });
   await output.start();
 
   const frames = frameCount(request.from, request.to, fps);
+  if (voice !== undefined && request.voice !== undefined) await addVoice(voice, request.voice, request.from, frames / fps);
   for (let i = 0; i < frames; i++) {
     const svg = frame(request.from + i / fps, { captions: request.captions, fontFaceCss: request.fontFaceCss });
     await rasterise(svg, ctx, width, height);
@@ -71,6 +99,29 @@ async function renderVideo(request: VideoRequest): Promise<VideoResult> {
   let binary = '';
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return { frames, base64: btoa(binary), renderMs: performance.now() - started };
+}
+
+/** Encode the voice track for [from, from + seconds), one second per sample, so it lasts exactly as long as the frames. */
+async function addVoice(source: AudioSampleSource, voice: VoiceTrackRequest, from: number, seconds: number): Promise<void> {
+  const { sampleRate } = voice;
+  const beats = voice.beats.map((b) => ({ start: b.start, end: b.end, pcm: decodePcm(b.pcm) }));
+  const track = layVoiceTrack(beats, from, Math.round(seconds * sampleRate), sampleRate);
+  for (let offset = 0; offset < track.length; offset += sampleRate) {
+    const data = track.subarray(offset, Math.min(track.length, offset + sampleRate));
+    const sample = new AudioSample({ data, format: 'f32', numberOfChannels: 1, sampleRate, timestamp: offset / sampleRate });
+    await source.add(sample);
+    sample.close();
+  }
+}
+
+function decodePcm(base64: string): Int16Array {
+  const binary = atob(base64);
+  const pcm = new Int16Array(binary.length / 2);
+  for (let i = 0; i < pcm.length; i++) {
+    const value = binary.charCodeAt(2 * i) | (binary.charCodeAt(2 * i + 1) << 8);
+    pcm[i] = value >= 0x8000 ? value - 0x10000 : value;
+  }
+  return pcm;
 }
 
 async function rasterise(svg: string, ctx: CanvasRenderingContext2D, width: number, height: number): Promise<void> {

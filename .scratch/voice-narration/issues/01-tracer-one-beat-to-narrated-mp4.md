@@ -6,11 +6,13 @@
 
 **Status:** ready-for-agent
 
-- [ ] Seam A (fake engine): the Cue fires at its word's voiced start; each word's end is capped at the next word's start; the Beat lasts its speech plus its hold
-- [ ] Seam A (fake engine): a word-count mismatch between the engine and Etoki is an error naming the Beat
-- [ ] Seam B (real engine, skipped with a download hint when the model is not cached): the MP4 has one video track and one AAC audio track; the audio duration matches the video (read back with Mediabunny); the VTT word times match the voice
-- [ ] Seam B: two renders are byte-identical
-- [ ] Nothing is fetched from a CDN at render time (the page's network requests go only to the local server)
-- [ ] A project without `voice` renders exactly as before (existing tests pass unchanged)
+- [x] Seam A (fake engine): the Cue fires at its word's voiced start; each word's end is capped at the next word's start; the Beat lasts its speech plus its hold
+- [x] Seam A (fake engine): a word-count mismatch between the engine and Etoki is an error naming the Beat
+- [x] Seam B (real engine, skipped with a download hint when the model is not cached): the MP4 has one video track and one AAC audio track; the audio duration matches the video (read back with Mediabunny); the VTT word times match the voice
+- [x] Seam B: two renders are byte-identical
+- [x] Nothing is fetched from a CDN at render time (the page's network requests go only to the local server)
+- [x] A project without `voice` renders exactly as before (existing tests pass unchanged)
 
 ## Comments
+
+- 2026-11-30: Built on branch `voice-01-tracer`. Voice engine interface `src/voice/engine.ts` (`VoiceEngine`, `SpeakRequest`, `Speech`, `EngineWord`, `VOICE_SAMPLE_RATE`); fake `src/voice/fake.ts`; prepare voice `src/voice/prepare.ts` (`prepareVoice` -> `PreparedVoice` with the lookup `timer`, per-Beat `beats`, `spoken`); `src/voice/project.ts` (`loadVoicedProject`, `localVoiceEngine`); HeadTTS engine `src/voice/headtts.ts` + page `src/voice/page.ts` (bundled to `dist/voice-page.js`); model cache `src/voice/model.ts` (pinned revision, `~/.cache/etoki/voice/...`); track layout `src/voice/track.ts`; AAC track in `src/render/page.ts`. Only `etoki render` is voiced so far, and only the full video gets the voice track (clips: 03; check/snapshot/preview: 06). The voice browser and the render browser refuse every non-local request, and the voice engine fails naming any URL it tried; a successful real render is the evidence that nothing came from a CDN. Seam B tests live in `test/voice-render.test.ts` and skip with a download hint when the model is missing.

@@ -12,6 +12,7 @@ import { ProjectError } from './project/problems.ts';
 import { scriptJsonSchema } from './script/schema.ts';
 import { startPreview } from './preview/server.ts';
 import { parseOutputs, renderProject, renderSnapshots } from './render/render.ts';
+import { loadVoicedProject, localVoiceEngine } from './voice/project.ts';
 
 const USAGE = `Usage:
   etoki check <script.yaml>
@@ -105,8 +106,17 @@ async function main(argv: string[]): Promise<number> {
 
   // An unknown output name is reported before any work, so nothing is written.
   const only = values.only === undefined ? undefined : parseOutputs(values.only);
-  const project = loadProject(positionals[0]!);
-  const report = await renderProject(project, { ...(values.out !== undefined ? { outDir: values.out } : {}), captions: values.captions, ...(only !== undefined ? { only } : {}) });
+  const started = performance.now();
+  const { project, voice } = await loadVoicedProject(positionals[0]!, { openEngine: localVoiceEngine((line) => console.error(line)) });
+  if (voice !== undefined) {
+    console.log(`Spoke ${voice.spoken} Beat${voice.spoken === 1 ? '' : 's'} with ${voice.settings.name} in ${((performance.now() - started) / 1000).toFixed(2)} s`);
+  }
+  const report = await renderProject(project, {
+    ...(values.out !== undefined ? { outDir: values.out } : {}),
+    captions: values.captions,
+    ...(only !== undefined ? { only } : {}),
+    ...(voice !== undefined ? { voice } : {}),
+  });
   const { width, height, fps } = project.settings.output;
   if (report.video !== undefined) {
     const speed = report.video.duration / (report.video.renderMs / 1000);

@@ -7,6 +7,8 @@ import { relative, resolve } from 'node:path';
 import { loadProject, readSettingsAndScript, type Project } from '../project/load.ts';
 import type { VoiceSettings } from '../project/settings.ts';
 import type { VoiceEngine } from './engine.ts';
+import { openHeadTtsEngine } from './headtts.ts';
+import { ensureVoiceModel } from './model.ts';
 import { prepareVoice, type PreparedVoice } from './prepare.ts';
 
 export interface VoicedLoadOptions {
@@ -31,4 +33,12 @@ export async function loadVoicedProject(scriptPath: string, options: VoicedLoadO
     source: relative(inputs.root, resolve(scriptPath)),
   });
   return { project: loadProject(scriptPath, { timer: voice.timer }), voice };
+}
+
+/**
+ * Opens the real engine: downloads the model into the per-user cache the first time
+ * (saying so through `log`), then starts HeadTTS in the pinned browser.
+ */
+export function localVoiceEngine(log: (line: string) => void): VoicedLoadOptions['openEngine'] {
+  return async (settings) => openHeadTtsEngine({ modelDir: await ensureVoiceModel(settings.name, { log }), voice: settings.name });
 }

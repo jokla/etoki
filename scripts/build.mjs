@@ -13,6 +13,8 @@ await Promise.all([
   build({ ...common, entryPoints: ['src/cli.ts'], platform: 'node', format: 'esm', packages: 'external', outfile: 'dist/etoki.mjs', banner: { js: '#!/usr/bin/env node' } }),
   // The page the renderer runs in the browser: self-contained, Mediabunny included.
   build({ ...common, entryPoints: ['src/render/page.ts'], platform: 'browser', format: 'iife', outfile: 'dist/page.js' }),
+  // The voice page: an ES module importing HeadTTS, which the voice server serves from node_modules (ADR 0005).
+  build({ ...common, entryPoints: ['src/voice/page.ts'], platform: 'browser', format: 'esm', external: ['/npm/*'], outfile: 'dist/voice-page.js' }),
   // The code inside every Presentation file: self-contained.
   build({ ...common, entryPoints: ['src/presentation/page.ts'], platform: 'browser', format: 'iife', outfile: 'dist/presentation.js' }),
 ]);
