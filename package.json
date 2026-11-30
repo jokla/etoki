@@ -13,7 +13,8 @@
     "etoki": "node scripts/build.mjs && node dist/etoki.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "spike:svg-video": "esbuild spike/svg-video/run.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=out/spike/run.mjs && node out/spike/run.mjs"
+    "spike:svg-video": "esbuild spike/svg-video/run.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=out/spike/run.mjs && node out/spike/run.mjs",
+    "spike:voice-engine": "esbuild spike/voice-engine/run.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=out/spike/voice-run.mjs && node out/spike/voice-run.mjs"
   },
   "dependencies": {
     "@dagrejs/dagre": "^3.1.4",
