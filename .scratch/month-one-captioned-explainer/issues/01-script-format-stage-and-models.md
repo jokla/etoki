@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] The Script schema accepts `models` as a map and a `stage` list, and rejects unknown fields in both with located, fixable messages
 - [x] Stage instance ids are checked for uniqueness together with Chapter, Beat and Snapshot ids
@@ -12,3 +12,7 @@
 - [x] The frame-scheduling example Script is updated to the new format and still loads
 - [x] Existing tests are updated and pass; new tests cover the new fields and target form
 - [x] The JSON Schema export includes the new fields
+
+## Comments
+
+- 2026-11-30: Built and merged on month-one-captioned-explainer (all acceptance criteria met; tests pass).

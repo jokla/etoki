@@ -4,7 +4,7 @@
 
 **Blocked by:** 03, 06, 08
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] The skill's instructions cover the full loop above and point to the JSON Schema and Plugin Director notes
 - [x] Tried by hand on at least one small source document, producing a project that passes `etoki check` and renders Snapshots; the transcript summary is recorded in the ticket's comments
@@ -20,3 +20,5 @@
 - The `redirect` Beat's PNG did not show the redirect (the check "the idea is visible on its own" failed). Handled as a plain-language change request, "show the redirect going back to the browser": added a `redirect` connection to the Model and `{redirect appear} {redirect flow}` to the Beat's narration. Check passed and the PNG showed the arrow back. Only the Script and Model changed; `out/` was regenerated.
 - Tried `{browser-server focus}` to centre the off-centre first Beat: it zoomed in and cropped the web server. Reverted; the skill now says the off-centre early layout is expected and `focus` is a close-up that crops neighbours.
 - Found, not fixed (graph, ticket 05): a connection's `label` is accepted but never drawn.
+
+- 2026-11-30: Built and merged on month-one-captioned-explainer (all acceptance criteria met; tests pass).

@@ -4,10 +4,14 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] Seam A: a fixture project using a fixture Plugin's Component and Model renders the Plugin's elements
 - [x] A Model that fails its Plugin's schema is reported with file and field location
 - [x] A missing Plugin, or a stage entry naming a Component type no Plugin provides, is reported clearly
 - [x] A Plugin-provided Cue action works and is validated like core actions
 - [x] The Plugin's Director notes are discoverable from the loaded project (for ticket 15)
+
+## Comments
+
+- 2026-11-30: Built and merged on month-one-captioned-explainer (all acceptance criteria met; tests pass).

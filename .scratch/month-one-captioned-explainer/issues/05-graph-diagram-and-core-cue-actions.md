@@ -4,10 +4,14 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] Seam A tests for each action: element state attributes before, during and after the transition
 - [x] Seam A: `flow` places a token along the named connection at the expected fraction of its path mid-transition
 - [x] Seam A: `focus` changes the stage viewBox to frame the target, and `focus all` restores it
 - [x] Seam A: adding a node to the input changes the layout without errors and keeps ids stable
 - [x] Components declare which actions each element supports; the check (once ticket 03 lands, or a local validation now) rejects unsupported ones
+
+## Comments
+
+- 2026-11-30: Built and merged on month-one-captioned-explainer (all acceptance criteria met; tests pass).

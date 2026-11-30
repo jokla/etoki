@@ -4,9 +4,13 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] Each problem type above has a Seam A or loader-level test with a fixture that triggers it and asserts the message
 - [x] A project with several problems lists all of them in one run
 - [x] Seam B: `etoki check` exits 0 on a valid project and non-zero with the expected messages on a broken one
 - [x] `etoki render` refuses to render a project that fails the check and prints the same messages
+
+## Comments
+
+- 2026-11-30: Built and merged on month-one-captioned-explainer (all acceptance criteria met; tests pass).

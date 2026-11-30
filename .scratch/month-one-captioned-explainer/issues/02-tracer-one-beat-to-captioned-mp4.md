@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] Seam A: a test asserts that before the Cue the callout is hidden and after it (once the transition ends) it is visible, by querying the SVG for the element's Etoki id and state data attributes
 - [x] Seam A: the caption band shows the current caption text at the bottom and the callout lays out above it
@@ -12,3 +12,7 @@
 - [x] Seam B: two renders of the same project are byte-identical
 - [x] The CLI runs from its bundled form without TypeScript stripping
 - [x] Rendering is faster than real time at 1920×1080, 30 fps
+
+## Comments
+
+- 2026-11-30: Built and merged on month-one-captioned-explainer (all acceptance criteria met; tests pass).

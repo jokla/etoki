@@ -4,8 +4,12 @@
 
 **Blocked by:** 09
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] Seam B: preview starts, serves the page, and after the Script file changes the served content reflects the change
 - [x] A Script with a problem shows the check messages in the page instead of a blank screen
 - [x] Current Beat id and Cue are visible in the page
+
+## Comments
+
+- 2026-11-30: Built and merged on month-one-captioned-explainer (all acceptance criteria met; tests pass).

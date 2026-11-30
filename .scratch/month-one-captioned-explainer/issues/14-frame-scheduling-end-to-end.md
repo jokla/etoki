@@ -4,7 +4,7 @@
 
 **Blocked by:** 03, 07, 09, 11, 13
 
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
 - [x] `etoki check` passes on the example
 - [x] Seam B tests run on the example itself and check every output
@@ -24,3 +24,5 @@ Format changes found while building it (spec and Director skill updated; the glo
 Still weak: each Chapter poster shows the previous Chapter's picture (the swap Cues fire on the first word); the latency bar's short segments (router, compositor, display) have no labels; Chapter 1 leaves the bottom third empty because the diagram keeps `reserve: 300` for the latency bar in Chapter 3.
 
 Waiting on the user: watch the video, open a `.excalidraw` Snapshot in excalidraw.com and try the clips in PowerPoint, then record the review here.
+
+- 2026-11-30: Built and merged on month-one-captioned-explainer. The unticked box needs a person.

@@ -4,8 +4,12 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
 - [x] Seam B: the Presentation is a single file with no external references
 - [x] Seam B: opened in headless Chromium, it loads without console errors; pressing the next-Beat key advances to the next Beat's settled frame (checked via the frame's state attributes)
 - [ ] Back, Chapter jump, notes and caption toggle work when checked by hand in Chrome and Firefox (recorded in the ticket's comments)
+
+## Comments
+
+- 2026-11-30: Built and merged on month-one-captioned-explainer. The unticked box needs a person.

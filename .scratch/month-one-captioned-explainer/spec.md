@@ -1,4 +1,4 @@
-Status: ready-for-agent
+Status: ready-for-human
 
 # Spec: month one — a captioned explainer, end to end
 
@@ -210,3 +210,7 @@ One folder per Script containing: the full video, one clip and one poster per Ch
 - Licences to confirm with the employer before shipping at work: Mediabunny (MPL-2.0); ELK.js (EPL-2.0) only if ever enabled.
 - Ubuntu's Node package has no built-in TypeScript stripping; keep everything that runs under Node bundled with esbuild.
 - The Script format should be shaped by building the example, not designed ahead of it; expect the stage and Cue details above to change as the frame-scheduling explainer gets built, and update this spec when they do.
+
+## Comments
+
+- 2026-11-30: All 15 tickets built and merged on month-one-captioned-explainer, plus a code-review fix pass. Hand checks left in tickets 09, 11 and 14.
