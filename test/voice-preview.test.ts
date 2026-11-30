@@ -15,8 +15,9 @@ const work = mkdtempSync(join(tmpdir(), 'etoki-voice-preview-'));
 const project = join(work, 'project');
 const script = join(project, 'scripts/voiced-commands.yaml');
 const engine = fakeVoiceEngine();
+const engineCalls = { opened: 0, closed: 0 };
 const log: string[] = [];
-let preview: Preview;
+let preview: Preview | undefined;
 
 beforeAll(async () => {
   cpSync(join(import.meta.dirname, 'fixtures/voiced-commands'), project, { recursive: true });
@@ -25,7 +26,13 @@ beforeAll(async () => {
     renderPageScript: readFileSync(join(repo, 'dist/page.js'), 'utf8'),
     port: 0,
     log: (line) => log.push(line),
-    voice: { openEngine: async () => engine, engineName: 'fake' },
+    voice: {
+      openEngine: async () => {
+        engineCalls.opened++;
+        return { ...engine, close: async () => void engineCalls.closed++ };
+      },
+      engineName: 'fake',
+    },
   });
 }, 60_000);
 
@@ -34,7 +41,7 @@ afterAll(async () => {
   rmSync(work, { recursive: true, force: true });
 });
 
-const get = async (url: string) => (await fetch(url)).text();
+const get = async (path = '') => (await fetch(`${preview!.url}${path}`)).text();
 
 /** The data the served Presentation plays: its Scene and, when voiced, each Beat's speech. */
 function presentationData(html: string): { scene: { timeline: { chapters: { beats: { id: string; end: number }[] }[] } }; voice?: Record<string, string> } {
@@ -45,7 +52,7 @@ function presentationData(html: string): { scene: { timeline: { chapters: { beat
 
 describe('etoki preview of a voiced project', () => {
   it('plays the voice, on the voiced timeline', async () => {
-    const html = await get(preview.url);
+    const html = await get();
     expect(html).not.toContain('data-etoki-problems'); // read at the Script's fast reading speed, its first Cue would not fit
     const data = presentationData(html);
     expect(Object.keys(data.voice ?? {})).toEqual(['build', 'rest']);
@@ -55,20 +62,27 @@ describe('etoki preview of a voiced project', () => {
   }, 60_000);
 
   it('does not reload the page when it writes the speech cache', async () => {
-    const before = await get(`${preview.url}__etoki/version`);
+    const before = await get('__etoki/version');
     writeFileSync(script, `${readFileSync(script, 'utf8')}\n# touched\n`);
-    const touched = await get(`${preview.url}__etoki/version`);
+    const touched = await get('__etoki/version');
     expect(touched).not.toBe(before);
-    await get(preview.url);
-    expect(await get(`${preview.url}__etoki/version`)).toBe(touched);
+    await get();
+    expect(await get('__etoki/version')).toBe(touched);
   }, 60_000);
 
   it('speaks only the edited Beat after a narration edit', async () => {
     engine.requests.length = 0;
     writeFileSync(script, readFileSync(script, 'utf8').replace('And the note stays on the stage.', 'And the note stays right there.'));
-    const data = presentationData(await get(preview.url));
+    const data = presentationData(await get());
     expect(engine.requests.map((r) => r.words.join(' '))).toEqual(['And the note stays right there.']);
     expect(log.at(-1)).toMatch(/^Spoke 1 Beat with af_heart, 1 from the cache, in [\d.]+ s$/);
     expect(Object.keys(data.voice ?? {})).toEqual(['build', 'rest']);
+  }, 60_000);
+
+  it('keeps one voice engine open across edits, and closes it with the preview', async () => {
+    expect(engineCalls).toEqual({ opened: 1, closed: 0 });
+    await preview!.close();
+    preview = undefined;
+    expect(engineCalls).toEqual({ opened: 1, closed: 1 });
   }, 60_000);
 });

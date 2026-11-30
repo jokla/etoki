@@ -44,18 +44,58 @@ export async function loadVoicedProject(scriptPath: string, options: VoicedLoadO
 
 /**
  * The real engine with the speech cache: Beats already in the project's cache are not
- * spoken, so the model is needed (and downloaded) only when one is missing.
+ * spoken, so the model is needed only when one is missing. Then it is downloaded into the
+ * per-user cache the first time (saying so through `log`) and HeadTTS starts in the
+ * pinned browser.
  */
 export function localVoice(log: (line: string) => void): VoicedLoadOptions {
-  return { openEngine: localVoiceEngine(log), engineName: headTtsEngineName() };
+  return {
+    openEngine: async (settings) => openHeadTtsEngine({ modelDir: await ensureVoiceModel(settings.name, { log }), voice: settings.name }),
+    engineName: headTtsEngineName(),
+  };
 }
 
 /**
- * Opens the real engine: downloads the model into the per-user cache the first time
- * (saying so through `log`), then starts HeadTTS in the pinned browser.
+ * For a long-running server such as the preview: the engine is opened when first needed
+ * and kept for every later load, so an edit does not start the browser and load the model
+ * again. It is opened again only for another voice (whose files may need downloading) or
+ * after it failed. `close` closes it.
  */
-export function localVoiceEngine(log: (line: string) => void): VoicedLoadOptions['openEngine'] {
-  return async (settings) => openHeadTtsEngine({ modelDir: await ensureVoiceModel(settings.name, { log }), voice: settings.name });
+export function keptOpenVoice(options: VoicedLoadOptions): VoicedLoadOptions & { close(): Promise<void> } {
+  let kept: { voice: string; engine: Promise<VoiceEngine> } | undefined;
+  const drop = async () => {
+    const dropped = kept;
+    kept = undefined;
+    await (await dropped?.engine.catch(() => undefined))?.close();
+  };
+  return {
+    ...options,
+    async openEngine(settings) {
+      if (kept?.voice !== settings.name) {
+        await drop();
+        const opening = { voice: settings.name, engine: options.openEngine(settings) };
+        opening.engine.catch(() => {
+          if (kept === opening) kept = undefined;
+        });
+        kept = opening;
+      }
+      const engine = await kept.engine;
+      return {
+        name: engine.name,
+        async speak(request) {
+          try {
+            return await engine.speak(request);
+          } catch (error) {
+            await drop();
+            throw error;
+          }
+        },
+        // Kept open for the next load; closed by `close`.
+        async close() {},
+      };
+    },
+    close: drop,
+  };
 }
 
 /** How a prepared voice is reported: `Spoke N Beats with <voice>, M from the cache, in X s`. */

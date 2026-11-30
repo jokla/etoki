@@ -18,7 +18,7 @@ import { SETTINGS_FILE } from '../project/settings.ts';
 import { openRenderSession, type RenderSession } from '../render/browser.ts';
 import { presentationVoice } from '../render/render.ts';
 import { VoiceModelError } from '../voice/model.ts';
-import { loadVoicedProject, localVoice, spokeLine, type VoicedLoadOptions } from '../voice/project.ts';
+import { keptOpenVoice, loadVoicedProject, localVoice, spokeLine, type VoicedLoadOptions } from '../voice/project.ts';
 
 export interface PreviewOptions {
   /** The bundled in-page code of the Presentation (`dist/presentation.js`). */
@@ -101,7 +101,8 @@ export async function startPreview(scriptPath: string, options: PreviewOptions):
   // Plugin folders known from the last load that found them; kept while the project has problems.
   let pluginFolders: string[] = [];
 
-  const voiceOptions = options.voice ?? localVoice(log);
+  // One voice engine for the server's lifetime: after an edit only the changed Beats are spoken, without reloading the model.
+  const voiceOptions = keptOpenVoice(options.voice ?? localVoice(log));
   // Opened when a voiced project is first shown and kept until the preview closes: it encodes the speech the page plays.
   let session: Promise<RenderSession> | undefined;
   // The page of the files' current version; rebuilt only when they change.
@@ -191,6 +192,7 @@ export async function startPreview(scriptPath: string, options: PreviewOptions):
         server.closeAllConnections();
       });
       await (await session?.catch(() => undefined))?.close();
+      await voiceOptions.close();
     },
   };
 }
