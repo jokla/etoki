@@ -12,15 +12,37 @@ export interface PresentationInput {
 const STYLE = `
 html,body{margin:0;height:100%;background:#111;color:#eee;font:14px Inter,sans-serif}
 body{display:grid;grid-template-columns:auto 1fr;grid-template-rows:1fr auto auto;height:100vh}
-#chapters{grid-row:1/4;display:flex;flex-direction:column;gap:4px;padding:8px;background:#1b1b1b;min-width:140px}
-#chapters button{text-align:left;background:none;border:0;color:#bbb;padding:6px 8px;border-radius:4px;cursor:pointer;font:inherit}
-#chapters button.current{background:#333;color:#fff}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}
+#outline{grid-row:1/4;width:300px;overflow:auto;display:flex;flex-direction:column;gap:2px;padding:8px;background:#1b1b1b}
+#outline .autoplay{padding:6px 8px;border:1px solid #333;border-radius:5px;color:#bbb;font-size:12px}
+#outline .autoplay[aria-pressed="true"]{border-color:#5b8cff;color:#fff;background:#1e2a4a}
+#outline .chapter{margin:10px 0 2px;padding:4px 6px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#888}
+#outline .chapter.current{color:#fff}
+#outline .beat{position:relative;display:grid;grid-template-columns:18px 1fr auto;gap:2px 6px;padding:6px 6px 8px;border-radius:5px;color:#777;font-size:13px;line-height:18px}
+#outline .beat.past{color:#aaa}
+#outline .beat.current{background:#262c3a;color:#fff}
+#outline .beat.current.step-next,#outline .beat.current.step-end{background:#1b3328}
+#outline .icon{font-size:12px;text-align:center}
+#outline .caption{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#outline .dots{display:flex;gap:3px;padding-top:6px;font-size:11px;color:#666}
+#outline .dots i{width:6px;height:6px;border-radius:50%;background:#444}
+#outline .dots i.fired{background:#5b8cff}
+#outline .step-next .dots i.fired,#outline .step-end .dots i.fired{background:#3ecf8e}
+#outline .bar{position:absolute;left:6px;right:6px;bottom:2px;height:2px;border-radius:2px;overflow:hidden}
+#outline .beat:not(.step-wait) .bar{display:none}
+#outline .step-wait .bar{background:#333}
+#outline .bar span{display:block;height:100%;background:#5b8cff}
+#outline .hint{grid-column:2/4;font-size:12px;color:#9fbaff}
+#outline .hint:empty{display:none}
+#outline .step-next .hint{color:#3ecf8e;animation:etoki-pulse 1.6s infinite}
+#outline .step-end .hint{color:#aaa}
+@keyframes etoki-pulse{50%{opacity:.45}}
 #stage{min-height:0;display:flex}
 #stage svg{width:100%;height:100%}
 #notes{padding:10px 16px;background:#1b1b1b;font-size:18px;min-height:2.4em}
 #status{padding:4px 16px;background:#1b1b1b;color:#888;font-size:12px}
-body.hide-chapters #chapters,body.hide-notes #notes,body.hide-notes #status{display:none}
-body.hide-chapters{grid-template-columns:1fr}
+body.hide-outline #outline,body.hide-notes #notes,body.hide-notes #status{display:none}
+body.hide-outline{grid-template-columns:1fr}
 `;
 
 /** Embed data inside a `<script>` element without letting it close the element or open a comment. */
@@ -34,7 +56,7 @@ export function buildPresentation({ scene, pageScript, fontFaceCss }: Presentati
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
     `<title>${scene.timeline.title.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</title>` +
     `<style>${fontFaceCss}${STYLE}</style></head><body>` +
-    `<nav id="chapters" aria-label="Chapters"></nav><main id="stage"></main>` +
+    `<nav id="outline" aria-label="Beats"></nav><main id="stage"></main>` +
     `<div id="notes" aria-label="Speaker notes"></div><div id="status"></div>` +
     `<script type="application/json" id="etoki-data">${safeJson(data)}</script>` +
     `<script>${safeScript(pageScript)}</script></body></html>`

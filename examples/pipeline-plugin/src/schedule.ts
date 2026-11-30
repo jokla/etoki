@@ -87,6 +87,10 @@ export const schedule = defineComponent<Params>({
     return timeline.elements!({ params: paramsFor(params, pipeline), model: timelineOf(pipeline) });
   },
   checkCue: timeline.checkCue,
+  cueLength(cue) {
+    const pipeline = cue.model as Pipeline;
+    return timeline.cueLength!({ ...cue, params: paramsFor(cue.params, pipeline), model: timelineOf(pipeline) });
+  },
   draw(context) {
     const pipeline = context.model as Pipeline;
     return timeline.draw({ ...context, params: paramsFor(context.params, pipeline), model: timelineOf(pipeline) });

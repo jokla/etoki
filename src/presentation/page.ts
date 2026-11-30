@@ -1,14 +1,16 @@
 /**
  * Runs inside the Presentation file. Draws frames live as SVG with the frame function (no
- * video), and steps Beat by Beat with the arrow keys. The state is also written to
- * `data-etoki-beat` and `data-etoki-phase` on the body, which tests and the preview read.
+ * video), and steps Beat by Beat with the arrow keys. The Beat outline beside the stage lists
+ * every Chapter and Beat and shows whether the current Beat is still animating or done. The
+ * state is also written to `data-etoki-beat`, `data-etoki-phase` and `data-etoki-step` on the
+ * body, which tests and the preview read.
  *
  * Keys: Right / Space / PageDown next; Left / PageUp back; Home first Beat; N notes;
- * C captions; M chapter list.
+ * C captions; M Beat outline; A autoplay (steps on by itself at the video's pace).
  */
-import { frameRenderer } from '../frame/frame.ts';
+import { animationEnds, frameRenderer } from '../frame/frame.ts';
 import type { Scene } from '../frame/scene.ts';
-import { back, current, currentCue, jumpToChapter, next, start, tick, type Position } from './player.ts';
+import { autoplay, back, current, currentCue, holdLeft, jumpToBeat, jumpToChapter, next, progress, start, tick, type Position, type Progress } from './player.ts';
 
 export interface PresentationData {
   scene: Scene;
@@ -18,35 +20,118 @@ const data = JSON.parse(document.getElementById('etoki-data')!.textContent!) as 
 const { scene } = data;
 const timeline = scene.timeline;
 const frame = frameRenderer(scene);
+const ends = animationEnds(scene);
 const beats = timeline.chapters.flatMap((c) => c.beats);
 
 const stage = document.getElementById('stage')!;
 const notes = document.getElementById('notes')!;
-const chapterList = document.getElementById('chapters')!;
+const outline = document.getElementById('outline')!;
 const status = document.getElementById('status')!;
 
 let position: Position = start();
 let captions = true;
+let autoplaying = false;
 let lastTick: number | undefined;
 
-function button(label: string, onClick: () => void, id?: string): HTMLButtonElement {
-  const b = document.createElement('button');
-  b.textContent = label;
-  if (id !== undefined) b.dataset.etokiChapter = id;
-  b.addEventListener('click', () => {
-    onClick();
-    b.blur();
-  });
-  return b;
+function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = ''): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  el.className = className;
+  el.textContent = text;
+  return el;
 }
 
+function onClick(el: HTMLElement, action: () => Position): void {
+  el.addEventListener('click', () => {
+    position = action();
+    draw();
+    el.blur();
+  });
+}
+
+// The Beat outline: each Chapter, then its Beats with one dot per Cue.
+interface Row {
+  row: HTMLButtonElement;
+  icon: HTMLElement;
+  dots: HTMLElement[];
+  bar: HTMLElement;
+  hint: HTMLElement;
+}
+const autoplayButton = element('button', 'autoplay');
+autoplayButton.id = 'autoplay';
+autoplayButton.title = 'Autoplay (A)';
+autoplayButton.addEventListener('click', () => {
+  autoplaying = !autoplaying;
+  draw();
+  autoplayButton.blur();
+});
+outline.append(autoplayButton);
+
+const chapterHeads: HTMLButtonElement[] = [];
+const rows: Row[] = [];
 for (const chapter of timeline.chapters) {
-  chapterList.append(
-    button(chapter.title ?? chapter.id, () => {
-      position = jumpToChapter(timeline, chapter.id, position);
-      draw();
-    }, chapter.id),
-  );
+  const head = element('button', 'chapter', chapter.title ?? chapter.id);
+  head.dataset.etokiChapter = chapter.id;
+  onClick(head, () => jumpToChapter(timeline, chapter.id, position));
+  chapterHeads.push(head);
+  outline.append(head);
+  for (const beat of chapter.beats) {
+    const row = element('button', 'beat');
+    row.dataset.etokiBeat = beat.id;
+    const icon = element('span', 'icon');
+    const dotBox = element('span', 'dots', beat.cues.length === 0 ? 'still' : '');
+    const dots = beat.cues.map(() => dotBox.appendChild(element('i', '')));
+    const bar = element('span', 'bar');
+    bar.append(element('span', ''));
+    const hint = element('span', 'hint');
+    row.append(icon, element('span', 'caption', beat.caption), dotBox, bar, hint);
+    onClick(row, () => jumpToBeat(timeline, beat.id, position));
+    outline.append(row);
+    rows.push({ row, icon, dots, bar, hint });
+  }
+}
+
+const ICONS = { play: '●', wait: '▶', next: '✓', end: '■' } as const;
+
+function hintFor(p: Progress): string {
+  switch (p.step) {
+    case 'play':
+      return p.cues === 0 ? 'Press → · no animation' : 'Press → to play';
+    case 'wait':
+      return p.fired < p.cues ? `${p.cues - p.fired} more coming…` : 'Finishing…';
+    case 'next':
+      return autoplaying ? `Done · next Beat in ${Math.ceil(holdLeft(timeline, position))} s` : 'Done · press → for the next Beat';
+    case 'end':
+      return 'End of the Script';
+  }
+}
+
+let shownBeat = -1;
+function drawOutline(): void {
+  const index = position.beat;
+  const chapterId = beats[index]!.chapterId;
+  const p = progress(timeline, position);
+  document.body.dataset.etokiAutoplay = String(autoplaying);
+  autoplayButton.textContent = autoplaying ? '❚❚ Autoplay on' : '▶ Autoplay off';
+  autoplayButton.setAttribute('aria-pressed', String(autoplaying));
+  document.body.dataset.etokiStep = p.step;
+  for (const head of chapterHeads) head.classList.toggle('current', head.dataset.etokiChapter === chapterId);
+  rows.forEach((r, i) => {
+    const isCurrent = i === index;
+    r.row.className = `beat${i < index ? ' past' : ''}${isCurrent ? ` current step-${p.step}` : ''}`;
+    if (isCurrent) r.row.setAttribute('aria-current', 'step');
+    else r.row.removeAttribute('aria-current');
+    r.icon.textContent = isCurrent ? ICONS[p.step] : i < index ? '✓' : '○';
+    r.dots.forEach((d, k) => d.classList.toggle('fired', i < index || (isCurrent && k < p.fired)));
+    r.hint.textContent = isCurrent ? hintFor(p) : '';
+  });
+  const beat = beats[index]!;
+  const settleAt = Math.min(ends.get(beat.id) ?? beat.start, beat.end) - beat.start;
+  const bar = rows[index]!.bar.firstElementChild as HTMLElement;
+  bar.style.width = `${p.step === 'wait' && settleAt > 0 ? Math.min(1, position.elapsed / settleAt) * 100 : 0}%`;
+  if (index !== shownBeat) {
+    rows[index]!.row.scrollIntoView({ block: 'nearest' });
+    shownBeat = index;
+  }
 }
 
 function draw(): void {
@@ -60,17 +145,19 @@ function draw(): void {
   const cue = currentCue(timeline, view);
   const cueText = cue === undefined ? '' : [cue.target, cue.action, ...cue.args].join(' ');
   document.body.dataset.etokiCue = cueText;
-  status.textContent = `Beat ${index + 1} of ${beats.length} · ${view.beatId}${cueText === '' ? '' : ` · Cue: ${cueText}`}`;
+  status.textContent = `Beat ${index + 1} of ${beats.length} · ${view.beatId}${cueText === '' ? '' : ` · Cue: ${cueText}`}${autoplaying ? ' · Autoplay' : ''}`;
   notes.textContent = beats[index]!.caption;
-  for (const b of chapterList.querySelectorAll<HTMLElement>('button')) b.classList.toggle('current', b.dataset.etokiChapter === view.chapterId);
+  drawOutline();
 }
 
 function frameLoop(now: number): void {
-  if (position.phase === 'playing') {
-    const seconds = lastTick === undefined ? 0 : Math.min((now - lastTick) / 1000, 0.25);
-    position = tick(timeline, position, seconds);
-    draw();
-  }
+  const seconds = lastTick === undefined ? 0 : Math.min((now - lastTick) / 1000, 0.25);
+  const before = position;
+  if (autoplaying) position = autoplay(timeline, position, seconds, ends);
+  else if (position.phase === 'playing') position = tick(timeline, position, seconds, ends);
+  // A new frame while playing or on a change of Beat or phase; a held frame only counts down.
+  if (position.phase === 'playing' || position.phase !== before.phase || position.beat !== before.beat) draw();
+  else if (position !== before) drawOutline();
   lastTick = now;
   requestAnimationFrame(frameLoop);
 }
@@ -98,11 +185,15 @@ document.addEventListener('keydown', (event) => {
       return;
     case 'm':
     case 'M':
-      toggle('hide-chapters');
+      toggle('hide-outline');
       return;
     case 'c':
     case 'C':
       captions = !captions;
+      break;
+    case 'a':
+    case 'A':
+      autoplaying = !autoplaying;
       break;
     default:
       return;

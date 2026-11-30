@@ -2,7 +2,7 @@ import type { Component, ComponentRegistry, ElementDecl } from '../components/co
 import type { Scene } from '../frame/scene.ts';
 import type { Box } from '../display/list.ts';
 import type { Area } from '../script/schema.ts';
-import { foldCamera, foldState, type ElementState, type ResolvedCue } from './state.ts';
+import { foldCamera, foldState, transitionLength, type ElementState, type ResolvedCue } from './state.ts';
 
 /** A stage instance bound to its Component, validated params and Model. */
 export interface ResolvedInstance {
@@ -36,6 +36,11 @@ export interface Stage {
    * `home` is the whole stage area; `boxOf` gives a target's box (by canonical key).
    */
   cameraAt(time: number, home: Box, boxOf: (key: string) => Box | undefined): Box;
+  /**
+   * When a Beat's last animation ends, in seconds on the Script's clock: the latest end of
+   * its Cues' animations, or the Beat's start if it has no Cues. May fall after the Beat's end.
+   */
+  animationEnd(beatId: string): number;
 }
 
 /** The Cue target that means the whole stage: `{all focus}` sends the camera home. */
@@ -97,13 +102,20 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry): StageRe
   const cameraCues: ResolvedCue[] = [];
   // Cues as written, each aimed at its own target, before expand() derives the rest.
   const direct: ResolvedCue[] = [];
+  const animationEnds = new Map<string, number>();
   for (const chapter of scene.timeline.chapters) {
     for (const beat of chapter.beats) {
+      animationEnds.set(beat.id, beat.start);
+      // A Cue's animation runs its Component's length for it, or a plain transition.
+      const animates = (cue: { time: number; args: readonly string[] }, length = transitionLength(cue.args)) =>
+        animationEnds.set(beat.id, Math.max(animationEnds.get(beat.id)!, cue.time + length));
       for (const cue of beat.cues) {
         const where = `beat "${beat.id}": Cue {${cue.target} ${cue.action}}`;
         if (cue.target === WHOLE_STAGE && !actionsByKey.has(WHOLE_STAGE) && !bare.has(WHOLE_STAGE)) {
-          if (cue.action === 'focus') cameraCues.push({ key: WHOLE_STAGE, action: cue.action, args: cue.args, time: cue.time });
-          else problems.push(`${where}: "${WHOLE_STAGE}" (the whole stage) only supports "focus"`);
+          if (cue.action === 'focus') {
+            cameraCues.push({ key: WHOLE_STAGE, action: cue.action, args: cue.args, time: cue.time });
+            animates(cue);
+          } else problems.push(`${where}: "${WHOLE_STAGE}" (the whole stage) only supports "focus"`);
           continue;
         }
         let key: string | undefined;
@@ -127,11 +139,13 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry): StageRe
           continue;
         }
         const inst = instances.find((x) => key === x.id || key.startsWith(`${x.id}.`))!;
-        const wrong = inst.component.checkCue?.({ element: key === inst.id ? undefined : key.slice(inst.id.length + 1), action: cue.action, args: cue.args });
+        const element = key === inst.id ? undefined : key.slice(inst.id.length + 1);
+        const wrong = inst.component.checkCue?.({ element, action: cue.action, args: cue.args });
         if (wrong !== undefined) {
           problems.push(`${where}: ${wrong}`);
           continue;
         }
+        animates(cue, inst.component.cueLength?.({ element, action: cue.action, args: cue.args, params: inst.params, model: inst.model }));
         if (cue.action === 'focus') {
           cameraCues.push({ key, action: cue.action, args: cue.args, time: cue.time });
           continue;
@@ -158,6 +172,7 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry): StageRe
       stateAt: (key, time) => foldState(initiallyVisible.get(key) ?? false, cuesByKey.get(key) ?? [], time),
       cuesAt: (key, time) => (cuesByKey.get(key) ?? []).filter((c) => c.time <= time),
       cameraAt: (time, home, boxOf) => foldCamera(home, cameraCues, time, (key) => (key === WHOLE_STAGE ? home : boxOf(key))),
+      animationEnd: (beatId) => animationEnds.get(beatId) ?? 0,
     },
   };
 }

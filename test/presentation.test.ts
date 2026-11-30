@@ -2,16 +2,18 @@
 import { join } from 'node:path';
 import { DOMParser } from 'linkedom';
 import { describe, expect, it } from 'vitest';
-import { frameRenderer } from '../src/frame/frame.ts';
+import { animationEnds, frameRenderer } from '../src/frame/frame.ts';
 import { settledTime } from '../src/frame/scene.ts';
+import { DEFAULT_TRANSITION } from '../src/stage/state.ts';
 import { loadProject } from '../src/project/load.ts';
-import { back, current as view, currentCue, jumpToChapter, next, start, tick } from '../src/presentation/player.ts';
+import { autoplay, back, current as view, currentCue, holdLeft, jumpToBeat, jumpToChapter, next, progress, start, tick } from '../src/presentation/player.ts';
 
 const project = loadProject(join(import.meta.dirname, 'fixtures/two-beats/scripts/two-beats.yaml'));
 const twoBeats = project.timeline;
 const fps = project.settings.output.fps;
 const [first, second] = twoBeats.chapters.flatMap((c) => c.beats);
 const current = (timeline: typeof twoBeats, position: Parameters<typeof view>[1]) => view(timeline, position, fps);
+const ends = animationEnds(project.scene);
 
 describe('Presentation stepping', () => {
   it('starts ready on the first Beat, showing the frame before it plays', () => {
@@ -33,13 +35,24 @@ describe('Presentation stepping', () => {
     expect(current(twoBeats, end)).toMatchObject({ beatId: 'second', phase: 'settled', time: settledTime(second!, fps) });
   });
 
-  it('plays on with the clock and settles when the Beat has run its length', () => {
+  it('plays on with the clock and settles as soon as the last animation has ended', () => {
     const playing = next(twoBeats, start());
-    const midway = tick(twoBeats, playing, 0.5);
+    const midway = tick(twoBeats, playing, 0.1, ends);
     const view = current(twoBeats, midway);
     expect(view.phase).toBe('playing');
-    expect(view.time).toBeCloseTo(first!.start + 0.5, 6);
-    expect(current(twoBeats, tick(twoBeats, midway, 100))).toMatchObject({ phase: 'settled', time: settledTime(first!, fps) });
+    expect(view.time).toBeCloseTo(first!.start + 0.1, 6);
+    const lastEnds = ends.get('first')! - first!.start;
+    expect(lastEnds).toBeLessThan(first!.end - first!.start);
+    expect(current(twoBeats, tick(twoBeats, playing, lastEnds - 0.01, ends)).phase).toBe('playing');
+    expect(current(twoBeats, tick(twoBeats, playing, lastEnds, ends))).toMatchObject({ phase: 'settled', time: settledTime(first!, fps) });
+  });
+
+  it('settles a Beat with no animation at once, and one whose animation runs past it at its end', () => {
+    const playing = next(twoBeats, start());
+    expect(tick(twoBeats, playing, 0, new Map([['first', first!.start]])).phase).toBe('settled');
+    const long = new Map([['first', first!.end + 5]]);
+    expect(tick(twoBeats, playing, first!.end - first!.start - 0.01, long).phase).toBe('playing');
+    expect(tick(twoBeats, playing, first!.end - first!.start, long).phase).toBe('settled');
   });
 
   it('steps Back to the previous Beat settled frame, or to the very start from the first Beat', () => {
@@ -59,6 +72,62 @@ describe('Presentation stepping', () => {
 
   it('jumps to a Chapter, ready at its first Beat', () => {
     expect(current(twoBeats, jumpToChapter(twoBeats, 'closing', start()))).toMatchObject({ beatId: 'second', phase: 'ready', time: second!.start });
+  });
+
+  it('jumps to a Beat, ready to play it; an unknown Beat leaves the position alone', () => {
+    expect(current(twoBeats, jumpToBeat(twoBeats, 'second', start()))).toMatchObject({ beatId: 'second', phase: 'ready' });
+    const playing = next(twoBeats, start());
+    expect(jumpToBeat(twoBeats, 'missing', playing)).toEqual(playing);
+  });
+});
+
+describe('Presentation autoplay', () => {
+  it('plays a ready Beat, settles it when its animation ends, holds for the rest of its length, then plays the next', () => {
+    const playing = autoplay(twoBeats, start(), 0, ends);
+    expect(playing).toMatchObject({ beat: 0, phase: 'playing' });
+    const settled = autoplay(twoBeats, playing, ends.get('first')! - first!.start, ends);
+    expect(settled.phase).toBe('settled');
+    const length = first!.end - first!.start;
+    expect(holdLeft(twoBeats, settled)).toBeCloseTo(length - (ends.get('first')! - first!.start), 6);
+    const holding = autoplay(twoBeats, settled, holdLeft(twoBeats, settled) - 0.01, ends);
+    expect(current(twoBeats, holding)).toMatchObject({ beatId: 'first', phase: 'settled' });
+    expect(current(twoBeats, autoplay(twoBeats, holding, 0.01, ends))).toMatchObject({ beatId: 'second', phase: 'playing' });
+  });
+
+  it('holds a whole Beat length on a settled frame reached with Back, and stays on the last Beat', () => {
+    const backed = back(twoBeats, next(twoBeats, next(twoBeats, next(twoBeats, start()))));
+    expect(holdLeft(twoBeats, backed)).toBeCloseTo(first!.end - first!.start, 6);
+    const last = next(twoBeats, next(twoBeats, backed));
+    expect(current(twoBeats, last)).toMatchObject({ beatId: 'second', phase: 'settled' });
+    expect(current(twoBeats, autoplay(twoBeats, last, 100, ends))).toMatchObject({ beatId: 'second', phase: 'settled' });
+  });
+});
+
+describe('Presentation progress', () => {
+  it('asks to play, counts the Cues still to come while animating, then says what Next does', () => {
+    expect(progress(twoBeats, start())).toEqual({ step: 'play', cues: 1, fired: 0 });
+    const playing = next(twoBeats, start());
+    expect(progress(twoBeats, playing)).toEqual({ step: 'wait', cues: 1, fired: 0 });
+    const cueAt = first!.cues[0]!.time - first!.start;
+    expect(progress(twoBeats, tick(twoBeats, playing, cueAt, ends))).toEqual({ step: 'wait', cues: 1, fired: 1 });
+    const settled = next(twoBeats, playing);
+    expect(progress(twoBeats, settled)).toEqual({ step: 'next', cues: 1, fired: 1 });
+    expect(progress(twoBeats, next(twoBeats, next(twoBeats, settled))).step).toBe('end');
+  });
+});
+
+describe('Beat animation ends', () => {
+  it('end a transition after the last Cue of each Beat', () => {
+    expect(ends.get('first')).toBeCloseTo(first!.cues[0]!.time + DEFAULT_TRANSITION, 6);
+    expect(ends.get('second')).toBeCloseTo(second!.cues[0]!.time + DEFAULT_TRANSITION, 6);
+  });
+
+  it("last as long as a Component says, such as a timeline's play over its clock range", () => {
+    const example = loadProject(join(import.meta.dirname, '../examples/frame-scheduling/scripts/frame-scheduling.yaml'));
+    const beat = example.timeline.chapters.flatMap((c) => c.beats).find((b) => b.id === 'first-frame')!;
+    const play = beat.cues.find((c) => c.action === 'play')!;
+    // 0 ms..16.7 ms at the example's time scale of 60: about one second of video.
+    expect(animationEnds(example.scene).get('first-frame')).toBeCloseTo(play.time + 0.0167 * 60, 6);
   });
 });
 

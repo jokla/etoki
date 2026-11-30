@@ -57,6 +57,13 @@ export interface Component<P = unknown> {
    * the author, or undefined if the Cue is fine.
    */
   checkCue?(cue: { element: string | undefined; action: string; args: readonly string[] }): string | undefined;
+  /**
+   * Seconds of animation a Cue aimed at the instance (`element` undefined) or one of its elements
+   * starts, for an action whose length is not a plain transition (e.g. a timeline's `play`).
+   * Undefined uses the transition length (`transitionLength`). The Presentation settles a Beat
+   * once its last animation has ended.
+   */
+  cueLength?(cue: { element: string | undefined; action: string; args: readonly string[]; params: P; model: unknown }): number | undefined;
   draw(context: DrawContext<P>): DisplayNode;
 }
 

@@ -82,6 +82,17 @@ export function frameRenderer(scene: Scene, registry: ComponentRegistry = sceneC
   };
 }
 
+/**
+ * When each Beat's last animation ends, by Beat id, in seconds on the Script's clock. The
+ * Presentation settles a Beat there. Throws ProjectError if the stage does not resolve.
+ */
+export function animationEnds(scene: Scene, registry: ComponentRegistry = sceneComponents(scene.plugins)): Map<string, number> {
+  const resolved = resolveStage(scene, registry);
+  if (!resolved.ok) throw new ProjectError(resolved.problems);
+  const { stage } = resolved;
+  return new Map(scene.timeline.chapters.flatMap((c) => c.beats).map((b) => [b.id, stage.animationEnd(b.id)]));
+}
+
 /** The box of every addressable element (canonical id) as laid out at `time`, in frame pixels. */
 export function elementBoxes(scene: Scene, stage: Stage, time: number): Map<string, Box> {
   const boxes = new Map<string, Box>();

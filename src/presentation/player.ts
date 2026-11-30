@@ -7,7 +7,11 @@ import type { TimedBeat, TimedCue, Timeline } from '../timing/compile.ts';
  *
  * - ready: standing on a Beat's first frame (the previous Beat's settled state)
  * - playing: the Beat's animation is running; `elapsed` seconds of it have played
- * - settled: holding on the Beat's settled frame (the one the video and Snapshots show)
+ * - settled: holding on the Beat's settled frame (the one the video and Snapshots show);
+ *   `elapsed` counts on from the Beat's start, so autoplay knows when to move on
+ *
+ * A Beat settles as soon as its last animation ends: the Presentation has no narration to
+ * wait for, since the presenter talks over it.
  */
 export type Phase = 'ready' | 'playing' | 'settled';
 
@@ -52,6 +56,12 @@ export function back(_timeline: Timeline, position: Position): Position {
   return { beat: position.beat - 1, phase: 'settled', elapsed: 0 };
 }
 
+/** Jump to a Beat, ready to play it. An unknown id leaves the position as it is. */
+export function jumpToBeat(timeline: Timeline, beatId: string, position: Position): Position {
+  const index = beatsOf(timeline).findIndex((b) => b.id === beatId);
+  return index < 0 ? position : { beat: index, phase: 'ready', elapsed: 0 };
+}
+
 /** Jump to a Chapter, ready at its first Beat. An unknown id leaves the position as it is. */
 export function jumpToChapter(timeline: Timeline, chapterId: string, position: Position): Position {
   const beats = beatsOf(timeline);
@@ -65,10 +75,62 @@ export function currentCue(timeline: Timeline, view: Pick<View, 'beatId' | 'time
   return beat?.cues.filter((c) => c.time <= view.time).at(-1);
 }
 
-/** Advance the clock by `seconds` while playing; the Beat settles when it has run its length. */
-export function tick(timeline: Timeline, position: Position, seconds: number): Position {
+/** When each Beat's last animation ends, by Beat id, on the Script's clock (`animationEnds`). */
+export type AnimationEnds = ReadonlyMap<string, number>;
+
+/**
+ * Advance the clock by `seconds` while playing. The Beat settles when its last animation has
+ * ended (at once if it has none), or at its end if an animation runs past it.
+ */
+export function tick(timeline: Timeline, position: Position, seconds: number, ends: AnimationEnds): Position {
   if (position.phase !== 'playing') return position;
   const beat = beatsOf(timeline)[position.beat]!;
+  const settleAt = Math.min(ends.get(beat.id) ?? beat.start, beat.end) - beat.start;
   const elapsed = position.elapsed + seconds;
-  return elapsed >= beat.end - beat.start ? { ...position, phase: 'settled', elapsed: 0 } : { ...position, elapsed };
+  return elapsed >= settleAt ? { ...position, phase: 'settled', elapsed } : { ...position, elapsed };
+}
+
+/** Seconds autoplay still holds a settled Beat before playing the next one. */
+export function holdLeft(timeline: Timeline, position: Position): number {
+  const beat = beatsOf(timeline)[position.beat]!;
+  return Math.max(0, beat.end - beat.start - position.elapsed);
+}
+
+/**
+ * Advance the clock by `seconds` with autoplay on: a ready Beat starts playing, a playing one
+ * settles as with `tick`, and a settled one holds for the rest of its length in the video
+ * (its narration and hold) before the next Beat plays. The last Beat stays settled.
+ */
+export function autoplay(timeline: Timeline, position: Position, seconds: number, ends: AnimationEnds): Position {
+  if (position.phase === 'ready') return { ...position, phase: 'playing', elapsed: 0 };
+  if (position.phase === 'playing') return tick(timeline, position, seconds, ends);
+  const held = { ...position, elapsed: position.elapsed + seconds };
+  return holdLeft(timeline, held) > 1e-6 ? held : next(timeline, position);
+}
+
+/**
+ * What the presenter should do at a Position:
+ * - play: press Next to play the Beat
+ * - wait: the Beat is animating; `coming` more Cues have yet to fire
+ * - next: the Beat is done; press Next for the following one
+ * - end: the last Beat is done
+ */
+export type Step = 'play' | 'wait' | 'next' | 'end';
+
+export interface Progress {
+  step: Step;
+  /** Cues in the Beat; each starts an animation. */
+  cues: number;
+  /** Cues that have fired so far. */
+  fired: number;
+}
+
+export function progress(timeline: Timeline, position: Position): Progress {
+  const beats = beatsOf(timeline);
+  const beat = beats[position.beat]!;
+  const cues = beat.cues.length;
+  if (position.phase === 'ready') return { step: 'play', cues, fired: 0 };
+  if (position.phase === 'settled') return { step: position.beat === beats.length - 1 ? 'end' : 'next', cues, fired: cues };
+  const time = beat.start + position.elapsed;
+  return { step: 'wait', cues, fired: beat.cues.filter((c) => c.time <= time).length };
 }

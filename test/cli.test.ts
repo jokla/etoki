@@ -309,10 +309,27 @@ describe('etoki render: Presentation', () => {
       await page.keyboard.press('ArrowRight'); // skip to its settled frame
       await at('first', 'settled');
       expect(await visibility('first-note')).toBe('visible');
-      await page.keyboard.press('ArrowRight'); // the second Beat starts playing
-      await page.keyboard.press('ArrowRight');
+      expect(await page.locator('#outline [aria-current="step"]').getAttribute('data-etoki-beat')).toBe('first');
+      expect(await page.locator('#outline [aria-current="step"] .hint').textContent()).toContain('press →');
+      await page.keyboard.press('ArrowRight'); // the second Beat plays, and settles by itself when its animation ends
       await at('second', 'settled');
       expect(await visibility('second-note')).toBe('visible');
+      expect(await page.evaluate(() => document.body.dataset.etokiStep)).toBe('end');
+      expect(await page.locator('#outline [aria-current="step"]').getAttribute('data-etoki-beat')).toBe('second');
+      await page.locator('#outline [data-etoki-beat="first"]').click(); // the outline jumps to a Beat
+      await at('first', 'ready');
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('ArrowRight');
+      await at('first', 'settled');
+      await page.keyboard.press('ArrowRight');
+      await at('second', 'settled');
+      await page.keyboard.press('Home');
+      await page.locator('#autoplay').click(); // autoplay steps through both Beats with no key pressed
+      expect(await page.locator('#autoplay').getAttribute('aria-pressed')).toBe('true');
+      await at('first', 'settled');
+      await at('second', 'settled');
+      await page.keyboard.press('a'); // and the A key turns it off
+      expect(await page.evaluate(() => document.body.dataset.etokiAutoplay)).toBe('false');
       await page.keyboard.press('ArrowLeft');
       await at('first', 'settled');
       expect(problems).toEqual([]);

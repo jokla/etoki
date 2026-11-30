@@ -147,6 +147,10 @@ export const timeline = defineComponent<z.infer<typeof Params>>({
     if (action === 'play' && playRange(args) === undefined) return `"play" needs a range of the timeline's clock, written as <from>..<to>, e.g. {schedule play 0ms..16.7ms}`;
     return undefined;
   },
+  cueLength({ action, args, model }) {
+    const range = action === 'play' ? playRange(args) : undefined;
+    return range === undefined ? undefined : (playLength(args) ?? (Math.abs(range.to - range.from) / 1000) * timelineData(model).timeScale);
+  },
   draw({ params, model, area, theme, state, cues, time }) {
     const data = timelineData(model);
     const labelWidth = Math.max(...data.lanes.map((l) => textWidth(l.label ?? l.id, LABEL_FONT, 600)), params.title === undefined ? 0 : textWidth(params.title, LABEL_FONT, 600)) + 40;
