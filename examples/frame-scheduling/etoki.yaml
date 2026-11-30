@@ -3,3 +3,8 @@
 etoki: 1
 plugins:
   - ../pipeline-plugin
+voice:
+  name: af_heart
+  pronounce:
+    # An initialism: spelled out, not read as a word.
+    GPU: G P U

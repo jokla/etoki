@@ -118,3 +118,41 @@ describe('settings problems', () => {
     expect(message).toMatch(/etoki\.yaml: output\.fps: /);
   });
 });
+
+describe('voice settings', () => {
+  it('reports an unknown voice name, listing the valid ones', () => {
+    const message = problemsOf(projectWith('voice:\n  name: af_nobody\n'));
+    expect(message).toMatch(/etoki\.yaml: voice\.name: unknown voice "af_nobody"; choose one of: .*af_heart.*am_adam/);
+  });
+
+  it('reports a speed outside 0.5–2', () => {
+    expect(problemsOf(projectWith('voice:\n  speed: 3\n'))).toMatch(/etoki\.yaml: voice\.speed: .*between 0\.5 and 2/);
+    expect(problemsOf(projectWith('voice:\n  speed: 0.2\n'))).toMatch(/etoki\.yaml: voice\.speed: .*between 0\.5 and 2/);
+  });
+
+  it('reports an unknown key in the voice section', () => {
+    expect(problemsOf(projectWith('voice:\n  pitch: 2\n'))).toMatch(/etoki\.yaml: voice: .*"pitch"/);
+  });
+
+  it('reports an empty pronunciation, naming the word', () => {
+    expect(problemsOf(projectWith('voice:\n  pronounce:\n    kubectl: ""\n'))).toMatch(/etoki\.yaml: voice\.pronounce\.kubectl: .*empty/);
+    expect(problemsOf(projectWith('voice:\n  pronounce:\n    kubectl: "  "\n'))).toMatch(/voice\.pronounce\.kubectl: .*empty/);
+  });
+
+  it('reports blank phonemes between slashes as an empty pronunciation', () => {
+    expect(problemsOf(projectWith('voice:\n  pronounce:\n    kubectl: "/ /"\n'))).toMatch(/voice\.pronounce\.kubectl: .*empty/);
+    expect(problemsOf(projectWith('voice:\n  pronounce:\n    kubectl: " //"\n'))).toMatch(/voice\.pronounce\.kubectl: .*empty/);
+  });
+
+  it('reports a pronounced word containing a space, naming it, since keys are single words', () => {
+    expect(problemsOf(projectWith('voice:\n  pronounce:\n    "kube ctl": cube control\n'))).toMatch(/voice\.pronounce: .*"kube ctl".*single word/);
+  });
+
+  it('accepts pronunciations as plain words or as phonemes', () => {
+    expect(problemsOf(projectWith('voice:\n  pronounce:\n    kubectl: cube control\n    MP4: /ɛm pˈi fˈɔɹ/\n'))).toBe('');
+  });
+
+  it('accepts a known voice at a speed in range', () => {
+    expect(problemsOf(projectWith('voice:\n  name: am_adam\n  speed: 1.25\n'))).toBe('');
+  });
+});

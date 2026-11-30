@@ -1,0 +1,18 @@
+etoki: 1
+title: Voiced Presentation
+stage:
+  - id: note
+    component: callout
+    params:
+      text: Frames arrive sixty times a second.
+timing:
+  hold: 1s
+chapters:
+  - id: intro
+    beats:
+      - id: hello
+        say: A {note appear} callout appears on cue.
+      - id: pause
+        duration: 1s
+      - id: bye
+        say: And it stays there.

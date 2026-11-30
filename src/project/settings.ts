@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { VOICE_NAMES } from '../voice/voices.ts';
 
 const colour = (fallback: string) =>
   z.string().regex(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, { error: 'expected a hex colour such as "#2457d6"' }).default(fallback);
@@ -30,6 +31,42 @@ export const OutputSchema = z
   })
   .strict();
 
+/**
+ * The narration voice. Present (even empty) makes the project voiced: every Beat is
+ * spoken locally and the voice's word timings replace the reading-speed estimate.
+ */
+export const VoiceSchema = z
+  .object({
+    /** A Kokoro voice id. */
+    name: z
+      .string()
+      .default('af_heart')
+      .refine((name) => (VOICE_NAMES as readonly string[]).includes(name), {
+        error: (issue) => `unknown voice ${JSON.stringify(issue.input)}; choose one of: ${VOICE_NAMES.join(', ')}`,
+      }),
+    /** 1 is the voice's natural pace. */
+    speed: z.number({ error: 'must be a number between 0.5 and 2' }).min(0.5, { error: 'must be between 0.5 and 2' }).max(2, { error: 'must be between 0.5 and 2' }).default(1),
+    /**
+     * Words the voice says wrongly: a word as written to what to say instead, plain words
+     * (`cube control`) or Kokoro phonemes between slashes (`/kjˈub kəntɹˈOl/`).
+     */
+    pronounce: z
+      .record(
+        z.string(),
+        z.string().refine((said) => said.trim().replace(/^\/(.*)\/$/s, '$1').trim() !== '', {
+          error: 'the pronunciation is empty; say what the voice should say instead, as words or as phonemes between slashes',
+        }),
+      )
+      // A key with a space could never match: narration is matched one word at a time.
+      .superRefine((pronounce, ctx) => {
+        for (const word of Object.keys(pronounce).filter((w) => /\s/.test(w))) {
+          ctx.addIssue({ code: 'custom', message: `the pronounced word ${JSON.stringify(word)} contains a space; keys are single words, as written in the narration` });
+        }
+      })
+      .default({}),
+  })
+  .strict();
+
 /** The project settings file, `etoki.yaml`, at the root of a user's project. */
 export const ProjectSettingsSchema = z
   .object({
@@ -38,11 +75,13 @@ export const ProjectSettingsSchema = z
     plugins: z.array(z.string().min(1)).default([]),
     theme: ThemeSchema.default(ThemeSchema.parse({})),
     output: OutputSchema.default(OutputSchema.parse({})),
+    voice: VoiceSchema.optional(),
   })
   .strict();
 
 export type ProjectSettings = z.infer<typeof ProjectSettingsSchema>;
 export type Theme = z.infer<typeof ThemeSchema>;
 export type OutputSettings = z.infer<typeof OutputSchema>;
+export type VoiceSettings = z.infer<typeof VoiceSchema>;
 
 export const SETTINGS_FILE = 'etoki.yaml';

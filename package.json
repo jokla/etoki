@@ -13,11 +13,15 @@
     "etoki": "node scripts/build.mjs && node dist/etoki.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "spike:svg-video": "esbuild spike/svg-video/run.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=out/spike/run.mjs && node out/spike/run.mjs"
+    "spike:svg-video": "esbuild spike/svg-video/run.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=out/spike/run.mjs && node out/spike/run.mjs",
+    "spike:voice-engine": "esbuild spike/voice-engine/run.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=out/spike/voice-run.mjs && node out/spike/voice-run.mjs"
   },
   "dependencies": {
     "@dagrejs/dagre": "^3.1.4",
     "@fontsource/inter": "^5.2.0",
+    "@huggingface/transformers": "4.3.2",
+    "@mediabunny/aac-encoder": "1.66.5",
+    "@met4citizen/headtts": "1.4.0",
     "esbuild": "^0.28.2",
     "mediabunny": "^1.0.0",
     "playwright": "^1.55.0",

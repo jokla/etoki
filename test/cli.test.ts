@@ -174,6 +174,7 @@ describe('etoki render: Chapter clips, posters and timeline.json', () => {
   it('writes timeline.json matching the compiled timeline', () => {
     const written = JSON.parse(readFileSync(join(first, 'timeline.json'), 'utf8'));
     expect(written).toEqual(JSON.parse(JSON.stringify(loadProject(twoChapters).timeline)));
+    expect(written.timing).toEqual({ kind: 'reading-speed', wordsPerMinute: expect.any(Number) });
   });
 
   it('writes byte-identical clips, posters and timeline.json on a second render', () => {
@@ -380,6 +381,19 @@ describe('what the Director reads before writing a Script', () => {
     expect(text).toContain('"label"'); // the gauges/meter Model type schema
     expect(text).toContain('# Gauges'); // the Plugin's DIRECTOR.md, verbatim
     expect(text).toContain(join('plugins', 'gauges', 'DIRECTOR.md'));
+  });
+
+  it('etoki notes has a voice section: pronunciations, speech sets Beat length, and the Director cannot hear it', () => {
+    const text = etoki('notes', oneBeat).stdout;
+    const voice = text.slice(text.indexOf('## Voice'));
+    expect(text).toContain('## Voice');
+    expect(voice).toMatch(/pronounce/);
+    expect(voice).toMatch(/etoki\.yaml/);
+    expect(voice).toMatch(/Beat length|length of a Beat|sets the length/i);
+    expect(voice).toMatch(/timeline\.json/);
+    expect(voice).toMatch(/etoki check/);
+    expect(voice).toMatch(/cannot hear/i);
+    expect(voice).toMatch(/ask the author to listen/i);
   });
 
   it('etoki notes also takes a Script and finds its project', () => {

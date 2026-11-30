@@ -47,7 +47,7 @@ Source material ──> Director (AI skill) ──> Script + Models
 - **Layout**: Etoki's own scene model, laid out automatically (dagre, plus lane layouts for pipelines and timelines). Excalidraw and draw.io are export targets only. See [ADR 0001](docs/adr/0001-own-scene-model-excalidraw-export-only.md).
 - **Rendering**: in the browser; frames encoded in the page with Mediabunny. Playwright runs the same page headless for the CLI. No GSAP, no HyperFrames in the core.
 - **Runtime**: TypeScript only. Python tools (ManimCE, data crunching) are optional generators whose output Etoki imports. See [ADR 0003](docs/adr/0003-typescript-single-runtime.md).
-- **Voice**: local only (Kokoro), never a cloud service. Engine chosen by a spike: HeadTTS on Kokoro ONNX in the browser vs Python `kokoro`, compared on word-timing accuracy and licence.
+- **Voice**: local only (Kokoro), never a cloud service. The [voice-engine spike](docs/research/voice-engine-spike.md) compared HeadTTS on Kokoro ONNX in the browser with Python `kokoro` on word-timing accuracy and licence, and chose HeadTTS in the render Chromium. See [ADR 0005](docs/adr/0005-headtts-voice-in-the-render-browser.md).
 
 ## What Etoki ships
 
@@ -75,8 +75,8 @@ It can live in a docs repo or its own repo. Etoki doesn't assume MkDocs, Docusau
 
 ## Milestones
 
-1. **Month one: a frame-scheduling explainer, captioned, no voice.** Rebuild the reference pipeline-and-scheduler animation with **generic, made-up names**: a camera source, a frame router with a scheduler, three AI models at different rates on one GPU, a compositor and a display sink. Show the end-to-end latency and an animated 100 ms schedule cycle. It is built from a Pipeline Model in an example Plugin with a small deterministic scheduler simulator, so adding a service or changing a rate re-renders everything. Deliver it as a video, Chapter clips, a Presentation, and SVG plus `.excalidraw` Snapshots, drafted by the Director from a short prompt plus the config.
-2. **Voice:** run the voice-engine spike, then add narration; word timings replace the reading-speed estimate and Cues follow.
+1. **Month one: a frame-scheduling explainer, captioned.** Rebuild the reference pipeline-and-scheduler animation with **generic, made-up names**: a camera source, a frame router with a scheduler, three AI models at different rates on one GPU, a compositor and a display sink. Show the end-to-end latency and an animated 100 ms schedule cycle. It is built from a Pipeline Model in an example Plugin with a small deterministic scheduler simulator, so adding a service or changing a rate re-renders everything. Deliver it as a video, Chapter clips, a Presentation, and SVG plus `.excalidraw` Snapshots, drafted by the Director from a short prompt plus the config.
+2. **Voice:** done after the voice-engine spike. The frame-scheduling example is narrated with the local Kokoro voice (`voice` in `etoki.yaml`): speech sets Beat length, word timings replace the reading-speed estimate, Cues follow, and the video, Chapter clips and Presentation carry the audio. The voice cache in `.etoki/` is git-ignored; committing it is optional.
 3. **Two more explainers on different topics:** an AI processing pipeline, and a ticket workflow (states and transitions).
 4. **Extract and polish:** move what the three have in common into the core, finish the Editor, write the docs, publish.
 
@@ -90,5 +90,5 @@ It can live in a docs repo or its own repo. Etoki doesn't assume MkDocs, Docusau
 ## Risks
 
 - ~~Rasterising SVG into video frames deterministically~~: resolved by the [spike](docs/research/svg-video-spike.md); exports come from a pinned headless Chromium, about 4× faster than real time at 1080p.
-- Accuracy of local word timings (voice spike).
+- ~~Accuracy of local word timings~~: resolved by the [voice spike](docs/research/voice-engine-spike.md); HeadTTS starts 82% of words within 2 frames of the audio as reported, and both engines manage more than 90% once their constant offset is removed.
 - Designing the Script format before making real videos: let the month-one video shape it.

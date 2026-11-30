@@ -1,0 +1,21 @@
+etoki: 1
+title: Voiced Commands
+stage:
+  - id: note
+    component: callout
+    params:
+      text: Frames arrive sixty times a second.
+# Read this fast, the first Beat is too short for its Cue; only the voice's timings make it fit.
+timing:
+  wordsPerMinute: 300
+  hold: 0.5s
+chapters:
+  - id: intro
+    beats:
+      - id: build
+        say: A {note appear +2.5s} callout appears on cue, then it stays.
+        snapshot: true
+  - id: outro
+    beats:
+      - id: rest
+        say: And the note stays on the stage.

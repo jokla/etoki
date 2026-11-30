@@ -10,8 +10,8 @@ import type { TimedBeat, TimedCue, Timeline } from '../timing/compile.ts';
  * - settled: holding on the Beat's settled frame (the one the video and Snapshots show);
  *   `elapsed` counts on from the Beat's start, so autoplay knows when to move on
  *
- * A Beat settles as soon as its last animation ends, or, while captions are shown, once its
- * narration has also ended (see `playLength`). The hold after the narration is skipped.
+ * A Beat settles as soon as its last animation ends, or, while captions are shown or the voice
+ * is on, once its narration has also ended (see `playLength`). The hold after the narration is skipped.
  */
 export type Phase = 'ready' | 'playing' | 'settled';
 
@@ -83,16 +83,18 @@ export interface Pacing {
   ends: AnimationEnds;
   /** Whether captions are shown: their karaoke highlight keeps the Beat playing to the end of its narration. */
   captions: boolean;
+  /** Whether the voice is on: a Beat keeps playing until its narration has been spoken. */
+  voice?: boolean;
 }
 
 /**
  * Seconds a Beat plays before it settles: until its last animation ends (at once if it has
- * none) and, with captions shown, until its narration ends too. Never past the Beat's end;
+ * none) and, with captions shown or the voice on, until its narration ends too. Never past the Beat's end;
  * the hold after the narration is skipped.
  */
-export function playLength(timeline: Timeline, position: Position, { ends, captions }: Pacing): number {
+export function playLength(timeline: Timeline, position: Position, { ends, captions, voice = false }: Pacing): number {
   const beat = beatsOf(timeline)[position.beat]!;
-  const until = Math.max(ends.get(beat.id) ?? beat.start, captions ? beat.narrationEnd : beat.start);
+  const until = Math.max(ends.get(beat.id) ?? beat.start, captions || voice ? beat.narrationEnd : beat.start);
   return Math.min(until, beat.end) - beat.start;
 }
 

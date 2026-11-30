@@ -63,6 +63,8 @@ Run `etoki check scripts/<name>.yaml`. Each problem names its file, field and fi
 
 Done when it prints `No problems found`.
 
+If `etoki.yaml` has a `voice` section, the project is voiced: speech sets the length of every Beat, so check again after each narration edit, and read the Beat lengths it prints. See the Voice section of `etoki notes`.
+
 ## 6. Look at every Beat yourself
 
 Run `etoki snapshot scripts/<name>.yaml --every-beat`, then open every PNG in `out/<name>/snapshots/` (one per Beat, named after its Snapshot or the Beat id) with your image-reading tool. For each, check against the outline:
@@ -79,6 +81,8 @@ Done when every Beat's PNG passes all four checks.
 ## 7. Review with the author
 
 Tell the author which files you wrote and which outputs exist, with their paths: the Script, the Models, and the Snapshot PNGs. Suggest `etoki preview scripts/<name>.yaml` to step through it live and `etoki render scripts/<name>.yaml` for the video, Chapter clips, Presentation and subtitles in `out/<name>/` (`--only presentation,vtt` writes just those; the names are video, clips, presentation, snapshots, vtt, timeline).
+
+In a voiced project you cannot hear the voice. Ask the author to listen to the narrated video and to name every word said wrongly and every Cue that lands early or late. Fix words in `voice.pronounce` in `etoki.yaml` (propose the change, as you do for any change to `etoki.yaml`) and Cues in the Script.
 
 The author asks for changes in plain words ("make the database light up later", "add a Beat about retries"). Map each request to the Script or Model lines that cause it:
 

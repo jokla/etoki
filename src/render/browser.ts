@@ -3,14 +3,16 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { chromium, type Browser, type Page } from 'playwright';
 import type { Scene } from '../frame/scene.ts';
-import type { StillsRequest, StillsResult, VideoRequest, VideoResult } from './page.ts';
+import type { StillsRequest, StillsResult, VideoRequest, VideoResult, VoiceClipsResult, VoiceTrackRequest } from './page.ts';
 
 /** One open render page in Etoki's pinned headless Chromium. Reuse it for every output of a render. */
 export interface RenderSession {
-  /** Encode [from, to) seconds of the Scene as an MP4. */
-  video(scene: Scene, range: { from: number; to: number; captions: boolean }): Promise<{ bytes: Uint8Array; frames: number; renderMs: number }>;
+  /** Encode [from, to) seconds of the Scene as an MP4, with a voice track when `voice` is given. */
+  video(scene: Scene, range: { from: number; to: number; captions: boolean; voice?: VoiceTrackRequest }): Promise<{ bytes: Uint8Array; frames: number; renderMs: number }>;
   /** The frames at `times` as SVG (fonts embedded, no external references) and PNG. */
   stills(scene: Scene, times: number[], options?: { captions?: boolean }): Promise<{ svg: string; png: Uint8Array }[]>;
+  /** Each Beat's speech as its own Opus-in-WebM clip, in the order given, for the Presentation. */
+  voiceClips(voice: VoiceTrackRequest): Promise<Uint8Array[]>;
   close(): Promise<void>;
 }
 
@@ -30,10 +32,14 @@ export async function openRenderSession(fontFaceCss: string, pageScript = readFi
   let browser: Browser | undefined;
   try {
     browser = await chromium.launch();
-    const page: Page = await browser.newPage();
+    const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const context = await browser.newContext();
+    // Everything a render needs is in the page; nothing is fetched from elsewhere (workers included).
+    await context.route('**/*', (route) => (route.request().url().startsWith(`${origin}/`) ? route.continue() : route.abort('blockedbyclient')));
+    const page: Page = await context.newPage();
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
-    await page.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`);
+    await page.goto(`${origin}/`);
     await page.waitForFunction(() => typeof window.etoki?.renderStills === 'function').catch(() => {
       throw new Error(`the render page did not start${errors.length > 0 ? `: ${errors.join('; ')}` : ''}`);
     });
@@ -48,6 +54,10 @@ export async function openRenderSession(fontFaceCss: string, pageScript = readFi
         const request: StillsRequest = { scene, times, captions: options.captions ?? false, fontFaceCss };
         const result: StillsResult = await page.evaluate((r) => window.etoki.renderStills(r), request);
         return result.stills.map((s) => ({ svg: s.svg, png: Buffer.from(s.png, 'base64') }));
+      },
+      async voiceClips(voice) {
+        const result: VoiceClipsResult = await page.evaluate((r) => window.etoki.encodeVoiceClips(r), voice);
+        return result.clips.map((c) => Buffer.from(c, 'base64'));
       },
       async close() {
         await opened.close();

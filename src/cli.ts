@@ -6,16 +6,17 @@
 import { readFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import { parseArgs } from 'node:util';
-import { loadProject } from './project/load.ts';
 import { directorNotes } from './project/notes.ts';
 import { ProjectError } from './project/problems.ts';
 import { scriptJsonSchema } from './script/schema.ts';
 import { startPreview } from './preview/server.ts';
 import { parseOutputs, renderProject, renderSnapshots } from './render/render.ts';
+import { VoiceModelError } from './voice/model.ts';
+import { loadVoicedProject, localVoice, spokeLine } from './voice/project.ts';
 
 const USAGE = `Usage:
   etoki check <script.yaml>
-  etoki render <script.yaml> [--out <folder>] [--no-captions] [--only <outputs>]
+  etoki render <script.yaml> [--out <folder>] [--no-captions] [--no-voice] [--only <outputs>]
   etoki snapshot <script.yaml> [name...] [--every-beat] [--out <folder>]
   etoki preview <script.yaml> [--port <number>]
   etoki schema
@@ -27,7 +28,24 @@ Commands:
   snapshot Export only the Snapshots (SVG, PNG and Excalidraw), all or the named ones; --every-beat adds the settled frame of every Beat, named after the Beat.
   preview  Serve the Presentation at http://127.0.0.1:<port>/ and reload it when the Script, a Model or a Plugin is saved; problems are shown in the page and here.
   schema   Print the JSON Schema of a Script.
-  notes    Print what a project offers a Script author: Cue actions, Components and their params, Model types and every Plugin's Director notes.`;
+  notes    Print what a project offers a Script author: Cue actions, Components and their params, Model types and every Plugin's Director notes.
+
+Voice (when etoki.yaml has a voice section):
+  check, render, snapshot and preview speak the narration first and use the voice's timings; check then lists each Beat's length.
+  render --no-voice leaves the voice out of the video, clips and Presentation, but still prepares it (and may download the model): the voice's timings set the timeline.
+  Speech is cached per Beat in <project>/.etoki/voice/. The Kokoro model is downloaded once (about 330 MB) into ~/.cache/etoki/voice/.
+  ETOKI_VOICE_MODEL=<folder> uses the model files in that folder instead and never downloads (for offline machines).`;
+
+/**
+ * Load a project; when it is voiced, prepare the voice first (speaking only what the cache
+ * lacks) and say how many Beats were spoken. Download notices go to stderr.
+ */
+async function loadWithVoice(scriptPath: string) {
+  const started = performance.now();
+  const loaded = await loadVoicedProject(scriptPath, localVoice((line) => console.error(line)));
+  if (loaded.voice !== undefined) console.log(spokeLine(loaded.voice, performance.now() - started));
+  return loaded;
+}
 
 async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;
@@ -40,8 +58,17 @@ async function main(argv: string[]): Promise<number> {
       console.error(`etoki check needs exactly one Script file.\n\n${USAGE}`);
       return 1;
     }
-    const project = loadProject(rest[0]!);
+    const { project, voice } = await loadWithVoice(rest[0]!);
     console.log(`No problems found in "${project.script.title}" (${project.timeline.chapters.length} Chapters, ${project.timeline.duration.toFixed(2)} s).`);
+    // With a voice, speech sets each Beat's length: listed so the Director can reason about pacing.
+    if (voice !== undefined) {
+      console.log(`Beat lengths, spoken with ${voice.settings.name}:`);
+      for (const chapter of project.timeline.chapters) {
+        for (const beat of chapter.beats) {
+          console.log(`  ${chapter.id} / ${beat.id}: ${(beat.end - beat.start).toFixed(2)} s (spoken ${(beat.narrationEnd - beat.start).toFixed(2)} s)`);
+        }
+      }
+    }
     return 0;
   }
   if (command === 'schema') {
@@ -81,7 +108,7 @@ async function main(argv: string[]): Promise<number> {
     args: rest,
     allowPositionals: true,
     allowNegative: true,
-    options: { out: { type: 'string' }, only: { type: 'string' }, captions: { type: 'boolean', default: true }, 'every-beat': { type: 'boolean', default: false } },
+    options: { out: { type: 'string' }, only: { type: 'string' }, captions: { type: 'boolean', default: true }, voice: { type: 'boolean', default: true }, 'every-beat': { type: 'boolean', default: false } },
   });
   if (command === 'snapshot') {
     if (positionals.length < 1) {
@@ -89,7 +116,7 @@ async function main(argv: string[]): Promise<number> {
       return 1;
     }
     const [scriptFile, ...names] = positionals;
-    const project = loadProject(scriptFile!);
+    const { project } = await loadWithVoice(scriptFile!);
     const report = await renderSnapshots(project, { ...(values.out !== undefined ? { outDir: values.out } : {}), names, everyBeat: values['every-beat'] });
     console.log(`Exported ${report.names.length} Snapshot${report.names.length === 1 ? '' : 's'} of "${project.script.title}" in ${(report.renderMs / 1000).toFixed(2)} s`);
     for (const file of report.files) {
@@ -105,8 +132,14 @@ async function main(argv: string[]): Promise<number> {
 
   // An unknown output name is reported before any work, so nothing is written.
   const only = values.only === undefined ? undefined : parseOutputs(values.only);
-  const project = loadProject(positionals[0]!);
-  const report = await renderProject(project, { ...(values.out !== undefined ? { outDir: values.out } : {}), captions: values.captions, ...(only !== undefined ? { only } : {}) });
+  const { project, voice } = await loadWithVoice(positionals[0]!);
+  const report = await renderProject(project, {
+    ...(values.out !== undefined ? { outDir: values.out } : {}),
+    captions: values.captions,
+    voiceTrack: values.voice,
+    ...(only !== undefined ? { only } : {}),
+    ...(voice !== undefined ? { voice } : {}),
+  });
   const { width, height, fps } = project.settings.output;
   if (report.video !== undefined) {
     const speed = report.video.duration / (report.video.renderMs / 1000);
@@ -128,7 +161,7 @@ main(process.argv.slice(2)).then(
     process.exitCode = code;
   },
   (error: unknown) => {
-    if (error instanceof ProjectError) {
+    if (error instanceof ProjectError || error instanceof VoiceModelError) {
       console.error(error.message);
     } else if (error instanceof Error && error.name === 'TypeError' && 'code' in error && String(error.code).startsWith('ERR_PARSE_ARGS')) {
       console.error(`${error.message}\n\n${USAGE}`);

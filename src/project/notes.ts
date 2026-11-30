@@ -28,6 +28,8 @@ export function directorNotes(path: string): string {
   for (const plugin of plugins) for (const action of plugin.definition.actions ?? []) out.push(`${action} (Plugin ${plugin.name})`);
   out.push('', 'Which element supports which action depends on the Component; `etoki check` names the supported ones when a Cue uses another.', '');
 
+  out.push(...VOICE_NOTES);
+
   out.push('## Components', '');
   for (const c of components) out.push(...component(c, owner.get(c.type)));
 
@@ -45,6 +47,19 @@ export function directorNotes(path: string): string {
   }
   return out.join('\n');
 }
+
+/** What the Director needs to know about the narration voice; the same for every project. */
+const VOICE_NOTES = [
+  '## Voice',
+  '',
+  'A project with a `voice` section in `etoki.yaml` is voiced: every Beat is spoken locally, and `render`, `check`, `snapshot` and `preview` use the voice. A project without it is silent, and nothing below applies.',
+  '',
+  '- Speech sets the length of a Beat. A Beat lasts its speech plus its hold, and `timing.wordsPerMinute` is ignored. Read the Beat lengths from `etoki check` or the word times from `timeline.json`, not from a guess.',
+  '- After every edit to a narration, run `etoki check`. Speech runs longer or shorter than the reading-speed estimate, so a Cue can fall after its Beat ends. Shorten the narration or move the Cue.',
+  '- The voice can say a word wrongly, such as an abbreviation. You write pronunciations in `etoki.yaml`, under `voice.pronounce`, mapping the word as written to what the voice says: plain words (`GPU: gee pee you`) or Kokoro phonemes between slashes. The caption keeps the written word. Never change the narration to fix a pronunciation.',
+  '- You cannot hear the voice. Before you call a voiced explainer done, ask the author to listen to the narrated video. Ask them to name every word said wrongly and every Cue that lands early or late, then fix those in `etoki.yaml` or the Script.',
+  '',
+];
 
 /** What a core Component's params schema cannot say on its own. */
 const CORE_DETAILS: Record<string, () => string[]> = {

@@ -6,7 +6,14 @@
  * body, which tests and the preview read.
  *
  * Keys: Right / Space / PageDown next; Left / PageUp back; Home first Beat; N notes;
- * C captions; M Beat outline; A autoplay (steps on by itself at the video's pace).
+ * C captions; M Beat outline; A autoplay (steps on by itself at the video's pace);
+ * V voice, in a voiced project (off by default).
+ *
+ * The voice: each narrated Beat's speech has an `<audio data-etoki-beat>` element. While the
+ * voice is on, a Beat plays its speech from the start whenever it starts playing, and any
+ * step away (Next to its settled frame, another Beat, Back, Home) stops it. While it speaks,
+ * the Beat's clock follows the audio, so the Beat settles, and autoplay moves on, only once
+ * the narration has ended. `data-etoki-voice` on the body says whether the voice is on.
  */
 import { animationEnds, frameRenderer } from '../frame/frame.ts';
 import type { Scene } from '../frame/scene.ts';
@@ -14,6 +21,8 @@ import { autoplay, back, current, currentCue, holdLeft, jumpToBeat, jumpToChapte
 
 export interface PresentationData {
   scene: Scene;
+  /** Each narrated Beat's speech, by Beat id: Opus in WebM, base64-encoded. Absent when unvoiced. */
+  voice?: Record<string, string>;
 }
 
 const data = JSON.parse(document.getElementById('etoki-data')!.textContent!) as PresentationData;
@@ -31,7 +40,8 @@ const status = document.getElementById('status')!;
 let position: Position = start();
 let captions = true;
 let autoplaying = false;
-const pacing = (): Pacing => ({ ends, captions });
+let voiceOn = false;
+const pacing = (): Pacing => ({ ends, captions, voice: voiceOn });
 let lastTick: number | undefined;
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = ''): HTMLElementTagNameMap[K] {
@@ -43,8 +53,7 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: strin
 
 function onClick(el: HTMLElement, action: () => Position): void {
   el.addEventListener('click', () => {
-    position = action();
-    draw();
+    step(action());
     el.blur();
   });
 }
@@ -64,7 +73,30 @@ autoplayButton.addEventListener('click', () => {
   toggleAutoplay();
   autoplayButton.blur();
 });
-outline.append(autoplayButton);
+const toggles = element('div', 'toggles');
+toggles.append(autoplayButton);
+outline.append(toggles);
+
+// The voice: one audio element per narrated Beat, made from the embedded speech.
+const voices = new Map<string, HTMLAudioElement>();
+for (const [beatId, base64] of Object.entries(data.voice ?? {})) {
+  const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  const audio = document.createElement('audio');
+  audio.preload = 'auto';
+  audio.dataset.etokiBeat = beatId;
+  audio.src = URL.createObjectURL(new Blob([bytes], { type: 'audio/webm' }));
+  voices.set(beatId, audio);
+  document.body.append(audio);
+}
+const voiced = voices.size > 0;
+const voiceButton = element('button', 'autoplay');
+voiceButton.id = 'voice';
+voiceButton.title = 'Voice (V)';
+voiceButton.addEventListener('click', () => {
+  toggleVoice();
+  voiceButton.blur();
+});
+if (voiced) toggles.append(voiceButton);
 
 const chapterHeads: HTMLButtonElement[] = [];
 const rows: Row[] = [];
@@ -113,6 +145,9 @@ function drawOutline(): void {
   document.body.dataset.etokiAutoplay = String(autoplaying);
   autoplayButton.textContent = autoplaying ? '❚❚ Autoplay on' : '▶ Autoplay off';
   autoplayButton.setAttribute('aria-pressed', String(autoplaying));
+  document.body.dataset.etokiVoice = String(voiceOn);
+  voiceButton.textContent = voiceOn ? '🔊 Voice on' : '🔇 Voice off';
+  voiceButton.setAttribute('aria-pressed', String(voiceOn));
   document.body.dataset.etokiStep = p.step;
   for (const head of chapterHeads) head.classList.toggle('current', head.dataset.etokiChapter === chapterId);
   rows.forEach((r, i) => {
@@ -133,6 +168,47 @@ function drawOutline(): void {
   }
 }
 
+/** The Beat speech that is playing (or about to), if any. */
+let speaking: HTMLAudioElement | undefined;
+
+function stopVoice(): void {
+  speaking?.pause();
+  speaking = undefined;
+}
+
+/**
+ * Keep the audio in step with the position: start the current Beat's speech from its start
+ * when the Beat starts playing, and stop it on any step away. A Beat that settles by itself
+ * has finished its narration, so its speech is left to end.
+ */
+function followVoice(before: Position, natural: boolean): void {
+  const audio = voiceOn ? voices.get(beats[position.beat]!.id) : undefined;
+  const started = position.phase === 'playing' && (before.phase !== 'playing' || before.beat !== position.beat);
+  if (audio === undefined || position.beat !== before.beat || (!natural && position.phase !== 'playing') || started) stopVoice();
+  if (audio !== undefined && started) {
+    speaking = audio;
+    audio.currentTime = position.elapsed;
+    audio.play().catch(() => {
+      if (speaking === audio) speaking = undefined;
+    });
+  }
+}
+
+/** Seconds the clock moves on: the audio's own time while the Beat is being spoken, so the two never drift. */
+function clockStep(seconds: number): number {
+  const audio = speaking;
+  if (audio === undefined || audio.paused || audio.ended || position.phase !== 'playing') return seconds;
+  return Math.max(0, audio.currentTime - position.elapsed);
+}
+
+/** Apply a step by the presenter (a key or a click), then redraw. */
+function step(to: Position): void {
+  const before = position;
+  position = to;
+  followVoice(before, false);
+  draw();
+}
+
 function draw(): void {
   const view = current(timeline, position, scene.output.fps);
   stage.innerHTML = frame(view.time, { captions });
@@ -150,10 +226,11 @@ function draw(): void {
 }
 
 function frameLoop(now: number): void {
-  const seconds = lastTick === undefined ? 0 : Math.min((now - lastTick) / 1000, 0.25);
+  const seconds = clockStep(lastTick === undefined ? 0 : Math.min((now - lastTick) / 1000, 0.25));
   const before = position;
   if (autoplaying) position = autoplay(timeline, position, seconds, pacing());
   else if (position.phase === 'playing') position = tick(timeline, position, seconds, pacing());
+  if (position !== before) followVoice(before, true);
   // A new frame while playing or on a change of Beat or phase; a held frame only counts down.
   if (position.phase === 'playing' || position.phase !== before.phase || position.beat !== before.beat) draw();
   else if (position !== before) drawOutline();
@@ -163,6 +240,15 @@ function frameLoop(now: number): void {
 
 const toggle = (id: string) => document.body.classList.toggle(id);
 
+/** The V key and the outline's button both turn the voice on or off; turned on, a playing Beat speaks from where it is. */
+function toggleVoice(): void {
+  if (!voiced) return;
+  voiceOn = !voiceOn;
+  stopVoice();
+  if (voiceOn && position.phase === 'playing') followVoice({ ...position, phase: 'ready' }, false);
+  draw();
+}
+
 /** The A key and the outline's button both turn autoplay on or off. */
 function toggleAutoplay(): void {
   autoplaying = !autoplaying;
@@ -171,6 +257,7 @@ function toggleAutoplay(): void {
 
 document.addEventListener('keydown', (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
+  const before = position;
   switch (event.key) {
     case 'ArrowRight':
     case 'PageDown':
@@ -201,11 +288,18 @@ document.addEventListener('keydown', (event) => {
       toggleAutoplay();
       event.preventDefault();
       return;
+    case 'v':
+    case 'V':
+      toggleVoice();
+      event.preventDefault();
+      return;
     default:
       return;
   }
   event.preventDefault();
-  draw();
+  const to = position;
+  position = before;
+  step(to);
 });
 
 draw();

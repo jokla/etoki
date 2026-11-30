@@ -9,6 +9,10 @@ import { projectFontFaceCss } from './fonts.ts';
 import { chapterClips } from './chapters.ts';
 import { ProjectError } from '../project/problems.ts';
 import { openRenderSession, type RenderSession } from './browser.ts';
+import type { VoiceTrackRequest } from './page.ts';
+import type { Timeline } from '../timing/compile.ts';
+import { VOICE_SAMPLE_RATE } from '../voice/engine.ts';
+import type { PreparedVoice } from '../voice/prepare.ts';
 
 /** The outputs `etoki render` can write, in the order it writes them. */
 export const OUTPUTS = ['video', 'clips', 'presentation', 'snapshots', 'vtt', 'timeline'] as const;
@@ -32,6 +36,10 @@ export interface RenderOptions {
   captions?: boolean;
   /** Which outputs to write (default all of OUTPUTS). */
   only?: readonly Output[];
+  /** The prepared voice of a voiced project: the video and every Chapter clip get their slice of its voice track. */
+  voice?: PreparedVoice;
+  /** Lay the voice track (default true); false keeps the voiced timing but leaves every audio track, and the Presentation's voice, out. */
+  voiceTrack?: boolean;
 }
 
 export interface RenderReport {
@@ -110,13 +118,17 @@ export async function renderProject(project: Project, options: RenderOptions = {
     files.push(file);
   };
 
+  // One voice track request, so a clip's audio is a slice of the same track as the full video's.
+  const voice = options.voice !== undefined && options.voiceTrack !== false ? voiceTrack(project.timeline, options.voice) : undefined;
   let video: RenderReport['video'];
   let renderMs = 0;
   // The browser is started only for outputs drawn in it.
-  const session = wanted.has('video') || wanted.has('clips') || wanted.has('snapshots') ? await openRenderSession(projectFontFaceCss(project)) : undefined;
+  const spoken = options.voiceTrack !== false ? options.voice : undefined;
+  const voicedPresentation = wanted.has('presentation') && spoken !== undefined;
+  const session = wanted.has('video') || wanted.has('clips') || wanted.has('snapshots') || voicedPresentation ? await openRenderSession(projectFontFaceCss(project)) : undefined;
   try {
     if (session !== undefined && wanted.has('video')) {
-      const full = await session.video(project.scene, { from: 0, to: project.timeline.duration, captions });
+      const full = await session.video(project.scene, { from: 0, to: project.timeline.duration, captions, ...(voice !== undefined ? { voice } : {}) });
       write(`${project.scriptName}.mp4`, full.bytes);
       video = { frames: full.frames, duration: full.frames / project.settings.output.fps, renderMs: full.renderMs };
       renderMs += full.renderMs;
@@ -124,12 +136,13 @@ export async function renderProject(project: Project, options: RenderOptions = {
     if (wanted.has('vtt')) write(`${project.scriptName}.vtt`, toVtt(project.timeline));
     if (wanted.has('presentation')) {
       const pageScript = readFileSync(new URL('./presentation.js', import.meta.url), 'utf8');
-      write(`${project.scriptName}.html`, buildPresentation({ scene: project.scene, pageScript, fontFaceCss: projectFontFaceCss(project) }));
+      const voice = session !== undefined && spoken !== undefined ? await presentationVoice(session, project.timeline, spoken) : undefined;
+      write(`${project.scriptName}.html`, buildPresentation({ scene: project.scene, pageScript, fontFaceCss: projectFontFaceCss(project), ...(voice !== undefined ? { voice } : {}) }));
     }
     if (session !== undefined && wanted.has('clips')) {
       // Each Chapter clip is rendered on its own (own keyframe, own settled last frame), not cut from the full video.
       for (const chapter of chapterClips(project.timeline, project.settings.output.fps)) {
-        const clip = await session.video(project.scene, { from: chapter.from, to: chapter.to, captions });
+        const clip = await session.video(project.scene, { from: chapter.from, to: chapter.to, captions, ...(voice !== undefined ? { voice } : {}) });
         write(`${chapter.name}.mp4`, clip.bytes);
         renderMs += clip.renderMs;
         write(`${chapter.name}.png`, (await session.stills(project.scene, [chapter.poster], { captions }))[0]!.png);
@@ -145,4 +158,25 @@ export async function renderProject(project: Project, options: RenderOptions = {
   } finally {
     await session?.close();
   }
+}
+
+/** Every spoken Beat's speech placed at the Beat's time, for the render page to lay on one track. */
+function voiceTrack(timeline: Timeline, voice: PreparedVoice): VoiceTrackRequest {
+  const beats = timeline.chapters.flatMap((c) => c.beats).flatMap((beat) => {
+    const speech = voice.beats.get(beat.id);
+    if (speech === undefined) return [];
+    const bytes = Buffer.from(speech.pcm.buffer, speech.pcm.byteOffset, speech.pcm.byteLength);
+    return [{ start: beat.start, end: beat.end, pcm: bytes.toString('base64') }];
+  });
+  return { sampleRate: VOICE_SAMPLE_RATE, beats };
+}
+
+/**
+ * The Presentation's voice: each narrated Beat's speech encoded as Opus in WebM in the render
+ * browser, by Beat id, for `buildPresentation`. Silent Beats have none.
+ */
+export async function presentationVoice(session: RenderSession, timeline: Timeline, voice: PreparedVoice): Promise<Map<string, Uint8Array>> {
+  const ids = timeline.chapters.flatMap((c) => c.beats).filter((b) => voice.beats.has(b.id)).map((b) => b.id);
+  const clips = await session.voiceClips(voiceTrack(timeline, voice));
+  return new Map(ids.map((id, i) => [id, clips[i]!]));
 }
