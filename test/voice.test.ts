@@ -169,6 +169,46 @@ describe('the speech cache', () => {
   });
 });
 
+describe('checking a voiced project', () => {
+  const work = mkdtempSync(join(tmpdir(), 'etoki-voice-check-'));
+  afterAll(() => rmSync(work, { recursive: true, force: true }));
+
+  it('reports a Cue that fits the reading-speed estimate but falls outside the voiced Beat, naming the Cue', async () => {
+    const root = join(work, 'slow-reading');
+    mkdirSync(join(root, 'scripts'), { recursive: true });
+    const script = join(root, 'scripts/s.yaml');
+    writeFileSync(
+      script,
+      [
+        'etoki: 1',
+        'title: Slow Reading',
+        'stage:',
+        '  - id: note',
+        '    component: callout',
+        '    params:',
+        '      text: A note.',
+        'timing:',
+        '  wordsPerMinute: 60',
+        '  hold: 1s',
+        'chapters:',
+        '  - id: intro',
+        '    beats:',
+        '      - id: hello',
+        '        say: A {note appear +3s} callout appears on cue.',
+        '',
+      ].join('\n'),
+    );
+    // Read at 60 words a minute, the Beat lasts over 5 s: the Cue fits.
+    writeFileSync(join(root, 'etoki.yaml'), 'etoki: 1\n');
+    expect(loadProject(script).timeline.chapters[0]!.beats[0]!.cues).toHaveLength(1);
+    // The fake voice says the five words in 2.5 s, so the Beat lasts 3.5 s and the Cue (3.6 s) falls outside.
+    writeFileSync(join(root, 'etoki.yaml'), 'etoki: 1\nvoice: {}\n');
+    const loading = loadVoicedProject(script, { openEngine: async () => fakeVoiceEngine() });
+    await expect(loading).rejects.toThrow(ProjectError);
+    await expect(loading).rejects.toThrow(/Cue \{note appear \+3s\} would fire at 3\.60s, outside the Beat \(0–3\.50s\)/);
+  });
+});
+
 describe('a project without a voice', () => {
   it('records the reading speed as the timing source', () => {
     const oneBeat = join(import.meta.dirname, 'fixtures/one-beat/scripts/one-beat.yaml');

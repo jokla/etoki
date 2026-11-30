@@ -57,3 +57,8 @@ export function localVoice(log: (line: string) => void): VoicedLoadOptions {
 export function localVoiceEngine(log: (line: string) => void): VoicedLoadOptions['openEngine'] {
   return async (settings) => openHeadTtsEngine({ modelDir: await ensureVoiceModel(settings.name, { log }), voice: settings.name });
 }
+
+/** How a prepared voice is reported: `Spoke N Beats with <voice>, M from the cache, in X s`. */
+export function spokeLine(voice: PreparedVoice, ms: number): string {
+  return `Spoke ${voice.spoken} Beat${voice.spoken === 1 ? '' : 's'} with ${voice.settings.name}, ${voice.cached} from the cache, in ${(ms / 1000).toFixed(2)} s`;
+}
