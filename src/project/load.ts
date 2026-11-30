@@ -250,6 +250,25 @@ export function loadProjectPlugins(path: string): { root: string; plugins: Loade
   return { root, plugins };
 }
 
+/**
+ * The settings and Script of the project holding `scriptPath`, read without the rest of
+ * the checks, so the voice can be prepared before loading. Undefined when either is
+ * invalid: loadProject then reports every problem.
+ */
+export function readSettingsAndScript(scriptPath: string): { root: string; settings: ProjectSettings; script: Script } | undefined {
+  const absScript = resolve(scriptPath);
+  const root = findRoot(dirname(absScript));
+  if (root === undefined || !existsSync(absScript)) return undefined;
+  const settings = parseFile(join(root, SETTINGS_FILE), ProjectSettingsSchema, SETTINGS_FILE, []);
+  if (settings === undefined) return undefined;
+  try {
+    return { root, settings, script: loadScript(readFileSync(absScript, 'utf8')) };
+  } catch (error) {
+    if (error instanceof ScriptError) return undefined;
+    throw error;
+  }
+}
+
 function findRoot(from: string): string | undefined {
   let dir = from;
   for (;;) {

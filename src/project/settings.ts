@@ -30,6 +30,19 @@ export const OutputSchema = z
   })
   .strict();
 
+/**
+ * The narration voice. Present (even empty) makes the project voiced: every Beat is
+ * spoken locally and the voice's word timings replace the reading-speed estimate.
+ */
+export const VoiceSchema = z
+  .object({
+    /** A Kokoro voice id. */
+    name: z.string().min(1).default('af_heart'),
+    /** 1 is the voice's natural pace. */
+    speed: z.number().default(1),
+  })
+  .strict();
+
 /** The project settings file, `etoki.yaml`, at the root of a user's project. */
 export const ProjectSettingsSchema = z
   .object({
@@ -38,11 +51,13 @@ export const ProjectSettingsSchema = z
     plugins: z.array(z.string().min(1)).default([]),
     theme: ThemeSchema.default(ThemeSchema.parse({})),
     output: OutputSchema.default(OutputSchema.parse({})),
+    voice: VoiceSchema.optional(),
   })
   .strict();
 
 export type ProjectSettings = z.infer<typeof ProjectSettingsSchema>;
 export type Theme = z.infer<typeof ThemeSchema>;
 export type OutputSettings = z.infer<typeof OutputSchema>;
+export type VoiceSettings = z.infer<typeof VoiceSchema>;
 
 export const SETTINGS_FILE = 'etoki.yaml';

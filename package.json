@@ -19,6 +19,9 @@
   "dependencies": {
     "@dagrejs/dagre": "^3.1.4",
     "@fontsource/inter": "^5.2.0",
+    "@huggingface/transformers": "4.3.2",
+    "@mediabunny/aac-encoder": "1.66.5",
+    "@met4citizen/headtts": "1.4.0",
     "esbuild": "^0.28.2",
     "mediabunny": "^1.0.0",
     "playwright": "^1.55.0",
