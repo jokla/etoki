@@ -37,7 +37,7 @@ The proof is the frame-scheduling example, narrated end to end.
 12. As an explainer author, I want to render a silent version of a voiced project with a switch (`--no-voice`), with exactly the same timing, so that captioned-silent and narrated versions match frame for frame.
 13. As an explainer author, I want captions and voice to be independent switches, so that I can make a narrated video with or without captions.
 14. As a presenter, I want the Presentation to play each Beat's voice when I step to it, and to stop it when I step away, so that the Presentation can talk for me.
-15. As a presenter, I want the voice off by default in the Presentation and a key to toggle it, so that I can still talk over it live.
+15. As a presenter, I want the voice on by default in the Presentation and a key to toggle it, so that the Presentation tells the story by itself and I can still silence it to talk over it live.
 16. As a presenter, I want autoplay with the voice on to wait for each Beat's narration to finish, so that the Presentation plays like the video.
 17. As an explainer author, I want the `.vtt` and `timeline.json` to use the voice's timings, so that every output agrees.
 18. As an explainer author, I want two renders of a voiced project to give byte-identical files, so that CI and reviewers can still tell when a video really changed.
@@ -87,7 +87,7 @@ The proof is the frame-scheduling example, narrated end to end.
 - The pinned Chromium's WebCodecs encodes Opus but not AAC, and MP4 for PowerPoint needs AAC. The video and the Chapter clips therefore get an AAC-LC track (24 kHz mono, 64 kbps) through Mediabunny's AAC extension (`@mediabunny/aac-encoder`, a WASM build of FFmpeg's AAC encoder), with its worker served locally.
 - The renderer lays every Beat's PCM onto one 24 kHz track at the Beat's start time, in the page, before encoding. Speech running past its Beat's end is cut with a 10 ms fade; only trailing silence can be cut, because the Beat ends after the last word. A Chapter clip encodes the same track's slice for its own time range, so it starts and ends with its frames.
 - `etoki render --no-voice` leaves the audio track out and keeps the timing. Captions keep their own switch.
-- The Presentation embeds each narrated Beat's speech as Opus (encoded with WebCodecs in the render browser, in a WebM container) as data in the one HTML file. While the voice is on (key V; off by default; the setting is shown in the Beat outline), stepping to a Beat plays its audio from the Beat's start, and stepping away stops it. With the voice on, a Beat settles when its narration has ended, as it does with captions.
+- The Presentation embeds each narrated Beat's speech as Opus (encoded with WebCodecs in the render browser, in a WebM container) as data in the one HTML file. While the voice is on (key V; on by default; the setting is shown in the Beat outline), stepping to a Beat plays its audio from the Beat's start, and stepping away stops it. With the voice on, a Beat settles when its narration has ended, as it does with captions.
 - `timeline.json` records the timing source (`voice` with name, speed and engine, or `reading-speed`).
 
 ### Determinism

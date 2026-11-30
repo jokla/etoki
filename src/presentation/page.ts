@@ -7,7 +7,7 @@
  *
  * Keys: Right / Space / PageDown next; Left / PageUp back; Home first Beat; N notes;
  * C captions; M Beat outline; A autoplay (steps on by itself at the video's pace);
- * V voice, in a voiced project (off by default).
+ * V voice, in a voiced project (on by default).
  *
  * On a phone or tablet: tap the stage or swipe left for next, swipe right for back. On a small
  * screen a bar of Back, Next and Beat outline buttons sits by the stage; on a phone held
@@ -93,6 +93,8 @@ for (const [beatId, base64] of Object.entries(data.voice ?? {})) {
   document.body.append(audio);
 }
 const voiced = voices.size > 0;
+// A voiced Presentation speaks from the start; V or the outline's button silences it.
+voiceOn = voiced;
 const voiceButton = element('button', 'autoplay');
 voiceButton.id = 'voice';
 voiceButton.title = 'Voice (V)';

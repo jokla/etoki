@@ -108,16 +108,7 @@ describe.skipIf(!modelReady)('the Presentation of a voiced project', () => {
       // One clip per narrated Beat; the silent Beat has none.
       expect(await page.evaluate(() => [...document.querySelectorAll('audio')].map((a) => a.dataset.etokiBeat))).toEqual(['hello', 'bye']);
 
-      // The voice is off by default: the Beat plays silently.
-      expect(await page.evaluate(() => document.body.dataset.etokiVoice)).toBe('false');
-      expect(await page.locator('#voice').getAttribute('aria-pressed')).toBe('false');
-      await page.keyboard.press('ArrowRight');
-      await at('hello', 'playing');
-      expect((await audioOf(page, 'hello'))!.paused).toBe(true);
-      await page.keyboard.press('Home');
-
-      // V turns it on, and the Beat outline shows it.
-      await page.keyboard.press('v');
+      // The voice is on by default, and the Beat outline shows it.
       expect(await page.evaluate(() => document.body.dataset.etokiVoice)).toBe('true');
       expect(await page.locator('#voice').getAttribute('aria-pressed')).toBe('true');
       await page.keyboard.press('ArrowRight');
@@ -145,9 +136,17 @@ describe.skipIf(!modelReady)('the Presentation of a voiced project', () => {
       await page.keyboard.press('ArrowRight');
       await playingFor('bye');
       expect((await audioOf(page, 'bye'))!.time).toBeLessThan(0.5);
-      // V turns it off at once.
+      // V turns it off at once, and the Beat outline shows it.
       await page.keyboard.press('v');
       expect((await audioOf(page, 'bye'))!.paused).toBe(true);
+      expect(await page.evaluate(() => document.body.dataset.etokiVoice)).toBe('false');
+      expect(await page.locator('#voice').getAttribute('aria-pressed')).toBe('false');
+
+      // With the voice off, a Beat plays silently.
+      await page.keyboard.press('Home');
+      await page.keyboard.press('ArrowRight');
+      await at('hello', 'playing');
+      expect((await audioOf(page, 'hello'))!.paused).toBe(true);
       expect(problems).toEqual([]);
     } finally {
       await browser.close();
@@ -160,7 +159,6 @@ describe.skipIf(!modelReady)('the Presentation of a voiced project', () => {
       const page = await browser.newPage();
       await page.goto(pathToFileURL(file).href);
       await page.waitForFunction(() => document.body.dataset.etokiBeat === 'hello');
-      await page.locator('#voice').click();
       await page.keyboard.press('a');
       await page.waitForFunction(() => document.body.dataset.etokiBeat === 'hello' && document.body.dataset.etokiPhase === 'settled');
       expect((await audioOf(page, 'hello'))!.time).toBeGreaterThan(spoken('hello') - 0.1);
