@@ -130,7 +130,7 @@ voice:
 - **Timing follows the voice.** Each Cue fires on its spoken word, and the karaoke captions highlight words as they are said. A Beat lasts its speech plus its hold. Run `etoki check` after editing narration: it lists each Beat's length and catches a Cue that the speech has pushed out of its Beat.
 - **Voices:** `af_heart`, `af_alloy`, `af_aoede`, `af_bella`, `af_jessica`, `af_kore`, `af_nicole`, `af_nova`, `af_river`, `af_sarah`, `af_sky` (female), and `am_adam`, `am_echo`, `am_eric`, `am_fenrir`, `am_liam`, `am_michael`, `am_onyx`, `am_puck`, `am_santa` (male). US English only.
 - **Pronunciations:** map a word as written to what the voice should say. The value can be plain words, or Kokoro phonemes between slashes. Captions keep the written word, and matching ignores punctuation attached to the word.
-- **Outputs:** the video and each Chapter clip get the voice track. In the Presentation, press V to turn the voice on.
+- **Outputs:** the video and each Chapter clip get the voice track. In the Presentation the voice is on; press V to turn it off.
 - **Cache:** speech is cached per Beat in `<project>/.etoki/voice/`, so only new or edited Beats are spoken again. Committing that folder is optional; it lets CI render without the model.
 - **Model:** the Kokoro model is downloaded once into `~/.cache/etoki/voice/`. On an offline machine, copy the files into a folder and set `ETOKI_VOICE_MODEL=<folder>`.
 
@@ -144,10 +144,12 @@ Narration text never leaves your machine. The only download is the model itself.
 | ← / Page Up | Back |
 | Home | Back to the start |
 | A | Autoplay on or off |
-| V | Voice on or off (off by default) |
+| V | Voice on or off (on by default) |
 | C | Captions on or off |
 | N | Show or hide the notes |
 | M | Show or hide the Beat outline |
+
+On a phone or tablet, tap the stage or swipe left for the next step and swipe right to go back. On a small screen, Back, Next and ☰ (Beat outline) buttons sit next to the stage. Held upright, the stage spans the full width with the notes and Beat outline below it. Held sideways, the stage fills the screen and ☰ opens the Beat outline over it.
 
 ## Theme and output size
 
