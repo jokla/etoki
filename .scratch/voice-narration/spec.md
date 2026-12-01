@@ -1,4 +1,4 @@
-Status: ready-for-human
+Status: resolved
 
 # Spec: Voice, narrated explainers
 
