@@ -12,6 +12,8 @@ export interface AssemblyScene {
   camera: PerspectiveCamera;
   /** The Parts by name. Each stands at the origin while the Assembly is closed; moving it moves the Part. */
   parts: ReadonlyMap<string, Group>;
+  /** The box around each Part while the Assembly is closed. */
+  boxes: ReadonlyMap<string, Box3>;
   /** Make the scene show a state, whichever it showed before. */
   show(state: AssemblyState): void;
 }
@@ -47,6 +49,7 @@ export async function buildScene(renderer: WebGLRenderer, glb: ArrayBuffer): Pro
     scene,
     camera,
     parts,
+    boxes,
     show(state) {
       background.set(state.background);
       const { position, target, fov } = state.camera;

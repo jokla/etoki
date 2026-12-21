@@ -1,7 +1,7 @@
 /** What the `view` and `orbit` Cues do: where the camera is, and which Parts fade to let it see the one it looks at. */
 import { closest, ease, transitionLength, type DrawContext, type ResolvedCue } from 'etoki';
 import { moved, union } from './box.ts';
-import { cameraOf, DEFAULT_SIDE, frame, nearestTurn, plan, sideOf, type Camera, type Pose, type Side } from './camera.ts';
+import { cameraOf, DEFAULT_SIDE, FILL, frame, nearestTurn, plan, sideOf, type Camera, type Pose, type Side } from './camera.ts';
 import { isDuration, mixNumbers, valueAt } from './change.ts';
 import { cueLengthOf, EXPLODE_ACTIONS } from './explode.ts';
 import type { Box3, PreparedAssembly, Vec3 } from './model.ts';
@@ -10,8 +10,6 @@ import { inFront } from './sight.ts';
 /** How far every Part is from its place at the context's time, in the order of the Model's Parts. */
 export type PositionsAt = (context: DrawContext<unknown>) => readonly Vec3[];
 
-/** The share of the picture that the whole Assembly takes up, and a Part, which is seen with some of what is around it. */
-const FILL = { whole: 0.86, part: 0.6 };
 /** The opacity left to a Part in front of the viewed one. */
 const IN_FRONT = 0.12;
 

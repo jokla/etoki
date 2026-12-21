@@ -6,7 +6,7 @@ import type { SnapshotPicture } from '../frame/excalidraw.ts';
 import type { Scene } from '../frame/scene.ts';
 import { FILES_PATH } from './files.ts';
 import { GraphicsError, isSoftwareRenderer, rendererArgs, webglRenderer, type Renderer } from './renderer.ts';
-import type { StillsRequest, StillsResult, VideoRequest, VideoResult, VoiceClipsResult, VoiceTrackRequest } from './page.ts';
+import type { PictureStillsRequest, PictureStillsResult, StillsRequest, StillsResult, VideoRequest, VideoResult, VoiceClipsResult, VoiceTrackRequest } from './page.ts';
 
 /** One open render page in Etoki's pinned headless Chromium. Reuse it for every output of a render. */
 export interface RenderSession {
@@ -14,6 +14,8 @@ export interface RenderSession {
   video(scene: Scene, range: { from: number; to: number; captions: boolean; voice?: VoiceTrackRequest }): Promise<{ bytes: Uint8Array; frames: number; renderMs: number }>;
   /** The frames at `times` as SVG (fonts and pictures embedded, no external references) and PNG, and each picture by itself. */
   stills(scene: Scene, times: number[], options?: { captions?: boolean }): Promise<{ svg: string; png: Uint8Array; pictures: SnapshotPicture[] }[]>;
+  /** The pictures of these stage instances in the frames at `times`, whole and at full strength: WebP images, each once, and per time which of them each instance shows. */
+  pictureStills(scene: Scene, times: number[], instances: string[]): Promise<{ images: Uint8Array[]; shown: Record<string, number>[] }>;
   /** Each Beat's speech as its own Opus-in-WebM clip, in the order given, for the Presentation. */
   voiceClips(voice: VoiceTrackRequest): Promise<Uint8Array[]>;
   /** The browser's own name for what it draws with (WebGL's unmasked renderer), when it has WebGL. */
@@ -82,6 +84,11 @@ export async function openRenderSession(fontFaceCss: string, files: ReadonlyMap<
         const request: StillsRequest = { scene, times, captions: options.captions ?? false, fontFaceCss };
         const result: StillsResult = await page.evaluate((r) => window.etoki.renderStills(r), request);
         return result.stills.map((s) => ({ svg: s.svg, png: Buffer.from(s.png, 'base64'), pictures: s.pictures.map((p) => ({ ...p, png: Buffer.from(p.png, 'base64') })) }));
+      },
+      async pictureStills(scene, times, instances) {
+        const request: PictureStillsRequest = { scene, times, instances };
+        const result: PictureStillsResult = await page.evaluate((r) => window.etoki.renderPictureStills(r), request);
+        return { ...result, images: result.images.map((image) => Buffer.from(image, 'base64')) };
       },
       async voiceClips(voice) {
         const result: VoiceClipsResult = await page.evaluate((r) => window.etoki.encodeVoiceClips(r), voice);

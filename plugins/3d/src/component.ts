@@ -46,5 +46,6 @@ export const assembly = defineComponent<AssemblyParams>({
   },
   cueLength: (cue) => (VIEW_ACTIONS.includes(cue.action) ? viewLength(cue) : cueLengthOf(cue.model as PreparedAssembly, cue.element, cue.action, cue.args)),
   picture: (context) => ({ box: context.area, data: assemblyAt(context) }),
+  still: true,
   draw: () => ({ kind: 'group', children: [] }),
 });

@@ -1,0 +1,379 @@
+/**
+ * Seam B for an Assembly in the Presentation: the bundled CLI renders it, and headless Chromium
+ * opens it from disk, steps through it, and turns the product by hand. 320×180, drawn in software.
+ */
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { chromium, type Browser, type BrowserContextOptions, type Page } from 'playwright';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { sizeWarning } from '../src/presentation/html.ts';
+import { loadProject } from '../src/project/load.ts';
+import { assemblyProject, type AssemblyProject } from './support/assembly.ts';
+
+const cli = join(import.meta.dirname, '../dist/etoki.mjs');
+const work = mkdtempSync(join(tmpdir(), 'etoki-assembly-presentation-'));
+const SOFTWARE = ['--disable-gpu', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+
+let browser: Browser;
+beforeAll(async () => {
+  browser = await chromium.launch({ args: SOFTWARE });
+});
+afterAll(async () => {
+  await browser.close();
+  rmSync(work, { recursive: true, force: true });
+});
+
+/** Renders a project's Presentation, and returns the HTML's path. */
+function presentation(name: string, project: AssemblyProject, edit: (script: string) => string = (s) => s): string {
+  const script = assemblyProject(join(work, name), project);
+  writeFileSync(script, edit(readFileSync(script, 'utf8')));
+  const out = join(work, name, 'out');
+  const result = spawnSync(process.execPath, ['--no-experimental-strip-types', cli, 'render', script, '--out', out, '--only', 'presentation'], { encoding: 'utf8' });
+  expect(result.stderr).toBe('');
+  expect(result.status).toBe(0);
+  return join(out, 'device.html');
+}
+
+/** Opens a Presentation with its stage exactly the size of the frame, captions off, counting what WebGL draws. */
+async function open(file: string, { from = browser, ready, ...options }: BrowserContextOptions & { from?: Browser; ready?: string } = {}): Promise<Page> {
+  const context = await from.newContext({ viewport: { width: 640, height: 500 }, ...options });
+  const page = await context.newPage();
+  page.on('pageerror', (error) => expect.fail(error.message));
+  await page.addInitScript(() => {
+    const seen = { draws: 0, contexts: [] as WebGL2RenderingContext[] };
+    Object.assign(window, { seen });
+    const { getContext } = HTMLCanvasElement.prototype;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: Parameters<typeof getContext>) {
+      const context = getContext.apply(this, args);
+      if (context instanceof WebGL2RenderingContext && !seen.contexts.includes(context)) seen.contexts.push(context);
+      return context;
+    } as typeof getContext;
+    const { drawElements } = WebGL2RenderingContext.prototype;
+    WebGL2RenderingContext.prototype.drawElements = function (...args) {
+      seen.draws++;
+      drawElements.apply(this, args);
+    };
+  });
+  await page.goto(pathToFileURL(file).href);
+  await page.addStyleTag({ content: 'body{display:block!important}#outline,#controls{display:none!important}#stage{width:320px!important;height:180px!important}' });
+  await page.keyboard.press('c');
+  await shown(page, ready);
+  return page;
+}
+
+/** Waits until every picture on the stage shows what it was last asked to, and has come to rest. */
+async function shown(page: Page, ready = 'true'): Promise<void> {
+  await page.waitForFunction((ready) => {
+    const pictures = [...document.querySelectorAll<HTMLElement>('[data-etoki-picture]')];
+    return pictures.length > 0 && pictures.every((p) => p.dataset.etokiReady === ready && p.dataset.etokiByHand !== 'back');
+  }, ready);
+}
+
+/** Next twice: plays the next Beat and skips to its settled frame. */
+async function step(page: Page, beat: string, ready = 'true'): Promise<void> {
+  // In one go, so that a Beat without animation does not settle by itself in between.
+  await page.evaluate(() => {
+    for (let i = 0; i < 2; i++) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+  });
+  await page.waitForFunction((b) => document.body.dataset.etokiBeat === b && document.body.dataset.etokiPhase === 'settled', beat);
+  await shown(page, ready);
+}
+
+/** A picture's pixels, exactly. */
+const picture = (page: Page, instance = 'device') => page.evaluate((id) => document.querySelector<HTMLCanvasElement>(`[data-etoki-picture="${id}"]`)!.toDataURL(), instance);
+
+/** How many columns of the frame the product is seen in: those that are not all the background's colour. */
+const productWidth = (page: Page) =>
+  page.evaluate(() => {
+    const { data, width, height } = document.querySelector<HTMLCanvasElement>('[data-etoki-picture]')!.getContext('2d')!.getImageData(0, 0, 320, 150);
+    const [r, g, b] = data;
+    return Array.from({ length: width }, (_, x) => x).filter((x) => Array.from({ length: height }, (_, y) => 4 * (y * width + x)).some((i) => Math.abs(data[i]! - r!) + Math.abs(data[i + 1]! - g!) + Math.abs(data[i + 2]! - b!) > 12)).length;
+  });
+
+/** How much two pictures differ: the mean over all pixels and colours, 0..255. */
+const difference = (page: Page, a: string, b: string) =>
+  page.evaluate(async (urls) => {
+    const [x, y] = await Promise.all(
+      urls.map(async (url) => {
+        const image = await createImageBitmap(await (await fetch(url)).blob());
+        const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+        ctx.drawImage(image, 0, 0);
+        return ctx.getImageData(0, 0, image.width, image.height).data;
+      }),
+    ) as [Uint8ClampedArray, Uint8ClampedArray];
+    return x.reduce((sum, value, i) => sum + Math.abs(value - y[i]!), 0) / x.length;
+  }, [a, b]);
+
+async function drag(page: Page, from: readonly [number, number], to: readonly [number, number]): Promise<void> {
+  await page.mouse.move(...from);
+  await page.mouse.down();
+  await page.mouse.move(...to, { steps: 5 });
+}
+
+/** The middle of the product: the stage area is 320×153, above the caption band. */
+const PRODUCT = [160, 76] as const;
+
+describe('an Assembly in the Presentation', () => {
+  let file: string;
+  /** Each Beat's settled picture, stepped to without touching the product. */
+  const script: Record<string, string> = {};
+  beforeAll(async () => {
+    file = presentation('stepped', {
+      model: 'views: { side: { from: [1, 0.3, 0.6] } }\n',
+      beats: ['{ id: whole, say: Look at this. }', '{ id: open, say: "{device explode} Look at this.", hold: 3s }', '{ id: side, say: "{device view side} Look at this.", hold: 2s }'],
+    });
+    const page = await open(file);
+    for (const beat of ['whole', 'open', 'side']) {
+      await step(page, beat);
+      script[beat] = await picture(page);
+    }
+    expect(new Set(Object.values(script)).size).toBe(3);
+  }, 120_000);
+
+  it("turns when dragged and stays so, and the next step glides back to exactly the Script's picture", async () => {
+    const page = await open(file);
+    await step(page, 'whole');
+    await drag(page, PRODUCT, [220, 60]);
+    await page.mouse.up();
+    await shown(page);
+    const turned = await picture(page);
+    expect(turned).not.toBe(script['whole']);
+    await page.waitForTimeout(300);
+    expect(await picture(page)).toBe(turned);
+
+    await step(page, 'open');
+    expect(await picture(page)).toBe(script['open']);
+    // Also backwards, where the Script's camera jumps.
+    await drag(page, PRODUCT, [100, 90]);
+    await page.mouse.up();
+    await page.keyboard.press('ArrowLeft');
+    await shown(page);
+    expect(await picture(page)).toBe(script['whole']);
+  }, 60_000);
+
+  it('lets go when a key steps on in the middle of a drag, whatever the mouse still does', async () => {
+    const page = await open(file);
+    await step(page, 'whole');
+    await drag(page, PRODUCT, [220, 60]);
+    await page.keyboard.press('ArrowRight');
+    await page.mouse.move(80, 100, { steps: 5 });
+    await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(() => document.body.dataset.etokiPhase === 'settled');
+    await page.mouse.move(200, 40, { steps: 5 });
+    await page.mouse.up();
+    await shown(page);
+    expect(await picture(page)).toBe(script['open']);
+  }, 60_000);
+
+  it('can be turned while it moves, and goes on moving', async () => {
+    const page = await open(file);
+    await step(page, 'whole');
+    await page.keyboard.press('ArrowRight');
+    await drag(page, PRODUCT, [200, 70]);
+    await page.mouse.up();
+    await page.waitForFunction(() => document.body.dataset.etokiPhase === 'settled');
+    await shown(page);
+    const turned = await picture(page);
+    expect(turned).not.toBe(script['open']);
+    await page.keyboard.press('Home');
+    await step(page, 'whole');
+    await step(page, 'open');
+    expect(await picture(page)).toBe(script['open']);
+  }, 60_000);
+
+  it('is zoomed by the wheel on the product, not beside it', async () => {
+    const page = await open(file);
+    await step(page, 'whole');
+    await page.mouse.move(6, 6);
+    await page.mouse.wheel(0, -200);
+    await page.waitForTimeout(200);
+    expect(await picture(page)).toBe(script['whole']);
+    const width = () => productWidth(page);
+    const before = await width();
+    await page.mouse.move(...PRODUCT);
+    await page.mouse.wheel(0, 300);
+    await page.waitForFunction(() => document.querySelector<HTMLElement>('[data-etoki-picture]')!.dataset.etokiByHand === 'turned');
+    await shown(page);
+    expect(await width()).toBeLessThan(before * 0.8);
+    await step(page, 'open');
+    expect(await picture(page)).toBe(script['open']);
+  }, 60_000);
+
+  it('draws nothing while nothing changes', async () => {
+    const page = await open(file);
+    const draws = () => page.evaluate(() => (window as unknown as { seen: { draws: number } }).seen.draws);
+    await step(page, 'whole');
+    await page.mouse.move(150, 70);
+    const settled = await draws();
+    await page.waitForTimeout(500);
+    expect(await draws()).toBe(settled);
+    await drag(page, PRODUCT, [220, 60]);
+    await shown(page);
+    const turned = await draws();
+    expect(turned).toBeGreaterThan(settled);
+    await page.waitForTimeout(500);
+    expect(await draws()).toBe(turned);
+  }, 60_000);
+
+  it('draws it once while a Beat plays that does not change it', async () => {
+    const page = await open(file);
+    const draws = () => page.evaluate(() => (window as unknown as { seen: { draws: number } }).seen.draws);
+    // With captions the Beat plays to the end of its narration.
+    await page.keyboard.press('c');
+    const before = await draws();
+    await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(() => document.body.dataset.etokiPhase === 'playing');
+    await page.waitForFunction(() => document.body.dataset.etokiPhase === 'settled');
+    // Three blocks: up to three draw calls a picture.
+    expect(await draws()).toBeLessThanOrEqual(before + 2 * 3);
+  }, 60_000);
+
+  it('shows the still while the browser takes WebGL away, and goes on live when it gives it back', async () => {
+    const page = await open(file);
+    await step(page, 'whole');
+    await step(page, 'open');
+    const webgl = (what: 'loseContext' | 'restoreContext') =>
+      page.evaluate((what) => {
+        const w = window as unknown as { seen: { contexts: WebGL2RenderingContext[] }; lose?: WEBGL_lose_context };
+        w.lose ??= w.seen.contexts.find((c) => !c.isContextLost() && c.canvas.width === 320)!.getExtension('WEBGL_lose_context')!;
+        w.lose[what]();
+      }, what);
+    await webgl('loseContext');
+    await shown(page, 'still');
+    const still = await picture(page);
+    // Nothing to turn, and stepping works.
+    await drag(page, PRODUCT, [220, 60]);
+    await page.mouse.up();
+    expect(await picture(page)).toBe(still);
+    await step(page, 'side', 'still');
+    expect(await picture(page)).not.toBe(still);
+    await webgl('restoreContext');
+    await shown(page);
+    expect(await picture(page)).toBe(script['side']);
+  }, 60_000);
+
+  it('shows the still of each Beat without WebGL, and steps', async () => {
+    const without = await chromium.launch({ args: ['--disable-3d-apis'] });
+    try {
+      const page = await open(file, { from: without, ready: 'still' });
+      const seen: Record<string, string> = {};
+      for (const beat of ['whole', 'open', 'side']) {
+        await step(page, beat, 'still');
+        seen[beat] = await picture(page);
+        expect(await difference(page, seen[beat], script[beat]!), beat).toBeLessThan(3);
+      }
+      expect(await difference(page, seen['whole']!, script['open']!)).toBeGreaterThan(3);
+      await page.keyboard.press('ArrowLeft');
+      await shown(page, 'still');
+      expect(await picture(page)).toBe(seen['open']);
+      // Its first frame is the settled one before it.
+      await page.evaluate(() => document.querySelector<HTMLElement>('#outline [data-etoki-beat="side"]')!.click());
+      await shown(page, 'still');
+      expect(await picture(page)).toBe(seen['open']);
+    } finally {
+      await without.close();
+    }
+  }, 60_000);
+
+  it('are one compressed image per different settled picture, counted in the size warning', () => {
+    const file = file;
+    const { stills } = JSON.parse(/<script type="application\/json" id="etoki-data">(.*?)<\/script>/s.exec(readFileSync(file, 'utf8'))![1]!) as { stills: { images: string[]; beats: Record<string, Record<string, number>> } };
+    expect(stills.beats).toEqual({ whole: { device: 0 }, open: { device: 1 }, side: { device: 2 } });
+    for (const image of stills.images) {
+      const bytes = Buffer.from(image, 'base64');
+      expect(bytes.subarray(8, 12).toString('latin1')).toBe('WEBP');
+      expect(bytes.length).toBeLessThan(10_000);
+    }
+    const { scene } = loadProject(join(import.meta.dirname, 'fixtures/one-beat/scripts/one-beat.yaml'));
+    const input = { scene, pageScript: '', fontFaceCss: '', stills: { images: [new Uint8Array(9_000_000), new Uint8Array(6_000_000)], beats: {} } };
+    expect(sizeWarning('x.html', 'x'.repeat(28_000_000), input)).toContain('Largest items: the stills (20 MB)');
+  });
+
+  describe('on a touch screen', () => {
+    /** Fingers going from one place to another: a list of places for each. */
+    async function swipe(page: Page, ...fingers: (readonly [from: readonly [number, number], to: readonly [number, number]])[]) {
+      const cdp = await page.context().newCDPSession(page);
+      const at = (share: number) => fingers.map(([a, b], id) => ({ id, x: a[0] + (b[0] - a[0]) * share, y: a[1] + (b[1] - a[1]) * share }));
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
+      for (let i = 1; i <= 5; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(i / 5) });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    }
+    const beat = (page: Page) => page.evaluate(() => document.body.dataset.etokiBeat);
+
+    it('is turned by a swipe that starts on it, also up and down, while one elsewhere steps', async () => {
+      const page = await open(file, { hasTouch: true });
+      await step(page, 'whole');
+      for (const to of [[90, 76], [160, 150]] as const) {
+        const before = await picture(page);
+        await swipe(page, [PRODUCT, to]);
+        await shown(page);
+        expect(await beat(page)).toBe('whole');
+        expect(await picture(page)).not.toBe(before);
+      }
+      await swipe(page, [[100, 6], [40, 6]]);
+      await page.waitForFunction(() => document.body.dataset.etokiBeat === 'open');
+      await swipe(page, [[40, 6], [100, 6]]);
+      await page.waitForFunction(() => document.body.dataset.etokiBeat === 'whole');
+      await shown(page);
+      expect(await picture(page)).toBe(script['whole']);
+      // A tap is no swipe: it steps on the product too.
+      await page.touchscreen.tap(...PRODUCT);
+      await page.waitForFunction(() => document.body.dataset.etokiBeat === 'open');
+    }, 60_000);
+
+    it('is zoomed by a pinch, which never steps', async () => {
+      const page = await open(file, { hasTouch: true });
+      await step(page, 'whole');
+      const before = await productWidth(page);
+      await swipe(page, [[100, 76], [140, 76]], [[220, 76], [180, 76]]);
+      await shown(page);
+      expect(await beat(page)).toBe('whole');
+      expect(await productWidth(page)).toBeLessThan(before * 0.6);
+      await swipe(page, [[20, 6], [120, 6]], [[300, 6], [200, 6]]);
+      expect(await beat(page)).toBe('whole');
+    }, 60_000);
+  });
+});
+
+describe('several Assemblies in small areas, with focus', () => {
+  it('turns only the one that is dragged, also when the stage is zoomed in on it', async () => {
+    const file = presentation(
+      'several',
+      {
+        stage: ['area: { x: 0, y: 0, width: 0.5, height: 1 }'],
+        beats: ['{ id: both, say: Look at these. }', '{ id: near, say: "{other focus} Look at this.", hold: 2s }', '{ id: end, say: Look at this. }'],
+      },
+      (script) => script.replace('chapters:', '  - { id: other, component: 3d/assembly, model: device, visible: true, area: { x: 0.6, y: 0.5, width: 0.3, height: 0.4 } }\nchapters:'),
+    );
+    const page = await open(file);
+    await step(page, 'both');
+    const both = async () => ({ device: await picture(page), other: await picture(page, 'other') });
+    const before = await both();
+    // The small one: x 192 to 288 and y 76 to 138.
+    await drag(page, [240, 107], [260, 100]);
+    await page.mouse.up();
+    await shown(page);
+    let now = await both();
+    expect(now.device).toBe(before.device);
+    expect(now.other).not.toBe(before.other);
+    // Between the two there is nothing to turn.
+    await drag(page, [176, 20], [200, 40]);
+    await page.mouse.up();
+    expect(await both()).toEqual(now);
+
+    await step(page, 'near');
+    now = await both();
+    const fresh = await open(file);
+    await step(fresh, 'both');
+    await step(fresh, 'near');
+    expect(now.other).toBe(await picture(fresh, 'other'));
+    await drag(page, PRODUCT, [200, 60]);
+    await page.mouse.up();
+    await shown(page);
+    expect(await picture(page, 'other')).not.toBe(now.other);
+  }, 120_000);
+});
+
