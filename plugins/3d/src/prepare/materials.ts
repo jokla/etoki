@@ -28,3 +28,10 @@ export function refracts({ name, shapes }: PartShapes, { parts: models }: Assemb
   if (material !== undefined) return material === 'lens';
   return shapes.some((shape) => (shape.material?.getExtension<Transmission>('KHR_materials_transmission')?.getTransmissionFactor() ?? 0) > 0);
 }
+
+/** Whether a material lets one see what is behind it: `glass` and `lens`, and file materials that blend or let light through. */
+export function seeThrough(material: Material | null): boolean {
+  if (material === null) return false;
+  if (material.getName() === 'glass' || material.getName() === 'lens') return true;
+  return material.getAlphaMode() === 'BLEND' || (material.getExtension<Transmission>('KHR_materials_transmission')?.getTransmissionFactor() ?? 0) > 0;
+}

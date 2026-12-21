@@ -41,6 +41,9 @@ export interface DrawContext<P> {
 
 export type Media = Readonly<Record<string, MediaInfo>>;
 
+/** What `Component.check` found: a problem, or a suggestion. */
+export type CheckFinding = { beat?: string; problem: string } | { beat?: string; advice: string };
+
 /** One Beat as a Component checks it: the Cues aimed at the instance itself, and when the Beat must have settled. */
 export interface CheckedBeat {
   id: string;
@@ -96,17 +99,21 @@ export interface Component<P = unknown> {
   cueLength?(cue: { element: string | undefined; action: string; args: readonly string[]; params: P; model: unknown; media: Media; time: number; earlier: readonly ResolvedCue[] }): number | undefined;
   /**
    * Checks what needs the whole Script: params against the files, or Cues against the Cues
-   * before them and the time their Beat has. Beats come in order. Returns what is wrong,
-   * written for the author, with the Beat it is in, if any.
+   * before them and the time their Beat has. Beats come in order; `at` gives what the instance
+   * is drawn from at a time (its elements' Cues included), for checks of its state. Returns what
+   * is wrong, written for the author, with the Beat it is in, if any; an `advice` instead of a
+   * `problem` is a suggestion, which `etoki check` prints and nothing stops at.
    */
-  check?(input: { params: P; model: unknown; media: Media; beats: readonly CheckedBeat[] }): { beat?: string; problem: string }[];
+  check?(input: { params: P; model: unknown; media: Media; beats: readonly CheckedBeat[]; at(time: number): DrawContext<P> }): CheckFinding[];
   /** Names of the params that hold a video file's path, relative to the Script. `loadProject` checks the files and serves them to the render page. */
   files?: readonly (keyof P & string)[];
   /**
    * The pixels the instance shows at a time, for a Component that draws more than shapes. The
    * engine places it in stage order under what `draw` returns, and applies appear, hide and the
    * camera. An instance with a picture and no elements also fades itself on `dim`; `appear`
-   * brings it back.
+   * brings it back. What `draw` returns lies over the picture; a group with the role
+   * `over-picture` is drawn to fit the picture exactly (labels on it), so the Presentation hides
+   * it while it shows another picture, one turned by hand or a still.
    */
   picture?(context: DrawContext<P>): Picture;
   /**

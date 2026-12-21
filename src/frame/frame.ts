@@ -209,7 +209,7 @@ function surfacesOf(scene: Scene, stage: Stage, host: ResolvedInstance, time: nu
 }
 
 /** What a Component is given to draw an instance at `time`. */
-function drawContext(scene: Scene, stage: Stage, inst: ResolvedInstance, time: number): DrawContext<any> {
+export function drawContext(scene: Scene, stage: Stage, inst: ResolvedInstance, time: number): DrawContext<any> {
   const key = (elementId?: string) => (elementId === undefined ? inst.id : `${inst.id}.${elementId}`);
   return {
     id: inst.id,

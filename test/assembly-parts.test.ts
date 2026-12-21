@@ -113,11 +113,6 @@ describe('keep', () => {
     expect(await problems({ shapes: PRODUCT, model: 'keep: none\n' })).toEqual([expect.stringMatching(/^models\/device\.yaml: every Part is left out \(keep: none\)/)]);
   });
 
-  it('shell is an error for now, not something else in silence', async () => {
-    const wrong = expect.stringMatching(/keep: keeping only the Shell is not possible yet; use "all", or "none"/);
-    expect(await problems({ model: 'keep: shell\n' })).toEqual([wrong]);
-    expect(await problems({ model: 'parts: { a: { from: [left], keep: shell } }\n' })).toEqual([wrong]);
-  });
 });
 
 interface Look {

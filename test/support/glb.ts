@@ -12,6 +12,8 @@ export interface BoxNode {
   colour?: Vec3;
   /** The name of its material. */
   material?: string;
+  /** Below 1 the material blends what is behind it in (alphaMode BLEND). */
+  opacity?: number;
   /** One primitive per face, each with its own copy of the material, as CAD exporters write them. */
   faces?: boolean;
   /** A ball (16 × 8 facets) that fills the box, in place of the box: a shape with no flat face. */
@@ -61,7 +63,7 @@ export function boxGlb(roots: readonly BoxNode[]): Buffer {
     const range = type === 'VEC3' ? { min: columns.map((c) => Math.fround(Math.min(...c))), max: columns.map((c) => Math.fround(Math.max(...c))) } : {};
     return json.accessors.push({ bufferView: json.bufferViews.length - 1, componentType: type === 'SCALAR' ? 5125 : 5126, count: type === 'SCALAR' ? values.length : values.length / 3, type, ...range }) - 1;
   };
-  const mesh = ({ box, colour, material: materialName, faces, ball, normals = true }: BoxNode) => {
+  const mesh = ({ box, colour, material: materialName, opacity = 1, faces, ball, normals = true }: BoxNode) => {
     const [min, max] = box!;
     if (ball === true) {
       const material = json.materials.push({ pbrMetallicRoughness: { baseColorFactor: [...colour!, 1], metallicFactor: 0, roughnessFactor: 0.8 } }) - 1;
@@ -84,7 +86,7 @@ export function boxGlb(roots: readonly BoxNode[]): Buffer {
       return json.meshes.push({ primitives: [{ attributes: { POSITION: accessor(position, 'VEC3'), ...(normals ? { NORMAL: accessor(unit, 'VEC3') } : {}) }, indices: accessor(indices, 'SCALAR'), material }] }) - 1;
     }
     const primitives = (faces === true ? FACES.map((face) => [face]) : [FACES]).map((group) => {
-      const material = json.materials.push({ ...(materialName !== undefined ? { name: materialName } : {}), pbrMetallicRoughness: { baseColorFactor: [...colour!, 1], metallicFactor: 0, roughnessFactor: 0.8 } }) - 1;
+      const material = json.materials.push({ ...(materialName !== undefined ? { name: materialName } : {}), pbrMetallicRoughness: { baseColorFactor: [...colour!, opacity], metallicFactor: 0, roughnessFactor: 0.8 }, ...(opacity < 1 ? { alphaMode: 'BLEND' } : {}) }) - 1;
       const position = group.flatMap((f) => f.corners.flatMap((c) => c.map((x, i) => (x === 1 ? max[i]! : min[i]!))));
       const normal = group.flatMap((f) => f.corners.flatMap(() => f.normal));
       const indices = group.flatMap((_, i) => [0, 1, 2, 0, 2, 3].map((k) => 4 * i + k));

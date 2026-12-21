@@ -12,8 +12,8 @@ export interface PartShapes {
 
 /**
  * The Parts of the Model in its order, each with the shapes its patterns name; then the shapes
- * nobody claims, grouped by the outermost names in the file, in the file's order. Parts that are
- * not kept are gone. Throws an AggregateError with every pattern that is wrong.
+ * nobody claims, grouped by the outermost names in the file, in the file's order, or all in one,
+ * "rest", when the Assembly keeps only Shells. Parts that are not kept are gone. Throws an AggregateError with every pattern that is wrong.
  */
 export function groupShapes(shapes: readonly Shape[], model: AssemblyFile): PartShapes[] {
   const kept = everyPart(shapes, model).filter((part) => !part.leftOut);
@@ -54,8 +54,10 @@ export function everyPart(shapes: readonly Shape[], { file, parts, keep }: Assem
   const groups = new Map<string, Shape[]>();
   for (const shape of shapes) {
     if (owner.has(shape)) continue;
-    const own = groups.get(shape.path[0]!);
-    if (own === undefined) groups.set(shape.path[0]!, [shape]);
+    // Taken one by one, each inner piece would keep its own Shell, and little would be saved.
+    const group = keep === 'shell' ? 'rest' : shape.path[0]!;
+    const own = groups.get(group);
+    if (own === undefined) groups.set(group, [shape]);
     else own.push(shape);
   }
   const ids = new Set(Object.keys(parts));
