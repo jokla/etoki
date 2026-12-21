@@ -265,7 +265,10 @@ The outermost names in the file are the Assembly's Parts, unless the Model group
 parts:
   drive: { from: ["Motor", "Gear*"], label: Drive unit }   # names in the file; * matches any text
   packaging: { from: ["Crate*"], keep: none }              # left out of every output
+  housing: { from: ["Housing*"], keep: shell }             # only what can be seen from outside it
 ```
+
+`keep: shell` removes what cannot be seen from outside a Part while preparing, so the HTML is smaller and those insides are in no output. It is not a protection scheme: what can be seen, through an opening too, stays, and the author decides whether the result may be shared.
 
 Cues then address a Part like any element: `{drive appear}`, `{drive highlight}`, `{drive dim}`, `{drive colour red}`, `{drive xray}`. `{drive view}` goes up to a Part and fades what is in front of it, `{device view front}` goes to a view that the Model names, and `{device orbit}` goes around. `{device explode}` takes the whole Assembly apart and `{device assemble}` puts it back together; Etoki works out where each Part goes, and `explode` in the Model corrects it. `material: brushed-aluminium` in the Model says what a Part is made of, and `{device light dark}` changes the light. The Plugin's [Director notes](plugins/3d/DIRECTOR.md) explain them.
 

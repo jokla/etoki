@@ -11,7 +11,7 @@ export { ProjectError } from './project/problems.ts';
 export { ProjectSettingsSchema, type ProjectSettings, type Theme, type OutputSettings } from './project/settings.ts';
 export type { DisplayNode, Rect, Ellipse, Line, Text, Group, Box, Paint } from './display/list.ts';
 export { toSvg, bounds, wrapText, textWidth, mixColour, pointAlong } from './display/list.ts';
-export { defineComponent, type Component, type ComponentRegistry, type DrawContext, type ElementDecl, type Picture } from './components/component.ts';
+export { defineComponent, type CheckedBeat, type CheckFinding, type Component, type ComponentRegistry, type DrawContext, type ElementDecl, type Picture } from './components/component.ts';
 export { coreComponents } from './components/core.ts';
 export { footage, FOOTAGE_ACTIONS, type FootageFrame } from './components/footage.ts';
 export { graph, graphData, GraphDataSchema, GRAPH_ACTIONS, type GraphData } from './components/graph.ts';

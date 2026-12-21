@@ -166,6 +166,23 @@ describe('the cache of prepared Models', () => {
     expect(readdirSync(entries)).not.toContain(first);
   }, 60_000);
 
+  it('keeps what the Plugin had to say with the result, and every command says it again', async () => {
+    const { plugin, script, edit } = copy('notes');
+    edit(join(plugin, 'prepare.ts'), "return { data, files:", "return { figures: ['3 columns, 2 rows'], warnings: ['row 2 is mostly blank'], data, files:");
+    const said = [/^ {2}models\/sheet\.yaml: 3 columns, 2 rows$/m, /^Warning: models\/sheet\.yaml: row 2 is mostly blank$/m];
+    const check = etoki('check', script);
+    expect(check.out).toMatch(PREPARED);
+    for (const line of said) expect(check.out).toMatch(line);
+    const snapshot = etoki('snapshot', script, '--out', join(work, 'notes/out'));
+    expect(snapshot.out).toMatch(CACHED);
+    for (const line of said) expect(snapshot.out).toMatch(line);
+    const { prepared } = await load(script);
+    expect(prepared!.notes).toEqual([
+      { model: 'models/sheet.yaml', figure: '3 columns, 2 rows' },
+      { model: 'models/sheet.yaml', warning: 'row 2 is mostly blank' },
+    ]);
+  }, 60_000);
+
   it('gives the same data just prepared as from the cache', async () => {
     const { script } = copy('same');
     const first = (await load(script)).project;

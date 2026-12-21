@@ -6,10 +6,7 @@ import { MaterialSchema } from './materials.ts';
 const PART_ID = /^[a-z][a-z0-9-]*$/;
 
 /** What is kept of a Part in the prepared Assembly. */
-const Keep = z
-  .enum(['all', 'shell', 'none'])
-  // The Shell is not worked out yet, and keeping everything instead would hand out what the author meant to remove.
-  .refine((keep) => keep !== 'shell', 'keeping only the Shell is not possible yet; use "all", or "none" to leave the shapes out');
+const Keep = z.enum(['all', 'shell', 'none'], 'expected all, shell (only what can be seen from outside the Part) or none (left out)');
 
 const AXES = ['x', 'y', 'z', '+x', '+y', '+z', '-x', '-y', '-z'] as const;
 
@@ -28,7 +25,7 @@ const PartModel = z
     from: z.array(z.string().min(1)).min(1, 'name at least one shape, e.g. ["Motor", "Gear*"]').describe('Names in the file; * matches any text, and "Frame/*" is what is directly inside Frame. Everything under a name goes with it'),
     label: z.string().min(1).optional().describe('How the Part is called on screen; its id by default'),
     material: MaterialSchema.optional().describe('What the whole Part is made of; as in the file by default'),
-    keep: Keep.optional().describe('"none" leaves the Part out of everything; the Assembly\'s `keep` by default'),
+    keep: Keep.optional().describe('"shell" keeps only what can be seen from outside the Part on its own, "none" leaves it out of everything; the Assembly\'s `keep` by default'),
     explode: z
       .custom<unknown>((value) => value === false || (typeof value === 'object' && value !== null), 'expected what to correct, e.g. { axis: x, distance: 1.5, order: 2 }, or false to keep the Part in place')
       // Not a union, whose errors do not say what is wrong.
@@ -71,7 +68,7 @@ export const AssemblyModel = z
       .describe('The product, a GLB or STEP file, or a TypeScript file that builds the Parts, relative to the Model file'),
     detail: z.enum(DETAILS).optional().describe('How closely the triangles of a STEP file or of Parts written as code follow its curved surfaces, relative to the size of the Assembly; "medium" by default. Less detail makes the output smaller'),
     up: z.enum(['y', 'z']).optional().describe('The axis of the file that points up: by default z in a STEP file or code and y in a GLB'),
-    keep: Keep.default('all').describe('For Parts that do not say otherwise, and for shapes that no Part claims'),
+    keep: Keep.default('all').describe('For Parts that do not say otherwise, and for shapes that no Part claims; with "shell" those become one Part, "rest", whose Shell is taken as a whole'),
     parts: z
       .record(z.string(), PartModel)
       .default({})
@@ -114,6 +111,12 @@ export interface PreparedPart {
   box: Box3;
   /** Whether it bends what is seen through it, which is slow to draw. */
   refracts?: true;
+  /** Whether only its Shell is kept: it cannot be opened or seen into. */
+  shell?: true;
+  /** The Shell it is inside, unseen while the Assembly is closed. */
+  inside?: string;
+  /** How many triangles it has in the prepared file. */
+  triangles: number;
   /** Where it goes when the Assembly opens; null if it is kept in place. */
   open: Opening | null;
 }
