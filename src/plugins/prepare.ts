@@ -5,7 +5,7 @@
  *
  * What it made is kept in the project, so nothing is prepared twice:
  *   .etoki/prepared/<Model file>/<hash>/files/<name>   the files
- *   .etoki/prepared/<Model file>/<hash>/prepared.json  { key, sources, data, files }
+ *   .etoki/prepared/<Model file>/<hash>/prepared.json  { key, sources, data, files, figures, warnings }
  * `key` covers the Model, the Plugin's version and its prepare code; `sources` lists the files the
  * module read, with their content's hash. An entry counts while all of these still match.
  */
@@ -16,6 +16,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build, type Message, type Plugin as EsbuildPlugin } from 'esbuild';
 import { chromium, type Browser, type Page } from 'playwright';
+import { rendererArgs } from '../render/renderer.ts';
 import * as api from './api.ts';
 import type { LoadedPlugin } from './load.ts';
 
@@ -32,7 +33,7 @@ export interface PrepareContext<M = any> {
    * that is read this way: a change to any of them prepares the Model again.
    */
   source(path: string): string;
-  /** A blank page in Etoki's pinned browser, which can load nothing from elsewhere. Etoki closes it. */
+  /** A blank page in Etoki's pinned browser, drawing in software (WebGL in SwiftShader), which can load nothing from elsewhere. Etoki closes it. */
   openPage(): Promise<Page>;
 }
 
@@ -42,6 +43,10 @@ export interface PrepareResult {
   data?: unknown;
   /** Files by name ("assembly.glb"), which the Component's painter opens by the same name. */
   files?: Readonly<Record<string, Uint8Array | string>>;
+  /** Figures worth telling the author, one line each ("3 Parts, 1200 triangles"). Kept with the result and said by every command that loads the project. */
+  figures?: readonly string[];
+  /** Problems that do not stop the Model from being used, said like figures, as warnings. */
+  warnings?: readonly string[];
 }
 
 /** The default export of a prepare module. Throw an Error to report a problem with the Model, or an AggregateError for several. Returning nothing leaves the Model as it is. */
@@ -63,13 +68,20 @@ export interface PreparedModel {
   data: unknown;
   /** The prepared files, by name, to their absolute paths. */
   files: ReadonlyMap<string, string>;
+  figures: readonly string[];
+  warnings: readonly string[];
 }
+
+/** One figure or warning of a prepared Model, as messages show the Model. */
+export type PrepareNote = { model: string; figure: string } | { model: string; warning: string };
 
 export interface PrepareReport {
   /** The Models prepared now, as messages show them, and how long each took. */
   prepared: { model: string; ms: number }[];
   /** How many came from the cache. */
   cached: number;
+  /** What the Plugins said of all of them, the cached ones too, in order. */
+  notes: PrepareNote[];
 }
 
 interface Entry {
@@ -78,10 +90,12 @@ interface Entry {
   sources: { path: string; hash: string }[];
   data: unknown;
   files: string[];
+  figures?: string[];
+  warnings?: string[];
 }
 
 /** Changes when what is stored does, so that older entries are not used. */
-const FORMAT = 1;
+const FORMAT = 2;
 
 /** Entries of a Model that no longer match are deleted once unused for this long, so a render that still reads one is safe. */
 const KEEP_UNUSED_MS = 24 * 3600 * 1000;
@@ -93,7 +107,7 @@ const isFile = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFi
 
 /** Prepares the Models of one load. The prepare modules and the browser are started when first needed; `close` ends them. */
 export class Preparer {
-  readonly report: PrepareReport = { prepared: [], cached: 0 };
+  readonly report: PrepareReport = { prepared: [], cached: 0, notes: [] };
   /** Every file the prepare modules asked for, found or not. */
   readonly sources = new Set<string>();
   private readonly modules = new Map<LoadedPlugin, Promise<PrepareModule>>();
@@ -113,13 +127,11 @@ export class Preparer {
     const folder = join(this.root, '.etoki', 'prepared', path.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, ''));
 
     const found = this.find(folder, key, dirname(file));
-    if (found !== undefined) {
-      this.report.cached++;
-      return found;
-    }
+    if (found !== undefined) this.report.cached++;
     const started = performance.now();
-    const prepared = await this.run(module, model, folder, key);
-    this.report.prepared.push({ model: model.shown, ms: performance.now() - started });
+    const prepared = found ?? (await this.run(module, model, folder, key));
+    if (found === undefined) this.report.prepared.push({ model: model.shown, ms: performance.now() - started });
+    this.report.notes.push(...prepared.figures.map((figure) => ({ model: model.shown, figure })), ...prepared.warnings.map((warning) => ({ model: model.shown, warning })));
     return prepared;
   }
 
@@ -145,7 +157,7 @@ export class Preparer {
         entry.files.every((f) => isFile(join(dir, 'files', f))) &&
         entry.sources.every(({ path, hash }) => isFile(resolve(modelDir, path)) && sha256(readFileSync(resolve(modelDir, path))) === hash);
       if (found === undefined && fits) {
-        found = { data: entry.data, files: filesIn(dir, entry.files) };
+        found = { data: entry.data, files: filesIn(dir, entry.files), figures: entry.figures ?? [], warnings: entry.warnings ?? [] };
         for (const { path } of entry.sources) this.sources.add(resolve(modelDir, path));
         const now = new Date();
         utimesSync(manifest, now, now);
@@ -176,7 +188,8 @@ export class Preparer {
           return source;
         },
         openPage: async () => {
-          const page = await blankPage(await (this.browser ??= chromium.launch()));
+          // In software, as renders are by default, so that what a page measures is the same on every machine.
+          const page = await blankPage(await (this.browser ??= chromium.launch({ args: rendererArgs('software') })));
           pages.push(page);
           return page;
         },
@@ -192,7 +205,13 @@ export class Preparer {
     if (wrong !== undefined) throw new PrepareError([`Plugin "${plugin.name}" prepared a file "${wrong[0]}" that cannot be kept: files are text or bytes (Uint8Array), under a name of letters, digits, ".", "_" and "-"`]);
     // Through JSON, so that a Model is the same just prepared as it is from the cache.
     const data: unknown = result?.data === undefined ? model : JSON.parse(JSON.stringify(result.data));
-    const entry: Entry = { key, sources: [...sources].map(([path, hash]) => ({ path: relative(modelDir, path).split(sep).join('/'), hash })), data, files: files.map(([name]) => name) };
+    const lines = (which: 'figures' | 'warnings') => {
+      const said = result?.[which] ?? [];
+      if (!Array.isArray(said) || said.some((line) => typeof line !== 'string')) throw new PrepareError([`Plugin "${plugin.name}" returned ${which} that are not a list of text lines`], true);
+      return [...said];
+    };
+    const [figures, warnings] = [lines('figures'), lines('warnings')];
+    const entry: Entry = { key, sources: [...sources].map(([path, hash]) => ({ path: relative(modelDir, path).split(sep).join('/'), hash })), data, files: files.map(([name]) => name), figures, warnings };
 
     // Written aside and moved into place whole, so another process never sees half an entry.
     const dir = join(folder, sha256(JSON.stringify([key, entry.sources])).slice(0, 16));
@@ -208,7 +227,7 @@ export class Preparer {
       // Another process prepared the same Model at the same moment.
       if (readEntry(join(dir, 'prepared.json'))?.key !== key) throw error;
     }
-    return { data, files: filesIn(dir, entry.files) };
+    return { data, files: filesIn(dir, entry.files), figures, warnings };
   }
 }
 
@@ -225,9 +244,10 @@ export class PrepareError extends Error {
 }
 
 /** How prepared Models are reported: `Prepared 2 Models, 1 from the cache: models/device.yaml (1.20 s)`. */
-export function preparedLine({ prepared, cached }: PrepareReport): string {
+export function preparedLine({ prepared, cached, notes }: PrepareReport): string {
   const each = prepared.map(({ model, ms }) => `${model} (${(ms / 1000).toFixed(2)} s)`).join(', ');
-  return `Prepared ${prepared.length} Model${prepared.length === 1 ? '' : 's'}, ${cached} from the cache${each === '' ? '' : `: ${each}`}`;
+  const said = notes.map((note) => ('figure' in note ? `\n  ${note.model}: ${note.figure}` : `\nWarning: ${note.model}: ${note.warning}`));
+  return `Prepared ${prepared.length} Model${prepared.length === 1 ? '' : 's'}, ${cached} from the cache${each === '' ? '' : `: ${each}`}${said.join('')}`;
 }
 
 const filesIn = (dir: string, names: readonly string[]): Map<string, string> => new Map(names.map((name) => [name, join(dir, 'files', name)]));
