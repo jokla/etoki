@@ -77,6 +77,6 @@ describe('problems with an Assembly file', () => {
     expect(await problemsOf(project({ shapes: Buffer.from('not a GLB at all') }))).toEqual([expect.stringMatching(/^models\/device\.yaml: \.\.\/assets\/device\.glb: it cannot be read as a GLB file \(.*\); export it again/)]);
     const other = project();
     writeFileSync(join(other, '../../models/device.yaml'), 'type: 3d/assembly\nfile: ../assets/device.obj\n');
-    expect(await problemsOf(other)).toContainEqual(expect.stringMatching(/^models\/device\.yaml: file: expected a \.glb file/));
+    expect(await problemsOf(other)).toContainEqual(expect.stringMatching(/^models\/device\.yaml: file: expected a \.glb, \.step or \.stp file/));
   });
 });
