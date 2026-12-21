@@ -13,3 +13,5 @@ Every Component is a pure function of its parameters and a time position that re
 ## Consequences
 
 Mediabunny is MPL-2.0 (and ELK.js, if ever enabled, EPL-2.0): check with the employer before shipping at work. See docs/research/rendering-stack.md.
+
+Amended by [ADR 0006](0006-picture-layer-for-pixels.md): a Component may also draw pixels into a picture layer.
