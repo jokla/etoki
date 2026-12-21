@@ -1,5 +1,6 @@
 /** The `3d/assembly` Model: as an author writes it, and as Components get it once prepared. */
 import { z } from 'etoki';
+import { MaterialSchema } from './materials.ts';
 
 /** How a Part is called in Cues: an id as everywhere in Etoki. */
 const PART_ID = /^[a-z][a-z0-9-]*$/;
@@ -26,6 +27,7 @@ const PartModel = z
   .object({
     from: z.array(z.string().min(1)).min(1, 'name at least one shape, e.g. ["Motor", "Gear*"]').describe('Names in the file; * matches any text, and "Frame/*" is what is directly inside Frame. Everything under a name goes with it'),
     label: z.string().min(1).optional().describe('How the Part is called on screen; its id by default'),
+    material: MaterialSchema.optional().describe('What the whole Part is made of; as in the file by default'),
     keep: Keep.optional().describe('"none" leaves the Part out of everything; the Assembly\'s `keep` by default'),
     explode: z
       .custom<unknown>((value) => value === false || (typeof value === 'object' && value !== null), 'expected what to correct, e.g. { axis: x, distance: 1.5, order: 2 }, or false to keep the Part in place')
@@ -106,6 +108,8 @@ export interface PreparedPart {
   label: string;
   /** Where the Part is while the Assembly is closed. */
   box: Box3;
+  /** Whether it bends what is seen through it, which is slow to draw. */
+  refracts?: true;
   /** Where it goes when the Assembly opens; null if it is kept in place. */
   open: Opening | null;
 }

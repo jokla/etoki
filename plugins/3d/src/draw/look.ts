@@ -10,6 +10,7 @@
  */
 import { Color, DoubleSide, Mesh, SRGBColorSpace, Vector4, type Group, type Material, type MeshPhysicalMaterial } from 'three';
 import type { Look } from '../look.ts';
+import { surfaceOf, type Surface } from './surfaces.ts';
 
 export interface Dressed {
   /** Make the Part look like this. `order` is its turn among the see-through Parts, the furthest first. */
@@ -32,17 +33,18 @@ export function dress(part: Group, pieces: readonly Mesh[]): Dressed {
     const own = solid.material as Material;
     const { opacity, transparent, depthWrite } = own;
     // Glass and the like: what is behind them shows, so they need no cover.
+    const surface = surfaceOf(solid);
     const clear = transparent || ((own as Partial<MeshPhysicalMaterial>).transmission ?? 0) > 0;
-    paintable(own, uniforms, false);
+    paintable(own, uniforms, false, surface);
 
     const coat = own.clone();
     // Drawn among the see-through ones, in its turn: earlier it would hide those behind it.
     Object.assign(coat, { colorWrite: false, transparent: true, depthWrite: true });
-    const cover = extra(solid, paintable(coat, uniforms, false));
+    const cover = extra(solid, paintable(coat, uniforms, false, surface));
 
     const film = own.clone();
     Object.assign(film, { transparent: true, depthWrite: false, side: DoubleSide, ...('transmission' in film ? { transmission: 0 } : {}) });
-    const ghost = extra(solid, paintable(film, uniforms, true));
+    const ghost = extra(solid, paintable(film, uniforms, true, surface));
 
     return (share: number, xray: number, order: number) => {
       const faded = share * (1 - xray);
@@ -85,7 +87,7 @@ function extra(solid: Mesh, material: Material): Mesh {
 }
 
 /** Make a material show the Part's tint and highlight; as a ghost, also be denser where the surface turns away. */
-function paintable<M extends Material>(material: M, uniforms: Uniforms, ghost: boolean): M {
+function paintable<M extends Material>(material: M, uniforms: Uniforms, ghost: boolean, surface: Surface | undefined): M {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     const after = (chunk: string, code: string) => {
@@ -99,8 +101,10 @@ function paintable<M extends Material>(material: M, uniforms: Uniforms, ghost: b
     );
     // Materials that light does not change have no glow and no normals.
     after('emissivemap_fragment', `totalEmissiveRadiance += ${HIGHLIGHT.glow} * partHighlight.a * partHighlight.rgb;${ghost ? '\ndiffuseColor.a *= 0.15 + 0.5 * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.0);' : ''}`);
+    // Last, so that its code comes first: a tint and a highlight cover what the surface shows.
+    surface?.paint(shader);
   };
   // Materials whose shaders are changed in the same way share them.
-  material.customProgramCacheKey = () => `etoki-part ${ghost}`;
+  material.customProgramCacheKey = () => `etoki-part ${ghost} ${surface?.name ?? ''}`;
   return material;
 }
