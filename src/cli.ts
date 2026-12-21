@@ -12,12 +12,13 @@ import { ProjectError } from './project/problems.ts';
 import { scriptJsonSchema } from './script/schema.ts';
 import { startPreview } from './preview/server.ts';
 import { parseOutputs, renderProject, renderSnapshots } from './render/render.ts';
+import { GraphicsError } from './render/renderer.ts';
 import { VoiceModelError } from './voice/model.ts';
 import { loadVoicedProject, localVoice, spokeLine } from './voice/project.ts';
 
 const USAGE = `Usage:
   etoki check <script.yaml>
-  etoki render <script.yaml> [--out <folder>] [--no-captions] [--no-voice] [--only <outputs>]
+  etoki render <script.yaml> [--out <folder>] [--no-captions] [--no-voice] [--only <outputs>] [--gpu]
   etoki snapshot <script.yaml> [name...] [--every-beat] [--out <folder>]
   etoki preview <script.yaml> [--port <number>]
   etoki schema
@@ -26,6 +27,7 @@ const USAGE = `Usage:
 Commands:
   check    List every problem in the project (Script, Models, Cues, layout); exit non-zero if any.
   render   Check the project, then write the video, Chapter clips and posters, Presentation, Snapshots, subtitles and timeline.json into one folder per Script (default <project>/out/<script>). --only writes just the outputs named, comma-separated, from: video, clips, presentation, snapshots, vtt, timeline.
+  --gpu    (render, snapshot) Draw on the graphics card, as "output: renderer: gpu" does. Faster, but the files are not the same bytes on another machine, and timeline.json records it. If no graphics card can be used it stops; it never falls back to software.
   snapshot Export only the Snapshots (SVG, PNG and Excalidraw), all or the named ones; --every-beat adds the settled frame of every Beat, named after the Beat.
   preview  Serve the Presentation at http://127.0.0.1:<port>/ and reload it when the Script, a Model or a Plugin is saved; problems are shown in the page and here.
   schema   Print the JSON Schema of a Script.
@@ -114,7 +116,7 @@ async function main(argv: string[]): Promise<number> {
     args: rest,
     allowPositionals: true,
     allowNegative: true,
-    options: { out: { type: 'string' }, only: { type: 'string' }, captions: { type: 'boolean', default: true }, voice: { type: 'boolean', default: true }, 'every-beat': { type: 'boolean', default: false } },
+    options: { out: { type: 'string' }, only: { type: 'string' }, captions: { type: 'boolean', default: true }, voice: { type: 'boolean', default: true }, 'every-beat': { type: 'boolean', default: false }, gpu: { type: 'boolean', default: false } },
   });
   if (command === 'snapshot') {
     if (positionals.length < 1) {
@@ -123,7 +125,7 @@ async function main(argv: string[]): Promise<number> {
     }
     const [scriptFile, ...names] = positionals;
     const { project } = await loadWithVoice(scriptFile!);
-    const report = await renderSnapshots(project, { ...(values.out !== undefined ? { outDir: values.out } : {}), names, everyBeat: values['every-beat'] });
+    const report = await renderSnapshots(project, { ...(values.out !== undefined ? { outDir: values.out } : {}), names, everyBeat: values['every-beat'], ...(values.gpu ? { renderer: 'gpu' as const } : {}) });
     console.log(`Exported ${report.names.length} Snapshot${report.names.length === 1 ? '' : 's'} of "${project.script.title}" in ${(report.renderMs / 1000).toFixed(2)} s`);
     for (const file of report.files) {
       const shown = relative(process.cwd(), file);
@@ -143,6 +145,7 @@ async function main(argv: string[]): Promise<number> {
     ...(values.out !== undefined ? { outDir: values.out } : {}),
     captions: values.captions,
     voiceTrack: values.voice,
+    ...(values.gpu ? { renderer: 'gpu' as const } : {}),
     ...(only !== undefined ? { only } : {}),
     ...(voice !== undefined ? { voice } : {}),
   });
@@ -168,7 +171,7 @@ main(process.argv.slice(2)).then(
     process.exitCode = code;
   },
   (error: unknown) => {
-    if (error instanceof ProjectError || error instanceof VoiceModelError) {
+    if (error instanceof ProjectError || error instanceof VoiceModelError || error instanceof GraphicsError) {
       console.error(error.message);
     } else if (error instanceof Error && error.name === 'TypeError' && 'code' in error && String(error.code).startsWith('ERR_PARSE_ARGS')) {
       console.error(`${error.message}\n\n${USAGE}`);

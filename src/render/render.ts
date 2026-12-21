@@ -9,6 +9,7 @@ import { projectFontFaceCss } from './fonts.ts';
 import { chapterClips } from './chapters.ts';
 import { ProjectError } from '../project/problems.ts';
 import { openRenderSession, type RenderSession } from './browser.ts';
+import type { Renderer } from './renderer.ts';
 import type { VoiceTrackRequest } from './page.ts';
 import type { Timeline } from '../timing/compile.ts';
 import { VOICE_SAMPLE_RATE } from '../voice/engine.ts';
@@ -40,6 +41,8 @@ export interface RenderOptions {
   voice?: PreparedVoice;
   /** Lay the voice track (default true); false keeps the voiced timing but leaves every audio track, and the Presentation's voice, out. */
   voiceTrack?: boolean;
+  /** Draw with the graphics card or in software; defaults to the project's `output.renderer`. */
+  renderer?: Renderer;
 }
 
 export interface RenderReport {
@@ -67,9 +70,9 @@ export interface SnapshotReport {
  * With `names`, only those; an unknown name throws a ProjectError listing the valid ones.
  * Snapshots are drawn without captions.
  */
-export async function renderSnapshots(project: Project, options: { outDir?: string; names?: string[]; everyBeat?: boolean } = {}): Promise<SnapshotReport> {
+export async function renderSnapshots(project: Project, options: { outDir?: string; names?: string[]; everyBeat?: boolean; renderer?: Renderer } = {}): Promise<SnapshotReport> {
   const outDir = options.outDir ?? join(project.root, 'out', project.scriptName);
-  const session = await openRenderSession(projectFontFaceCss(project), project.files);
+  const session = await openRenderSession(projectFontFaceCss(project), project.files, undefined, { renderer: options.renderer ?? project.settings.output.renderer });
   try {
     return await writeSnapshots(session, project, outDir, options.names, options.everyBeat);
   } finally {
@@ -111,6 +114,7 @@ async function writeSnapshots(session: RenderSession, project: Project, outDir: 
 export async function renderProject(project: Project, options: RenderOptions = {}): Promise<RenderReport> {
   const outDir = options.outDir ?? join(project.root, 'out', project.scriptName);
   const captions = options.captions ?? true;
+  const renderer = options.renderer ?? project.settings.output.renderer;
   const wanted = new Set<Output>(options.only ?? OUTPUTS);
   mkdirSync(outDir, { recursive: true });
   const files: string[] = [];
@@ -128,7 +132,10 @@ export async function renderProject(project: Project, options: RenderOptions = {
   // The browser is started only for outputs drawn in it.
   const spoken = options.voiceTrack !== false ? options.voice : undefined;
   const voicedPresentation = wanted.has('presentation') && spoken !== undefined;
-  const session = wanted.has('video') || wanted.has('clips') || wanted.has('snapshots') || voicedPresentation ? await openRenderSession(projectFontFaceCss(project), project.files) : undefined;
+  const session = wanted.has('video') || wanted.has('clips') || wanted.has('snapshots') || voicedPresentation ? await openRenderSession(projectFontFaceCss(project), project.files, undefined, { renderer }) : undefined;
+  if (session !== undefined && renderer === 'gpu') {
+    warnings.push(`rendered on the graphics card (${session.graphics}): these files are not reproducible on another machine; render without --gpu for files that are`);
+  }
   try {
     if (session !== undefined && wanted.has('video')) {
       const full = await session.video(project.scene, { from: 0, to: project.timeline.duration, captions, ...(voice !== undefined ? { voice } : {}) });
@@ -163,7 +170,7 @@ export async function renderProject(project: Project, options: RenderOptions = {
         write(`${chapter.name}.png`, (await session.stills(project.scene, [chapter.poster], { captions }))[0]!.png);
       }
     }
-    if (wanted.has('timeline')) write('timeline.json', `${JSON.stringify(project.timeline, null, 2)}\n`);
+    if (wanted.has('timeline')) write('timeline.json', `${JSON.stringify({ ...project.timeline, renderer }, null, 2)}\n`);
     if (session !== undefined && wanted.has('snapshots')) {
       const snapshots = await writeSnapshots(session, project, outDir);
       files.push(...snapshots.files);
