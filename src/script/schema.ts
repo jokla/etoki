@@ -13,7 +13,7 @@ export const Duration = z
 /** A Component type: a core one ("callout") or a Plugin's ("plugin-name/type"). */
 export const ComponentType = z
   .string()
-  .regex(/^([a-z][a-z0-9-]*\/)?[a-z][a-z0-9-]*$/, 'write a core Component type such as "callout" or a Plugin one as "plugin-name/type"');
+  .regex(/^([a-z0-9][a-z0-9-]*\/)?[a-z][a-z0-9-]*$/, 'write a core Component type such as "callout" or a Plugin one as "plugin-name/type"');
 
 const fraction = (fallback: number) => z.number().min(0).max(1).default(fallback);
 

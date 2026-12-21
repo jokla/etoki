@@ -45,6 +45,8 @@ interface Manifest {
 }
 
 const ID = /^[a-z][a-z0-9-]*$/;
+/** A Plugin's name may also start with a digit ("3d"). */
+const PLUGIN_NAME = /^[a-z0-9][a-z0-9-]*$/;
 /** An npm package name, optionally with a version or tag ("name@1.2.0"). */
 const PACKAGE = /^((?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*)(?:@[^/:]+)?$/;
 
@@ -228,7 +230,7 @@ function checkDefinition(exported: unknown, entry: string, problem: (p: string) 
     before.count++;
     problem(p);
   };
-  if (!ID.test(definition.name)) fail(`Plugin name "${definition.name}" must use lowercase letters, digits and dashes, starting with a letter`);
+  if (!PLUGIN_NAME.test(definition.name)) fail(`Plugin name "${definition.name}" must use lowercase letters, digits and dashes, starting with a letter or digit`);
   for (const action of definition.actions ?? []) {
     if (!ID.test(action)) fail(`Cue action "${action}" must be a lowercase word such as "fill"`);
     else if (isCoreAction(action) || (DERIVED_ACTIONS as readonly string[]).includes(action)) fail(`Cue action "${action}" is a core action already; give the Plugin's action another name`);

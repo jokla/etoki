@@ -12,3 +12,5 @@ The 3D Plugin uses three.js to draw, occt-wasm to turn STEP files into GLB, and 
 ## Consequences
 
 The CAD kernels are LGPL-2.1 and large (replicad's is about 49 MB unpacked), so they are optional installs, used only while preparing files and never shipped in output.
+
+In between, glTF Transform and meshoptimizer (both MIT) read the GLB, and write it back merged and compressed. They too run only while preparing; three.js brings its own small decoder for the page.

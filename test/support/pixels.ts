@@ -39,3 +39,22 @@ export async function pixelsAt(file: string, points: readonly (readonly [number,
     await browser.close();
   }
 }
+
+/** The colours at `points` in an image file, exactly as stored. */
+export async function imagePixelsAt(file: string, points: readonly (readonly [number, number])[]): Promise<Rgb[]> {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    return await page.evaluate(
+      async ([png, points]) => {
+        const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+        const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+        ctx.drawImage(image, 0, 0);
+        return points.map(([x, y]) => [...ctx.getImageData(x, y, 1, 1).data].slice(0, 3) as [number, number, number]);
+      },
+      [readFileSync(file).toString('base64'), points.map(([x, y]) => [x, y] as [number, number])] as const,
+    );
+  } finally {
+    await browser.close();
+  }
+}

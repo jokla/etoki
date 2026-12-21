@@ -5,6 +5,9 @@
   "description": "Explainer videos as code, directed with AI.",
   "license": "Apache-2.0",
   "type": "module",
+  "workspaces": [
+    "plugins/*"
+  ],
   "engines": {
     "node": ">=22"
   },
@@ -31,12 +34,10 @@
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
-    "@types/three": "^0.187.0",
     "linkedom": "^0.18.15",
     "occt-wasm": "^5.28.0",
     "replicad": "^1.2.2",
     "replicad-opencascadejs": "^1.2.1",
-    "three": "^0.188.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   },

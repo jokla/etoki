@@ -13,5 +13,5 @@
     "skipLibCheck": true,
     "paths": { "etoki": ["./src/plugins/api.ts"] }
   },
-  "include": ["src", "test", "spike", "scripts", "vitest.config.ts"]
+  "include": ["src", "test", "plugins", "spike", "scripts", "vitest.config.ts"]
 }

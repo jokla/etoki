@@ -1,0 +1,24 @@
+{
+  "name": "etoki-plugin-3d",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "3D Assemblies for Etoki: a product from a GLB file, drawn with three.js.",
+  "license": "Apache-2.0",
+  "etoki": {
+    "plugin": "plugin.ts",
+    "notes": "DIRECTOR.md",
+    "prepare": "prepare.ts",
+    "painters": "painters.ts"
+  },
+  "dependencies": {
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
+    "meshoptimizer": "1.3.0",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0"
+  }
+}

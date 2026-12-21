@@ -26,6 +26,8 @@ npx playwright install chromium
 npm run build
 ```
 
+This also installs what the Plugins in `plugins/` need: each is its own package, listed as an npm workspace. Run `npm install` at the root of the repo, not in a Plugin's folder.
+
 Then run the CLI with `node dist/etoki.mjs <command>`, or with `npm run etoki -- <command>`, which rebuilds first. `node dist/etoki.mjs --help` lists every command.
 
 ## Try the example
@@ -219,6 +221,32 @@ Two more modules are optional, for a Plugin that shows something made from a fil
 - **`painters`** runs only in the page. It default-exports `definePainters({ <component>: async (data, openFile) => painter })`, with a painter for each Component that has a `picture`. `openFile(name)` opens a prepared file.
 
 What was prepared is kept in `.etoki/prepared/` until the Model, a file asked for with `source`, the Plugin's version or its prepare code changes. Import a large library with `import()` to make it optional: a missing one then fails only when it is used. Like all Plugin code, a prepare module runs with your own rights on your machine, so list only Plugins you trust.
+
+### The 3D Plugin
+
+[plugins/3d](plugins/3d) shows a physical product, an Assembly, in 3D. It is optional: a project that does not use it carries none of its code. List it in `etoki.yaml` by its path from your project:
+
+```yaml
+plugins:
+  - ../etoki/plugins/3d
+```
+
+A Model file names the product, a GLB file with Y up, in any units:
+
+```yaml
+# models/device.yaml
+type: 3d/assembly
+file: ../assets/device.glb
+```
+
+A Script shows it, with `device: ../models/device.yaml` under its `models`:
+
+```yaml
+stage:
+  - { id: device, component: 3d/assembly, model: device, visible: true }
+```
+
+The outermost names in the file are the Assembly's Parts. Etoki prepares the file once: it merges each Part's shapes by material and compresses them. Drawing is in software, so the same Script always gives the same video.
 
 ## Directing with AI
 
