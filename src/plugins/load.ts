@@ -26,6 +26,8 @@ export interface LoadedPlugin {
   version: string;
   /** The module that prepares its Models (absolute), if it has one. */
   prepareFile?: string;
+  /** The module that makes the Part sheet of its Models for `etoki parts` (absolute), if it has one. */
+  sheetFile?: string;
   /** The bundled painters of its pictures, if it has any. */
   painters?: string;
   /** The bundled code, which the Scene carries into the browser. */
@@ -40,6 +42,8 @@ interface Manifest {
   notes?: string;
   /** Module that prepares its Models in Node (see prepare.ts); none by default. */
   prepare?: string;
+  /** Module that makes a sheet of a Model's Parts for `etoki parts`, run like `prepare`; none by default. */
+  sheet?: string;
   /** Module with the painters of its Components' pictures, run only in the page; none by default. */
   painters?: string;
 }
@@ -147,7 +151,7 @@ function loadPlugin(spec: string, folder: string, problem: (p: string) => void):
   const notesFile = join(folder, manifest.notes ?? 'DIRECTOR.md');
   if (!existsSync(entry)) problem(`Plugin entry file not found (looked for ${entry}); set "etoki.plugin" in its package.json`);
   if (!existsSync(notesFile)) problem(`Plugin has no Director notes (looked for ${notesFile}); every Plugin ships a short Markdown guide for the Director`);
-  const optional = (field: 'prepare' | 'painters') => {
+  const optional = (field: 'prepare' | 'painters' | 'sheet') => {
     if (manifest[field] === undefined) return undefined;
     const file = join(folder, manifest[field]);
     if (!existsSync(file)) problem(`Plugin ${field} module not found (looked for ${file}); correct "etoki.${field}" in its package.json, or leave it out`);
@@ -155,7 +159,8 @@ function loadPlugin(spec: string, folder: string, problem: (p: string) => void):
   };
   const prepareFile = optional('prepare');
   const paintersFile = optional('painters');
-  if ([entry, notesFile, prepareFile, paintersFile].some((file) => file !== undefined && !existsSync(file))) return undefined;
+  const sheetFile = optional('sheet');
+  if ([entry, notesFile, prepareFile, paintersFile, sheetFile].some((file) => file !== undefined && !existsSync(file))) return undefined;
 
   const code = bundle(entry, problem);
   if (code === undefined) return undefined;
@@ -186,6 +191,7 @@ function loadPlugin(spec: string, folder: string, problem: (p: string) => void):
     version,
     bundle: { name: definition.name, code },
     ...(prepareFile !== undefined ? { prepareFile } : {}),
+    ...(sheetFile !== undefined ? { sheetFile } : {}),
     ...(painters !== undefined ? { painters } : {}),
   };
 }

@@ -137,6 +137,7 @@ Run `etoki schema` for the full JSON Schema of a Script. Run `etoki notes <proje
 | `etoki snapshot <script.yaml> [name...]` | Exports only the Snapshots. `--every-beat` adds every Beat's settled frame. |
 | `etoki schema` | Prints the JSON Schema of a Script. |
 | `etoki notes <project>` | Prints what the project offers a Script author. |
+| `etoki parts <model.yaml>` | Writes a Part sheet of a Model (for a 3D Assembly: a numbered picture of its Parts and a list with names, sizes, triangles and unclaimed shapes) into `out/parts/<model>/`. |
 
 `render` options:
 - `--out <folder>`: write somewhere else.

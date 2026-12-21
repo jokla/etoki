@@ -96,7 +96,7 @@ export class Preparer {
   readonly report: PrepareReport = { prepared: [], cached: 0 };
   /** Every file the prepare modules asked for, found or not. */
   readonly sources = new Set<string>();
-  private readonly modules = new Map<LoadedPlugin, Promise<PrepareModule>>();
+  private readonly modules = new Map<string, Promise<PrepareModule>>();
   private readonly root: string;
   private browser: Promise<Browser> | undefined;
 
@@ -105,12 +105,13 @@ export class Preparer {
   }
 
   /** The prepared Model, from the cache if nothing it depends on changed. Throws PrepareError if it cannot be prepared. */
-  async prepare(model: ModelToPrepare): Promise<PreparedModel> {
-    const module = await this.module(model.plugin);
+  async prepare(model: ModelToPrepare, kind: 'model' | 'sheet' = 'model'): Promise<PreparedModel> {
+    const module = await this.module(model.plugin, kind);
     const { plugin, file, type, data } = model;
     const path = relative(this.root, file).split(sep).join('/');
-    const key = sha256(JSON.stringify({ format: FORMAT, path, type, model: data, plugin: plugin.name, version: plugin.version, code: module.hash }));
-    const folder = join(this.root, '.etoki', 'prepared', path.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, ''));
+    const key = sha256(JSON.stringify({ format: FORMAT, path, type, model: data, plugin: plugin.name, version: plugin.version, code: module.hash, ...(kind === 'sheet' ? { kind } : {}) }));
+    // A sheet has a folder of its own, so that tidying one never takes the other's entries.
+    const folder = join(this.root, '.etoki', 'prepared', path.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') + (kind === 'sheet' ? '.sheet' : ''));
 
     const found = this.find(folder, key, dirname(file));
     if (found !== undefined) {
@@ -127,9 +128,12 @@ export class Preparer {
     await (await this.browser?.catch(() => undefined))?.close();
   }
 
-  private module(plugin: LoadedPlugin): Promise<PrepareModule> {
-    let module = this.modules.get(plugin);
-    if (module === undefined) this.modules.set(plugin, (module = bundlePrepare(plugin)));
+  private module(plugin: LoadedPlugin, kind: 'model' | 'sheet'): Promise<PrepareModule> {
+    const file = kind === 'sheet' ? plugin.sheetFile : plugin.prepareFile;
+    if (file === undefined) return Promise.reject(new PrepareError([`Plugin "${plugin.name}" has no ${kind === 'sheet' ? 'sheet' : 'prepare'} module`], true));
+    const id = `${plugin.name}\0${file}`;
+    let module = this.modules.get(id);
+    if (module === undefined) this.modules.set(id, (module = bundlePrepare(plugin, file)));
     return module;
   }
 
@@ -265,7 +269,7 @@ const API = Symbol.for('etoki.plugin-api');
  * installed is an error only when imported, if it is imported with `import()`: that is how
  * a Plugin makes a large library optional.
  */
-async function bundlePrepare(plugin: LoadedPlugin): Promise<PrepareModule> {
+async function bundlePrepare(plugin: LoadedPlugin, entry: string): Promise<PrepareModule> {
   const fail = (problems: string[]) => new PrepareError(problems.map((p) => `Plugin "${plugin.name}": ${p}`), true);
   const packages = new Map<string, string>();
   const resolvePackages: EsbuildPlugin = {
@@ -288,7 +292,7 @@ async function bundlePrepare(plugin: LoadedPlugin): Promise<PrepareModule> {
   let code: string;
   try {
     const result = await build({
-      entryPoints: [plugin.prepareFile!],
+      entryPoints: [entry],
       absWorkingDir: plugin.folder,
       bundle: true,
       write: false,
@@ -318,7 +322,7 @@ async function bundlePrepare(plugin: LoadedPlugin): Promise<PrepareModule> {
         const file = join(dir, 'prepare.mjs');
         writeFileSync(file, code);
         const module = (await import(/* @vite-ignore */ pathToFileURL(file).href)) as { default?: unknown };
-        if (typeof module.default !== 'function') throw new Error(`${plugin.prepareFile} must default-export a function, e.g. definePrepare(async ({ model, source }) => ({ data, files })) from "etoki"`);
+        if (typeof module.default !== 'function') throw new Error(`${entry} must default-export a function, e.g. definePrepare(async ({ model, source }) => ({ data, files })) from "etoki"`);
         return module.default as PrepareFunction;
       } catch (error) {
         throw fail([`its prepare module failed while loading: ${error instanceof Error ? error.message : String(error)}`]);
