@@ -6,7 +6,7 @@ Shows a physical product, an **Assembly**, in 3D.
 
 ```yaml
 type: 3d/assembly
-file: ../assets/device.glb      # relative to the Model file; Y up, any units
+file: ../assets/device.glb      # or .step/.stp; relative to the Model file, any units
 parts:
   drive:                        # the Part's id, which Cues name: {drive highlight}
     from: ["Motor", "Gear*"]    # names in the file
@@ -24,6 +24,15 @@ views:                          # places for the camera: {device view front}
 - A shape can be in one Part only, and every pattern must match something. The errors name the shapes and the closest name.
 - **`keep: none`** leaves a Part out of every output, its name included. At the top level of the Model it goes for everything that does not say `keep: all`, so only the Parts you list with that are shown.
 - **`views`** name sides to look from. `from` is a direction, as seen from the product: x to the right, y up, z to the front. Only the direction counts; Etoki works out the distance. `look` is the Part to show, or the whole Assembly without it.
+
+### STEP files
+
+`file: ../assets/device.step` takes CAD as it is, with its names, nesting and colours. It needs `occt-wasm`, a large optional install used only while preparing; the error says how to get it.
+
+- **`detail`**: `low`, `medium` (default) or `high`: how closely triangles follow curved surfaces, relative to the size of the Assembly. Choose `low` when the HTML file gets too big, `high` when round edges look cut in a close-up. It is for STEP files only.
+- **`up`**: the axis that points up in the file, `y` or `z`. CAD usually has `z` up, so that is the default for STEP; for GLB it is `y`. If the product lies on its back, set the other one.
+- A product placed several times has a name per place where the CAD tool gave one (`nut_1`, `nut_2`), and else its product's name (`nut`). Name one by its path: `Frame/nut_1`.
+- Parts that are the same thing in another place, such as four wheels, are stored once, from GLB files too. Within one Part, repeated shapes are stored each time. So if a heavy piece comes several times, make each its own Part to save space, unless they should move together.
 
 ### How it comes apart
 

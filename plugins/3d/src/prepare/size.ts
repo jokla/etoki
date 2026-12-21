@@ -15,6 +15,16 @@ export function boxOf(shapes: readonly Shape[]): Box3 {
   return box;
 }
 
+/** Turn shapes from a file whose z is up so that y is, in place. What faced the viewer in CAD's front view (-y) faces the front (z). */
+export function standUp(shapes: readonly Shape[]): void {
+  for (const { attributes } of shapes) {
+    for (const name of ['POSITION', 'NORMAL']) {
+      const { values } = attributes.get(name)!;
+      for (let i = 0; i < values.length; i += 3) [values[i + 1], values[i + 2]] = [values[i + 2]!, -values[i + 1]!];
+    }
+  }
+}
+
 /** Move and scale the Parts, together and in place, so that their longest side is 1 and their centre the origin. */
 export function toUnitSize(parts: readonly PartShapes[]): void {
   const shapes = parts.flatMap((p) => p.shapes);

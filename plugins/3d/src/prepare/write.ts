@@ -1,14 +1,14 @@
-/** Writing the prepared GLB: a node per Part, a primitive per piece, compressed with meshopt. */
+/** Writing the prepared GLB: a node per Part, a primitive per piece, compressed with meshopt. Repeated Parts share their accessors. */
 import { Logger, WebIO, type Document, type TypedArray } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { meshopt, prune } from '@gltf-transform/functions';
 import { MeshoptEncoder } from 'meshoptimizer';
-import type { Piece } from './merge.ts';
+import type { PlacedPart } from './repeats.ts';
 
 const TYPES = { 1: 'SCALAR', 2: 'VEC2', 3: 'VEC3', 4: 'VEC4' } as const;
 
 /** Write the Parts, with their materials from `document`, which gives up everything else it holds. */
-export async function writeGlb(document: Document, parts: readonly { name: string; pieces: readonly Piece[] }[]): Promise<Uint8Array> {
+export async function writeGlb(document: Document, parts: readonly PlacedPart[]): Promise<Uint8Array> {
   const root = document.getRoot();
   for (const old of [...root.listScenes(), ...root.listNodes(), ...root.listMeshes(), ...root.listAnimations(), ...root.listSkins(), ...root.listCameras(), ...root.listAccessors(), ...root.listBuffers()]) old.dispose();
   // Nothing of the file's own making stays but what is drawn: no notes, no exporter, no names but the Parts' ids.
@@ -24,14 +24,16 @@ export async function writeGlb(document: Document, parts: readonly { name: strin
   const accessor = (values: TypedArray, size: number) => document.createAccessor().setType(TYPES[size as keyof typeof TYPES]).setArray(values).setBuffer(buffer);
   const scene = document.createScene();
   root.setDefaultScene(scene);
-  for (const { name, pieces } of parts) {
+  for (const { name, pieces, place } of parts) {
     const mesh = document.createMesh();
     for (const { material, attributes, indices } of pieces) {
       const primitive = document.createPrimitive().setMaterial(material).setIndices(accessor(indices, 1));
       for (const [semantic, { size, values }] of attributes) primitive.setAttribute(semantic, accessor(new Float32Array(values), size));
       mesh.addPrimitive(primitive);
     }
-    scene.addChild(document.createNode(name).setMesh(mesh));
+    const node = document.createNode(name).setMesh(mesh);
+    if (place !== undefined) node.setMatrix(place);
+    scene.addChild(node);
   }
 
   await MeshoptEncoder.ready;
