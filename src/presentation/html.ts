@@ -14,6 +14,14 @@ export interface PresentationInput {
   voice?: ReadonlyMap<string, Uint8Array>;
   /** The files the stage shows (`presentationFiles`), by name (`Project.files`). */
   files?: ReadonlyMap<string, PresentationFile>;
+  /** What stands in for pictures that a device cannot draw (`presentationStills`). */
+  stills?: PresentationStills;
+}
+
+/** The settled pictures of a Script's Beats as WebP images: each image once, and by Beat id and stage instance which of them it is. */
+export interface PresentationStills {
+  images: readonly Uint8Array[];
+  beats: Record<string, Record<string, number>>;
 }
 
 /** A file the stage shows: embedded, or left next to the HTML at `path` (relative to it). */
@@ -50,7 +58,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 #outline .step-end .hint{color:#aaa}
 @keyframes etoki-pulse{50%{opacity:.45}}
 #stage{grid-area:stage;min-height:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);touch-action:pan-y}
-#stage>*{grid-area:1/1;width:100%;height:100%;object-fit:contain}
+#stage>*{grid-area:1/1;width:100%;height:100%;object-fit:contain;pointer-events:none}
 #notes{grid-area:notes;padding:10px 16px;background:#1b1b1b;font-size:18px;min-height:2.4em}
 #status{grid-area:status;padding:4px 16px;background:#1b1b1b;color:#888;font-size:12px}
 body.hide-outline #outline,body.hide-notes #notes,body.hide-notes #status{display:none}
@@ -85,12 +93,13 @@ const safeScript = (code: string) => code.replace(/<\/script/gi, '<\\/script').r
  * the embedded data, not in markup, so the file references nothing outside itself (unless the
  * project leaves its Footage in files next to it).
  */
-export function buildPresentation({ scene, pageScript, fontFaceCss, voice, files }: PresentationInput): string {
+export function buildPresentation({ scene, pageScript, fontFaceCss, voice, files, stills }: PresentationInput): string {
   const data: PresentationData = { scene };
   if (voice !== undefined) data.voice = Object.fromEntries([...voice].map(([beatId, webm]) => [beatId, Buffer.from(webm).toString('base64')]));
   if (files !== undefined && files.size > 0) {
     data.files = Object.fromEntries([...files].map(([name, file]) => [name, 'bytes' in file ? { base64: Buffer.from(file.bytes).toString('base64') } : { url: file.path.split('/').map(encodeURIComponent).join('/') }]));
   }
+  if (stills !== undefined && stills.images.length > 0) data.stills = { images: stills.images.map((image) => Buffer.from(image).toString('base64')), beats: stills.beats };
   return (
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
     `<title>${scene.timeline.title.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</title>` +
@@ -109,7 +118,7 @@ export const SHAREABLE_SIZE = 25_000_000;
 const megabytes = (bytes: number) => `${(bytes / 1e6).toFixed(bytes < 10e6 ? 1 : 0)} MB`;
 
 /** A warning naming the largest items of a Presentation that is too big to share easily, or undefined. */
-export function sizeWarning(name: string, html: string, { scene, fontFaceCss, voice, files }: PresentationInput): string | undefined {
+export function sizeWarning(name: string, html: string, { scene, fontFaceCss, voice, files, stills }: PresentationInput): string | undefined {
   const size = Buffer.byteLength(html);
   if (size <= SHAREABLE_SIZE) return undefined;
   // Files and speech are embedded as base64, a third larger than they are on disk.
@@ -119,6 +128,7 @@ export function sizeWarning(name: string, html: string, { scene, fontFaceCss, vo
   const items = [
     ...shown.map(({ item, bytes }) => ({ item: item.replace(/^model:([^/]+)\/(.*)$/, 'Model "$1" ($2)'), bytes })),
     { item: 'the voice', bytes: [...(voice?.values() ?? [])].reduce((sum, clip) => sum + embedded(clip), 0) },
+    { item: 'the stills', bytes: (stills?.images ?? []).reduce((sum, image) => sum + embedded(image), 0) },
     { item: 'the font', bytes: Buffer.byteLength(fontFaceCss) },
     { item: 'the Models', bytes: Buffer.byteLength(JSON.stringify(scene.models)) },
     { item: 'the Plugins', bytes: Buffer.byteLength(JSON.stringify(scene.plugins ?? [])) },

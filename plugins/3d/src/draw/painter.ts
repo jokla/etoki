@@ -1,27 +1,55 @@
-/** Draws an Assembly with three.js, in the page. The only state it keeps between frames is what it has loaded. */
+/** Draws an Assembly with three.js, in the page. The only state it keeps between frames is what it has loaded, and what a presenter did by hand. */
 import type { Box, OpenFile, Painter } from 'etoki';
 import { WebGLRenderer } from 'three';
+import { moved } from '../box.ts';
+import { Hand } from '../hand.ts';
 import type { AssemblyState } from '../state.ts';
 import { prepareRenderer } from './lighting.ts';
-import { buildScene } from './scene.ts';
+import { buildScene, type AssemblyScene } from './scene.ts';
 
-export async function openAssembly(first: AssemblyState, openFile: OpenFile): Promise<Painter<AssemblyState>> {
+export async function openAssembly(first: AssemblyState, openFile: OpenFile, changed: () => void): Promise<Painter<AssemblyState>> {
   const glb = await (await openFile(first.file)).arrayBuffer();
   const canvas = document.createElement('canvas');
+  // Throws where there is no WebGL.
   const renderer = new WebGLRenderer({ canvas, antialias: true });
   prepareRenderer(renderer);
-  const { scene, camera, show } = await buildScene(renderer, glb);
+  let built: AssemblyScene | undefined;
+  let closed = false;
+  // The browser may take WebGL away at any time, e.g. when the device sleeps, and give it back. What was on the graphics card is gone then.
+  canvas.addEventListener('webglcontextlost', () => {
+    built = undefined;
+    if (!closed) changed();
+  });
+  const build = async () => {
+    const scene = await buildScene(renderer, glb);
+    // Compiled now, so that the first frame that shows it does not keep the presenter waiting.
+    await renderer.compileAsync(scene.scene, scene.camera);
+    built = renderer.getContext().isContextLost() ? undefined : scene;
+  };
+  // If it cannot be built again, the stills stay.
+  canvas.addEventListener('webglcontextrestored', () => void build().then(changed, () => undefined));
+  await build();
   let state = first;
+  let hand = new Hand();
 
   return {
-    ready: async (next) => void (state = next),
+    async ready(next) {
+      state = next;
+      if (built === undefined) throw new Error('The browser stopped drawing 3D');
+    },
     draw(ctx, box) {
       const seen = visible(ctx, box);
-      if (seen === undefined) return;
+      if (seen === undefined || built === undefined) return;
+      const { scene, camera, boxes, show } = built;
       const { whole, x, y, width, height } = seen;
       if (canvas.width !== width || canvas.height !== height) renderer.setSize(width, height, false);
-      show(state);
-      camera.aspect = whole.width / whole.height;
+      const aspect = whole.width / whole.height;
+      const parts = [...boxes].flatMap(([name, { min, max }]) => {
+        const { look, position } = state.parts[name]!;
+        return look.opacity > 0 ? [moved({ min: min.toArray(), max: max.toArray() }, position)] : [];
+      });
+      show({ ...state, camera: hand.camera({ camera: state.camera, aspect, parts }) });
+      camera.aspect = aspect;
       camera.setViewOffset(whole.width, whole.height, x - whole.x, y - whole.y, width, height);
       renderer.render(scene, camera);
       ctx.save();
@@ -29,7 +57,17 @@ export async function openAssembly(first: AssemblyState, openFile: OpenFile): Pr
       ctx.drawImage(canvas, x, y);
       ctx.restore();
     },
+    byHand: {
+      holds: (x, y) => built !== undefined && hand.holds(x, y),
+      turn: (right, down) => hand.turn(right, down),
+      zoom: (by) => hand.zoom(by),
+      back: (share) => hand.release(share),
+    },
+    rest() {
+      hand = new Hand();
+    },
     close() {
+      closed = true;
       renderer.dispose();
       renderer.forceContextLoss();
     },

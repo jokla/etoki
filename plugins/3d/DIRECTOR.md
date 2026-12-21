@@ -145,4 +145,5 @@ Shows the whole Assembly from the front, slightly above and to the right, as lar
 - To build a product up Part by Part, start with `visible: false` and let each Part `appear`.
 - Do not give an instance the id of one of its Parts: Cues could not tell them apart.
 - The picture fills its area with the theme's background colour, so it hides what lies under it. List anything drawn over it after it in `stage`.
+- In the Presentation a presenter can turn and zoom the product by hand; the next step brings back your camera. The HTML also carries a still of each Beat's settled picture, for devices without WebGL.
 - The Model is prepared once, which takes a moment, and again when it or the file changes.

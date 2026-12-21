@@ -288,13 +288,13 @@ export interface StillsResult {
   stills: { svg: string; png: string; pictures: { instance: string; box: Box; png: string }[] }[];
 }
 
-async function toPng(canvas: HTMLCanvasElement): Promise<string> {
-  const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG encoding failed'))), 'image/png'));
+async function toImage(canvas: HTMLCanvasElement, type = 'image/png', quality?: number): Promise<string> {
+  const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error(`encoding as ${type} failed`))), type, quality));
   return toBase64(new Uint8Array(await blob.arrayBuffer()));
 }
 
 /** The part of a frame inside `region` (whole pixels) with nothing on it but one picture. */
-async function pictureAlone(pictures: Pictures, layer: PictureLayer, region: Box): Promise<string> {
+async function pictureAlone(pictures: Pictures, layer: PictureLayer, region: Box, type?: string, quality?: number): Promise<string> {
   const draw = await pictures.ready(layer);
   const canvas = document.createElement('canvas');
   canvas.width = region.width;
@@ -302,7 +302,7 @@ async function pictureAlone(pictures: Pictures, layer: PictureLayer, region: Box
   const ctx = canvas.getContext('2d')!;
   ctx.translate(-region.x, -region.y);
   draw(ctx);
-  return toPng(canvas);
+  return toImage(canvas, type, quality);
 }
 
 /**
@@ -343,7 +343,7 @@ async function renderStills(request: StillsRequest): Promise<StillsResult> {
   for (const time of request.times) {
     const shown = layers(time, { captions: request.captions, fontFaceCss: request.fontFaceCss });
     await drawFrame(shown, pictures, ctx, width, height);
-    const png = await toPng(canvas);
+    const png = await toImage(canvas);
     const alone: StillsResult['stills'][number]['pictures'] = [];
     for (const layer of shown) {
       if (layer.kind !== 'picture') continue;
@@ -357,7 +357,54 @@ async function renderStills(request: StillsRequest): Promise<StillsResult> {
   return { stills };
 }
 
+export interface PictureStillsRequest {
+  scene: Scene;
+  /** Settled-frame times, in order. */
+  times: number[];
+  /** The stage instances whose pictures are wanted. */
+  instances: string[];
+}
+
+export interface PictureStillsResult {
+  /** WebP images, base64-encoded, each only once. */
+  images: string[];
+  /** Per time, the image of each wanted picture on screen, by instance. */
+  shown: Record<string, number>[];
+}
+
+/** WebP quality of a still: product pictures show no blocks at it, and are a tenth of the size of a PNG. */
+const STILL_QUALITY = 0.8;
+
+/** Pictures by themselves, whole and at full strength, compressed, for the Presentation to show where it cannot draw them. */
+async function renderPictureStills({ scene, times, instances }: PictureStillsRequest): Promise<PictureStillsResult> {
+  const layers = layerRenderer(scene);
+  const pictures = openPictures(scene);
+  const images: string[] = [];
+  const drawn = new Map<string, number>();
+  const shown: PictureStillsResult['shown'] = [];
+  for (const time of times) {
+    const stills: Record<string, number> = {};
+    for (const layer of layers(time)) {
+      if (layer.kind !== 'picture' || !instances.includes(layer.instance)) continue;
+      const { instance, stageBox } = layer;
+      const whole = { x: 0, y: 0, width: Math.max(1, Math.round(stageBox.width)), height: Math.max(1, Math.round(stageBox.height)) };
+      const key = JSON.stringify([instance, layer.data, whole]);
+      if (!drawn.has(key)) {
+        const image = await pictureAlone(pictures, { ...layer, box: whole, clip: whole, opacity: 1 }, whole, 'image/webp', STILL_QUALITY);
+        // The same picture can come from other data, e.g. after going there and back.
+        const same = images.indexOf(image);
+        drawn.set(key, same >= 0 ? same : images.push(image) - 1);
+      }
+      stills[instance] = drawn.get(key)!;
+    }
+    shown.push(stills);
+  }
+  await pictures.close();
+  return { images, shown };
+}
+
 export interface EtokiPage {
+  renderPictureStills: typeof renderPictureStills;
   renderVideo: typeof renderVideo;
   renderStills: typeof renderStills;
   encodeVoiceClips: typeof encodeVoiceClips;
@@ -368,4 +415,4 @@ declare global {
     etoki: EtokiPage;
   }
 }
-window.etoki = { renderVideo, renderStills, encodeVoiceClips };
+window.etoki = { renderPictureStills, renderVideo, renderStills, encodeVoiceClips };

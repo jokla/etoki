@@ -181,7 +181,9 @@ Narration text never leaves your machine. The only download is the model itself.
 | N | Show or hide the notes |
 | M | Show or hide the Beat outline |
 
-On a phone or tablet, tap the stage or swipe left for the next step and swipe right to go back. On a small screen, Back, Next and ☰ (Beat outline) buttons sit next to the stage. Held upright, the stage spans the full width with the notes and Beat outline below it. Held sideways, the stage fills the screen and ☰ opens the Beat outline over it.
+An Assembly in 3D turns when you drag it with the mouse or swipe it with a finger, and grows or shrinks with the wheel or a pinch. The next step (any key, tap or button) glides back to the Script's camera. Where a device cannot draw 3D, or loses it, the Presentation shows a still of each Beat's settled picture instead; they add a few kilobytes per Beat to the HTML.
+
+On a phone or tablet, tap the stage or swipe left for the next step and swipe right to go back. A swipe that starts on a 3D product turns it instead. On a small screen, Back, Next and ☰ (Beat outline) buttons sit next to the stage. Held upright, the stage spans the full width with the notes and Beat outline below it. Held sideways, the stage fills the screen and ☰ opens the Beat outline over it.
 
 ## Theme and output size
 
