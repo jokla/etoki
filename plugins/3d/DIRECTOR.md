@@ -25,6 +25,7 @@ views:                          # places for the camera: {device view front}
 - A shape can be in one Part only, and every pattern must match something. The errors name the shapes and the closest name.
 - **`material`** gives a whole Part one material in place of all the file gave it. CAD files rarely carry any, so set it for every Part the viewer looks at. A Part without one keeps the file's colours.
 - **`keep: none`** leaves a Part out of every output, its name included. At the top level of the Model it goes for everything that does not say `keep: all`, so only the Parts you list with that are shown.
+- **`keep: shell`** keeps only the Part's **Shell**: what can be seen from outside that Part on its own, with every other Part taken away. Its insides are removed while preparing, so they are in no output: the HTML is smaller and drawing is faster. See **Shells** below.
 - **`views`** name sides to look from. `from` is a direction, as seen from the product: x to the right, y up, z to the front. Only the direction counts; Etoki works out the distance. `look` is the Part to show, or the whole Assembly without it.
 
 ### STEP files
@@ -53,6 +54,25 @@ parts:
 - What you leave out stays automatic, and other Parts keep their places. Only `false` can move them, if they would end up in that Part.
 - A flat product, such as a stack of layers, opens along its longest side too, which is rarely right. Give every Part the `axis` across the layers.
 - Parts side by side, such as four feet, come out one after the other. Group them into one Part to keep them together.
+
+### Shells
+
+```yaml
+keep: shell                       # for every Part that does not say otherwise
+parts:
+  lid: { from: ["Lid"] }          # a Shell too, of its own
+  drive: { from: ["Motor", "Gear*"], keep: all }
+```
+
+- With `keep: shell` at the top of the Model, all shapes that no Part claims become **one** Part, `rest`, whose Shell is taken as a whole. A product's insides vanish without being listed; name only the Parts the Script talks about. Give those that open, or are seen into, `keep: all`.
+- What a neighbour covers is kept, because the neighbour may move. What can be seen through a see-through material (`glass`, `lens`, or a file material that blends or lets light through) is kept.
+- A Part you name is kept, even inside a Shell. If no Beat shows it, `etoki check` suggests `keep: none`.
+- A Shell stays put when the Assembly opens, and the others go around it. With an `explode` of its own it moves, as one piece.
+- These are check errors, each saying to give the Shell `keep: all`: `explode` or `xray` on it, a Cue aimed at a Part it hides while it hides it (hide the Shell or take the Part out first), and a `view` that puts the camera inside it.
+- Every command says how many triangles each Part kept, and by how much the Assembly got lighter. `etoki check` suggests `keep: shell` for heavy Parts that the Script never opens or sees into.
+- What can be seen is found by drawing the Part from directions all around it in Etoki's pinned software browser, and checked from other directions. If more than 0.1% of the Part's pixels differ from the whole Part, a warning names the Part: look at it closely, or give it `keep: all`.
+- Two runs give the same file. Working out a Shell takes about a second for a product of 20,000 triangles.
+- **A Shell is not a protection scheme.** It saves space and leaves out insides nobody can see. But everything that can be seen from outside stays, including what shows through an opening, a gap or a window, and anyone with the HTML file can take the geometry that is in it. Whether the result may be shared is for the author to decide.
 
 ### Materials
 
