@@ -40,12 +40,12 @@ const SETUPS: Record<LightName, Setup> = {
     key: { from: [-0.7, 1.7, 1], colour: '#fffdf8', power: 1.15 },
     shadow: { near: 0.42, wide: 0.3 },
   },
-  /** An overcast day: light from everywhere, hardly any contrast. */
+  /** An overcast day: the same light from every side, so faces differ little, metal mirrors no lamps and shadows are faint. */
   soft: {
-    room: { top: 1.05, middle: 0.85, bottom: 0.55 },
-    lamps: [{ at: [0, 1, 0.3], size: [1.4, 1.2], soft: 0.9, colour: '#ffffff', power: 0.35 }],
-    key: { from: [-0.3, 2, 0.6], colour: '#ffffff', power: 0.35 },
-    shadow: { near: 0.3, wide: 0.24 },
+    room: { top: 1, middle: 1, bottom: 0.95 },
+    lamps: [],
+    key: { from: [-0.3, 2, 0.6], colour: '#fff6ea', power: 0.03 },
+    shadow: { near: 0.12, wide: 0.08 },
   },
   /** A dark room: a cool and a warm lamp from behind draw the outlines, and things that shine by themselves stand out. */
   dark: {

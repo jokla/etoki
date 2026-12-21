@@ -4,9 +4,9 @@
 
 **Blocked by:** 08
 
-**Status:** ready-for-human
+**Status:** resolved
 
-- [ ] Every material and setup has a reference picture the author has approved (recorded in Comments)
+- [x] Every material and setup has a reference picture the author has approved (recorded in Comments)
 - [x] A Part without a material keeps the file's colour
 - [x] An unknown material or setup is an error with the closest name
 - [x] `etoki render` mentions refracting lenses as the reason when software rendering is slow
@@ -23,3 +23,5 @@
 - **The floor** is under the lowest Part wherever the Parts are, hidden ones included, so it moves only when Parts do. Its shadow fades with a fading Part and towards the edges of the picture. From below, the floor is not there.
 - **"Slow"** means slower than real time. A Component may say why with the new optional `slow()`; `render` adds it to its warnings after a software render. It also covers materials in the file that let light through.
 - The highlight and the see-through colours of issue 08 were kept as they are.
+
+**21 December 2026, approval.** The author approved the twelve materials and the `studio` and `dark` setups as drawn, and asked for `soft` to be clearly flatter, because it looked like `studio`. `soft` now has an even room with no lamps, an almost-zero key light (power 0.03; 0 would divide by zero when the key light's colour is worked out and draw everything black) and a faint shadow: faces of a white body differ little, metal mirrors no lamps. Redrawn with `npm run reference:3d -- <folder> --only=studio,soft,dark` and approved on that basis.
