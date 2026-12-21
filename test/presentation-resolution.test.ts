@@ -143,17 +143,20 @@ describe('a picture in the Presentation', () => {
       const canvas = document.querySelector<HTMLCanvasElement>('[data-etoki-picture]')!;
       new MutationObserver(() => widths.push(canvas.width)).observe(canvas, { attributes: true, attributeFilter: ['width'] });
     });
-    await page.mouse.move(640, 304);
-    await page.mouse.down();
-    // A move on every frame, as a hand that keeps turning gives.
-    for (let i = 1; i <= 30; i++) {
-      await page.mouse.move(640 + i * 6, 304);
-      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
-    }
+    // A move on every frame, as a hand that keeps turning gives; sent in the page, so that a busy machine cannot space them out.
+    await page.evaluate(async () => {
+      const stage = document.getElementById('stage')!;
+      const pointer = (type: string, x: number) => stage.dispatchEvent(new PointerEvent(type, { pointerId: 1, pointerType: 'mouse', button: 0, buttons: 1, clientX: x, clientY: 304, bubbles: true }));
+      pointer('pointerdown', 640);
+      for (let i = 1; i <= 30; i++) {
+        pointer('pointermove', 640 + i * 6);
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+      pointer('pointerup', 820);
+    });
     const moving = await page.evaluate(() => (window as unknown as { widths: number[] }).widths);
     expect(Math.min(...moving)).toBeLessThan(1280);
     expect(Math.min(...moving)).toBeGreaterThanOrEqual(320);
-    await page.mouse.up();
     await shown(page);
     expect((await drawn(page)).canvas).toEqual([1280, 720]);
   }, 60_000);
