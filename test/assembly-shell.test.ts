@@ -21,6 +21,8 @@ let made = 0;
 
 const load = (script: string) => loadVoicedProject(script, { openEngine: async () => expect.fail('opened a voice engine') });
 
+const problems = (options: AssemblyProject) => load(assemblyProject(join(work, String(made++)), options)).then(() => [], (error: { problems?: string[] }) => error.problems ?? [String(error)]);
+
 /** The Parts of a project, what was said while preparing it, and by Part the colours of its triangles in the prepared GLB. */
 async function open(options: AssemblyProject) {
   const root = join(work, String(made++));
@@ -90,6 +92,31 @@ describe('keep: shell', () => {
     const shapes = [box('Left', [-10, -5, -5], [0, 5, 5], RED), box('Right', [0, -5, -5], [10, 5, 5], BLUE)];
     const { drawn } = await open({ shapes, model: 'parts: { left: { from: [Left], keep: shell } }\n' });
     expect(drawn['left']).toEqual([{ colour: '1,0,0', triangles: 12 }]);
+  }, 60_000);
+});
+
+describe('a Shell in a Script', () => {
+  const shapes = [box('Case', [-10, -10, -10], [10, 10, 10], RED), box('Stand', [-10, -14, -10], [10, -10, 10], BLUE)];
+  const model = 'parts: { case: { from: [Case], keep: shell } }\n';
+  const said = (say: string) => problems({ shapes, model, beats: [`{ id: beat, say: ${JSON.stringify(say)} }`] });
+
+  it('stays put when the Assembly explodes, and an explode aimed at it is an error', async () => {
+    const { parts } = await open({ shapes, model });
+    expect(parts.map(({ name, open }) => [name, open])).toEqual([['case', null], ['stand', { offset: [0, -0.1, 0], order: 1 }]]);
+    expect(await said('It {case explode} opens.')).toEqual([
+      expect.stringContaining('Cue {case explode}: "case" is a Shell (keep: shell), which stays whole and in place; to open it, give it "keep: all" in the Model, or "explode: { axis: x }" to move it as one piece'),
+    ]);
+  }, 60_000);
+
+  it('moves as one piece when its explode says so', async () => {
+    const { parts } = await open({ shapes, model: 'parts: { case: { from: [Case], keep: shell, explode: { axis: y } } }\n' });
+    expect(parts.find(({ name }) => name === 'case')!.open).not.toBeNull();
+  }, 60_000);
+
+  it('cannot be seen through: xray on it is an error', async () => {
+    expect(await said('Look {case xray} inside.')).toEqual([
+      expect.stringContaining('Cue {case xray}: "case" is a Shell (keep: shell), whose insides are gone, so there is nothing to see through it; give it "keep: all" in the Model'),
+    ]);
   }, 60_000);
 });
 
