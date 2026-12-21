@@ -1,0 +1,15 @@
+etoki: 1
+title: A pinwheel spinning
+models:
+  wheel: ../models/wheel.yaml
+stage:
+  - id: wheel
+    component: 3d/assembly
+    model: wheel
+    visible: true
+chapters:
+  - id: clip
+    beats:
+      - id: spin
+        say: "{wheel view above 0s} {wheel orbit full 8s} spin"
+        duration: 8s

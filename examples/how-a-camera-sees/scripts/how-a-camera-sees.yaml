@@ -1,0 +1,52 @@
+# How a camera sees. All names are made up; the Parts are code (../assets/scene.ts) and the clip of
+# the pinwheel was rendered with Etoki (../clip).
+etoki: 1
+title: How a camera sees
+models:
+  scene: ../models/scene.yaml
+stage:
+  - id: rig
+    component: 3d/assembly
+    model: scene
+    visible: true
+  - id: on-sensor
+    component: footage
+    on: rig.sensor
+    turn: 180
+    params: { file: ../assets/pinwheel.mp4, start: 1.4s, marks: { spun: 6.6s } }
+  - id: on-monitor
+    component: footage
+    on: rig.screen
+    params: { file: ../assets/pinwheel.mp4, start: 1.4s, marks: { spun: 6.6s } }
+chapters:
+  - id: scene
+    title: The scene
+    beats:
+      - id: the-scene
+        say: "{light hide 0s} {rig view scene 0s} A camera is filming a {pinwheel label} pinwheel. A {cable-1 label} cable joins it to a {monitor label} monitor, still dark."
+        snapshot: true
+      - id: open-it
+        say: "{rig label off} Let's open the camera. {rig explode} Its {lenses label} lenses gather the light, and the {sensor label} image sensor turns it into a picture."
+        hold: 1s
+        snapshot: true
+  - id: light
+    title: Follow the light
+    beats:
+      - id: follow-the-light
+        say: "{rig label off} {rig light dark} In the dark, we can follow the {light appear} light. {rig view light} Rays from the pinwheel pass through the lenses and cross before they reach the sensor."
+        snapshot: true
+      - id: upside-down
+        say: "{sensor view} Up close, the sensor shows {on-sensor appear} {on-sensor play spun} the pinwheel, but upside down: the lenses turn every picture over."
+        hold: 1s
+        snapshot: true
+  - id: picture
+    title: The picture
+    beats:
+      - id: the-signal
+        say: "{light hide} {rig light studio} {rig view cable} The sensor's picture leaves as a signal {cable-1 colour accent} along {cable-2 colour accent +0.2s} {cable-3 colour accent +0.4s} {cable-4 colour accent +0.6s} {cable-5 colour accent +0.8s} {cable-6 colour accent +1s} the cable."
+        hold: 1s
+        snapshot: true
+      - id: the-picture
+        say: "{rig assemble} The camera closes, and {rig view monitor} the monitor shows {on-monitor appear} {on-monitor play spun} the pinwheel the right way up."
+        hold: 3.5s
+        snapshot: true

@@ -1,0 +1,12 @@
+# How a camera sees: a generated camera films a pinwheel and shows it on a monitor. All of it is made up.
+etoki: 1
+plugins:
+  - ../../plugins/3d
+theme:
+  background: "#101318"
+  ink: "#e8ecf2"
+  surface: "#1c2129"
+  accent: "#35c2ff"
+  caption: "#e8ecf2"
+voice:
+  name: af_heart

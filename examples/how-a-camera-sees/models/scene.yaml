@@ -1,0 +1,31 @@
+# A camera films a pinwheel; a cable joins it to a monitor. The Parts are code: ../assets/scene.ts.
+# It needs replicad, replicad-opencascadejs and occt-wasm installed where the Plugin is.
+type: 3d/assembly
+file: ../assets/scene.ts
+up: y
+parts:
+  housing: { from: ["camera/body"], label: Housing, material: black-plastic, explode: false }
+  back: { from: ["camera/back"], label: Back cover, material: black-plastic, explode: { axis: -x, order: 1 } }
+  board: { from: ["camera/board", "camera/chip-*", "camera/sensor-package"], label: Circuit board, material: circuit-board, explode: { axis: -x, order: 2 } }
+  sensor: { from: ["camera/sensor-die"], label: Image sensor, explode: { axis: -x, order: 3 } }
+  filter: { from: ["camera/filter"], label: Infrared filter, material: glass, explode: { axis: +x, order: 3 } }
+  lenses: { from: ["camera/lens-*"], label: Lenses, material: lens, explode: { axis: +x, order: 2 } }
+  barrel: { from: ["camera/barrel", "camera/ring"], label: Lens barrel, material: brushed-aluminium, explode: { axis: +x, order: 1 } }
+  stand: { from: ["stand"], material: black-plastic, explode: false }
+  light: { from: ["light"], label: Light, material: glow, explode: false }
+  pinwheel: { from: ["pinwheel"], label: Pinwheel, explode: false }
+  monitor: { from: ["monitor/foot", "monitor/neck", "monitor/bezel"], label: Monitor, material: black-plastic, explode: false }
+  screen: { from: ["monitor/screen"], label: Screen, material: screen, explode: false }
+  cable-1: { from: ["cable/length-1"], label: Cable, material: rubber, explode: false }
+  cable-2: { from: ["cable/length-2"], material: rubber, explode: false }
+  cable-3: { from: ["cable/length-3"], material: rubber, explode: false }
+  cable-4: { from: ["cable/length-4"], material: rubber, explode: false }
+  cable-5: { from: ["cable/length-5"], material: rubber, explode: false }
+  cable-6: { from: ["cable/length-6"], material: rubber, explode: false }
+views:
+  scene: { from: [0.35, 0.45, 1] }
+  camera: { from: [0.25, 0.3, 1], look: housing }
+  light: { from: [0.05, 0.2, 1], look: lenses }
+  sensor: { from: [1, 0.15, 0.35], look: sensor }
+  cable: { from: [0.2, 0.7, 1], look: cable-4 }
+  monitor: { from: [0.15, 0.1, 1], look: screen }
