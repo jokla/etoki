@@ -11,6 +11,7 @@ const Params = z
     marks: z.record(Id, Duration).default({}).describe('Marks: named moments of the video, e.g. { lid-off: 4.2s }, that a play Cue stops at'),
     start: Duration.default('0s').describe('Where the video stands before its first play'),
     fit: z.enum(['contain', 'cover']).default('contain').describe('contain shows the whole video in the area; cover fills the area and crops the rest'),
+    sound: z.boolean().default(false).describe("true plays the video's own sound while the video plays, under the voice"),
   })
   .strict();
 
@@ -25,6 +26,8 @@ export interface FootageFrame {
   /** Whether the video is on its way to a Mark (or its end), rather than standing still. */
   playing: boolean;
   fit: 'contain' | 'cover';
+  /** Whether the video's own sound is heard while it plays. */
+  sound: boolean;
 }
 
 export const FOOTAGE_ACTIONS = [...ACTION_PRESETS.instance, 'play'] as const satisfies readonly CoreAction[];
@@ -92,6 +95,7 @@ export const footage = defineComponent<FootageParams>({
     const problems: { beat?: string; problem: string }[] = [];
     const length = media[params.file]?.duration;
     if (length === undefined) return [];
+    if (params.sound && media[params.file]?.sound !== true) return [{ problem: `params.sound: "${params.file}" has no sound; leave out "sound: true", or use a file that has it` }];
     const outside = (at: string) => parseDuration(at) > length + 1e-3;
     if (outside(params.start)) problems.push({ problem: `params.start: ${params.start} is past the end of the video, which is ${seconds(length)} long` });
     for (const [mark, at] of Object.entries(params.marks)) {
@@ -121,8 +125,14 @@ export const footage = defineComponent<FootageParams>({
   picture({ params, media, area, cues, time }) {
     const run = runs(cues(), params, media).at(-1);
     const at = run === undefined ? parseDuration(params.start) : standsAt(run, time);
-    const data: FootageFrame = { file: params.file, time: at, playing: run !== undefined && at < run.to, fit: params.fit };
+    const data: FootageFrame = { file: params.file, time: at, playing: run !== undefined && at < run.to, fit: params.fit, sound: params.sound };
     return { box: area, data };
+  },
+  sound({ params, media, cues }) {
+    if (!params.sound) return [];
+    const played = runs(cues, params, media);
+    // A play that interrupts another carries on from there.
+    return played.map((run, i) => ({ file: params.file, time: run.time, from: run.from, duration: Math.min(run.to - run.from, (played[i + 1]?.time ?? Infinity) - run.time) })).filter((run) => run.duration > 0);
   },
   draw: () => ({ kind: 'group', children: [] }),
 });

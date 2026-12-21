@@ -1,6 +1,6 @@
 import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
 
-export type Mp4Result = { ok: true; duration: number } | { ok: false; problem: string };
+export type Mp4Result = { ok: true; duration: number; sound?: true } | { ok: false; problem: string };
 
 /** Names of the video formats an MP4 often holds, for the author; others are named by their code. */
 const FORMATS: Record<string, string> = { hvc1: 'H.265 (HEVC)', hev1: 'H.265 (HEVC)', av01: 'AV1', vp09: 'VP9', mp4v: 'MPEG-4 Part 2', apcn: 'ProRes', apch: 'ProRes' };
@@ -9,7 +9,7 @@ const FORMATS: Record<string, string> = { hvc1: 'H.265 (HEVC)', hev1: 'H.265 (HE
 const MAX_INDEX = 256 * 1024 * 1024;
 
 /**
- * The length of an MP4's video in seconds, from its index (the `moov` box) alone, so that a
+ * The length of an MP4's video in seconds, and whether it has sound, from its index (the `moov` box) alone, so that a
  * project loads quickly and without a decoder however long its recordings are. `problem`
  * completes a sentence about the file ("is not an MP4 file").
  */
@@ -74,7 +74,8 @@ function clock(box: Buffer): { timescale: number; duration: number } {
 }
 
 function videoIn(moov: Buffer): Mp4Result {
-  const track = boxes(moov, 'trak').find((t) => inside(t, 'mdia', 'hdlr')?.toString('latin1', 8, 12) === 'vide');
+  const ofKind = (kind: string) => boxes(moov, 'trak').find((t) => inside(t, 'mdia', 'hdlr')?.toString('latin1', 8, 12) === kind);
+  const track = ofKind('vide');
   if (track === undefined) return { ok: false, problem: 'has no video in it' };
   const format = inside(track, 'mdia', 'minf', 'stbl', 'stsd')?.toString('latin1', 12, 16) ?? '';
   if (format !== 'avc1' && format !== 'avc3') return { ok: false, problem: `holds ${FORMATS[format] ?? `"${format}"`} video` };
@@ -86,7 +87,7 @@ function videoIn(moov: Buffer): Mp4Result {
   const edited = editedLength(inside(track, 'edts', 'elst')) / clock(mvhd).timescale;
   const duration = edited > 0 ? edited : media.duration / media.timescale;
   if (boxes(moov, 'mvex').length > 0 || !(duration > 0)) return { ok: false, problem: 'is a fragmented MP4, whose length is not in its index' };
-  return { ok: true, duration };
+  return { ok: true, duration, ...(ofKind('soun') !== undefined ? { sound: true } : {}) };
 }
 
 /** The length of a track's edit list, in the movie's units; 0 without one. */

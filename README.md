@@ -110,7 +110,9 @@ stage:
       fit: cover                     # fill the area; the default, contain, shows the whole video
 ```
 
-`{teardown play lid-off}` plays from where the video stands up to that Mark, then freezes while the narration carries on. `{teardown play}` plays to the end. Components listed after the video in `stage` can lie over it. For now the SVG and Excalidraw Snapshots leave Footage out.
+`{teardown play lid-off}` plays from where the video stands up to that Mark, then freezes while the narration carries on. `{teardown play}` plays to the end. Components listed after the video in `stage` can lie over it. Add `sound: true` to hear the video's own sound while it plays. It is silent by default and once the video freezes. In a voiced project it plays quietly under the narration.
+
+Snapshots hold the video's frame as an image: in the SVG and, under the editable shapes, in the `.excalidraw` file.
 
 The Presentation plays Footage as you step, with the video embedded in the HTML. Above 25 MB `render` warns and lists the largest items. For big videos, add this to `etoki.yaml`:
 
@@ -129,7 +131,7 @@ Run `etoki schema` for the full JSON Schema of a Script. Run `etoki notes <proje
 | --- | --- |
 | `etoki check <script.yaml>` | Lists every problem (Script, Models, Cues, layout), each with how to fix it. Exits non-zero if there are any. |
 | `etoki render <script.yaml>` | Checks, then writes every output into `<project>/out/<script>/`. |
-| `etoki preview <script.yaml>` | Serves the Presentation at `http://127.0.0.1:<port>/` and reloads it when the Script, a Model or a Plugin is saved. |
+| `etoki preview <script.yaml>` | Serves the Presentation at `http://127.0.0.1:<port>/` and reloads it when the Script, a Model, a Plugin or a video is saved. |
 | `etoki snapshot <script.yaml> [name...]` | Exports only the Snapshots. `--every-beat` adds every Beat's settled frame. |
 | `etoki schema` | Prints the JSON Schema of a Script. |
 | `etoki notes <project>` | Prints what the project offers a Script author. |
@@ -138,7 +140,7 @@ Run `etoki schema` for the full JSON Schema of a Script. Run `etoki notes <proje
 - `--out <folder>`: write somewhere else.
 - `--only video,clips,presentation,snapshots,vtt,timeline`: write only some outputs.
 - `--no-captions`: no captions burnt into the video.
-- `--no-voice`: no audio, same timing.
+- `--no-voice`: no narration, same timing. Footage with `sound: true` is still heard.
 
 ## Voice
 

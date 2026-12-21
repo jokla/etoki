@@ -1,0 +1,196 @@
+/** Footage with `sound: true`: in the rendered files, under a voice, and in the Presentation. */
+import { spawnSync } from 'node:child_process';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { BufferSource, Input, MP4 } from 'mediabunny';
+import { chromium } from 'playwright';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { soundRuns, UNDER_VOICE } from '../src/frame/sound.ts';
+import { loadProject } from '../src/project/load.ts';
+import { openRenderSession } from '../src/render/browser.ts';
+import { resample } from '../src/render/mix.ts';
+import { LISTEN, tonesIn } from './support/sound.ts';
+
+const fixture = join(import.meta.dirname, 'fixtures/footage');
+const sound = join(fixture, 'scripts/sound.yaml');
+const dist = join(import.meta.dirname, '../dist');
+const work = mkdtempSync(join(tmpdir(), 'etoki-footage-sound-'));
+afterAll(() => rmSync(work, { recursive: true, force: true }));
+
+const render = (script: string, out: string, only: string) => spawnSync(process.execPath, ['--no-experimental-strip-types', join(dist, 'etoki.mjs'), 'render', script, '--out', join(work, out), '--only', only], { encoding: 'utf8' });
+const project = loadProject(sound);
+const beats = project.timeline.chapters.flatMap((c) => c.beats);
+const [low, high] = beats.flatMap((b) => b.cues).map((c) => c.time) as [number, number];
+
+/** A copy of the fixture with its sound Script changed. */
+function edited(name: string, ...pairs: [string, string][]): string {
+  const dir = join(work, name);
+  cpSync(fixture, dir, { recursive: true });
+  const file = join(dir, 'scripts/sound.yaml');
+  writeFileSync(file, pairs.reduce((text, [a, b]) => {
+    expect(text).toContain(a);
+    return text.replace(a, b);
+  }, readFileSync(file, 'utf8')));
+  return file;
+}
+
+/**
+ * Checks each stretch of a file starting at `from` on the Script's clock: 500 Hz while the
+ * first play runs, 1000 Hz while the second does, silence otherwise, at `level`. Stretches
+ * within 0.1 s of a change are left out: the encoder spreads sound a little.
+ */
+function expectTones(levels: number[][], from: number, level: number): { heard: number } {
+  let heard = 0;
+  levels.forEach(([at500, at1000], i) => {
+    const start = from + i * LISTEN;
+    const within = (a: number, margin: number) => start > a - margin && start + LISTEN < a + 1 + margin;
+    for (const [play, tone] of [[low, at500!], [high, at1000!]] as const) {
+      if (within(play, -0.1)) {
+        expect(Math.abs(tone - level), `at ${start.toFixed(2)} s: ${tone}`).toBeLessThan(level * 0.1);
+        heard++;
+      } else if (!within(play, 0.15)) expect(tone, `at ${start.toFixed(2)} s`).toBeLessThan(0.01);
+    }
+  });
+  return { heard };
+}
+
+describe('what is heard', () => {
+  it('is each stretch the video plays, and nothing unless the Script asks', () => {
+    const runs = soundRuns(project.scene);
+    expect(runs.map((r) => [r.file, r.from])).toEqual([['../assets/frame-tones.mp4', 0], ['../assets/frame-tones.mp4', 1]]);
+    expect(runs[0]!.time).toBeCloseTo(low, 6);
+    expect(runs[0]!.duration).toBeCloseTo(1, 6);
+    expect(runs[1]!.time).toBeCloseTo(high, 6);
+    expect(runs[1]!.duration).toBeCloseTo(1, 3);
+    expect(soundRuns(loadProject(edited('default', [' sound: true,', ''])).scene)).toEqual([]);
+  });
+
+  it('stops while the video is hidden', () => {
+    const { scene } = loadProject(edited('hidden', ['play half} it', 'play half} {clip hide 100ms +0.3s} {clip appear +0.7s} it']));
+    const [before, after] = soundRuns(scene) as [ReturnType<typeof soundRuns>[0], ReturnType<typeof soundRuns>[0]];
+    expect(before.duration).toBeGreaterThan(0.35);
+    expect(before.duration).toBeLessThan(0.45);
+    expect(after.from).toBeGreaterThan(0.69);
+    expect(after.from).toBeLessThan(0.75);
+    expect(after.time - before.time).toBeCloseTo(after.from, 6);
+    expect(after.from + after.duration).toBeCloseTo(1, 6);
+  });
+
+  it('is an error when the video has none', () => {
+    expect(() => loadProject(edited('mute', ['frame-tones', 'frame-numbers']))).toThrow(/params\.sound: "\.\.\/assets\/frame-numbers\.mp4" has no sound; leave out "sound: true"/);
+  });
+});
+
+describe('resampling', () => {
+  const tone = (hz: number, rate: number, seconds: number) => Float32Array.from({ length: rate * seconds }, (_, i) => Math.sin((2 * Math.PI * hz * i) / rate));
+  it.each([[24000, 48000], [44100, 48000], [96000, 48000]])('keeps a tone the same from %i to %i Hz', (from, to) => {
+    const out = resample(tone(1000, from, 0.5), from, to, to / 2);
+    const wanted = tone(1000, to, 0.5);
+    let worst = 0;
+    for (let i = 200; i < out.length - 200; i++) worst = Math.max(worst, Math.abs(out[i]! - wanted[i]!));
+    expect(worst).toBeLessThan(0.002);
+  });
+  it('drops what the new rate cannot hold, instead of folding it over', () => {
+    const out = resample(tone(40000, 96000, 0.2), 96000, 48000, 9600);
+    expect(Math.max(...out.subarray(200, 9400).map(Math.abs))).toBeLessThan(0.01);
+  });
+});
+
+describe('rendering Footage with sound', () => {
+  beforeAll(() => {
+    const result = render(sound, 'first', 'video,clips');
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+  }, 60_000);
+
+  it('is heard while the video plays and silent once it freezes, in the video and in each clip', async () => {
+    const [full, one, two] = await Promise.all(['sound', '01-first', '02-second'].map((name) => tonesIn(join(work, 'first', `${name}.mp4`), [500, 1000])));
+    expect(full!.channels).toBe(2);
+    expect(expectTones(full!.levels, 0, 0.5).heard).toBeGreaterThan(25);
+    expect(expectTones(one!.levels, 0, 0.5).heard).toBeGreaterThan(12);
+    expect(expectTones(two!.levels, beats[2]!.start, 0.5).heard).toBeGreaterThan(12);
+  }, 60_000);
+
+  it('gives byte-identical files on a second render', () => {
+    expect(render(sound, 'second', 'video,clips').status).toBe(0);
+    for (const file of ['sound.mp4', '01-first.mp4', '02-second.mp4']) expect(readFileSync(join(work, 'second', file)).equals(readFileSync(join(work, 'first', file))), file).toBe(true);
+  }, 60_000);
+
+  it('leaves the sound out by default: the file has no sound track', async () => {
+    const script = edited('silent', [' sound: true,', '']);
+    expect(render(script, 'silent-out', 'video').status).toBe(0);
+    const input = new Input({ formats: [MP4], source: new BufferSource(readFileSync(join(work, 'silent-out/sound.mp4'))) });
+    expect((await input.getTracks()).map((t) => t.type)).toEqual(['video']);
+  }, 60_000);
+
+  it('plays under a voice, which stays at its own level', async () => {
+    // The voice is a 300 Hz tone over the whole of the "low" Beat.
+    const rate = 24000;
+    const beat = beats[1]!;
+    const pcm = Int16Array.from({ length: Math.round((beat.end - beat.start) * rate) }, (_, i) => Math.round(8192 * Math.sin((2 * Math.PI * 300 * i) / rate)));
+    const session = await openRenderSession('', project.files, readFileSync(join(dist, 'page.js'), 'utf8'));
+    try {
+      const { bytes } = await session.video(project.scene, { from: 0, to: project.timeline.duration, captions: false, voice: { sampleRate: rate, beats: [{ start: beat.start, end: beat.end, pcm: Buffer.from(pcm.buffer).toString('base64') }] } });
+      const file = join(work, 'voiced.mp4');
+      writeFileSync(file, bytes);
+      const { levels } = await tonesIn(file, [500, 1000, 300]);
+      expect(expectTones(levels, 0, 0.5 * UNDER_VOICE).heard).toBeGreaterThan(25);
+      const spoken = levels.filter((_, i) => i * LISTEN > beat.start + 0.1 && (i + 1) * LISTEN < beat.end - 0.1).map((l) => l[2]!);
+      for (const level of spoken) expect(Math.abs(level - 0.25)).toBeLessThan(0.025);
+    } finally {
+      await session.close();
+    }
+  }, 60_000);
+});
+
+describe('Footage sound in the Presentation', () => {
+  /** Steps into the first play and tells how the video element is set, while it plays and once frozen. */
+  async function listen(file: string, key?: string) {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      await page.addInitScript(() => {
+        const play = HTMLMediaElement.prototype.play;
+        HTMLMediaElement.prototype.play = function () {
+          if (this instanceof HTMLVideoElement) (window as unknown as { clip: HTMLVideoElement }).clip = this;
+          return play.call(this);
+        };
+      });
+      await page.goto(pathToFileURL(file).href);
+      if (key !== undefined) await page.keyboard.press(key);
+      // The first Beat has no animation, so it settles by itself; the next one plays the video.
+      await page.keyboard.press('ArrowRight');
+      await page.waitForFunction(() => document.body.dataset.etokiBeat === 'still' && document.body.dataset.etokiPhase === 'settled');
+      await page.keyboard.press('ArrowRight');
+      const clip = () => page.evaluate(() => (({ paused, muted, volume }) => ({ paused, muted, volume }))((window as unknown as { clip: HTMLVideoElement }).clip));
+      await page.waitForFunction(() => (window as unknown as { clip?: HTMLVideoElement }).clip?.paused === false);
+      const playing = await clip();
+      await page.waitForFunction(() => document.body.dataset.etokiPhase === 'settled');
+      return { playing, frozen: await clip() };
+    } finally {
+      await browser.close();
+    }
+  }
+
+  it('is on only while the video plays, and only if the Script asks', async () => {
+    expect(render(sound, 'page', 'presentation').status).toBe(0);
+    expect(await listen(join(work, 'page/sound.html'))).toEqual({ playing: { paused: false, muted: false, volume: 1 }, frozen: { paused: true, muted: false, volume: 1 } });
+    expect(render(edited('quiet', [' sound: true,', '']), 'quiet-out', 'presentation').status).toBe(0);
+    expect((await listen(join(work, 'quiet-out/sound.html'))).playing.muted).toBe(true);
+  }, 60_000);
+
+  it('is as quiet under a voice as in the video, whether the voice is on or off', async () => {
+    const { buildPresentation } = await import('../src/presentation/html.ts');
+    const { presentationFiles } = await import('../src/render/render.ts');
+    const file = join(work, 'voiced.html');
+    // Not real speech: the page then goes on without it.
+    writeFileSync(file, buildPresentation({ scene: project.scene, pageScript: readFileSync(join(dist, 'presentation.js'), 'utf8'), fontFaceCss: '', files: presentationFiles(project), voice: new Map([['low', new Uint8Array(4)]]) }));
+    for (const key of [undefined, 'v']) {
+      const { playing } = await listen(file, key);
+      expect(playing.muted).toBe(false);
+      expect(playing.volume).toBeCloseTo(UNDER_VOICE, 5);
+    }
+  }, 60_000);
+});

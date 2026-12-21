@@ -66,6 +66,7 @@ const CORE_DETAILS: Record<string, () => string[]> = {
   footage: () => [
     'Shows a finished video, such as a recording or a cinematic render, fitted whole into its area. The file is an MP4 with H.264 video, its path relative to the Script. It stands at `start` until a Cue plays it.',
     'Name the moments the narration needs in `marks`, e.g. `marks: { lid-off: 4.2s }`. Cue `{<instance> play lid-off}` plays the video at normal speed from where it stands up to that Mark and freezes there; `{<instance> play}` plays to the end. It must freeze before the Beat ends (give the Beat a longer `hold` if `etoki check` says so), and it never goes back to an earlier Mark. `{<instance> dim}` fades the video itself, and `{<instance> appear}` brings it back.',
+    'It is silent unless `sound: true`, which plays the video\'s own sound while the video plays, quietly under the voice. Leave it out unless the sound tells something, such as a click or a motor starting: you cannot hear it, so ask the author.',
     'To put a callout or another Component over the video, list it after the video in the stage; their areas may overlap.',
     '',
   ],

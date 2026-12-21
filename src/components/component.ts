@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 import type { Box, DisplayNode } from '../display/list.ts';
 import type { MediaInfo } from '../frame/scene.ts';
+import type { SoundRun } from '../frame/sound.ts';
 import type { Theme } from '../project/settings.ts';
 import type { ElementState, ResolvedCue } from '../stage/state.ts';
 
@@ -105,6 +106,11 @@ export interface Component<P = unknown> {
    * brings it back.
    */
   picture?(context: DrawContext<P>): Picture;
+  /**
+   * What the instance's files sound like: which stretch of which file is heard when, from all
+   * the Cues aimed at the instance itself. The engine silences it while the instance is hidden.
+   */
+  sound?(input: { params: P; media: Media; cues: readonly ResolvedCue[] }): SoundRun[];
   draw(context: DrawContext<P>): DisplayNode;
 }
 

@@ -8,6 +8,8 @@ import type { Timeline } from '../timing/compile.ts';
 export interface MediaInfo {
   /** Seconds. */
   duration: number;
+  /** Whether it has sound; absent when it has none. */
+  sound?: true;
 }
 
 /**

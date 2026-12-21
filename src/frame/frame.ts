@@ -31,6 +31,8 @@ export interface PictureLayer {
   data: unknown;
   /** Where it goes in frame pixels, with the camera applied; may reach outside `clip`. */
   box: Box;
+  /** Where it goes in stage coordinates, before the camera. */
+  stageBox: Box;
   /** The stage area in frame pixels; nothing of the picture shows outside it. */
   clip: Box;
   /** 0..1, from appear, hide and dim. */
@@ -94,6 +96,7 @@ export function layerRenderer(scene: Scene, registry: ComponentRegistry = sceneC
           component: inst.component.type,
           data: picture.data,
           box: { x: area.x + (box.x - view.x) * scale, y: area.y + (box.y - view.y) * scale, width: box.width * scale, height: box.height * scale },
+          stageBox: box,
           clip: area,
           opacity,
         });

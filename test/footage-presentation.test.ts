@@ -58,8 +58,6 @@ const settledOn = async (page: Page, beat: string) => {
 
 /** The brightness on screen at each point. */
 async function pixels(page: Page, points: readonly (readonly [number, number])[]): Promise<number[]> {
-  // What was drawn just now reaches the screen with the next frame.
-  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   const shot = (await page.screenshot({ clip: { x: 0, y: 0, width: 640, height: 360 } })).toString('base64');
   const reader = await browser.newPage();
   try {

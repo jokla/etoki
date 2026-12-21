@@ -100,7 +100,7 @@ async function writeSnapshots(session: RenderSession, project: Project, outDir: 
       writeFileSync(pngFile, stills[i]!.png);
       // The Excalidraw file is built from the display list at the same settled time (ADR 0001).
       const excalidrawFile = join(dir, `${point.name}.excalidraw`);
-      writeFileSync(excalidrawFile, excalidrawSnapshot(project.scene, point.time, project.components));
+      writeFileSync(excalidrawFile, excalidrawSnapshot(project.scene, point.time, project.components, stills[i]!.pictures));
       files.push(svgFile, pngFile, excalidrawFile);
     });
   }

@@ -1,6 +1,6 @@
 /**
  * `etoki preview`: serve the Presentation of a Script from a local server and tell open
- * pages to reload when the Script, a Model or a local Plugin is saved. The Presentation is
+ * pages to reload when the Script, a Model, a local Plugin or a video it shows is saved. The Presentation is
  * rebuilt from the files whenever they change, so what is served is always what is on disk.
  * A voiced project's voice is prepared first (speaking only Beats whose narration changed)
  * and played in the Presentation.
@@ -43,7 +43,8 @@ export interface Preview {
   close(): Promise<void>;
 }
 
-const WATCHED = /\.(ya?ml|json|[cm]?[jt]s)$/;
+// Videos too, so that a project whose video was missing or unusable recovers once that is replaced.
+const WATCHED = /\.(ya?ml|json|[cm]?[jt]s|mp4|m4v|mov)$/i;
 // `.etoki` holds the speech cache, which the preview itself writes.
 const SKIPPED = new Set(['node_modules', 'out', 'dist', '.git', '.scratch', '.claude', '.etoki']);
 const VERSION_PATH = '/__etoki/version';
@@ -63,24 +64,37 @@ function projectRoot(scriptPath: string): string {
   }
 }
 
+/** What the last load that worked used beside the project's own folder. */
+interface Used {
+  /** The Plugins' folders. */
+  folders: readonly string[];
+  /** The files the stage shows. */
+  files: readonly string[];
+}
+
 /**
  * A fingerprint of every Script, Model, settings and Plugin source file of the project,
- * plus the folders of the Plugins it loaded (which may live outside it): changes when any is saved.
+ * plus the folders of the Plugins it loaded and the files it shows (which may live outside it):
+ * changes when any is saved.
  */
-function fingerprint(root: string, pluginFolders: readonly string[] = []): string {
+function fingerprint(root: string, { folders, files }: Used): string {
   const parts: string[] = [];
+  const add = (file: string) => {
+    const stat = statSync(file, { throwIfNoEntry: false });
+    if (stat !== undefined) parts.push(`${file}:${stat.mtimeMs}:${stat.size}`);
+  };
   const walk = (dir: string) => {
     for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       if (entry.isDirectory()) {
         if (!SKIPPED.has(entry.name)) walk(join(dir, entry.name));
       } else if (WATCHED.test(entry.name)) {
-        const stat = statSync(join(dir, entry.name), { throwIfNoEntry: false });
-        if (stat !== undefined) parts.push(`${join(dir, entry.name)}:${stat.mtimeMs}:${stat.size}`);
+        add(join(dir, entry.name));
       }
     }
   };
   walk(root);
-  for (const folder of pluginFolders) if (existsSync(folder)) walk(folder);
+  for (const folder of folders) if (existsSync(folder)) walk(folder);
+  files.forEach(add);
   return String(parts.join('|').split('').reduce((hash, ch) => (Math.imul(hash, 31) + ch.charCodeAt(0)) | 0, 7));
 }
 
@@ -98,27 +112,27 @@ export async function startPreview(scriptPath: string, options: PreviewOptions):
   const root = projectRoot(scriptPath);
   const log = options.log ?? (() => undefined);
   const problems: string[] = [];
-  // Plugin folders known from the last load that found them; kept while the project has problems.
-  let pluginFolders: string[] = [];
+  // Kept while the project has problems.
+  let used: Used = { folders: [], files: [] };
 
   // One voice engine for the server's lifetime: after an edit only the changed Beats are spoken, without reloading the model.
   const voiceOptions = keptOpenVoice(options.voice ?? localVoice(log));
   // Opened when a voiced project is first shown and kept until the preview closes: it encodes the speech the page plays.
   let session: Promise<RenderSession> | undefined;
   // The page of the files' current version; rebuilt only when they change.
-  let built: { version: string; page: Promise<string> } | undefined;
+  let built: { version: string; page?: Promise<string> } | undefined;
 
-  async function build(version: string): Promise<string> {
+  async function build(current: { version: string }): Promise<string> {
     problems.length = 0;
     try {
       const started = performance.now();
       // The speech cache means only Beats whose narration changed are spoken again.
       const { project, voice } = await loadVoicedProject(scriptPath, voiceOptions);
       if (voice !== undefined) log(spokeLine(voice, performance.now() - started));
-      const folders = project.plugins.map((p) => p.folder);
-      if (folders.join('\n') !== pluginFolders.join('\n')) {
-        pluginFolders = folders;
-        version = fingerprint(root, pluginFolders);
+      const now: Used = { folders: project.plugins.map((p) => p.folder), files: [...project.files.values()] };
+      if (JSON.stringify(now) !== JSON.stringify(used)) {
+        used = now;
+        current.version = fingerprint(root, used);
       }
       const fontFaceCss = options.fontFaceCss ?? projectFontFaceCss(project);
       let clips: Map<string, Uint8Array> | undefined;
@@ -134,28 +148,31 @@ export async function startPreview(scriptPath: string, options: PreviewOptions):
       }
       const html = buildPresentation({ scene: project.scene, pageScript: options.pageScript, fontFaceCss, files: presentationFiles(project), ...(clips !== undefined ? { voice: clips } : {}) });
       const end = html.lastIndexOf('</body>');
-      return `${html.slice(0, end)}${RELOAD_SCRIPT(version)}${html.slice(end)}`;
+      return `${html.slice(0, end)}${RELOAD_SCRIPT(current.version)}${html.slice(end)}`;
     } catch (error) {
       if (error instanceof VoiceModelError) {
         log(error.message);
-        return problemsPage('Etoki preview: no voice', [error.message]).replace('</body>', `${RELOAD_SCRIPT(version)}</body>`);
+        return problemsPage('Etoki preview: no voice', [error.message]).replace('</body>', `${RELOAD_SCRIPT(current.version)}</body>`);
       }
       if (!(error instanceof ProjectError)) throw error;
       problems.push(...error.problems);
       log(error.message);
-      return problemsPage('Etoki preview: problems', problems).replace('</body>', `${RELOAD_SCRIPT(version)}</body>`);
+      return problemsPage('Etoki preview: problems', problems).replace('</body>', `${RELOAD_SCRIPT(current.version)}</body>`);
     }
   }
 
   function page(): Promise<string> {
-    const version = fingerprint(root, pluginFolders);
-    if (built?.version !== version) {
-      const current = { version, page: build(version) };
+    const version = fingerprint(root, used);
+    if (built?.version !== version || built.page === undefined) {
+      const current: { version: string; page?: Promise<string> } = { version };
+      const page = build(current);
+      current.page = page;
       // A failure is not kept: the next request tries again.
-      current.page.catch(() => {
+      page.catch(() => {
         if (built === current) built = undefined;
       });
       built = current;
+      return page;
     }
     return built.page;
   }
@@ -164,7 +181,7 @@ export async function startPreview(scriptPath: string, options: PreviewOptions):
     const path = (request.url ?? '/').split('?')[0];
     try {
       if (path === VERSION_PATH) {
-        response.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(fingerprint(root, pluginFolders));
+        response.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(fingerprint(root, used));
       } else if (path === '/') {
         const html = await page();
         response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(html);

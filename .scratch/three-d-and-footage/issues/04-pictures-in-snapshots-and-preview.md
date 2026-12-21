@@ -4,8 +4,14 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Seam B: the SVG Snapshot is self-contained and matches the PNG
-- [ ] The `.excalidraw` file opens with the image in place and the shapes over it editable
-- [ ] Preview reloads when the Footage file changes
+- [x] Seam B: the SVG Snapshot is self-contained and matches the PNG
+- [x] The `.excalidraw` file opens with the image in place and the shapes over it editable
+- [x] Preview reloads when the Footage file changes
+
+## Comments
+
+- The picture in an SVG Snapshot is a PNG of exactly the pixels the frame has there, so camera, fading and cropping match the PNG Snapshot (tested to within 3 of 255 per channel).
+- The `.excalidraw` image is the whole picture at full strength in stage coordinates, without the camera, as the shapes are. The file's structure is tested; it has not been opened in Excalidraw itself.
+- Preview watches every file the stage shows, also outside the project, and MP4 and MOV files inside it, so a project whose video was missing recovers when it arrives.

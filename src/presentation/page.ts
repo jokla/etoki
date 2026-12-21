@@ -26,6 +26,7 @@
 import { footage } from '../components/footage.ts';
 import { animationEnds, layerRenderer, type FrameLayer, type PictureLayer } from '../frame/frame.ts';
 import { settledTime, type Scene } from '../frame/scene.ts';
+import { UNDER_VOICE } from '../frame/sound.ts';
 import { liveFootage } from '../picture/live-footage.ts';
 import { Pictures, type OpenPainter } from '../picture/painter.ts';
 import { autoplay, back, current, currentCue, holdLeft, jumpToBeat, jumpToChapter, next, playLength, progress, start, tick, type Pacing, type Position, type Progress } from './player.ts';
@@ -109,7 +110,7 @@ function fileUrl(name: string): string {
   }
   return url;
 }
-const painters = new Map<string, OpenPainter>([[footage.type, liveFootage(fileUrl)]]);
+const painters = new Map<string, OpenPainter>([[footage.type, liveFootage(fileUrl, data.voice === undefined ? 1 : UNDER_VOICE)]]);
 const pictures = new Pictures(painters, async (name) => (await fetch(fileUrl(name))).blob());
 
 /** The canvas of each picture on screen, by instance. Kept from frame to frame, so a picture stays until its next one is ready. */
