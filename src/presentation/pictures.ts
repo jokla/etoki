@@ -1,14 +1,23 @@
 /**
  * The pictures on the Presentation's stage: each on its own
  * `<canvas data-etoki-picture="<instance>">`, drawn again only when what it shows changes.
- * Its `data-etoki-ready` is "true" once it shows what it was last asked to, "false" while that is
- * on its way, "still" when it cannot be drawn here and the Beat's still stands in, and "error"
+ * Its `data-etoki-ready` is "true" once it shows what it was last asked to, "moving" while it does
+ * so with fewer pixels (below), "false" while that is on its way, "still" when it cannot be drawn here and the Beat's still stands in, and "error"
  * when there is none. `data-etoki-by-hand` is "turned" once the presenter has turned it, and
  * "back" while it goes back to the Script's picture.
  *
  * What an instance draws over its picture with the role `over-picture`, such as labels that
  * point at Parts of it, fits the picture of the frame only. It is hidden while the canvas shows
  * another: turned by hand, or a still of where the Beat ends while it plays.
+ *
+ * A canvas has as many pixels as the screen shows it with: the frame's shape fitted into the
+ * canvas element, times the device pixel ratio. When that changes, as on resizing the window or
+ * moving it to another screen, the picture is drawn again at the new size. Painters draw in the
+ * frame's pixels, scaled to the canvas, so an exported frame is drawn exactly as before.
+ *
+ * Drawing that many can be too slow on a large screen. While a picture moves (turned by hand, or
+ * playing) and the frames come too slowly, it is drawn with fewer pixels, never fewer than the
+ * frame has, and sharp again once it has stood still for a moment.
  */
 import type { PictureLayer } from '../frame/frame.ts';
 import type { Scene } from '../frame/scene.ts';
@@ -30,7 +39,27 @@ interface Shown {
   asked: number;
   /** Turned by hand, or, as the share of the way, on its way back. */
   hand?: 'turned' | number;
+  /** The canvas's size in pixels that it is drawn at when sharp. */
+  pixels: Pixels;
+  /** When it was last drawn: in milliseconds of `performance.now()`, and which call of `draw` it was. */
+  drawnAt: number;
+  drawnIn: number;
+  /** It was last drawn with fewer pixels, as it moved. */
+  blurred: boolean;
 }
+
+interface Pixels {
+  width: number;
+  height: number;
+}
+
+/** The most pixels a side of a picture's canvas gets, whatever the screen. */
+const MOST_PIXELS = 8192;
+/** Seconds a picture must stand still to count as no longer moving, and be drawn sharp. */
+const STILL = 0.15;
+/** Seconds between frames: slower than the first, a moving picture gets fewer pixels; quicker than the second, more again. */
+const SLOW = 1 / 40;
+const QUICK = 1 / 50;
 
 /** A picture taken hold of. Distances are in pixels of the frame. */
 export interface Hold {
@@ -44,6 +73,12 @@ export class StagePictures {
   private readonly pictures: Pictures;
   private readonly scene: Scene;
   private readonly openStill: (still: number) => Promise<ImageBitmap>;
+  /** The share of its width and height that a moving picture is drawn with, as the frames have come so far. */
+  private moving = 1;
+  private lastDraw: number | undefined;
+  /** The last call of `draw` that drew a moving picture. */
+  private movedIn = -Infinity;
+  private draws = 0;
 
   /** `openStill` opens one of the images that `show` names. */
   constructor(scene: Scene, painters: Painters, openFile: OpenFile, openStill: (still: number) => Promise<ImageBitmap>) {
@@ -67,7 +102,7 @@ export class StagePictures {
       layers.map((layer) => {
         const standIn = still(layer.instance);
         const key = JSON.stringify([layer.data, layer.surfaces, layer.box, layer.clip, layer.opacity, running, standIn]);
-        const shown = before.get(layer.instance) ?? { canvas: this.canvasFor(layer.instance), layer, running, still: standIn, key: '', changed: true, asked: 0 };
+        const shown = before.get(layer.instance) ?? { canvas: this.canvasFor(layer.instance), layer, running, still: standIn, key: '', changed: true, asked: 0, pixels: { ...this.scene.output }, drawnAt: -Infinity, drawnIn: -Infinity, blurred: false };
         if (shown.key !== key) Object.assign(shown, { layer, running, still: standIn, key, changed: true });
         return [layer.instance, shown];
       }),
@@ -78,10 +113,29 @@ export class StagePictures {
 
   /** Draw the pictures that changed since they were last drawn, and no others. */
   draw(): void {
+    const now = performance.now();
+    const frame = this.lastDraw === undefined ? 0 : (now - this.lastDraw) / 1000;
+    this.lastDraw = now;
+    let moved = false;
+    this.draws++;
     for (const shown of this.shown.values()) {
-      if (shown.changed) this.fill(shown);
+      const pixels = this.pixelsOf(shown.canvas);
+      if (pixels !== undefined && (pixels.width !== shown.pixels.width || pixels.height !== shown.pixels.height)) Object.assign(shown, { pixels, changed: true });
+      // Drawn in the last frame too, however long ago that was, it is moving.
+      const still = (now - shown.drawnAt) / 1000 >= STILL && shown.drawnIn < this.draws - 1;
+      if (shown.changed) {
+        this.fill(shown, still ? 1 : this.moving, now);
+        moved ||= !still;
+      } else if (shown.blurred && still) this.fill(shown, 1, now);
       this.follow(shown);
     }
+    // What drawing a moving picture costs shows in how long one of the next few frames takes, as the browser draws a frame or two behind.
+    // Steps by the presenter draw between frames; those say nothing about it.
+    if (frame > 0.004) {
+      if (frame > SLOW && this.draws - this.movedIn <= 3) this.moving = Math.max(0.25, this.moving * Math.min(0.9, Math.max(0.5, Math.sqrt(1 / 60 / frame))));
+      else if (frame < QUICK && this.draws - this.movedIn === 1) this.moving = Math.min(1, this.moving * 1.05);
+    }
+    if (moved) this.movedIn = this.draws;
   }
 
   /** What can be taken hold of at a point of the frame: only the topmost picture there counts. */
@@ -138,6 +192,16 @@ export class StagePictures {
     }
   }
 
+  /** How many pixels the screen shows a canvas with, or undefined while it is not shown. */
+  private pixelsOf(canvas: HTMLCanvasElement): { width: number; height: number } | undefined {
+    const { width, height } = this.scene.output;
+    const shown = canvas.getBoundingClientRect();
+    const scale = Math.min(shown.width / width, shown.height / height) * devicePixelRatio;
+    if (!(scale > 0)) return undefined;
+    const fit = Math.min(scale, MOST_PIXELS / Math.max(width, height));
+    return { width: Math.max(1, Math.round(width * fit)), height: Math.max(1, Math.round(height * fit)) };
+  }
+
   private canvasFor(instance: string): HTMLCanvasElement {
     const canvas = document.createElement('canvas');
     canvas.width = this.scene.output.width;
@@ -146,17 +210,26 @@ export class StagePictures {
     return canvas;
   }
 
-  private fill(shown: Shown): void {
+  /** Draw a picture with `share` of its width and height, but never fewer pixels than the frame. */
+  private fill(shown: Shown, share: number, now: number): void {
     const { canvas, layer, still } = shown;
-    shown.changed = false;
+    const { output } = this.scene;
+    const fewer = Math.min(1, Math.max(share, output.width / shown.pixels.width));
+    const pixels = fewer < 1 ? { width: Math.round(shown.pixels.width * fewer), height: Math.round(shown.pixels.height * fewer) } : shown.pixels;
+    Object.assign(shown, { changed: false, drawnAt: now, drawnIn: this.draws, blurred: fewer < 1 });
     const turn = ++shown.asked;
     canvas.dataset.etokiReady = 'false';
     const show = (state: 'true' | 'still' | 'error', draw: (ctx: CanvasRenderingContext2D) => void) => {
       if (shown.asked !== turn) return;
+      // Resized only now, as resizing empties the canvas.
+      if (canvas.width !== pixels.width || canvas.height !== pixels.height) Object.assign(canvas, pixels);
       const ctx = canvas.getContext('2d')!;
+      ctx.resetTransform();
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.setTransform(pixels.width / output.width, 0, 0, pixels.height / output.height, 0, 0);
       draw(ctx);
-      canvas.dataset.etokiReady = state;
+      ctx.resetTransform();
+      canvas.dataset.etokiReady = state === 'true' && pixels !== shown.pixels ? 'moving' : state;
       this.follow(shown);
     };
     this.pictures
