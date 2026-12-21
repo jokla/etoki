@@ -164,15 +164,18 @@ export async function renderProject(project: Project, options: RenderOptions = {
       const warning = sizeWarning(`${project.scriptName}.html`, html, input);
       if (warning !== undefined) warnings.push(warning);
     }
+    let drawn = video?.duration ?? 0;
     if (session !== undefined && wanted.has('clips')) {
       // Each Chapter clip is rendered on its own (own keyframe, own settled last frame), not cut from the full video.
       for (const chapter of chapterClips(project.timeline, project.settings.output.fps)) {
         const clip = await session.video(project.scene, { from: chapter.from, to: chapter.to, captions, ...(voice !== undefined ? { voice } : {}) });
         write(`${chapter.name}.mp4`, clip.bytes);
         renderMs += clip.renderMs;
+        drawn += clip.frames / project.settings.output.fps;
         write(`${chapter.name}.png`, (await session.stills(project.scene, [chapter.poster], { captions }))[0]!.png);
       }
     }
+    if (renderer === 'software') warnings.push(...slowWarnings(project, drawn, renderMs));
     if (wanted.has('timeline')) write('timeline.json', `${JSON.stringify({ ...project.timeline, renderer }, null, 2)}\n`);
     if (session !== undefined && wanted.has('snapshots')) {
       const snapshots = await writeSnapshots(session, project, outDir);
@@ -183,6 +186,17 @@ export async function renderProject(project: Project, options: RenderOptions = {
   } finally {
     await session?.close();
   }
+}
+
+/** Why drawing `seconds` of video in software took longer than they last, for each instance whose Component knows a reason. */
+function slowWarnings({ scene, components }: Project, seconds: number, renderMs: number): string[] {
+  const speed = seconds / (renderMs / 1000);
+  if (seconds === 0 || speed >= 1) return [];
+  return scene.stage.flatMap(({ id, component: type, params, model }) => {
+    const component = components.get(type)!;
+    const reason = component.slow?.({ id, params: component.params.parse(params), model: model === undefined ? undefined : scene.models[model] });
+    return reason === undefined ? [] : [`drawing in software was slow (${speed.toFixed(1)}× real time), because ${reason}`];
+  });
 }
 
 /** The folder, next to the HTML, of the videos a Presentation does not embed. */

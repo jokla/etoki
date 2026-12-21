@@ -4,7 +4,7 @@ import { WebGLRenderer } from 'three';
 import { moved } from '../box.ts';
 import { Hand } from '../hand.ts';
 import type { AssemblyState } from '../state.ts';
-import { toneMap } from './lighting.ts';
+import { prepareRenderer } from './lighting.ts';
 import { buildScene, type AssemblyScene } from './scene.ts';
 
 export async function openAssembly(first: AssemblyState, openFile: OpenFile, changed: () => void): Promise<Painter<AssemblyState>> {
@@ -12,7 +12,7 @@ export async function openAssembly(first: AssemblyState, openFile: OpenFile, cha
   const canvas = document.createElement('canvas');
   // Throws where there is no WebGL.
   const renderer = new WebGLRenderer({ canvas, antialias: true });
-  toneMap(renderer);
+  prepareRenderer(renderer);
   let built: AssemblyScene | undefined;
   let closed = false;
   // The browser may take WebGL away at any time, e.g. when the device sleeps, and give it back. What was on the graphics card is gone then.

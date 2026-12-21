@@ -117,6 +117,11 @@ export interface Component<P = unknown> {
    * the Cues aimed at the instance itself. The engine silences it while the instance is hidden.
    */
   sound?(input: { params: P; media: Media; cues: readonly ResolvedCue[] }): SoundRun[];
+  /**
+   * What makes the instance slow to draw in software, if anything does, to follow "because": `"device" has
+   * refracting lenses`, and what to do about it. `etoki render` says so when it took longer than the video lasts.
+   */
+  slow?(input: { id: string; params: P; model: unknown }): string | undefined;
   draw(context: DrawContext<P>): DisplayNode;
 }
 

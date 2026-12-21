@@ -43,7 +43,7 @@ async function open(file: string, { from = browser, ready, ...options }: Browser
   const page = await context.newPage();
   page.on('pageerror', (error) => expect.fail(error.message));
   await page.addInitScript(() => {
-    const seen = { draws: 0, contexts: [] as WebGL2RenderingContext[] };
+    const seen = { draws: 0, pictures: 0, contexts: [] as WebGL2RenderingContext[] };
     Object.assign(window, { seen });
     const { getContext } = HTMLCanvasElement.prototype;
     HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: Parameters<typeof getContext>) {
@@ -51,6 +51,12 @@ async function open(file: string, { from = browser, ready, ...options }: Browser
       if (context instanceof WebGL2RenderingContext && !seen.contexts.includes(context)) seen.contexts.push(context);
       return context;
     } as typeof getContext;
+    // A whole picture copied from WebGL onto the stage.
+    const { drawImage } = CanvasRenderingContext2D.prototype;
+    CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, ...args: unknown[]) {
+      if (seen.contexts.some((c) => c.canvas === args[0])) seen.pictures++;
+      return (drawImage as (...a: unknown[]) => void).apply(this, args);
+    } as typeof drawImage;
     const { drawElements } = WebGL2RenderingContext.prototype;
     WebGL2RenderingContext.prototype.drawElements = function (...args) {
       seen.draws++;
@@ -160,8 +166,11 @@ describe('an Assembly in the Presentation', () => {
     await drag(page, PRODUCT, [220, 60]);
     await page.keyboard.press('ArrowRight');
     await page.mouse.move(80, 100, { steps: 5 });
-    await page.keyboard.press('ArrowRight');
-    await page.waitForFunction(() => document.body.dataset.etokiPhase === 'settled');
+    // Skip to the settled frame, unless the Beat got there by itself meanwhile.
+    await page.evaluate(() => {
+      if (document.body.dataset.etokiPhase === 'playing') document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    });
+    await page.waitForFunction(() => document.body.dataset.etokiBeat === 'open' && document.body.dataset.etokiPhase === 'settled');
     await page.mouse.move(200, 40, { steps: 5 });
     await page.mouse.up();
     await shown(page);
@@ -220,15 +229,15 @@ describe('an Assembly in the Presentation', () => {
 
   it('draws it once while a Beat plays that does not change it', async () => {
     const page = await open(file);
-    const draws = () => page.evaluate(() => (window as unknown as { seen: { draws: number } }).seen.draws);
+    const draws = () => page.evaluate(() => (window as unknown as { seen: { pictures: number } }).seen.pictures);
     // With captions the Beat plays to the end of its narration.
     await page.keyboard.press('c');
     const before = await draws();
     await page.keyboard.press('ArrowRight');
     await page.waitForFunction(() => document.body.dataset.etokiPhase === 'playing');
     await page.waitForFunction(() => document.body.dataset.etokiPhase === 'settled');
-    // Three blocks: up to three draw calls a picture.
-    expect(await draws()).toBeLessThanOrEqual(before + 2 * 3);
+    // Once when it plays, and once more when it settles, at most.
+    expect(await draws()).toBeLessThanOrEqual(before + 2);
   }, 60_000);
 
   it('shows the still while the browser takes WebGL away, and goes on live when it gives it back', async () => {

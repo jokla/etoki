@@ -1,5 +1,6 @@
 import { ACTION_PRESETS, defineComponent, z, type ElementDecl } from 'etoki';
 import { checkExplode, cueLengthOf, EXPLODE_ACTIONS } from './explode.ts';
+import { LIGHT_ACTIONS, LIGHT_CHECKS } from './light.ts';
 import { LOOK_ACTIONS, LOOK_CHECKS } from './look.ts';
 import type { PreparedAssembly } from './model.ts';
 import { assemblyAt } from './state.ts';
@@ -9,7 +10,16 @@ type AssemblyParams = Record<string, never>;
 
 /** The actions the core does not have. */
 export const ACTIONS = [
+  ...LIGHT_ACTIONS,
   ...LOOK_ACTIONS,
+  ...EXPLODE_ACTIONS,
+  ...VIEW_ACTIONS,
+];
+
+/** The actions the whole Assembly supports. */
+const ASSEMBLY_ACTIONS = [
+  ...ACTION_PRESETS.instance,
+  ...LIGHT_ACTIONS,
   ...EXPLODE_ACTIONS,
   ...VIEW_ACTIONS,
 ];
@@ -27,11 +37,16 @@ const PART_CHECKS: Record<string, (part: string, args: readonly string[]) => str
   ...LOOK_CHECKS,
 };
 
+/** What is wrong with the words of a Cue on the whole Assembly, by its action. */
+const ASSEMBLY_CHECKS: Record<string, (args: readonly string[]) => string | undefined> = {
+  ...LIGHT_CHECKS,
+};
+
 /** A 3D product, drawn by the painter in src/draw from the state src/state.ts works out. Its elements are the Parts. */
 export const assembly = defineComponent<AssemblyParams>({
   type: 'assembly',
   params: z.object({}).strict() as z.ZodType<AssemblyParams>,
-  actions: [...ACTION_PRESETS.instance, ...EXPLODE_ACTIONS, ...VIEW_ACTIONS],
+  actions: ASSEMBLY_ACTIONS,
   elements({ model }): ElementDecl[] {
     const parts = (model as Partial<PreparedAssembly> | undefined)?.parts;
     if (parts === undefined) throw new Error('it shows an Assembly, so give it a "model" whose file has "type: 3d/assembly"');
@@ -42,10 +57,14 @@ export const assembly = defineComponent<AssemblyParams>({
     const model = cue.model as PreparedAssembly;
     if (EXPLODE_ACTIONS.includes(action)) return checkExplode(model, element, action, args);
     if (VIEW_ACTIONS.includes(action)) return checkView(cue, model);
-    return element === undefined ? undefined : PART_CHECKS[action]?.(element, args);
+    return element === undefined ? ASSEMBLY_CHECKS[action]?.(args) : PART_CHECKS[action]?.(element, args);
   },
   cueLength: (cue) => (VIEW_ACTIONS.includes(cue.action) ? viewLength(cue) : cueLengthOf(cue.model as PreparedAssembly, cue.element, cue.action, cue.args)),
   picture: (context) => ({ box: context.area, data: assemblyAt(context) }),
   still: true,
+  slow({ id, model }) {
+    const lenses = (model as PreparedAssembly).parts.filter((part) => part.refracts).map((part) => part.name);
+    return lenses.length === 0 ? undefined : `"${id}" has refracting lenses (${lenses.join(', ')}), which can more than double the time a frame takes; for drafts add --gpu, or give them the material glass, which does not refract`;
+  },
   draw: () => ({ kind: 'group', children: [] }),
 });
