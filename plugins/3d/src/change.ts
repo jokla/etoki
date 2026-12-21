@@ -24,3 +24,6 @@ export function valueAt<T>(initial: T, changes: readonly Change<T>[], time: numb
 }
 
 export const mixNumbers = (a: number, b: number, p: number): number => a + (b - a) * p;
+
+/** Whether a word of a Cue says how long it takes. */
+export const isDuration = (arg: string) => /^\d+(\.\d+)?(ms|s)$/.test(arg);

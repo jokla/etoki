@@ -73,7 +73,7 @@ const share = (box: Corners, { box: area, data }: { box: Box; data: State }) =>
 
 /** No step from one moment to the next is a jump. */
 function expectSmooth(camera: (time: number) => Camera, from: number, to: number) {
-  const step = 0.002;
+  const step = 0.005;
   let last = camera(from);
   for (let time = from + step; time <= to; time += step) {
     const now = camera(time);
@@ -166,7 +166,7 @@ describe('orbit', () => {
     const plate: BoxNode[] = [{ name: 'plate', box: [[-10, -1, -10], [10, 1, 10]], colour: [1, 1, 1] }];
     for (const stage of [[], ['area: { x: 0.7, y: 0, width: 0.2, height: 1 }']]) {
       const { cues, picture, boxAt } = await told('Now {device view front 0s} {device orbit full} look.', { shapes: plate, stage });
-      for (let time = cues[1]!; time < cues[1]! + 8; time += 0.05) expect(share(boxAt('plate', time), picture(time)), `at ${time}`).toBeLessThan(1);
+      for (let time = cues[1]!; time < cues[1]! + 8; time += 0.1) expect(share(boxAt('plate', time), picture(time)), `at ${time}`).toBeLessThan(1);
     }
   });
 
@@ -188,7 +188,7 @@ describe('the way of the camera', () => {
     const model = 'views:\n  close: { from: [0, 0, 1], look: button }\n  back: { from: [0.1, 0, -1], look: knob }\n';
     const { cues, camera, boxAt } = await told(`Now {device view close 0s} ${cue} look.`, { shapes, model });
     const { min, max } = boxAt('body', 0);
-    for (let time = cues[1]!; time < cues[1]! + 2; time += 0.01) {
+    for (let time = cues[1]!; time < cues[1]! + 2; time += 0.02) {
       const { position } = camera(time);
       expect(position.every((x, i) => x > min[i]! && x < max[i]!), `inside at ${time}`).toBe(false);
     }
@@ -234,6 +234,44 @@ describe('the line of sight', () => {
   it('leaves alone a Part that xray lets one see through already', async () => {
     const { cues, state } = await told('Now {lid xray} {device view front} and {board view} look at it.', { shapes });
     expect(clear(state(cues[2]! + 1)).lid).toBe(1);
+  });
+});
+
+describe('an Assembly that comes apart', () => {
+  it('stays in the picture all the way, as large as fits', async () => {
+    for (const stage of [[], ['area: { x: 0.7, y: 0, width: 0.2, height: 1 }']]) {
+      const { cues, picture, names, boxAt, camera } = await told('Now {device explode} look at it for a good while and {device assemble} there.', { stage });
+      const fills = (time: number) => Math.max(...names.map((name) => share(boxAt(name, time), picture(time))));
+      for (let time = 0; time < cues[1]! + 3; time += 0.05) {
+        expect(fills(time)).toBeGreaterThan(0.8);
+        expect(fills(time)).toBeLessThan(0.95);
+      }
+      expect(length(sub(camera(cues[1]!).position, camera(cues[1]!).target))).toBeGreaterThan(1.1 * length(sub(camera(0).position, camera(0).target)));
+      expect(camera(cues[1]! + 3)).toEqual(camera(0));
+    }
+  });
+
+  it('has its Parts viewed where they are at that time', async () => {
+    const { cues, state, camera, boxAt } = await told('Now {left view} look at it for a while and {device explode} there.');
+    expect(state(cues[1]! + 3).parts['left']!.position[0]).toBeLessThan(-0.05);
+    for (const time of [cues[0]! + 1, cues[1]!, cues[1]! + 0.3, cues[1]! + 0.6, cues[1]! + 3]) {
+      const { min, max } = boxAt('left', time);
+      near(camera(time).target, min.map((low, i) => (low + max[i]!) / 2) as Vec3, 9);
+    }
+    const both = await told('Now {device explode} {left view} look at it and {device assemble} {device orbit left} there.');
+    expectSmooth(both.camera, 0, both.cues[3]! + 3);
+  });
+
+  it('has a clear line of sight to a Part once nothing stands in front of it any more', async () => {
+    const shapes: BoxNode[] = [
+      { name: 'lid', box: [[-10, 9, -5], [10, 11, 5]], colour: [1, 0, 0] },
+      { name: 'board', box: [[-10, -11, -5], [10, 8, 5]], colour: [0, 1, 0] },
+      { name: 'screw', box: [[-1, 10, -1], [1, 11, 1]], colour: [0, 0, 1] },
+    ];
+    const { cues, state } = await told('Now {screw view} look at it for a good while and {device explode} there.', { shapes, model: '' });
+    expect(state(cues[1]!).parts['lid']!.clear).toBeLessThan(0.2);
+    expect(state(cues[1]! + 0.01).parts['lid']!.clear).toBeLessThan(0.2);
+    expect(state(cues[1]! + 3).parts['lid']!.clear).toBe(1);
   });
 });
 

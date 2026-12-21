@@ -1,6 +1,6 @@
 /** What Cues do to how a Part looks: the core's appear, hide, highlight and dim, and the Plugin's `colour` and `xray`. */
 import { closest, seenOpacity, type DrawContext, type Theme } from 'etoki';
-import { changeTo, mixNumbers, valueAt } from './change.ts';
+import { changeTo, isDuration, mixNumbers, valueAt } from './change.ts';
 
 export interface Look {
   /** 0..1, from appear, hide and dim. */
@@ -60,8 +60,6 @@ function tintOf(name: string, theme: Theme): Tint {
 
 /** The actions on a Part that are carried out here, beyond the core's. */
 export const LOOK_ACTIONS = ['colour', 'xray'];
-
-const isDuration = (arg: string) => /^\d+(\.\d+)?(ms|s)$/.test(arg);
 
 /** What is wrong with the words of a Cue on a Part, by its action. */
 export const LOOK_CHECKS: Record<string, (part: string, args: readonly string[]) => string | undefined> = {

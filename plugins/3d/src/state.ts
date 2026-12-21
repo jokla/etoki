@@ -6,6 +6,7 @@
 import type { DrawContext } from 'etoki';
 import type { Camera } from './camera.ts';
 import { mixNumbers } from './change.ts';
+import { positionOf } from './explode.ts';
 import { lookOf, type Look } from './look.ts';
 import type { PreparedAssembly, Vec3 } from './model.ts';
 import { viewAt } from './views.ts';
@@ -32,7 +33,7 @@ export interface PartState {
 }
 
 /** How far each Part is from its place at the context's time, in the Model's order. The context may be of an earlier time than the one drawn, or of Infinity, when all has come to rest. */
-const positionsAt = (context: DrawContext<unknown>): Vec3[] => (context.model as PreparedAssembly).parts.map(() => [0, 0, 0]);
+const positionsAt = (context: DrawContext<unknown>): Vec3[] => (context.model as PreparedAssembly).parts.map((part) => positionOf(context, part));
 
 export function assemblyAt(context: DrawContext<unknown>): AssemblyState {
   const { theme } = context;

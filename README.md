@@ -262,7 +262,7 @@ parts:
   packaging: { from: ["Crate*"], keep: none }              # left out of every output
 ```
 
-Cues then address a Part like any element: `{drive appear}`, `{drive highlight}`, `{drive dim}`, `{drive colour red}`, `{drive xray}`. `{drive view}` goes up to a Part and fades what is in front of it, `{device view front}` goes to a view that the Model names, and `{device orbit}` goes around. The Plugin's [Director notes](plugins/3d/DIRECTOR.md) explain them.
+Cues then address a Part like any element: `{drive appear}`, `{drive highlight}`, `{drive dim}`, `{drive colour red}`, `{drive xray}`. `{drive view}` goes up to a Part and fades what is in front of it, `{device view front}` goes to a view that the Model names, and `{device orbit}` goes around. `{device explode}` takes the whole Assembly apart and `{device assemble}` puts it back together; Etoki works out where each Part goes, and `explode` in the Model corrects it. The Plugin's [Director notes](plugins/3d/DIRECTOR.md) explain them.
 
 Etoki prepares the file once: it merges each Part's shapes by material and compresses them. Drawing is in software, so the same Script always gives the same video.
 

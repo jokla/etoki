@@ -2,7 +2,8 @@
 import { closest, ease, transitionLength, type DrawContext, type ResolvedCue } from 'etoki';
 import { moved, union } from './box.ts';
 import { cameraOf, DEFAULT_SIDE, frame, nearestTurn, plan, sideOf, type Camera, type Pose, type Side } from './camera.ts';
-import { mixNumbers, valueAt } from './change.ts';
+import { isDuration, mixNumbers, valueAt } from './change.ts';
+import { cueLengthOf, EXPLODE_ACTIONS } from './explode.ts';
 import type { Box3, PreparedAssembly, Vec3 } from './model.ts';
 import { inFront } from './sight.ts';
 
@@ -72,7 +73,7 @@ export function viewAt(context: DrawContext<unknown>, positionsAt: PositionsAt):
     return parts.map((_, i) => (hiding.has(i) ? IN_FRONT : 1));
   };
   // A Part can come to stand in front by moving, too.
-  const shifts = aimedAt(context, SHIFT_ACTIONS).map(({ cue }) => ({ time: cue.time, length: transitionLength(cue.args) }));
+  const shifts = aimedAt(context, EXPLODE_ACTIONS).map(({ part, cue }) => ({ time: cue.time, length: cueLengthOf(context.model as PreparedAssembly, part, cue.action, cue.args)! }));
   const events = [...moves, ...shifts].sort((a, b) => a.time - b.time);
   // Those before the last that was finished in time make no difference any more.
   const settled = events.findLastIndex((event, i) => (events[i + 1]?.time ?? time) >= event.time + event.length);
@@ -113,9 +114,6 @@ function aimOf({ action, args }: ResolvedCue, part: string | undefined, before: 
   return { ...nearestTurn(before, from === undefined ? first : sideOf(from)), look };
 }
 
-/** The actions that move Parts. */
-const SHIFT_ACTIONS = ['explode', 'assemble'];
-
 /** The actions carried out here: `view` on the Assembly and on a Part, `orbit` on the Assembly. */
 export const VIEW_ACTIONS = ['view', 'orbit'];
 export const PART_VIEW_ACTIONS = ['view'];
@@ -127,8 +125,6 @@ const FULL_TURN = 8;
 /** How far an orbit goes, as a share of a full turn. */
 const TURNS: Record<string, number> = { quarter: 0.25, half: 0.5, full: 1 };
 const turnOf = (args: readonly string[]) => TURNS[args.find((arg) => Object.hasOwn(TURNS, arg)) ?? 'quarter']!;
-
-const isDuration = (arg: string) => /^\d+(\.\d+)?(ms|s)$/.test(arg);
 
 /** How long a `view` or `orbit` Cue moves the camera. */
 export function viewLength({ action, args }: { action: string; args: readonly string[] }): number {

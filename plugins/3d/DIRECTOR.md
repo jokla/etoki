@@ -25,6 +25,24 @@ views:                          # places for the camera: {device view front}
 - **`keep: none`** leaves a Part out of every output, its name included. At the top level of the Model it goes for everything that does not say `keep: all`, so only the Parts you list with that are shown.
 - **`views`** name sides to look from. `from` is a direction, as seen from the product: x to the right, y up, z to the front. Only the direction counts; Etoki works out the distance. `look` is the Part to show, or the whole Assembly without it.
 
+### How it comes apart
+
+`{device explode}` needs nothing in the Model. Along the Assembly's longest side, the Part in the middle stays and all others line up on both sides of it, in the order they are stacked and none overlapping. The outermost leave first and return last. Where that is not what the story needs, correct single Parts with `explode`:
+
+```yaml
+parts:
+  drive: { from: ["Motor"], explode: { axis: -z, distance: 0.8, order: 2 } }
+  frame: { from: ["Frame"], explode: false }
+```
+
+- **`axis`**: `x` is to the right, `y` up, `z` to the front. `y` alone goes whichever way is nearer; `+y` and `-y` go one way. The Part clears all others by itself, so `distance` is rarely needed.
+- **`distance`**: how far it goes; 1 is the longest side of the Assembly. Etoki does not check that it is far enough.
+- **`order`**: its turn, 1 first. Parts with the same number move together.
+- **`false`** keeps it in place. Others go around it.
+- What you leave out stays automatic, and other Parts keep their places. Only `false` can move them, if they would end up in that Part.
+- A flat product, such as a stack of layers, opens along its longest side too, which is rarely right. Give every Part the `axis` across the layers.
+- Parts side by side, such as four feet, come out one after the other. Group them into one Part to keep them together.
+
 ## Component `3d/assembly`
 
 Shows the whole Assembly from the front, slightly above and to the right, as large as its area allows, until a Cue moves the camera. It needs a `model` and takes no `params`.
@@ -35,6 +53,7 @@ Shows the whole Assembly from the front, slightly above and to the right, as lar
 | `{drive highlight}` | makes it shine in the theme's accent colour |
 | `{drive dim}` | keeps it clear and fades all other Parts |
 | `{drive colour red}` | paints it; `{drive colour own}` gives its own colours back |
+| `{drive explode}`, `{drive assemble}` | moves it to where it is in the open Assembly, and back |
 | `{drive xray}` | makes it see-through, with what is inside and behind it; `{drive xray off}` closes it |
 | `{drive view}` | goes up to it, on the side the camera is on, and fades the Parts in front of it |
 
@@ -43,13 +62,15 @@ Shows the whole Assembly from the front, slightly above and to the right, as lar
 | `{device view front}` | goes to a view of the Model; `{device view}` goes back to where the camera began |
 | `{device orbit}` | goes a quarter of the way round what is in view, to the right; `{device orbit left half}` as far as it says (`quarter`, `half` or `full`) and to the left |
 
+- `{device explode}` and `{device assemble}` open and close the whole Assembly. They take up to 2 seconds, more with more Parts, unless the Cue says how long: `{device explode 3s}`. Put the Cue early enough in its Beat, or give the Beat a longer `hold`, so that the Beat ends with all Parts settled.
+- The Part in the middle does not move, so `explode` on it is an error until the Model gives it an `axis`.
 - Each takes an optional duration at the end: `{drive xray 1s}`.
 - A view takes 1 s and a full orbit 8 s (a quarter 2 s), unless the Cue gives a time: `{device orbit full 12s}`. Leave the Beat as long, or give it a `hold`.
 - Parts in front of the viewed one fade while it is in view, and come back with the next view of something else. What is around it counts as in front; `xray` it first to keep it visible.
 - To show a Part from its best side, give it a view in the Model with `look`. To show it from another side afterwards, `orbit`.
 - `focus` zooms the flat picture. Use `view` to go up to a Part.
 - Colours: `own`; `accent`, `warning`, `ink` and `surface` from the theme; `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`, `pink`, `brown`, `white`, `grey`, `black`.
-- The whole instance takes `appear`, `hide`, `dim` and `focus`. `{device dim}` ends every highlight and dim; colours and xray stay until their own Cue ends them.
+- The whole instance takes `appear`, `hide`, `dim` and `focus`. `{device dim}` ends every highlight and dim; colours, xray and what is open stay until their own Cue ends them.
 - To build a product up Part by Part, start with `visible: false` and let each Part `appear`.
 - Do not give an instance the id of one of its Parts: Cues could not tell them apart.
 - The picture fills its area with the theme's background colour, so it hides what lies under it. List anything drawn over it after it in `stage`.
