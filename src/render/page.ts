@@ -389,7 +389,12 @@ async function renderPictureStills({ scene, times, instances }: PictureStillsReq
       const { instance, stageBox } = layer;
       const whole = { x: 0, y: 0, width: Math.max(1, Math.round(stageBox.width)), height: Math.max(1, Math.round(stageBox.height)) };
       const key = JSON.stringify([instance, layer.data, whole]);
-      if (!drawn.has(key)) drawn.set(key, images.push(await pictureAlone(pictures, { ...layer, box: whole, clip: whole, opacity: 1 }, whole, 'image/webp', STILL_QUALITY)) - 1);
+      if (!drawn.has(key)) {
+        const image = await pictureAlone(pictures, { ...layer, box: whole, clip: whole, opacity: 1 }, whole, 'image/webp', STILL_QUALITY);
+        // The same picture can come from other data, e.g. after going there and back.
+        const same = images.indexOf(image);
+        drawn.set(key, same >= 0 ? same : images.push(image) - 1);
+      }
       stills[instance] = drawn.get(key)!;
     }
     shown.push(stills);
