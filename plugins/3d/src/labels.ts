@@ -194,27 +194,32 @@ function layOut(labels: readonly Anchored[], product: Box, area: Box): PlacedLab
     }
   }
 
+  // Across the line of labels: beside the product, or over it where the picture has no room.
+  const across = (item: (typeof items)[number]) =>
+    columns
+      ? item.side === 0 ? Math.max(area.x + margin, product.x - base - item.width) : Math.min(area.x + area.width - margin - item.width, product.x + product.width + base)
+      : item.side === 0 ? Math.max(area.y + margin, product.y - base - item.height) : Math.min(area.y + area.height - margin - item.height, product.y + product.height + base);
   const start = (columns ? area.y : area.x) + margin;
+  const middleOf = start + length / 2 - margin;
   for (const side of [0, 1] as const) {
-    const mine = items.filter((item) => item.side === side).sort((a, b) => a.anchor[along]! - b.anchor[along]!);
-    const places = pack(
-      mine.map((item) => ({ want: item.anchor[along]!, size: columns ? item.height : item.width })),
-      gap,
-      start,
-      start + length - 2 * margin,
-    );
-    mine.forEach((item, i) => (item.at = places[i]!));
+    const mine = items
+      .filter((item) => item.side === side)
+      .map((item) => {
+        const [size, thick] = columns ? [item.height, item.width] : [item.width, item.height];
+        const from = across(item);
+        let want = item.anchor[along]!;
+        // A label over its own Part stands aside, towards the middle, so as not to cover where its line ends.
+        if (item.anchor[1 - along]! > from - base && item.anchor[1 - along]! < from + thick + base) want += (want < middleOf ? 1 : -1) * (size / 2 + base);
+        return { item, want, size };
+      })
+      .sort((a, b) => a.want - b.want);
+    const places = pack(mine, gap, start, start + length - 2 * margin);
+    mine.forEach(({ item }, i) => (item.at = places[i]!));
   }
 
-  return items.map(({ text, anchor, opacity, width, height, side, at }) => {
-    let box: Box;
-    if (columns) {
-      const x = side === 0 ? Math.max(area.x + margin, product.x - base - width) : Math.min(area.x + area.width - margin - width, product.x + product.width + base);
-      box = { x, y: at, width, height };
-    } else {
-      const y = side === 0 ? Math.max(area.y + margin, product.y - base - height) : Math.min(area.y + area.height - margin - height, product.y + product.height + base);
-      box = { x: at, y, width, height };
-    }
+  return items.map((item) => {
+    const { text, anchor, opacity, width, height, at } = item;
+    const box = columns ? { x: across(item), y: at, width, height } : { x: at, y: across(item), width, height };
     return { text, anchor, box, opacity, fontSize };
   });
 }
