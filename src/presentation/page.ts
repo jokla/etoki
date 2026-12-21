@@ -18,21 +18,30 @@
  * step away (Next to its settled frame, another Beat, Back, Home) stops it. While it speaks,
  * the Beat's clock follows the audio, so the Beat settles, and autoplay moves on, only once
  * the narration has ended. `data-etoki-voice` on the body says whether the voice is on.
+ *
+ * Pictures: a frame's layers are stacked in the stage, each picture on its own
+ * `<canvas data-etoki-picture="<instance>">`. Its `data-etoki-ready` is "true" once it shows the
+ * current frame, "false" while that is on its way, and "error" when it cannot be shown.
  */
-import { animationEnds, frameRenderer } from '../frame/frame.ts';
-import type { Scene } from '../frame/scene.ts';
+import { footage } from '../components/footage.ts';
+import { animationEnds, layerRenderer, type FrameLayer, type PictureLayer } from '../frame/frame.ts';
+import { settledTime, type Scene } from '../frame/scene.ts';
+import { liveFootage } from '../picture/live-footage.ts';
+import { Pictures, type OpenPainter } from '../picture/painter.ts';
 import { autoplay, back, current, currentCue, holdLeft, jumpToBeat, jumpToChapter, next, playLength, progress, start, tick, type Pacing, type Position, type Progress } from './player.ts';
 
 export interface PresentationData {
   scene: Scene;
   /** Each narrated Beat's speech, by Beat id: Opus in WebM, base64-encoded. Absent when unvoiced. */
   voice?: Record<string, string>;
+  /** The files the stage shows, by name as the Script writes them: embedded, or where they are next to this file. Absent when it shows none. */
+  files?: Record<string, { base64: string } | { url: string }>;
 }
 
 const data = JSON.parse(document.getElementById('etoki-data')!.textContent!) as PresentationData;
 const { scene } = data;
 const timeline = scene.timeline;
-const frame = frameRenderer(scene);
+const frame = layerRenderer(scene);
 const ends = animationEnds(scene);
 const beats = timeline.chapters.flatMap((c) => c.beats);
 
@@ -81,10 +90,96 @@ const toggles = element('div', 'toggles');
 toggles.append(autoplayButton);
 outline.append(toggles);
 
+function decodeBase64(base64: string): Uint8Array<ArrayBuffer> {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+// The files the stage shows: each embedded one becomes a Blob URL when a picture first needs it.
+const fileUrls = new Map<string, string>();
+function fileUrl(name: string): string {
+  let url = fileUrls.get(name);
+  if (url === undefined) {
+    const file = data.files?.[name];
+    if (file === undefined) throw new Error(`"${name}" is not in this file`);
+    url = 'url' in file ? file.url : URL.createObjectURL(new Blob([decodeBase64(file.base64)], { type: 'video/mp4' }));
+    fileUrls.set(name, url);
+  }
+  return url;
+}
+const painters = new Map<string, OpenPainter>([[footage.type, liveFootage(fileUrl)]]);
+const pictures = new Pictures(painters, async (name) => (await fetch(fileUrl(name))).blob());
+
+/** The canvas of each picture on screen, by instance. Kept from frame to frame, so a picture stays until its next one is ready. */
+const canvases = new Map<string, HTMLCanvasElement>();
+/** Counts what each canvas was asked to show, so that a picture that is late does not replace a newer one. */
+const asked = new WeakMap<HTMLCanvasElement, number>();
+
+/** Stack a frame's layers in the stage, bottom first. */
+function showLayers(layers: FrameLayer[]): void {
+  const shown = new Set(layers.flatMap((l) => (l.kind === 'picture' ? [l.instance] : [])));
+  for (const instance of canvases.keys()) if (!shown.has(instance)) canvases.delete(instance);
+  pictures.restAllBut(shown);
+  stage.replaceChildren(
+    ...layers.map((layer) => {
+      if (layer.kind === 'picture') return showPicture(layer);
+      const holder = document.createElement('template');
+      holder.innerHTML = layer.svg;
+      return holder.content.firstElementChild!;
+    }),
+  );
+}
+
+function showPicture(layer: PictureLayer): HTMLCanvasElement {
+  let canvas = canvases.get(layer.instance);
+  if (canvas === undefined) {
+    canvas = document.createElement('canvas');
+    canvas.width = scene.output.width;
+    canvas.height = scene.output.height;
+    canvas.dataset.etokiPicture = layer.instance;
+    canvases.set(layer.instance, canvas);
+  }
+  const target = canvas;
+  const turn = (asked.get(target) ?? 0) + 1;
+  asked.set(target, turn);
+  target.dataset.etokiReady = 'false';
+  const show = (state: 'true' | 'error', draw: (ctx: CanvasRenderingContext2D) => void) => {
+    if (asked.get(target) !== turn) return;
+    const ctx = target.getContext('2d')!;
+    ctx.clearRect(0, 0, target.width, target.height);
+    draw(ctx);
+    target.dataset.etokiReady = state;
+  };
+  pictures.ready(layer, position.phase === 'playing').then(
+    (draw) => show('true', draw),
+    (error: unknown) => show('error', (ctx) => drawProblem(ctx, layer, error instanceof Error ? error.message : String(error))),
+  );
+  return target;
+}
+
+/** Say in the picture's place why it is missing. */
+function drawProblem(ctx: CanvasRenderingContext2D, { box }: PictureLayer, message: string): void {
+  ctx.fillStyle = scene.theme.surface;
+  ctx.fillRect(box.x, box.y, box.width, box.height);
+  ctx.fillStyle = scene.theme.warning;
+  ctx.font = `${Math.round(scene.output.height / 30)}px Inter, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.fillText(message, box.x + box.width / 2, box.y + box.height / 2, box.width * 0.9);
+}
+
+/** Open every picture of the Script, so that none is still loading when its Beat comes. */
+function loadPictures(): void {
+  for (const beat of beats) {
+    for (const layer of frame(settledTime(beat, scene.output.fps))) if (layer.kind === 'picture') pictures.load(layer).catch(() => undefined);
+  }
+}
+
 // The voice: one audio element per narrated Beat, made from the embedded speech.
 const voices = new Map<string, HTMLAudioElement>();
 for (const [beatId, base64] of Object.entries(data.voice ?? {})) {
-  const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  const bytes = decodeBase64(base64);
   const audio = document.createElement('audio');
   audio.preload = 'auto';
   audio.dataset.etokiBeat = beatId;
@@ -219,7 +314,7 @@ function step(to: Position): void {
 
 function draw(): void {
   const view = current(timeline, position, scene.output.fps);
-  stage.innerHTML = frame(view.time, { captions });
+  showLayers(frame(view.time, { captions }));
   document.body.dataset.etokiBeat = view.beatId;
   document.body.dataset.etokiChapter = view.chapterId;
   document.body.dataset.etokiPhase = view.phase;
@@ -337,3 +432,4 @@ stage.addEventListener('pointercancel', () => {
 
 draw();
 requestAnimationFrame(frameLoop);
+setTimeout(loadPictures);

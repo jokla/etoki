@@ -1,9 +1,9 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, extname, join } from 'node:path';
 import { excalidrawSnapshot } from '../frame/excalidraw.ts';
 import { snapshotPoints } from '../frame/snapshots.ts';
 import { toVtt } from '../captions/vtt.ts';
-import { buildPresentation } from '../presentation/html.ts';
+import { buildPresentation, sizeWarning, type PresentationFile, type PresentationInput } from '../presentation/html.ts';
 import type { Project } from '../project/load.ts';
 import { projectFontFaceCss } from './fonts.ts';
 import { chapterClips } from './chapters.ts';
@@ -46,6 +46,8 @@ export interface RenderReport {
   outDir: string;
   /** Paths of the files written. */
   files: string[];
+  /** Things the author should know about what was written. */
+  warnings: string[];
   /** Frames and seconds of the full video, when it was written, and the milliseconds it took. */
   video?: { frames: number; duration: number; renderMs: number };
   /** Milliseconds spent drawing and encoding in the browser (excludes starting it). */
@@ -112,6 +114,7 @@ export async function renderProject(project: Project, options: RenderOptions = {
   const wanted = new Set<Output>(options.only ?? OUTPUTS);
   mkdirSync(outDir, { recursive: true });
   const files: string[] = [];
+  const warnings: string[] = [];
   const write = (name: string, data: string | Uint8Array) => {
     const file = join(outDir, name);
     writeFileSync(file, data);
@@ -137,7 +140,19 @@ export async function renderProject(project: Project, options: RenderOptions = {
     if (wanted.has('presentation')) {
       const pageScript = readFileSync(new URL('./presentation.js', import.meta.url), 'utf8');
       const voice = session !== undefined && spoken !== undefined ? await presentationVoice(session, project.timeline, spoken) : undefined;
-      write(`${project.scriptName}.html`, buildPresentation({ scene: project.scene, pageScript, fontFaceCss: projectFontFaceCss(project), ...(voice !== undefined ? { voice } : {}) }));
+      const beside = project.settings.presentation.footage === 'files';
+      const shown = presentationFiles(project, beside);
+      const input: PresentationInput = { scene: project.scene, pageScript, fontFaceCss: projectFontFaceCss(project), files: shown, ...(voice !== undefined ? { voice } : {}) };
+      const html = buildPresentation(input);
+      write(`${project.scriptName}.html`, html);
+      for (const [name, file] of shown) {
+        if (!('path' in file)) continue;
+        mkdirSync(join(outDir, footageFolder(project)), { recursive: true });
+        copyFileSync(project.files.get(name)!, join(outDir, file.path));
+        files.push(join(outDir, file.path));
+      }
+      const warning = sizeWarning(`${project.scriptName}.html`, html, input);
+      if (warning !== undefined) warnings.push(warning);
     }
     if (session !== undefined && wanted.has('clips')) {
       // Each Chapter clip is rendered on its own (own keyframe, own settled last frame), not cut from the full video.
@@ -154,10 +169,31 @@ export async function renderProject(project: Project, options: RenderOptions = {
       files.push(...snapshots.files);
       renderMs += snapshots.renderMs;
     }
-    return { outDir, files, ...(video !== undefined ? { video } : {}), renderMs };
+    return { outDir, files, warnings, ...(video !== undefined ? { video } : {}), renderMs };
   } finally {
     await session?.close();
   }
+}
+
+/** The folder, next to the HTML, of the videos a Presentation does not embed. */
+const footageFolder = (project: Project) => `${project.scriptName}-footage`;
+
+/**
+ * The files a Presentation shows: embedded, or with `beside` its videos (by the paths they get
+ * next to the HTML). Two videos of the same name from different folders get different names.
+ */
+export function presentationFiles(project: Project, beside = false): Map<string, PresentationFile> {
+  const taken = new Set<string>();
+  return new Map([...project.files].map(([name, file]): [string, PresentationFile] => {
+    if (!beside || project.scene.media?.[name] === undefined) return [name, { bytes: readFileSync(file) }];
+    const extension = extname(file);
+    const stem = basename(file, extension);
+    let copy = `${stem}${extension}`;
+    // Compared in lower case, for file systems that do.
+    for (let n = 2; taken.has(copy.toLowerCase()); n++) copy = `${stem}-${n}${extension}`;
+    taken.add(copy.toLowerCase());
+    return [name, { path: `${footageFolder(project)}/${copy}` }];
+  }));
 }
 
 /** Every spoken Beat's speech placed at the Beat's time, for the render page to lay on one track. */

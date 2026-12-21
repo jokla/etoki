@@ -1,12 +1,7 @@
 import { BlobSource, CanvasSink, Input, MP4, type WrappedCanvas } from 'mediabunny';
 import type { FootageFrame } from '../components/footage.ts';
 import type { OpenPainter } from './painter.ts';
-
-/**
- * Added to the time asked for, so that a time meant to be exactly a frame's start does not
- * fall just before it, on the previous frame, through rounding.
- */
-const ROUNDING = 0.001;
+import { drawVideo, ROUNDING } from './video.ts';
 
 /** Going further ahead than this, in seconds, seeks instead of decoding everything in between. */
 const SEEK_AHEAD = 1;
@@ -46,17 +41,7 @@ export const openFootage: OpenPainter<FootageFrame> = async ({ file, fit }, open
       }
     },
     draw(ctx, box) {
-      const { width, height } = shown!.canvas;
-      ctx.imageSmoothingQuality = 'high';
-      if (fit === 'cover') {
-        // The middle of the video in the box's shape; the rest is cropped.
-        const scale = Math.max(box.width / width, box.height / height);
-        const [w, h] = [box.width / scale, box.height / scale];
-        ctx.drawImage(shown!.canvas, (width - w) / 2, (height - h) / 2, w, h, box.x, box.y, box.width, box.height);
-        return;
-      }
-      const scale = Math.min(box.width / width, box.height / height);
-      ctx.drawImage(shown!.canvas, box.x + (box.width - width * scale) / 2, box.y + (box.height - height * scale) / 2, width * scale, height * scale);
+      drawVideo(ctx, box, shown!.canvas, shown!.canvas, fit);
     },
     close() {
       void stream?.return();

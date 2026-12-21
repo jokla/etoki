@@ -67,6 +67,14 @@ export const VoiceSchema = z
   })
   .strict();
 
+/** The Presentation's file. */
+export const PresentationSchema = z
+  .object({
+    /** `embedded` keeps the Presentation one file; `files` writes its videos next to it, for videos too big to embed. */
+    footage: z.enum(['embedded', 'files'], { error: 'must be "embedded" (one HTML file) or "files" (videos in a folder next to it)' }).default('embedded'),
+  })
+  .strict();
+
 /** The project settings file, `etoki.yaml`, at the root of a user's project. */
 export const ProjectSettingsSchema = z
   .object({
@@ -76,6 +84,7 @@ export const ProjectSettingsSchema = z
     theme: ThemeSchema.default(ThemeSchema.parse({})),
     output: OutputSchema.default(OutputSchema.parse({})),
     voice: VoiceSchema.optional(),
+    presentation: PresentationSchema.default(PresentationSchema.parse({})),
   })
   .strict();
 

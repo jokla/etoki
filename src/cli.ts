@@ -153,6 +153,7 @@ async function main(argv: string[]): Promise<number> {
     const shown = relative(process.cwd(), file);
     console.log(`  wrote ${shown.startsWith('..') ? file : shown}`);
   }
+  for (const warning of report.warnings) console.error(`Warning: ${warning}`);
   return 0;
 }
 

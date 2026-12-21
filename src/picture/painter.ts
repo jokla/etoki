@@ -8,10 +8,16 @@ export type PictureCanvas = CanvasRenderingContext2D;
  * The same data gives the same pixels, in whatever order the data comes.
  */
 export interface Painter<D = any> {
-  /** Get what `data` shows ready to draw, e.g. decode that frame of a video. */
-  ready(data: D): Promise<void>;
+  /**
+   * Get what `data` shows ready to draw, e.g. decode that frame of a video. `running` says that
+   * the clock is moving, as it is while the Presentation plays a Beat: the data that follows
+   * carries on from this at normal speed. Without it, the picture must be exactly this data's.
+   */
+  ready(data: D, running: boolean): Promise<void>;
   /** Draw the data last made ready into `box`, in pixels of the canvas. Synchronous, so a frame is composited in one go. */
   draw(ctx: PictureCanvas, box: Box): void;
+  /** The picture is not on screen for now: stop anything that runs by itself. */
+  rest?(): void;
   close(): void;
 }
 
@@ -35,8 +41,8 @@ export class Pictures {
     this.openFile = openFile;
   }
 
-  /** Get a layer ready, and return what draws it onto the frame. */
-  async ready(layer: PictureLayer): Promise<(ctx: PictureCanvas) => void> {
+  /** Open an instance's painter ahead of time, so its picture shows without delay. */
+  load(layer: PictureLayer): Promise<Painter> {
     let opening = this.open.get(layer.instance);
     if (opening === undefined) {
       const openPainter = this.painters.get(layer.component);
@@ -44,8 +50,13 @@ export class Pictures {
       opening = openPainter(layer.data, this.openFile);
       this.open.set(layer.instance, opening);
     }
-    const painter = await opening;
-    await painter.ready(layer.data);
+    return opening;
+  }
+
+  /** Get a layer ready, and return what draws it onto the frame. */
+  async ready(layer: PictureLayer, running = false): Promise<(ctx: PictureCanvas) => void> {
+    const painter = await this.load(layer);
+    await painter.ready(layer.data, running);
     return (ctx) => {
       const { clip } = layer;
       ctx.save();
@@ -56,6 +67,11 @@ export class Pictures {
       painter.draw(ctx, layer.box);
       ctx.restore();
     };
+  }
+
+  /** Let every picture rest but those of these instances. */
+  restAllBut(shown: ReadonlySet<string>): void {
+    for (const [instance, painter] of this.open) if (!shown.has(instance)) painter.then((p) => p.rest?.(), () => undefined);
   }
 
   async close(): Promise<void> {

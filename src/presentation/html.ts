@@ -12,7 +12,12 @@ export interface PresentationInput {
    * (`presentationVoice`). Without it the Presentation is silent and has no voice toggle.
    */
   voice?: ReadonlyMap<string, Uint8Array>;
+  /** The files the stage shows (`presentationFiles`), by name as the Script writes them. */
+  files?: ReadonlyMap<string, PresentationFile>;
 }
+
+/** A file the stage shows: embedded, or left next to the HTML at `path` (relative to it). */
+export type PresentationFile = { bytes: Uint8Array } | { path: string };
 
 const STYLE = `
 html,body{margin:0;height:100%;background:#111;color:#eee;font:14px Inter,sans-serif}
@@ -44,8 +49,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 #outline .step-next .hint{color:#3ecf8e;animation:etoki-pulse 1.6s infinite}
 #outline .step-end .hint{color:#aaa}
 @keyframes etoki-pulse{50%{opacity:.45}}
-#stage{grid-area:stage;min-height:0;display:flex;touch-action:pan-y}
-#stage svg{width:100%;height:100%}
+#stage{grid-area:stage;min-height:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);touch-action:pan-y}
+#stage>*{grid-area:1/1;width:100%;height:100%;object-fit:contain}
 #notes{grid-area:notes;padding:10px 16px;background:#1b1b1b;font-size:18px;min-height:2.4em}
 #status{grid-area:status;padding:4px 16px;background:#1b1b1b;color:#888;font-size:12px}
 body.hide-outline #outline,body.hide-notes #notes,body.hide-notes #status{display:none}
@@ -56,7 +61,7 @@ body.hide-outline{grid-template-columns:1fr;grid-template-areas:"stage" "notes" 
 #controls .next{flex:2;border-color:#5b8cff;background:#1e2a4a;color:#fff}
 @media (max-width:800px) and (orientation:portrait){
 body,body.hide-outline{grid-template-columns:1fr;grid-template-rows:auto auto auto auto minmax(0,1fr);grid-template-areas:"stage" "controls" "notes" "status" "outline"}
-#stage>svg{height:auto}
+#stage>*{height:auto}
 #controls{display:flex}
 #outline{width:auto;padding-bottom:max(8px,env(safe-area-inset-bottom))}
 #notes{font-size:16px;min-height:0}
@@ -75,13 +80,17 @@ const safeJson = (value: unknown) => JSON.stringify(value).replace(/</g, "\\u003
 const safeScript = (code: string) => code.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--');
 
 /**
- * The Presentation: one HTML file holding the scene, the frame function, the fonts and, for a
- * voiced project, each narrated Beat's speech. The speech sits in the embedded data, not in
- * markup, so the file still references nothing outside itself.
+ * The Presentation: one HTML file holding the scene, the frame function, the fonts, the files
+ * the stage shows and, for a voiced project, each narrated Beat's speech. Speech and files sit in
+ * the embedded data, not in markup, so the file references nothing outside itself (unless the
+ * project leaves its Footage in files next to it).
  */
-export function buildPresentation({ scene, pageScript, fontFaceCss, voice }: PresentationInput): string {
+export function buildPresentation({ scene, pageScript, fontFaceCss, voice, files }: PresentationInput): string {
   const data: PresentationData = { scene };
   if (voice !== undefined) data.voice = Object.fromEntries([...voice].map(([beatId, webm]) => [beatId, Buffer.from(webm).toString('base64')]));
+  if (files !== undefined && files.size > 0) {
+    data.files = Object.fromEntries([...files].map(([name, file]) => [name, 'bytes' in file ? { base64: Buffer.from(file.bytes).toString('base64') } : { url: file.path.split('/').map(encodeURIComponent).join('/') }]));
+  }
   return (
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
     `<title>${scene.timeline.title.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</title>` +
@@ -91,5 +100,31 @@ export function buildPresentation({ scene, pageScript, fontFaceCss, voice }: Pre
     `<div id="notes" aria-label="Speaker notes"></div><div id="status"></div>` +
     `<script type="application/json" id="etoki-data">${safeJson(data)}</script>` +
     `<script>${safeScript(pageScript)}</script></body></html>`
+  );
+}
+
+/** Above this many bytes, many ways of sharing a file (mail, chat, wikis) refuse it. */
+export const SHAREABLE_SIZE = 25_000_000;
+
+const megabytes = (bytes: number) => `${(bytes / 1e6).toFixed(bytes < 10e6 ? 1 : 0)} MB`;
+
+/** A warning naming the largest items of a Presentation that is too big to share easily, or undefined. */
+export function sizeWarning(name: string, html: string, { scene, fontFaceCss, voice, files }: PresentationInput): string | undefined {
+  const size = Buffer.byteLength(html);
+  if (size <= SHAREABLE_SIZE) return undefined;
+  // Files and speech are embedded as base64, a third larger than they are on disk.
+  const embedded = (bytes: Uint8Array) => Math.ceil(bytes.length / 3) * 4;
+  const videos = [...(files ?? [])].flatMap(([file, f]) => ('bytes' in f ? [{ item: file, bytes: embedded(f.bytes) }] : []));
+  const items = [
+    ...videos,
+    { item: 'the voice', bytes: [...(voice?.values() ?? [])].reduce((sum, clip) => sum + embedded(clip), 0) },
+    { item: 'the font', bytes: Buffer.byteLength(fontFaceCss) },
+    { item: 'the Models', bytes: Buffer.byteLength(JSON.stringify(scene.models)) },
+    { item: 'the Plugins', bytes: Buffer.byteLength(JSON.stringify(scene.plugins ?? [])) },
+  ];
+  const largest = items.filter((i) => i.bytes >= size / 100).sort((a, b) => b.bytes - a.bytes).slice(0, 5);
+  return (
+    `${name} is ${megabytes(size)}; many ways of sharing a file stop at ${megabytes(SHAREABLE_SIZE)}. Largest items: ${largest.map((i) => `${i.item} (${megabytes(i.bytes)})`).join(', ')}.` +
+    (videos.length > 0 ? ' Compress the videos, or set "presentation: { footage: files }" in etoki.yaml to keep them in a folder next to the HTML.' : '')
   );
 }

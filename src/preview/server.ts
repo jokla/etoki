@@ -16,7 +16,7 @@ import { buildPresentation } from '../presentation/html.ts';
 import { ProjectError } from '../project/problems.ts';
 import { SETTINGS_FILE } from '../project/settings.ts';
 import { openRenderSession, type RenderSession } from '../render/browser.ts';
-import { presentationVoice } from '../render/render.ts';
+import { presentationFiles, presentationVoice } from '../render/render.ts';
 import { VoiceModelError } from '../voice/model.ts';
 import { keptOpenVoice, loadVoicedProject, localVoice, spokeLine, type VoicedLoadOptions } from '../voice/project.ts';
 
@@ -132,7 +132,7 @@ export async function startPreview(scriptPath: string, options: PreviewOptions):
         }
         clips = await presentationVoice(await session, project.timeline, voice);
       }
-      const html = buildPresentation({ scene: project.scene, pageScript: options.pageScript, fontFaceCss, ...(clips !== undefined ? { voice: clips } : {}) });
+      const html = buildPresentation({ scene: project.scene, pageScript: options.pageScript, fontFaceCss, files: presentationFiles(project), ...(clips !== undefined ? { voice: clips } : {}) });
       const end = html.lastIndexOf('</body>');
       return `${html.slice(0, end)}${RELOAD_SCRIPT(version)}${html.slice(end)}`;
     } catch (error) {

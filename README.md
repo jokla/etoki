@@ -110,7 +110,16 @@ stage:
       fit: cover                     # fill the area; the default, contain, shows the whole video
 ```
 
-`{teardown play lid-off}` plays from where the video stands up to that Mark, then freezes while the narration carries on. `{teardown play}` plays to the end. Components listed after the video in `stage` can lie over it. For now only the video, Chapter clips and PNG Snapshots show Footage; the Presentation and the SVG and Excalidraw Snapshots leave it out.
+`{teardown play lid-off}` plays from where the video stands up to that Mark, then freezes while the narration carries on. `{teardown play}` plays to the end. Components listed after the video in `stage` can lie over it. For now the SVG and Excalidraw Snapshots leave Footage out.
+
+The Presentation plays Footage as you step, with the video embedded in the HTML. Above 25 MB `render` warns and lists the largest items. For big videos, add this to `etoki.yaml`:
+
+```yaml
+presentation:
+  footage: files   # default: embedded
+```
+
+The videos are then written to `<script>-footage/` next to the HTML. Share the two together.
 
 Run `etoki schema` for the full JSON Schema of a Script. Run `etoki notes <project>` for every Component, its params and elements, the Model types, and each Plugin's notes.
 

@@ -22,6 +22,8 @@ export interface FootageFrame {
   file: string;
   /** Seconds into the file. */
   time: number;
+  /** Whether the video is on its way to a Mark (or its end), rather than standing still. */
+  playing: boolean;
   fit: 'contain' | 'cover';
 }
 
@@ -118,7 +120,8 @@ export const footage = defineComponent<FootageParams>({
   },
   picture({ params, media, area, cues, time }) {
     const run = runs(cues(), params, media).at(-1);
-    const data: FootageFrame = { file: params.file, time: run === undefined ? parseDuration(params.start) : standsAt(run, time), fit: params.fit };
+    const at = run === undefined ? parseDuration(params.start) : standsAt(run, time);
+    const data: FootageFrame = { file: params.file, time: at, playing: run !== undefined && at < run.to, fit: params.fit };
     return { box: area, data };
   },
   draw: () => ({ kind: 'group', children: [] }),
