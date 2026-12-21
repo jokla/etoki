@@ -17,9 +17,27 @@ export interface Painter<D = any> {
   ready(data: D, running: boolean): Promise<void>;
   /** Draw the data last made ready into `box`, in pixels of the canvas. Synchronous, so a frame is composited in one go. */
   draw(ctx: PictureCanvas, box: Box): void;
-  /** The picture is not on screen for now: stop anything that runs by itself. */
+  /** The picture is not on screen for now: stop anything that runs by itself, and forget what was done by hand. */
   rest?(): void;
+  /** Present when a presenter can turn the picture by hand, as the Presentation lets them. Exports never use it. */
+  byHand?: ByHand;
   close(): void;
+}
+
+/**
+ * Turning a picture by hand. What is done here stays, also while the data changes, until `back`
+ * has brought it to its end; from then on, and before any of it, the picture is exactly its
+ * data's. Each takes effect with the next `draw`.
+ */
+export interface ByHand {
+  /** Whether there is something to take hold of at a point of the picture as last drawn, in shares (0..1) of its width and height. */
+  holds(x: number, y: number): boolean;
+  /** Turn it as a drag to the right and down does, in shares of the picture's shorter side. */
+  turn(right: number, down: number): void;
+  /** Make it look bigger: 2 is twice as big, 0.5 half. */
+  zoom(by: number): void;
+  /** Bring it back to what the data says. The caller lets `share` rise from 0, where it was left, to 1, where it is back. */
+  back(share: number): void;
 }
 
 /**
@@ -28,8 +46,13 @@ export interface Painter<D = any> {
  */
 export type OpenFile = (name: string) => Promise<Blob>;
 
-/** Opens a painter for an instance, given the first data it has to show. */
-export type OpenPainter<D = any> = (data: D, openFile: OpenFile) => Promise<Painter<D>>;
+/**
+ * Opens a painter for an instance, given the first data it has to show. It calls `changed` when
+ * the same data has to be got ready and drawn again, for example because the browser took away
+ * what it draws with. While it cannot draw, `ready` throws; the Presentation then shows the
+ * Beat's still, if the Component asks for stills (`Component.still`).
+ */
+export type OpenPainter<D = any> = (data: D, openFile: OpenFile, changed: () => void) => Promise<Painter<D>>;
 
 /** The painters by Component type. */
 export type Painters = ReadonlyMap<string, OpenPainter>;
@@ -37,15 +60,18 @@ export type Painters = ReadonlyMap<string, OpenPainter>;
 /** The pictures of one Scene: each instance's painter, opened when it is first seen. */
 export class Pictures {
   private readonly open = new Map<string, Promise<Painter>>();
+  private readonly opened = new Map<string, Painter>();
   private readonly painters: Painters;
   private readonly openFile: OpenFile;
   private readonly scene: Scene;
+  private readonly changed: (instance: string) => void;
 
-  /** `openFile` is given the name a file has in the project (`Project.files`). */
-  constructor(scene: Scene, painters: Painters, openFile: OpenFile) {
+  /** `openFile` is given the name a file has in the project (`Project.files`); `changed` the instance whose picture has to be drawn again. */
+  constructor(scene: Scene, painters: Painters, openFile: OpenFile, changed: (instance: string) => void = () => undefined) {
     this.scene = scene;
     this.painters = painters;
     this.openFile = openFile;
+    this.changed = changed;
   }
 
   /** Open an instance's painter ahead of time, so its picture shows without delay. */
@@ -54,10 +80,16 @@ export class Pictures {
     if (opening === undefined) {
       const openPainter = this.painters.get(layer.component);
       if (openPainter === undefined) throw new Error(`Component "${layer.component}" declares a picture but has no painter${layer.component.includes('/') ? ' in its Plugin\'s "painters" module' : ''}`);
-      opening = openPainter(layer.data, (name) => this.openFile(preparedFile(this.scene, layer.instance, name)));
+      opening = openPainter(layer.data, (name) => this.openFile(preparedFile(this.scene, layer.instance, name)), () => this.changed(layer.instance));
+      opening.then((painter) => this.opened.set(layer.instance, painter), () => undefined);
       this.open.set(layer.instance, opening);
     }
     return opening;
+  }
+
+  /** How to turn an instance's picture by hand, once it is open and if it can be. */
+  byHand(instance: string): ByHand | undefined {
+    return this.opened.get(instance)?.byHand;
   }
 
   /** Get a layer ready, and return what draws it onto the frame. */
@@ -84,5 +116,6 @@ export class Pictures {
   async close(): Promise<void> {
     for (const painter of await Promise.allSettled(this.open.values())) if (painter.status === 'fulfilled') painter.value.close();
     this.open.clear();
+    this.opened.clear();
   }
 }

@@ -61,6 +61,7 @@ export const assembly = defineComponent<AssemblyParams>({
   },
   cueLength: (cue) => (VIEW_ACTIONS.includes(cue.action) ? viewLength(cue) : cueLengthOf(cue.model as PreparedAssembly, cue.element, cue.action, cue.args)),
   picture: (context) => ({ box: context.area, data: assemblyAt(context) }),
+  still: true,
   slow({ id, model }) {
     const lenses = (model as PreparedAssembly).parts.filter((part) => part.refracts).map((part) => part.name);
     return lenses.length === 0 ? undefined : `"${id}" has refracting lenses (${lenses.join(', ')}), which can more than double the time a frame takes; for drafts add --gpu, or give them the material glass, which does not refract`;
