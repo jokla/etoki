@@ -68,6 +68,7 @@ async function main(argv: string[]): Promise<number> {
     }
     const { project, voice } = await loadWithVoice(rest[0]!);
     console.log(`No problems found in "${project.script.title}" (${project.timeline.chapters.length} Chapters, ${project.timeline.duration.toFixed(2)} s).`);
+    for (const advice of project.advice) console.log(`Suggestion: ${advice}`);
     // With a voice, speech sets each Beat's length: listed so the Director can reason about pacing.
     if (voice !== undefined) {
       console.log(`Beat lengths, spoken with ${voice.settings.name}:`);

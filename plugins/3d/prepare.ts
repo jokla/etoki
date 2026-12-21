@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { definePrepare } from 'etoki';
+import type { Page } from 'playwright';
 import { ASSEMBLY_FILE, isStep, type AssemblyFile, type PreparedAssembly } from './src/model.ts';
 import { explosion } from './src/prepare/explosion.ts';
 import { giveMaterials, refracts, seeThrough } from './src/prepare/materials.ts';
@@ -8,7 +9,7 @@ import { checkLooks } from './src/prepare/looks.ts';
 import { groupShapes } from './src/prepare/parts.ts';
 import { shareRepeats } from './src/prepare/repeats.ts';
 import { readGlb, readShapes } from './src/prepare/shapes.ts';
-import { keepShells, shellNotes } from './src/prepare/shell.ts';
+import { insideShells, keepShells, shellNotes } from './src/prepare/shell.ts';
 import { boxOf, standUp, toUnitSize } from './src/prepare/size.ts';
 import { readStep } from './src/prepare/step.ts';
 import { writeGlb } from './src/prepare/write.ts';
@@ -27,8 +28,11 @@ export default definePrepare<AssemblyFile>(async ({ model, source, openPage }) =
   const shells = new Set(parts.filter(({ name }) => (model.parts[name]?.keep ?? model.keep) === 'shell').map(({ name }) => name));
   // Repeats first, so that a Shell is worked out once for all Parts alike.
   const repeated = shareRepeats(parts.map(({ name, shapes }) => ({ name, pieces: merge(shapes) })));
-  const { parts: placed, reports } = await keepShells(repeated, shells, seeThrough, openPage);
+  let page: Promise<Page> | undefined;
+  const onePage = () => (page ??= openPage());
+  const { parts: placed, reports } = await keepShells(repeated, shells, seeThrough, onePage);
   const boxes = parts.map(({ shapes }) => boxOf(shapes));
+  const inside = shells.size === 0 ? new Map<string, string>() : await insideShells(await onePage(), placed, boxes, shells, seeThrough);
   // A Shell cannot be opened, so it stays where it is unless the Model says otherwise; then it moves as one piece.
   const { openings, steps } = explosion(parts.map(({ name }, i) => ({ box: boxes[i]!, explode: model.parts[name]?.explode ?? (shells.has(name) ? false : undefined) })));
   const data: PreparedAssembly = {
@@ -39,6 +43,8 @@ export default definePrepare<AssemblyFile>(async ({ model, source, openPage }) =
       box: boxes[i]!,
       ...(refracts(part, model) ? { refracts: true as const } : {}),
       ...(shells.has(part.name) ? { shell: true as const } : {}),
+      ...(inside.has(part.name) ? { inside: inside.get(part.name)! } : {}),
+      triangles: placed[i]!.pieces.reduce((sum, { indices }) => sum + indices.length / 3, 0),
       open: openings[i]!,
     })),
     views: model.views,

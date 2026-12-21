@@ -120,6 +120,61 @@ describe('a Shell in a Script', () => {
   }, 60_000);
 });
 
+describe('a named Part inside a Shell', () => {
+  const shapes = [box('Case', [-10, -10, -10], [10, 10, 10], RED), box('Core', [-4, -4, -4], [4, 4, 4], GREEN), box('Stand', [-10, -14, -10], [10, -10, 10], BLUE)];
+  const model = 'parts:\n  case: { from: [Case], keep: shell }\n  core: { from: [Core] }\n';
+  const told = async (...says: string[]) => {
+    const script = assemblyProject(join(work, String(made++)), { shapes, model, beats: says.map((say, i) => `{ id: b${i + 1}, say: ${JSON.stringify(say)} }`) });
+    return load(script).then(({ project }) => ({ problems: [], advice: project.advice }), (error: { problems?: string[] }) => ({ problems: error.problems ?? [String(error)], advice: [] }));
+  };
+
+  it('is kept, and if no Beat shows it, check suggests leaving it out', async () => {
+    const { parts, drawn } = await open({ shapes, model });
+    expect(drawn['core']).toEqual([{ colour: '0,1,0', triangles: 12 }]);
+    expect(parts.find(({ name }) => name === 'core')!.inside).toBe('case');
+    expect(await told('A case.')).toEqual({
+      problems: [],
+      advice: ['scripts/device.yaml: stage "device": "core" is inside the Shell "case" and no Beat shows it; "keep: none" would leave it out'],
+    });
+  }, 60_000);
+
+  it('may be shown by hiding the Shell or taking the Part out, and then Cues may aim at it', async () => {
+    expect(await told('A case {case hide} and its core {core highlight}.')).toEqual({ problems: [], advice: [] });
+    expect(await told('A case {core explode} and its core.', 'Its core {core highlight} is green.')).toEqual({ problems: [], advice: [] });
+  }, 60_000);
+
+  it('is an error to aim a Cue at while the Shell hides it', async () => {
+    const { problems } = await told('A case and {core highlight} its core.');
+    expect(problems).toEqual([
+      'scripts/device.yaml: beat "b1": "device": {core highlight} is aimed at "core", which is inside the Shell "case", so nobody can see it; give "case" "keep: all" in the Model and open it, or take "core" out first (e.g. {core explode})',
+    ]);
+  }, 60_000);
+
+  it('is an error to view from inside a Shell', async () => {
+    // A small core, which a camera sees from close by.
+    const small = [shapes[0]!, box('Core', [-1, -1, -1], [1, 1, 1], GREEN), shapes[2]!];
+    expect(await problems({ shapes: small, model, beats: ['{ id: b1, say: "A case and {core view} its core." }'] })).toEqual(['scripts/device.yaml: beat "b1": "device": {core view} puts the camera inside the Shell "case"; give "case" "keep: all" in the Model, or show "core" from outside',
+    ]);
+  }, 60_000);
+});
+
+describe('a heavy Part that the Script never opens', () => {
+  // A hundred small boxes inside a large one: 1212 triangles.
+  const crowd = Array.from({ length: 100 }, (_, i) => box(`Bit ${i}`, [-8 + (i % 10) * 1.6, -8 + Math.floor(i / 10) * 1.6, -1], [-7 + (i % 10) * 1.6, -7 + Math.floor(i / 10) * 1.6, 1], GREEN));
+  const shapes = [{ name: 'Body', children: [box('Shell', [-10, -10, -10], [10, 10, 10], RED), ...crowd] }, box('Stand', [-10, -14, -10], [10, -10, 10], BLUE)];
+  const advice = (say: string) => load(assemblyProject(join(work, String(made++)), { shapes, beats: [`{ id: b, say: ${JSON.stringify(say)} }`] })).then(({ project }) => project.advice);
+
+  it('gets a suggestion to keep only its Shell', async () => {
+    expect(await advice('A body.')).toEqual(['scripts/device.yaml: stage "device": "body" has 1212 triangles and is never opened or seen into; "keep: shell" would keep only what can be seen of it']);
+  }, 60_000);
+
+  it('gets none once it is opened or seen into', async () => {
+    expect(await advice('A body {body xray} inside.')).toEqual([]);
+    // Opening the Assembly does not open the Part.
+    expect(await advice('A body {device explode} apart.')).toHaveLength(1);
+  }, 60_000);
+});
+
 /** A box as one piece of a Part: 12 triangles, a vertex per corner. */
 function boxPiece([x0, y0, z0]: Vec3, [x1, y1, z1]: Vec3): Piece {
   const corners = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((i) => [i & 1 ? x1 : x0, i & 2 ? y1 : y0, i & 4 ? z1 : z0]);

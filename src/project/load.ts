@@ -3,7 +3,7 @@ import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { parse as parseYaml, YAMLParseError } from 'yaml';
 import type { z } from 'zod';
 import type { CheckedBeat, ComponentRegistry } from '../components/component.ts';
-import { elementBoxes } from '../frame/frame.ts';
+import { drawContext, elementBoxes } from '../frame/frame.ts';
 import { captionBand, preparedName, settledTime, type MediaInfo, type Scene } from '../frame/scene.ts';
 import { loadPlugins, type LoadedPlugin } from '../plugins/load.ts';
 import { componentRegistry, type ModelType } from '../plugins/plugin.ts';
@@ -44,6 +44,8 @@ export interface Project {
   sources: readonly string[];
   /** The theme's font file (absolute), when it names one instead of Inter. */
   fontFile?: string;
+  /** Suggestions that Components made while checking (`etoki check` prints them). */
+  advice: string[];
 }
 
 export interface LoadOptions {
@@ -189,6 +191,7 @@ export function finishProject(read: ReadProject, options: LoadOptions = {}, prep
   const fileProblems = readFiles(script, components, dirname(absScript), show, files, media);
   problems.push(...fileProblems.map((p) => `${show(absScript)}: ${p}`));
   let scene: Scene | undefined;
+  const advice: string[] = [];
   if (settings !== undefined && script !== undefined && timeline !== undefined) {
     // Frames name the font by family; a font file gets its own family name.
     const theme = fontFile === undefined ? settings.theme : { ...settings.theme, font: fontFamilyOf(fontFile) };
@@ -204,14 +207,14 @@ export function finishProject(read: ReadProject, options: LoadOptions = {}, prep
       plugins: plugins.map((p) => (p.painters !== undefined && showsPicture(p) ? { ...p.bundle, painters: p.painters } : p.bundle)),
     };
     const stage = resolveStage(scene, components, new Set(script.stage.filter((i) => i.model !== undefined && !Object.hasOwn(models, i.model)).map((i) => i.id)));
-    const found = stage.ok ? [...actionProblems(stage.stage, actions), ...(modelsLoaded ? bandProblems(scene, stage.stage) : []), ...areaProblems(scene, stage.stage), ...(fileProblems.length === 0 ? componentProblems(scene, stage.stage) : [])] : stage.problems;
+    const found = stage.ok ? [...actionProblems(stage.stage, actions), ...(modelsLoaded ? bandProblems(scene, stage.stage) : []), ...areaProblems(scene, stage.stage), ...(fileProblems.length === 0 ? componentProblems(scene, stage.stage, (a) => advice.push(`${show(absScript)}: ${a}`)) : [])] : stage.problems;
     problems.push(...found.map((p) => `${show(absScript)}: ${p}`));
   }
 
   if (problems.length > 0 || root === undefined || settings === undefined || script === undefined || timeline === undefined || scene === undefined) {
     throw new ProjectError(problems, prepared.sources);
   }
-  return { root, settings, scriptPath: absScript, scriptName: basename(absScript, extname(absScript)), script, timeline, scene, components, plugins, files, sources: prepared.sources, ...(fontFile !== undefined ? { fontFile } : {}) };
+  return { root, settings, scriptPath: absScript, scriptName: basename(absScript, extname(absScript)), script, timeline, scene, components, plugins, files, sources: prepared.sources, advice, ...(fontFile !== undefined ? { fontFile } : {}) };
 }
 
 /**
@@ -288,7 +291,7 @@ function readFiles(script: Script | undefined, components: ComponentRegistry, sc
 }
 
 /** What the Components themselves find wrong with an instance and its Cues (`Component.check`). */
-function componentProblems(scene: Scene, stage: Stage): string[] {
+function componentProblems(scene: Scene, stage: Stage, advise: (advice: string) => void): string[] {
   return stage.instances.flatMap((inst) => {
     if (inst.component.check === undefined) return [];
     const cues = stage.cuesAt(inst.id, Infinity);
@@ -297,7 +300,10 @@ function componentProblems(scene: Scene, stage: Stage): string[] {
       settled: settledTime(beat, scene.output.fps),
       cues: cues.filter((cue) => cue.time >= beat.start && cue.time < beat.end),
     }));
-    return inst.component.check({ params: inst.params, model: inst.model, media: scene.media ?? {}, beats }).map(({ beat, problem }) => `${beat === undefined ? `stage "${inst.id}"` : `beat "${beat}": "${inst.id}"`}: ${problem}`);
+    const found = inst.component.check({ params: inst.params, model: inst.model, media: scene.media ?? {}, beats, at: (time) => drawContext(scene, stage, inst, time) });
+    const where = (beat: string | undefined) => (beat === undefined ? `stage "${inst.id}"` : `beat "${beat}": "${inst.id}"`);
+    for (const finding of found) if ('advice' in finding) advise(`${where(finding.beat)}: ${finding.advice}`);
+    return found.flatMap((finding) => ('problem' in finding ? [`${where(finding.beat)}: ${finding.problem}`] : []));
   });
 }
 

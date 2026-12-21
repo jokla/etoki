@@ -3,7 +3,7 @@ import { checkExplode, cueLengthOf, EXPLODE_ACTIONS } from './explode.ts';
 import { LIGHT_ACTIONS, LIGHT_CHECKS } from './light.ts';
 import { LOOK_ACTIONS, LOOK_CHECKS } from './look.ts';
 import type { PreparedAssembly } from './model.ts';
-import { checkShellCue } from './shell.ts';
+import { checkShellCue, checkShells } from './shell.ts';
 import { assemblyAt } from './state.ts';
 import { checkView, PART_VIEW_ACTIONS, VIEW_ACTIONS, viewLength } from './views.ts';
 
@@ -62,6 +62,7 @@ export const assembly = defineComponent<AssemblyParams>({
     if (VIEW_ACTIONS.includes(action)) return checkView(cue, model);
     return element === undefined ? ASSEMBLY_CHECKS[action]?.(args) : PART_CHECKS[action]?.(element, args);
   },
+  check: ({ model, beats, at }) => checkShells(model as PreparedAssembly, beats, at),
   cueLength: (cue) => (VIEW_ACTIONS.includes(cue.action) ? viewLength(cue) : cueLengthOf(cue.model as PreparedAssembly, cue.element, cue.action, cue.args)),
   picture: (context) => ({ box: context.area, data: assemblyAt(context) }),
   slow({ id, model }) {

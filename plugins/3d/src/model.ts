@@ -109,6 +109,10 @@ export interface PreparedPart {
   refracts?: true;
   /** Whether only its Shell is kept: it cannot be opened or seen into. */
   shell?: true;
+  /** The Shell it is inside, unseen while the Assembly is closed. */
+  inside?: string;
+  /** How many triangles it has in the prepared file. */
+  triangles: number;
   /** Where it goes when the Assembly opens; null if it is kept in place. */
   open: Opening | null;
 }

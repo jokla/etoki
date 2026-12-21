@@ -7,6 +7,8 @@
  */
 import type { Material } from '@gltf-transform/core';
 import type { Page } from 'playwright';
+import { overlap } from '../box.ts';
+import type { Box3 } from '../model.ts';
 import type { Piece } from './merge.ts';
 import type { PlacedPart } from './repeats.ts';
 
@@ -115,6 +117,57 @@ async function shellOf(page: Page, pieces: readonly Piece[], seeThrough: readonl
   }
   const of = pieces.map((piece, i) => cut(piece, keptOf[i]!));
   return { of, before: total, after: kept.reduce((sum, k) => sum + k, 0), directions: found.directions, differs };
+}
+
+/**
+ * The Parts that cannot be seen at all while the Assembly is closed, because Shells are around
+ * them, each with the Shell it is in (the smallest one its box shares space with). Other Parts do
+ * not hide anything here, for they may move away.
+ */
+export async function insideShells(page: Page, parts: readonly PlacedPart[], boxes: readonly Box3[], shells: ReadonlySet<string>, seeThrough: (material: Material | null) => boolean, limits: Limits = LIMITS): Promise<Map<string, string>> {
+  const around = parts.flatMap((part, i) => (shells.has(part.name) ? [{ name: part.name, box: boxes[i]!, part }] : []));
+  const candidates = parts.flatMap((part, i) => (!shells.has(part.name) && around.some(({ box }) => overlap(box, boxes[i]!)) ? [{ part, box: boxes[i]! }] : []));
+  if (candidates.length === 0) return new Map();
+  const hiding = around.map(({ part }) => cornersOf(part.pieces.filter(({ material }) => !seeThrough(material)), part.place));
+  const seen = candidates.map(({ part }) => cornersOf(part.pieces, part.place));
+  const all = new Float32Array([...hiding, ...seen].reduce((sum, c) => sum + c.length, 0));
+  let at = 0;
+  for (const c of [...hiding, ...seen]) {
+    all.set(c, at);
+    at += c.length;
+  }
+  const opaque = hiding.reduce((sum, c) => sum + c.length / 9, 0);
+  await page.evaluate(setUp, { corners: toBase64(new Uint8Array(all.buffer)), opaque, size: limits.size });
+  const found = fromBase64((await page.evaluate(findVisible, { batch: limits.batch, almostNothing: limits.almostNothing, most: limits.most })).seen);
+  const inside = new Map<string, string>();
+  at = opaque;
+  candidates.forEach(({ part, box }, i) => {
+    const count = seen[i]!.length / 9;
+    const hidden = found.subarray(at, at + count).every((s) => s === 0);
+    at += count;
+    if (!hidden) return;
+    const volume = ({ min, max }: Box3) => (max[0] - min[0]) * (max[1] - min[1]) * (max[2] - min[2]);
+    const shell = around.filter((s) => overlap(s.box, box)).sort((a, b) => volume(a.box) - volume(b.box))[0]!;
+    inside.set(part.name, shell.name);
+  });
+  return inside;
+}
+
+/** The corners of every triangle of the pieces, three numbers each, moved by `place` (column by column). */
+function cornersOf(pieces: readonly Piece[], place?: readonly number[]): Float32Array {
+  const corners = new Float32Array(pieces.reduce((sum, { indices }) => sum + indices.length * 3, 0));
+  const m = place ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  let at = 0;
+  for (const { attributes, indices } of pieces) {
+    const p = attributes.get('POSITION')!.values;
+    for (const index of indices) {
+      const [x, y, z] = [p[3 * index]!, p[3 * index + 1]!, p[3 * index + 2]!];
+      corners[at++] = m[0]! * x + m[4]! * y + m[8]! * z + m[12]!;
+      corners[at++] = m[1]! * x + m[5]! * y + m[9]! * z + m[13]!;
+      corners[at++] = m[2]! * x + m[6]! * y + m[10]! * z + m[14]!;
+    }
+  }
+  return corners;
 }
 
 /** A piece with only the triangles that are kept, its vertices renumbered; null if none are. Never writes into the piece's own arrays. */
