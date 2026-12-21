@@ -19,7 +19,7 @@ export interface ShellReport extends Omit<ShellResult, 'of'> {
  * The Parts with only the Shell of those named in `shells`. A repeat of another Part gets the
  * Shell worked out for that one (they are alike, so it is the same), which keeps them sharing their geometry.
  */
-export async function keepShells(parts: readonly PlacedPart[], shells: ReadonlySet<string>, seeThrough: (material: Material | null) => boolean, openPage: () => Promise<Page>): Promise<{ parts: PlacedPart[]; reports: ShellReport[] }> {
+export async function keepShells(parts: readonly PlacedPart[], shells: ReadonlySet<string>, seeThrough: (material: Material | null) => boolean, openPage: () => Promise<Page>, limits: Limits = LIMITS): Promise<{ parts: PlacedPart[]; reports: ShellReport[] }> {
   if (!parts.some(({ name }) => shells.has(name))) return { parts: [...parts], reports: [] };
   const page = await openPage();
   // By the indices of a Part's first piece, which its repeats share.
@@ -33,7 +33,7 @@ export async function keepShells(parts: readonly PlacedPart[], shells: ReadonlyS
     }
     const key = part.pieces[0]!.indices;
     let result = done.get(key);
-    if (result === undefined) done.set(key, (result = await shellOf(page, part.pieces, part.pieces.map(({ material }) => seeThrough(material)))));
+    if (result === undefined) done.set(key, (result = await shellOf(page, part.pieces, part.pieces.map(({ material }) => seeThrough(material)), limits)));
     const { of, ...report } = result;
     reports.push({ name: part.name, ...report });
     kept.push({ ...part, pieces: part.pieces.flatMap(({ material }, i) => (of[i] === null ? [] : [{ ...of[i]!, material }])) });
@@ -53,17 +53,39 @@ export interface ShellResult {
   differs: number;
 }
 
-/** Pixels across the picture of a Part, from each direction. */
-const SIZE = 384;
-/** Directions drawn at once; drawing stops after a batch that found fewer new triangles than `ALMOST_NOTHING` of those found, or at `MOST`. */
-const BATCH = 16;
-const ALMOST_NOTHING = 0.002;
-const MOST = 256;
-/** Directions that check the result. */
-const CHECKS = 24;
+/** More of a Part's pixels than this may not differ from the whole Part, or Etoki warns. */
+export const DIFFERS = 0.001;
+
+const triangles = (pieces: readonly Piece[]) => pieces.reduce((sum, { indices }) => sum + indices.length / 3, 0);
+
+/** What to tell the author: the triangles of each Part before and after, and the Shells that differ from their Parts. */
+export function shellNotes(before: readonly PlacedPart[], after: readonly PlacedPart[], reports: readonly ShellReport[]): { figures: string[]; warnings: string[] } {
+  const [all, kept] = [before, after].map((parts) => parts.reduce((sum, { pieces }) => sum + triangles(pieces), 0)) as [number, number];
+  const each = after.map(({ name, pieces }, i) => {
+    const [had, has] = [triangles(before[i]!.pieces), triangles(pieces)];
+    return `${name} ${has}${reports.some((r) => r.name === name) ? ` of ${had} (Shell)` : has === had ? '' : ` of ${had}`}`;
+  });
+  const fewer = all === kept ? '' : `, ${Math.round((100 * (all - kept)) / all)}% fewer`;
+  const warnings = reports
+    .filter(({ differs }) => differs > DIFFERS)
+    .map(({ name, differs }) => `the Shell of "${name}" differs from the whole Part in ${(100 * differs).toFixed(2)}% of its pixels, seen from directions not used to find it; look at it closely, or give it "keep: all"`);
+  return { figures: [`triangles: ${kept} of ${all} kept${fewer}; ${each.join(', ')}`], warnings };
+}
+
+export interface Limits {
+  /** Pixels across the picture of a Part, from each direction. */
+  size: number;
+  /** Directions drawn at once; drawing stops after a batch that found fewer new triangles than `almostNothing` of those found, or at `most`. */
+  batch: number;
+  almostNothing: number;
+  most: number;
+  /** Directions that check the result. */
+  checks: number;
+}
+const LIMITS: Limits = { size: 384, batch: 16, almostNothing: 0.002, most: 256, checks: 24 };
 
 /** Works out the Shell of one Part from its pieces; `seeThrough[i]` says whether piece i hides what is behind it. */
-export async function shellOf(page: Page, pieces: readonly Piece[], seeThrough: readonly boolean[]): Promise<ShellResult> {
+async function shellOf(page: Page, pieces: readonly Piece[], seeThrough: readonly boolean[], { size, batch, almostNothing, most, checks }: Limits): Promise<ShellResult> {
   const counts = pieces.map(({ indices }) => indices.length / 3);
   const total = counts.reduce((a, b) => a + b, 0);
   // Every triangle as its three corners, the opaque ones first: a triangle's number is its place here.
@@ -77,11 +99,12 @@ export async function shellOf(page: Page, pieces: readonly Piece[], seeThrough: 
   }
   const opaque = order.filter((i) => !seeThrough[i]).reduce((sum, i) => sum + counts[i]!, 0);
 
-  await page.evaluate(setUp, { corners: toBase64(new Uint8Array(corners.buffer)), opaque, size: SIZE });
-  const found = await page.evaluate(findVisible, { batch: BATCH, almostNothing: ALMOST_NOTHING, most: MOST });
+  await page.evaluate(setUp, { corners: toBase64(new Uint8Array(corners.buffer)), opaque, size });
+  const found = await page.evaluate(findVisible, { batch, almostNothing, most });
   const seen = fromBase64(found.seen);
   const kept = withNeighbours(corners, seen);
-  const differs = await page.evaluate(compare, { kept: toBase64(kept), first: 1 + MOST + 1000, count: CHECKS });
+  // Far along the sequence, so none of these was used to find what is seen.
+  const differs = await page.evaluate(compare, { kept: toBase64(kept), first: 100_000, count: checks });
 
   // Back to the pieces, in their own order.
   const keptOf: Uint8Array[] = [];

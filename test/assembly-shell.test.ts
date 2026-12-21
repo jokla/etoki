@@ -5,8 +5,12 @@ import { join } from 'node:path';
 import { WebIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
+import { chromium } from 'playwright';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { PreparedPart } from '../plugins/3d/src/model.ts';
+import type { Piece } from '../plugins/3d/src/prepare/merge.ts';
+import { keepShells, shellNotes } from '../plugins/3d/src/prepare/shell.ts';
+import { rendererArgs } from '../src/render/renderer.ts';
 import { loadVoicedProject } from '../src/voice/project.ts';
 import { assemblyProject, type AssemblyProject } from './support/assembly.ts';
 import type { BoxNode, Vec3 } from './support/glb.ts';
@@ -76,9 +80,43 @@ describe('keep: shell', () => {
     expect(colours((await open({ shapes: [...walls, closed, inner], model })).drawn['case']!)).toEqual(['1,0,0', '0,0,1']);
   }, 60_000);
 
+  it('says how many triangles each Part keeps, and how many fewer that makes', async () => {
+    const shapes = [{ name: 'Case', children: [box('Outer', [-10, -10, -10], [10, 10, 10], RED), box('Inner', [-4, -4, -4], [4, 4, 4], GREEN)] }, box('Stand', [-10, -14, -10], [10, -10, 10], BLUE)];
+    const { notes } = await open({ shapes, model: 'parts: { case: { from: [Outer, Inner], keep: shell } }\n' });
+    expect(notes).toEqual([{ model: 'models/device.yaml', figure: 'triangles: 24 of 36 kept, 33% fewer; case 12 of 24 (Shell), stand 12' }]);
+  }, 60_000);
+
   it('keeps the face that a neighbour covers, for the neighbour may move', async () => {
     const shapes = [box('Left', [-10, -5, -5], [0, 5, 5], RED), box('Right', [0, -5, -5], [10, 5, 5], BLUE)];
     const { drawn } = await open({ shapes, model: 'parts: { left: { from: [Left], keep: shell } }\n' });
     expect(drawn['left']).toEqual([{ colour: '1,0,0', triangles: 12 }]);
+  }, 60_000);
+});
+
+/** A box as one piece of a Part: 12 triangles, a vertex per corner. */
+function boxPiece([x0, y0, z0]: Vec3, [x1, y1, z1]: Vec3): Piece {
+  const corners = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((i) => [i & 1 ? x1 : x0, i & 2 ? y1 : y0, i & 4 ? z1 : z0]);
+  const faces = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
+  const indices = faces.flatMap(([a, b, c, d]) => [a!, b!, c!, a!, c!, d!]);
+  return { material: null, attributes: new Map([['POSITION', { size: 3, values: new Float64Array(corners) }], ['NORMAL', { size: 3, values: new Float64Array(24).fill(0) }]]), indices: new Uint32Array(indices) };
+}
+
+describe('a Shell found from too few directions', () => {
+  it('is caught from the directions that check it, and named in a warning', async () => {
+    const browser = await chromium.launch({ args: rendererArgs('software') });
+    try {
+      const page = await browser.newPage();
+      // From the one direction it is drawn from, (-0.5, 0.87, 0), the small box is right behind the large one.
+      const pieces = [boxPiece([-5, -5, -5], [5, 5, 5]), boxPiece([5, -11.4, -1], [7, -9.4, 1])];
+      const parts = [{ name: 'gadget', pieces }];
+      const few = { size: 128, batch: 1, almostNothing: 1, most: 1, checks: 24 };
+      const { parts: kept, reports } = await keepShells(parts, new Set(['gadget']), () => false, async () => page, few);
+      expect(reports.map(({ name, before, after, directions }) => [name, before, after, directions])).toEqual([['gadget', 24, 12, 1]]);
+      expect(reports[0]!.differs).toBeGreaterThan(0.001);
+      const { warnings } = shellNotes(parts, kept, reports);
+      expect(warnings).toEqual([expect.stringMatching(/^the Shell of "gadget" differs from the whole Part in \d+\.\d\d% of its pixels, seen from directions not used to find it; look at it closely, or give it "keep: all"$/)]);
+    } finally {
+      await browser.close();
+    }
   }, 60_000);
 });

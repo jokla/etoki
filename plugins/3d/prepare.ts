@@ -8,7 +8,7 @@ import { checkLooks } from './src/prepare/looks.ts';
 import { groupShapes } from './src/prepare/parts.ts';
 import { shareRepeats } from './src/prepare/repeats.ts';
 import { readGlb, readShapes } from './src/prepare/shapes.ts';
-import { keepShells } from './src/prepare/shell.ts';
+import { keepShells, shellNotes } from './src/prepare/shell.ts';
 import { boxOf, standUp, toUnitSize } from './src/prepare/size.ts';
 import { readStep } from './src/prepare/step.ts';
 import { writeGlb } from './src/prepare/write.ts';
@@ -44,5 +44,5 @@ export default definePrepare<AssemblyFile>(async ({ model, source, openPage }) =
     views: model.views,
     steps,
   };
-  return { data, files: { [ASSEMBLY_FILE]: await writeGlb(document, placed, given) } };
+  return { data, files: { [ASSEMBLY_FILE]: await writeGlb(document, placed, given) }, ...shellNotes(repeated, placed, reports) };
 });
