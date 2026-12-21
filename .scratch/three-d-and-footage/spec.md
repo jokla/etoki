@@ -18,7 +18,7 @@ An author who installs the 3D Plugin points a Model file at a GLB or STEP file, 
 
 For Parts that never need opening, the author asks to keep only the **Shell**. Everything that cannot be seen from outside such a Part is removed before anything is rendered, so the HTML file is smaller, drawing is faster, and those insides never leave the author's machine.
 
-The proof is a generated camera module, explained end to end.
+The proof is "How a camera sees": a generated camera films a pinwheel and shows it on a monitor (issue 20).
 
 ## User Stories
 
@@ -132,7 +132,7 @@ views:
 - One Component, `3d/assembly`. Actions beyond the core ones: `explode`, `assemble`, `view`, `orbit`, `light`, `colour`, `xray`. The core actions it supports are `appear`, `hide`, `highlight` and `dim`. Views, lights and materials are named, never raw numbers in a Script.
 - The automatic explosion takes the Assembly's longest axis as the main one, sends Parts outwards from the middle in the order they are stacked, moves the outermost first, and spaces them so none overlap when open.
 - `view` on a Part frames it and fades the Parts between it and the camera.
-- Materials: `white-plastic`, `black-plastic`, `brushed-aluminium`, `steel`, `brass`, `copper`, `rubber`, `circuit-board`, `glass` (see-through), `lens` (refracting, more than twice the render time in software) and `screen`. Lighting setups: `studio`, `soft` and `dark`. A Part without a material keeps the file's colour.
+- Materials: `white-plastic`, `black-plastic`, `brushed-aluminium`, `steel`, `brass`, `copper`, `rubber`, `circuit-board`, `glass` (see-through), `lens` (refracting, more than twice the render time in software), `screen` and `glow` (gives off its own light and casts no shadow; for light beams and signals). Lighting setups: `studio`, `soft` and `dark`. A Part without a material keeps the file's colour.
 - The backdrop is part of the 3D scene, in the theme's background colour, so glass refracts it.
 - Prepared geometry is merged by Part and material, then compressed.
 

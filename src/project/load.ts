@@ -2,9 +2,9 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { parse as parseYaml, YAMLParseError } from 'yaml';
 import type { z } from 'zod';
-import type { ComponentRegistry } from '../components/component.ts';
+import type { CheckedBeat, ComponentRegistry } from '../components/component.ts';
 import { elementBoxes } from '../frame/frame.ts';
-import { captionBand, settledTime, type Scene } from '../frame/scene.ts';
+import { captionBand, settledTime, type MediaInfo, type Scene } from '../frame/scene.ts';
 import { loadPlugins, type LoadedPlugin } from '../plugins/load.ts';
 import { componentRegistry, type ModelType } from '../plugins/plugin.ts';
 import { loadScript, ScriptError } from '../script/load.ts';
@@ -13,6 +13,7 @@ import { resolveStage, type Stage } from '../stage/stage.ts';
 import { CORE_ACTIONS } from '../stage/state.ts';
 import { compileTimelineLoose, type Timeline } from '../timing/compile.ts';
 import type { WordTimer } from '../timing/word-timer.ts';
+import { readMp4 } from './mp4.ts';
 import { ProjectError } from './problems.ts';
 import { ProjectSettingsSchema, SETTINGS_FILE, type ProjectSettings } from './settings.ts';
 import { DEFAULT_FONT, FONT_FILES, fontFamilyOf } from '../render/fonts.ts';
@@ -109,13 +110,16 @@ export function loadProject(scriptPath: string, options: LoadOptions = {}): Proj
   const components = componentRegistry(plugins.map((p) => p.definition));
   const actions = new Set<string>([...CORE_ACTIONS, ...plugins.flatMap((p) => p.definition.actions ?? [])]);
   const files = new Map<string, string>();
+  const media: Record<string, MediaInfo> = {};
+  const fileProblems = readFiles(script, components, dirname(absScript), show, files, media);
+  problems.push(...fileProblems.map((p) => `${show(absScript)}: ${p}`));
   let scene: Scene | undefined;
   if (settings !== undefined && script !== undefined && timeline !== undefined) {
     // Frames name the font by family; a font file gets its own family name.
     const theme = fontFile === undefined ? settings.theme : { ...settings.theme, font: fontFamilyOf(fontFile) };
-    scene = { output: settings.output, theme, timeline, stage: script.stage, models, plugins: plugins.map((p) => p.bundle) };
+    scene = { output: settings.output, theme, timeline, stage: script.stage, models, ...(files.size > 0 ? { media } : {}), plugins: plugins.map((p) => p.bundle) };
     const stage = resolveStage(scene, components);
-    const found = stage.ok ? [...actionProblems(stage.stage, actions), ...(modelsLoaded ? bandProblems(scene, stage.stage) : []), ...areaProblems(scene, stage.stage), ...fileProblems(stage.stage, dirname(absScript), show, files)] : stage.problems;
+    const found = stage.ok ? [...actionProblems(stage.stage, actions), ...(modelsLoaded ? bandProblems(scene, stage.stage) : []), ...areaProblems(scene, stage.stage), ...(fileProblems.length === 0 ? componentProblems(scene, stage.stage) : [])] : stage.problems;
     problems.push(...found.map((p) => `${show(absScript)}: ${p}`));
   }
 
@@ -168,19 +172,48 @@ function checkModel(data: unknown, types: ReadonlyMap<string, ModelType>, shown:
   return { data: result.data };
 }
 
-/** Find the files the instances' params name (`Component.files`), relative to the Script, into `files`; one problem per file that is missing. */
-function fileProblems(stage: Stage, scriptDir: string, show: (file: string) => string, files: Map<string, string>): string[] {
+/**
+ * Find and read the files the stage's params name (`Component.files`), relative to the Script,
+ * into `files` and `media`; one problem per file that is missing or cannot be shown.
+ */
+function readFiles(script: Script | undefined, components: ComponentRegistry, scriptDir: string, show: (file: string) => string, files: Map<string, string>, media: Record<string, MediaInfo>): string[] {
   const problems: string[] = [];
-  for (const inst of stage.instances) {
-    for (const param of inst.component.files ?? []) {
-      const name = (inst.params as Record<string, string | undefined>)[param];
-      if (name === undefined) continue;
+  for (const inst of script?.stage ?? []) {
+    for (const param of components.get(inst.component)?.files ?? []) {
+      const name = inst.params[param];
+      // Anything else is a problem the params' own schema reports.
+      if (typeof name !== 'string' || name === '') continue;
       const file = resolve(scriptDir, name);
-      if (statSync(file, { throwIfNoEntry: false })?.isFile() === true) files.set(name, file);
-      else problems.push(`stage "${inst.id}": params.${param}: file "${name}" not found (looked for ${show(file)})`);
+      const where = `stage "${inst.id}": params.${param}`;
+      if (statSync(file, { throwIfNoEntry: false })?.isFile() !== true) {
+        problems.push(`${where}: file "${name}" not found (looked for ${show(file)})`);
+        continue;
+      }
+      const video = readMp4(file);
+      if (!video.ok) {
+        const converted = `${name.replace(/\.[^./\\]*$/, '')}-h264.mp4`;
+        problems.push(`${where}: "${name}" ${video.problem}; Footage must be an MP4 with H.264 video, so convert it, in the Script's folder, with: ffmpeg -i "${name}" -c:v libx264 -pix_fmt yuv420p -c:a aac "${converted}"`);
+        continue;
+      }
+      files.set(name, file);
+      media[name] = { duration: video.duration };
     }
   }
   return problems;
+}
+
+/** What the Components themselves find wrong with an instance and its Cues (`Component.check`). */
+function componentProblems(scene: Scene, stage: Stage): string[] {
+  return stage.instances.flatMap((inst) => {
+    if (inst.component.check === undefined) return [];
+    const cues = stage.cuesAt(inst.id, Infinity);
+    const beats: CheckedBeat[] = scene.timeline.chapters.flatMap((c) => c.beats).map((beat) => ({
+      id: beat.id,
+      settled: settledTime(beat, scene.output.fps),
+      cues: cues.filter((cue) => cue.time >= beat.start && cue.time < beat.end),
+    }));
+    return inst.component.check({ params: inst.params, model: inst.model, media: scene.media ?? {}, beats }).map(({ beat, problem }) => `${beat === undefined ? `stage "${inst.id}"` : `beat "${beat}": "${inst.id}"`}: ${problem}`);
+  });
 }
 
 /** A Component may only support actions that exist, so a typo in a Plugin is caught here, not at render. */

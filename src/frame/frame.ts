@@ -183,6 +183,7 @@ function drawContext(scene: Scene, stage: Stage, inst: ResolvedInstance, time: n
     cues: (elementId) => stage.cuesAt(key(elementId), time),
     time,
     theme: scene.theme,
+    media: scene.media ?? {},
   };
 }
 

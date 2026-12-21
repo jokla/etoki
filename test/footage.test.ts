@@ -2,16 +2,19 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { BufferSource, Input, MP4 } from 'mediabunny';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FootageFrame } from '../src/components/footage.ts';
-import { frameRenderer, layerRenderer, type PictureLayer } from '../src/frame/frame.ts';
+import { animationEnds, frameRenderer, layerRenderer, type PictureLayer } from '../src/frame/frame.ts';
 import { settledTime } from '../src/frame/scene.ts';
 import { loadProject } from '../src/project/load.ts';
+import { readMp4 } from '../src/project/mp4.ts';
 import { ProjectError } from '../src/project/problems.ts';
 import { pixelsAt } from './support/pixels.ts';
 
 const fixtures = join(import.meta.dirname, 'fixtures');
 const footage = join(fixtures, 'footage/scripts/footage.yaml');
+const marks = join(fixtures, 'footage/scripts/marks.yaml');
 const states = join(fixtures, 'footage/scripts/states.yaml');
 const cli = join(import.meta.dirname, '../dist/etoki.mjs');
 const work = mkdtempSync(join(tmpdir(), 'etoki-footage-'));
@@ -103,7 +106,102 @@ describe('frame layers', () => {
   });
 });
 
+describe('playing to Marks', () => {
+  const { scene } = loadProject(marks);
+  const layers = layerRenderer(scene);
+  const clipTime = (time: number) => ((layers(time).find((l) => l.kind === 'picture') as PictureLayer).data as FootageFrame).time;
+  const plays = scene.timeline.chapters[0]!.beats.flatMap((b) => b.cues).map((c) => c.time);
+
+  it('stands at `start`, plays to each Mark at normal speed and freezes there', () => {
+    expect(clipTime(0)).toBe(0.5);
+    expect(clipTime(plays[0]! + 0.2)).toBeCloseTo(0.7, 6);
+    expect(clipTime(plays[0]! + 0.6)).toBe(1);
+    expect(clipTime(plays[1]! + 0.2)).toBeCloseTo(1.2, 6);
+    expect(clipTime(plays[2]! + 0.1)).toBeCloseTo(1.6, 6);
+  });
+
+  it('ends every Beat on a frozen frame', () => {
+    expect(['one', 'talk', 'two', 'rest'].map((beat) => clipTime(settled(marks, beat)))).toEqual([1, 1, 1.5, 2]);
+  });
+
+  it('carries on from where it stands when a play interrupts another', () => {
+    const script = edited('interrupted', (s) => s.replace('file: ../assets/frame-numbers.mp4', 'file: ../assets/frame-numbers.mp4, marks: { half: 1s }').replace('{clip play}', '{clip play half} {clip play +0.5s}'));
+    const at = cueTime(script, 'clip', 'play');
+    const frames = layerRenderer(loadProject(script).scene);
+    const time = (t: number) => ((frames(t).find((l) => l.kind === 'picture') as PictureLayer).data as FootageFrame).time;
+    expect(time(at + 0.75)).toBeCloseTo(0.75, 6);
+    expect(time(at + 1.4)).toBeCloseTo(1.4, 6);
+  });
+
+  it('settles a Beat in the Presentation when its video freezes', () => {
+    const ends = animationEnds(scene);
+    expect(ends.get('one')).toBeCloseTo(plays[0]! + 0.5, 6);
+    expect(ends.get('two')).toBeCloseTo(plays[1]! + 0.5, 6);
+    expect(ends.get('rest')).toBeCloseTo(plays[2]! + 0.5, 6);
+  });
+});
+
 describe('checking Footage', () => {
+  /** Problems of the marks Script after replacing some text. */
+  const changed = (name: string, ...pairs: [string, string][]) => {
+    const dir = join(work, name);
+    cpSync(join(fixtures, 'footage'), dir, { recursive: true });
+    const file = join(dir, 'scripts/marks.yaml');
+    let text = readFileSync(file, 'utf8');
+    for (const [from, to] of pairs) {
+      expect(text).toContain(from);
+      text = text.replace(from, to);
+    }
+    writeFileSync(file, text);
+    return problemsOf(file).map((p) => p.replace('scripts/marks.yaml: ', ''));
+  };
+
+  it('suggests the closest Mark for an unknown one', () => {
+    expect(changed('typo', ['play second', 'play secnd'])).toEqual(['beat "two": Cue {clip play}: there is no Mark "secnd"; did you mean "second"? (Marks: first, second)']);
+    expect(changed('far', ['play second', 'play zebra'])).toEqual(['beat "two": Cue {clip play}: there is no Mark "zebra" (Marks: first, second)']);
+    expect(changed('speed', ['play second', 'play second 2s'])).toEqual([expect.stringContaining('it plays at normal speed, so leave out "2s"')]);
+  });
+
+  it('says by how much a video plays past its Beat, and that much more hold fixes it', () => {
+    const [problem, ...others] = changed('long', ['first: 1s', 'first: 0.6s'], ['second: 1.5s', 'second: 0.7s'], ['title: Marks', 'title: Marks\ntiming: { hold: 0s }']);
+    expect(others).toEqual([]);
+    expect(problem).toMatch(/^beat "rest": "clip": the video still plays when the Beat ends, for \d(\.\d+)?s more; add that much to the Beat's "hold"/);
+    const more = /for ([\d.]+s) more/.exec(problem!)![1]!;
+    expect(changed('long-fixed', ['first: 1s', 'first: 0.6s'], ['second: 1.5s', 'second: 0.7s'], ['title: Marks', 'title: Marks\ntiming: { hold: 0s }'], ['the rest."', `the rest.", hold: ${more}`])).toEqual([]);
+  });
+
+  it('refuses to go back to an earlier Mark', () => {
+    expect(changed('back', ['play second', 'play first'], ['play first', 'play second'])).toEqual(['beat "two": "clip": {play first} goes back: the Mark is at 1s and the video already stands at 1.5s; Footage only plays forwards, so play to a later Mark, or show the earlier moment with a second Footage instance']);
+  });
+
+  it('names a Mark or start past the end of the file', () => {
+    expect(changed('outside', ['second: 1.5s', 'second: 3s'], ['start: 0.5s', 'start: 2500ms'])).toEqual([
+      'stage "clip": params.start: 2500ms is past the end of the video, which is 2s long',
+      'stage "clip": params.marks.second: 3s is past the end of the video, which is 2s long',
+    ]);
+  });
+
+  it('names what is wrong with a file that is not an H.264 MP4, and how to convert it', () => {
+    const video = readFileSync(join(fixtures, 'footage/assets/frame-numbers.mp4'));
+    const withFile = (name: string, bytes: Uint8Array | string) => {
+      const script = edited(name, (s) => s);
+      writeFileSync(join(work, name, 'assets/frame-numbers.mp4'), bytes);
+      return problemsOf(script);
+    };
+    expect(withFile('text', 'not a video at all')).toEqual([
+      `scripts/footage.yaml: stage "clip": params.file: "../assets/frame-numbers.mp4" is not an MP4 file; Footage must be an MP4 with H.264 video, so convert it, in the Script's folder, with: ffmpeg -i "../assets/frame-numbers.mp4" -c:v libx264 -pix_fmt yuv420p -c:a aac "../assets/frame-numbers-h264.mp4"`,
+    ]);
+    expect(withFile('empty', '')).toEqual([expect.stringContaining('has no index')]);
+    expect(withFile('cut-off', video.subarray(0, 3000))).toEqual([expect.stringMatching(/has no index|is not an MP4/)]);
+    expect(withFile('hevc', Buffer.from(video.toString('latin1').replace(/avc1(?=\0)/g, 'hvc1'), 'latin1'))).toEqual([expect.stringContaining('holds H.265 (HEVC) video')]);
+  });
+
+  it('reads the same length as the decoder does', async () => {
+    const file = join(fixtures, 'footage/assets/frame-numbers.mp4');
+    const track = (await new Input({ formats: [MP4], source: new BufferSource(readFileSync(file)) }).getPrimaryVideoTrack())!;
+    expect(readMp4(file)).toEqual({ ok: true, duration: await track.computeDuration() });
+  });
+
   it('names a file that does not exist, and where it looked', () => {
     const script = edited('missing', (s) => s.replace('frame-numbers', 'nothing'));
     expect(problemsOf(script)).toEqual(['scripts/footage.yaml: stage "clip": params.file: file "../assets/nothing.mp4" not found (looked for assets/nothing.mp4)']);
@@ -169,11 +267,14 @@ describe('rendering Footage', () => {
     near(grey('hidden', 1), 255);
   }, 60_000);
 
-  it('says how to convert a file that is not H.264 MP4', () => {
-    const script = edited('not-mp4', (s) => s);
-    writeFileSync(join(work, 'not-mp4/assets/frame-numbers.mp4'), 'not a video');
-    const result = render(script, 'refused');
-    expect(result.status).not.toBe(0);
-    expect(result.stderr).toContain('Footage "../assets/frame-numbers.mp4" is not an MP4 with H.264 video; convert it with: ffmpeg');
+  it('freezes on each Mark, with `cover` filling the stage', async () => {
+    expect(render(marks, 'marks', '--no-captions').status).toBe(0);
+    // Filling 640 by 306 with a 16:9 video keeps its full width: 8 columns of 80, from the very edge.
+    const frames = await pixelsAt(join(work, 'marks/marks.mp4'), [...Array.from({ length: 8 }, (_, bit) => [80 * (bit + 0.5), 5] as const), [2, 300]]);
+    const number = (f: number) => frames[f]!.slice(0, 8).reduce((n, [r], bit) => n + (r > 127 ? 2 ** bit : 0), 0);
+    expect(number(0)).toBe(15);
+    expect(['one', 'talk', 'two', 'rest'].map((beat) => number(Math.floor(settled(marks, beat) * 30)))).toEqual([30, 30, 45, 59]);
+    // Frame 30 is black in its first column, and the background is white.
+    expect(frames[Math.floor(settled(marks, 'one') * 30)]![8]![0]).toBeLessThan(20);
   }, 60_000);
 });

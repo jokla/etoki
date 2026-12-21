@@ -12,12 +12,12 @@ const ROUNDING = 0.001;
 const SEEK_AHEAD = 1;
 
 /** Footage: decodes the exact frame of an H.264 MP4 at the time asked for (Mediabunny, WebCodecs). */
-export const openFootage: OpenPainter<FootageFrame> = async ({ file }, openFile) => {
+export const openFootage: OpenPainter<FootageFrame> = async ({ file, fit }, openFile) => {
   const input = new Input({ formats: [MP4], source: new BlobSource(await openFile(file)) });
   const track = (await input.canRead()) ? await input.getPrimaryVideoTrack() : null;
   if (track === null || track.codec !== 'avc' || !(await track.canDecode())) {
     input.dispose();
-    throw new Error(`Footage "${file}" is not an MP4 with H.264 video; convert it with: ffmpeg -i <file> -c:v libx264 -pix_fmt yuv420p <file>.mp4`);
+    throw new Error(`Footage "${file}" cannot be decoded by Etoki's browser; convert it with: ffmpeg -i <file> -c:v libx264 -pix_fmt yuv420p <file>.mp4`);
   }
   const sink = new CanvasSink(track);
   const firstTime = await track.getFirstTimestamp();
@@ -47,8 +47,15 @@ export const openFootage: OpenPainter<FootageFrame> = async ({ file }, openFile)
     },
     draw(ctx, box) {
       const { width, height } = shown!.canvas;
-      const scale = Math.min(box.width / width, box.height / height);
       ctx.imageSmoothingQuality = 'high';
+      if (fit === 'cover') {
+        // The middle of the video in the box's shape; the rest is cropped.
+        const scale = Math.max(box.width / width, box.height / height);
+        const [w, h] = [box.width / scale, box.height / scale];
+        ctx.drawImage(shown!.canvas, (width - w) / 2, (height - h) / 2, w, h, box.x, box.y, box.width, box.height);
+        return;
+      }
+      const scale = Math.min(box.width / width, box.height / height);
       ctx.drawImage(shown!.canvas, box.x + (box.width - width * scale) / 2, box.y + (box.height - height * scale) / 2, width * scale, height * scale);
     },
     close() {

@@ -95,6 +95,23 @@ chapters:
 - **Timing:** a Beat lasts its narration plus its `hold` (default `1s`). A Beat with no narration needs a fixed `duration`, such as `duration: 2s`.
 - **Snapshots:** `snapshot: <name>` exports the Beat's settled frame as a Snapshot.
 
+### Footage
+
+`footage` shows a video, such as a screen recording, and plays it along with the narration:
+
+```yaml
+stage:
+  - id: teardown
+    component: footage
+    visible: true
+    params:
+      file: ../assets/teardown.mp4   # MP4 with H.264 video, relative to the Script
+      marks: { lid-off: 4.2s }       # moments a Cue can play up to
+      fit: cover                     # fill the area; the default, contain, shows the whole video
+```
+
+`{teardown play lid-off}` plays from where the video stands up to that Mark, then freezes while the narration carries on. `{teardown play}` plays to the end. Components listed after the video in `stage` can lie over it. For now only the video, Chapter clips and PNG Snapshots show Footage; the Presentation and the SVG and Excalidraw Snapshots leave it out.
+
 Run `etoki schema` for the full JSON Schema of a Script. Run `etoki notes <project>` for every Component, its params and elements, the Model types, and each Plugin's notes.
 
 ## Commands

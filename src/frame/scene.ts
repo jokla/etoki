@@ -4,6 +4,12 @@ import type { OutputSettings, Theme } from '../project/settings.ts';
 import type { StageInstance } from '../script/schema.ts';
 import type { Timeline } from '../timing/compile.ts';
 
+/** What is known about a video file without decoding it. */
+export interface MediaInfo {
+  /** Seconds. */
+  duration: number;
+}
+
 /**
  * Everything needed to draw any frame of one Script, as plain JSON: the loaded project
  * reduced to what the frame function reads. The renderer and the Presentation ship it
@@ -17,6 +23,8 @@ export interface Scene {
   stage: StageInstance[];
   /** Loaded Model data by the name the Script gives it. */
   models: Record<string, unknown>;
+  /** The files the stage shows (`Component.files`), by name as the Script writes them; absent when it shows none. */
+  media?: Record<string, MediaInfo>;
   /** The project's Plugins, bundled; their Components join the core ones. */
   plugins?: PluginBundle[];
 }

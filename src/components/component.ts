@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import type { Box, DisplayNode } from '../display/list.ts';
+import type { MediaInfo } from '../frame/scene.ts';
 import type { Theme } from '../project/settings.ts';
 import type { ElementState, ResolvedCue } from '../stage/state.ts';
 
@@ -31,6 +32,18 @@ export interface DrawContext<P> {
   /** Seconds from the start of the video. */
   time: number;
   theme: Theme;
+  /** The files the stage shows, by name as the Script writes them. */
+  media: Media;
+}
+
+export type Media = Readonly<Record<string, MediaInfo>>;
+
+/** One Beat as a Component checks it: the Cues aimed at the instance itself, and when the Beat must have settled. */
+export interface CheckedBeat {
+  id: string;
+  /** The time of the Beat's settled frame, by which its animations should be over. */
+  settled: number;
+  cues: readonly ResolvedCue[];
 }
 
 /**
@@ -68,15 +81,22 @@ export interface Component<P = unknown> {
    * elements, once its action is known to be supported. Returns what is wrong, written for
    * the author, or undefined if the Cue is fine.
    */
-  checkCue?(cue: { element: string | undefined; action: string; args: readonly string[] }): string | undefined;
+  checkCue?(cue: { element: string | undefined; action: string; args: readonly string[]; params: P }): string | undefined;
   /**
    * Seconds of animation a Cue aimed at the instance (`element` undefined) or one of its elements
    * starts, for an action whose length is not a plain transition (e.g. a timeline's `play`).
    * Undefined uses the transition length (`transitionLength`). The Presentation settles a Beat
-   * once its last animation has ended.
+   * once its last animation has ended. `earlier` holds the Cues with the same target that
+   * fired before this one, for a length that depends on where they left off.
    */
-  cueLength?(cue: { element: string | undefined; action: string; args: readonly string[]; params: P; model: unknown }): number | undefined;
-  /** Names of the params that hold a file's path, relative to the Script. `loadProject` checks the files exist and serves them to the render page. */
+  cueLength?(cue: { element: string | undefined; action: string; args: readonly string[]; params: P; model: unknown; media: Media; time: number; earlier: readonly ResolvedCue[] }): number | undefined;
+  /**
+   * Checks what needs the whole Script: params against the files, or Cues against the Cues
+   * before them and the time their Beat has. Beats come in order. Returns what is wrong,
+   * written for the author, with the Beat it is in, if any.
+   */
+  check?(input: { params: P; model: unknown; media: Media; beats: readonly CheckedBeat[] }): { beat?: string; problem: string }[];
+  /** Names of the params that hold a video file's path, relative to the Script. `loadProject` checks the files and serves them to the render page. */
   files?: readonly (keyof P & string)[];
   /**
    * The pixels the instance shows at a time, for a Component that draws more than shapes. The

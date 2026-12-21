@@ -102,19 +102,18 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry): StageRe
   const cameraCues: ResolvedCue[] = [];
   // Cues as written, each aimed at its own target, before expand() derives the rest.
   const direct: ResolvedCue[] = [];
+  const endAt = (beatId: string, end: number) => endByBeat.set(beatId, Math.max(endByBeat.get(beatId)!, end));
   const endByBeat = new Map<string, number>();
+  const animations: { beatId: string; inst: ResolvedInstance; element: string | undefined; cue: ResolvedCue }[] = [];
   for (const chapter of scene.timeline.chapters) {
     for (const beat of chapter.beats) {
       endByBeat.set(beat.id, beat.start);
-      // A Cue's animation runs its Component's length for it, or a plain transition.
-      const animates = (cue: { time: number; args: readonly string[] }, length = transitionLength(cue.args)) =>
-        endByBeat.set(beat.id, Math.max(endByBeat.get(beat.id)!, cue.time + length));
       for (const cue of beat.cues) {
         const where = `beat "${beat.id}": Cue {${cue.target} ${cue.action}}`;
         if (cue.target === WHOLE_STAGE && !actionsByKey.has(WHOLE_STAGE) && !bare.has(WHOLE_STAGE)) {
           if (cue.action === 'focus') {
             cameraCues.push({ key: WHOLE_STAGE, action: cue.action, args: cue.args, time: cue.time });
-            animates(cue);
+            endAt(beat.id, cue.time + transitionLength(cue.args));
           } else problems.push(`${where}: "${WHOLE_STAGE}" (the whole stage) only supports "focus"`);
           continue;
         }
@@ -140,12 +139,12 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry): StageRe
         }
         const inst = instances.find((x) => key === x.id || key.startsWith(`${x.id}.`))!;
         const element = key === inst.id ? undefined : key.slice(inst.id.length + 1);
-        const wrong = inst.component.checkCue?.({ element, action: cue.action, args: cue.args });
+        const wrong = inst.component.checkCue?.({ element, action: cue.action, args: cue.args, params: inst.params });
         if (wrong !== undefined) {
           problems.push(`${where}: ${wrong}`);
           continue;
         }
-        animates(cue, inst.component.cueLength?.({ element, action: cue.action, args: cue.args, params: inst.params, model: inst.model }));
+        animations.push({ beatId: beat.id, inst, element, cue: { key, action: cue.action, args: cue.args, time: cue.time } });
         if (cue.action === 'focus') {
           cameraCues.push({ key, action: cue.action, args: cue.args, time: cue.time });
           continue;
@@ -156,6 +155,13 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry): StageRe
   }
 
   if (problems.length > 0) return { ok: false, problems };
+  // A Cue's animation runs its Component's length for it, or a plain transition.
+  animations.sort((a, b) => a.cue.time - b.cue.time);
+  animations.forEach(({ beatId, inst, element, cue }, i) => {
+    const earlier = animations.slice(0, i).filter((a) => a.cue.key === cue.key).map((a) => a.cue);
+    const length = inst.component.cueLength?.({ element, action: cue.action, args: cue.args, params: inst.params, model: inst.model, media: scene.media ?? {}, time: cue.time, earlier });
+    endAt(beatId, cue.time + (length ?? transitionLength(cue.args)));
+  });
   direct.forEach((cue, i) => {
     const earlier = direct.filter((c, j) => c.time < cue.time || (c.time === cue.time && j < i));
     for (const resolved of expand(cue, instances, earlier)) {
