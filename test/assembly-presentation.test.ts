@@ -279,7 +279,6 @@ describe('an Assembly in the Presentation', () => {
   }, 60_000);
 
   it('are one compressed image per different settled picture, counted in the size warning', () => {
-    const file = file;
     const { stills } = JSON.parse(/<script type="application\/json" id="etoki-data">(.*?)<\/script>/s.exec(readFileSync(file, 'utf8'))![1]!) as { stills: { images: string[]; beats: Record<string, Record<string, number>> } };
     expect(stills.beats).toEqual({ whole: { device: 0 }, open: { device: 1 }, side: { device: 2 } });
     for (const image of stills.images) {
