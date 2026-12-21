@@ -348,7 +348,7 @@ function areaProblems(scene: Scene, stage: Stage): string[] {
   for (const chapter of scene.timeline.chapters) {
     for (const beat of chapter.beats) {
       const time = settledTime(beat, scene.output.fps);
-      const shown = stage.instances.filter((inst) => stage.stateAt(inst.id, time).visibility !== 'hidden');
+      const shown = stage.instances.filter((inst) => inst.on === undefined && stage.stateAt(inst.id, time).visibility !== 'hidden');
       for (let i = 0; i < shown.length; i++) {
         for (let j = i + 1; j < shown.length; j++) {
           const a = shown[i]!;

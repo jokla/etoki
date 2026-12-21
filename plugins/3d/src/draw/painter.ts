@@ -1,5 +1,5 @@
 /** Draws an Assembly with three.js, in the page. The only state it keeps between frames is what it has loaded, and what a presenter did by hand. */
-import type { Box, OpenFile, Painter } from 'etoki';
+import type { Box, OpenFile, Painter, SurfacePicture } from 'etoki';
 import { WebGLRenderer } from 'three';
 import { moved } from '../box.ts';
 import { Hand } from '../hand.ts';
@@ -20,8 +20,11 @@ export async function openAssembly(first: AssemblyState, openFile: OpenFile, cha
     built = undefined;
     if (!closed) changed();
   });
+  let state = first;
+  let surfaces: readonly SurfacePicture[] = [];
   const build = async () => {
-    const scene = await buildScene(renderer, glb);
+    // Which Parts carry pictures does not change, so the first state says it for good.
+    const scene = await buildScene(renderer, glb, first.screens);
     // Compiled now, so that the first frame that shows it does not keep the presenter waiting.
     await renderer.compileAsync(scene.scene, scene.camera);
     built = renderer.getContext().isContextLost() ? undefined : scene;
@@ -29,18 +32,18 @@ export async function openAssembly(first: AssemblyState, openFile: OpenFile, cha
   // If it cannot be built again, the stills stay.
   canvas.addEventListener('webglcontextrestored', () => void build().then(changed, () => undefined));
   await build();
-  let state = first;
   let hand = new Hand();
 
   return {
-    async ready(next) {
+    async ready(next, _running, pictures) {
       state = next;
+      surfaces = pictures;
       if (built === undefined) throw new Error('The browser stopped drawing 3D');
     },
     draw(ctx, box) {
       const seen = visible(ctx, box);
       if (seen === undefined || built === undefined) return;
-      const { scene, camera, boxes, show } = built;
+      const { scene, camera, boxes, screens, show } = built;
       const { whole, x, y, width, height } = seen;
       if (canvas.width !== width || canvas.height !== height) renderer.setSize(width, height, false);
       const aspect = whole.width / whole.height;
@@ -49,6 +52,7 @@ export async function openAssembly(first: AssemblyState, openFile: OpenFile, cha
         return look.opacity > 0 ? [moved({ min: min.toArray(), max: max.toArray() }, position)] : [];
       });
       show({ ...state, camera: hand.camera({ camera: state.camera, aspect, parts }) });
+      for (const [name, shown] of screens) shown.show(surfaces.find((picture) => picture.element === name));
       camera.aspect = aspect;
       camera.setViewOffset(whole.width, whole.height, x - whole.x, y - whole.y, width, height);
       renderer.render(scene, camera);

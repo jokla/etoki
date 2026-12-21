@@ -9,7 +9,7 @@ import { mixNumbers } from './change.ts';
 import { positionOf } from './explode.ts';
 import { lightOf, type Light } from './light.ts';
 import { lookOf, type Look } from './look.ts';
-import type { PreparedAssembly, Vec3 } from './model.ts';
+import type { Face, PreparedAssembly, Vec3 } from './model.ts';
 import { viewAt } from './views.ts';
 
 export interface AssemblyState {
@@ -23,6 +23,8 @@ export interface AssemblyState {
   light: Light;
   /** By the Parts' ids. */
   parts: Record<string, PartState>;
+  /** The faces that pictures are drawn on, by Part id; absent when there are none. */
+  screens?: Record<string, Face>;
 }
 
 /** One Part. What each of these is worked out from has its own file. */
@@ -55,5 +57,6 @@ export function assemblyAt(context: DrawContext<unknown>): AssemblyState {
         return [name, { look, position: positions[i]!, clear: mixNumbers(clear[name]!, 1, look.xray) }];
       }),
     ),
+    ...(context.surfaces.length > 0 ? { screens: Object.fromEntries(context.surfaces.map((name) => [name, parts.find((part) => part.name === name)!.face!])) } : {}),
   };
 }

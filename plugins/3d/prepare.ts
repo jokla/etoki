@@ -1,5 +1,6 @@
 import { definePrepare } from 'etoki';
 import { ASSEMBLY_FILE, type AssemblyFile, type PreparedAssembly } from './src/model.ts';
+import { largestFlatFace } from './src/prepare/faces.ts';
 import { explosion } from './src/prepare/explosion.ts';
 import { giveMaterials, refracts } from './src/prepare/materials.ts';
 import { merge } from './src/prepare/merge.ts';
@@ -28,6 +29,7 @@ export default definePrepare<AssemblyFile>(async ({ model, source }) => {
       box: boxes[i]!,
       ...(refracts(part, model) ? { refracts: true as const } : {}),
       open: openings[i]!,
+      face: largestFlatFace(part.shapes),
     })),
     views: model.views,
     steps,

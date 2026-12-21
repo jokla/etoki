@@ -9,3 +9,9 @@ ffmpeg -f lavfi -i color=black:s=320x180:r=30:d=2 -vf "geq=lum='16+219*mod(floor
 ```bash
 ffmpeg -i frame-numbers.mp4 -f lavfi -i "aevalsrc='0.5*sin(2*PI*t*if(lt(t,1),500,1000))':s=44100:d=2" -map 0:v -map 1:a -c:v copy -c:a aac -b:a 64k -fflags +bitexact -flags:a +bitexact -map_metadata -1 frame-tones.mp4
 ```
+
+`frame-numbers-top.mp4` writes the same bits in its top half only; its bottom half is grey. So a picture that is upside down, mirrored or turned shows it. Made with:
+
+```bash
+ffmpeg -f lavfi -i color=black:s=320x180:r=30:d=2 -vf "geq=lum='if(lt(Y,H/2),16+219*mod(floor(N/pow(2,floor(X*8/W))),2),126)':cb=128:cr=128" -c:v libx264 -bf 3 -g 30 -pix_fmt yuv420p -map_metadata -1 -fflags +bitexact -flags:v +bitexact frame-numbers-top.mp4
+```

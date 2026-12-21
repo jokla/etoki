@@ -40,11 +40,20 @@ export const StageInstanceSchema = z
     /** Parameters passed to the Component. */
     params: z.record(z.string(), z.unknown()).default({}),
     /** Where on the stage the instance lays out, as fractions of the stage; the whole stage by default. */
-    area: AreaSchema.default({ x: 0, y: 0, width: 1, height: 1 }),
+    area: AreaSchema.optional(),
+    /** Draw the instance's picture on an element of another instance that offers a surface, such as a Part, instead of in an area: "device.monitor". */
+    on: z
+      .string()
+      .regex(/^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/, 'name an element of another instance, written instance.element, e.g. "device.monitor"')
+      .optional(),
+    /** With `on`: how far to turn the picture clockwise on its surface, in degrees. */
+    turn: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)], { error: 'turn in steps of 90: 0, 90, 180 or 270 (degrees, clockwise)' }).optional(),
     /** Elements start hidden unless the instance is declared visible; `{<instance> appear}` shows the instance with every element. */
     visible: z.boolean().default(false),
   })
-  .strict();
+  .strict()
+  .refine((i) => i.on === undefined || i.area === undefined, { path: ['area'], message: 'an instance drawn "on" another one has no area of its own; leave out one of them' })
+  .refine((i) => i.turn === undefined || i.on !== undefined, { path: ['turn'], message: 'only turns a picture drawn "on" another instance; to turn one in an area, turn the video itself' });
 
 export const BeatSchema = z
   .object({

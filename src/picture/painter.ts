@@ -1,5 +1,5 @@
 import type { Box } from '../display/list.ts';
-import type { PictureLayer } from '../frame/frame.ts';
+import type { PictureLayer, SurfaceLayer } from '../frame/frame.ts';
 import { preparedFile, type Scene } from '../frame/scene.ts';
 
 export type PictureCanvas = CanvasRenderingContext2D;
@@ -13,8 +13,10 @@ export interface Painter<D = any> {
    * Get what `data` shows ready to draw, e.g. decode that frame of a video. `running` says that
    * the clock is moving, as it is while the Presentation plays a Beat: the data that follows
    * carries on from this at normal speed. Without it, the picture must be exactly this data's.
+   * `surfaces` are the pictures of other instances to draw on its elements now (`Component.surface`),
+   * ready to draw; elements without one show as they are.
    */
-  ready(data: D, running: boolean): Promise<void>;
+  ready(data: D, running: boolean, surfaces: readonly SurfacePicture[]): Promise<void>;
   /** Draw the data last made ready into `box`, in pixels of the canvas. Synchronous, so a frame is composited in one go. */
   draw(ctx: PictureCanvas, box: Box): void;
   /** The picture is not on screen for now: stop anything that runs by itself, and forget what was done by hand. */
@@ -22,6 +24,13 @@ export interface Painter<D = any> {
   /** Present when a presenter can turn the picture by hand, as the Presentation lets them. Exports never use it. */
   byHand?: ByHand;
   close(): void;
+}
+
+/** Another instance's picture, to be drawn on an element of this one, such as Footage on a Part. */
+export interface SurfacePicture {
+  element: string;
+  /** Draw it into `box` of a canvas, turned and faded as the Script says. The rest of the box is left as it is. Synchronous. */
+  draw(ctx: PictureCanvas, box: Box): void;
 }
 
 /**
@@ -74,8 +83,9 @@ export class Pictures {
     this.changed = changed;
   }
 
-  /** Open an instance's painter ahead of time, so its picture shows without delay. */
-  load(layer: PictureLayer): Promise<Painter> {
+  /** Open an instance's painter ahead of time, with those of the pictures drawn on it, so its picture shows without delay. */
+  load(layer: PictureLayer | SurfaceLayer): Promise<Painter> {
+    if ('surfaces' in layer) for (const surface of layer.surfaces ?? []) this.load(surface).catch(() => undefined);
     let opening = this.open.get(layer.instance);
     if (opening === undefined) {
       const openPainter = this.painters.get(layer.component);
@@ -95,7 +105,8 @@ export class Pictures {
   /** Get a layer ready, and return what draws it onto the frame. */
   async ready(layer: PictureLayer, running = false): Promise<(ctx: PictureCanvas) => void> {
     const painter = await this.load(layer);
-    await painter.ready(layer.data, running);
+    const surfaces = await Promise.all((layer.surfaces ?? []).map((surface) => this.surface(surface, running)));
+    await painter.ready(layer.data, running, surfaces);
     return (ctx) => {
       const { clip } = layer;
       ctx.save();
@@ -105,6 +116,25 @@ export class Pictures {
       ctx.globalAlpha = layer.opacity;
       painter.draw(ctx, layer.box);
       ctx.restore();
+    };
+  }
+
+  /** Get a picture drawn on another one ready, and say how to draw it there. */
+  private async surface(layer: SurfaceLayer, running: boolean): Promise<SurfacePicture> {
+    const painter = await this.load(layer);
+    await painter.ready(layer.data, running, []);
+    const { element, turn, opacity } = layer;
+    return {
+      element,
+      draw(ctx, { x, y, width, height }) {
+        ctx.save();
+        ctx.globalAlpha *= opacity;
+        ctx.translate(x + width / 2, y + height / 2);
+        ctx.rotate((turn * Math.PI) / 180);
+        const [w, h] = turn % 180 === 0 ? [width, height] : [height, width];
+        painter.draw(ctx, { x: -w / 2, y: -h / 2, width: w, height: h });
+        ctx.restore();
+      },
     };
   }
 
