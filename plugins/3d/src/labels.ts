@@ -1,0 +1,286 @@
+/**
+ * Labels of Parts: SVG drawn over the picture, each with a leader line to a point of its Part
+ * that can be seen. The `label` Cue shows and hides them; where they go is worked out from the
+ * state of the picture at that moment, as plain maths, so labels follow the camera and the
+ * explosion and are drawn without a browser.
+ */
+import { textWidth, type Box, type DisplayNode, type DrawContext, type Theme } from 'etoki';
+import { corners, middle, moved, sub, through } from './box.ts';
+import { project, type Camera } from './camera.ts';
+import { changeTo, isDuration, mixNumbers, valueAt } from './change.ts';
+import type { Box3, PreparedAssembly, Vec3 } from './model.ts';
+import type { AssemblyState } from './state.ts';
+
+export const LABEL_ACTIONS = ['label'];
+
+/** How far each Part's label is shown, 0..1, by the Parts' ids: `{drive label}` for one, `{device label}` for all, `off` to hide. */
+export function labelsShown({ model, cues, time }: DrawContext<unknown>): Record<string, number> {
+  const all = cues().filter((cue) => cue.action === 'label');
+  return Object.fromEntries(
+    (model as PreparedAssembly).parts.map(({ name }) => {
+      const told = [...all, ...cues(name).filter((cue) => cue.action === 'label')].sort((a, b) => a.time - b.time);
+      return [name, valueAt(0, told.map((cue) => changeTo(cue, cue.args.includes('off') ? 0 : 1)), time, mixNumbers)];
+    }),
+  );
+}
+
+/** What is wrong with the words of a `label` Cue, on the Assembly (`part` undefined) or a Part. */
+export function checkLabel(part: string | undefined, args: readonly string[]): string | undefined {
+  const words = args[0] === 'on' || args[0] === 'off' ? args.slice(1) : args;
+  const extra = words.find((arg, i) => i > 0 || !isDuration(arg));
+  const target = part ?? '...';
+  return extra === undefined ? undefined : `"${extra}" is not something label takes; write {${target} label}, or {${target} label off}, and after it how long it takes, if you like (1s)`;
+}
+
+/** A Part as its label sees it. */
+interface Labelled {
+  text: string;
+  /** Where the Part is now. */
+  box: Box3;
+  /** 0..1: how far its label is shown, times how far the Part itself is. */
+  shown: number;
+}
+
+/** A label laid out: where its leader line starts on the Part, and the box its words are in. */
+export interface PlacedLabel {
+  text: string;
+  anchor: [number, number];
+  box: Box;
+  opacity: number;
+  fontSize: number;
+}
+
+/** Of the picture's height, the size of the words, and the least they shrink to when many labels must fit. */
+const FONT = 0.042;
+/** What hides less than this is seen through: a Part faded in front of the viewed one, or xrayed. */
+const SOLID = 0.5;
+
+/** The labels of an Assembly, laid out over its picture in `area`; an empty group when none is shown. The state of the picture is only worked out then. */
+export function labelsOf(context: DrawContext<unknown>, stateOf: () => AssemblyState): DisplayNode {
+  const shown = labelsShown(context);
+  if (Object.values(shown).every((share) => share === 0)) return { kind: 'group', children: [] };
+  return { kind: 'group', role: 'over-picture', children: placeLabels(context, stateOf(), shown).map((label) => labelNode(label, context.theme)) };
+}
+
+/** Where each shown label goes. */
+export function placeLabels(context: DrawContext<unknown>, state: AssemblyState, shown = labelsShown(context)): PlacedLabel[] {
+  const { area } = context;
+  const { parts } = context.model as PreparedAssembly;
+  const boxes = parts.map(({ name, box }) => moved(box, state.parts[name]!.position));
+  // Only Parts that are there and not seen through hide others.
+  const solid = parts.map(({ name }) => {
+    const { look, clear } = state.parts[name]!;
+    return look.opacity * clear * (1 - look.xray) > SOLID;
+  });
+  const visible = parts.flatMap(({ name }, i) => (state.parts[name]!.look.opacity > 0 ? [boxes[i]!] : []));
+  const labelled: (Labelled & { index: number })[] = parts.flatMap(({ name, label }, i) => {
+    const { look, clear } = state.parts[name]!;
+    const share = shown[name]! * look.opacity * clear;
+    return share > 0 ? [{ text: label, box: boxes[i]!, shown: share, index: i }] : [];
+  });
+  if (labelled.length === 0) return [];
+  const anchored = labelled.flatMap((part) => {
+    const blockers = boxes.filter((_, i) => i !== part.index && solid[i]);
+    const anchor = anchorOf(state.camera, area, part.box, blockers);
+    if (anchor === undefined) return [];
+    // Fades as its Part leaves the picture, rather than vanish at its edge.
+    const inside = Math.min(anchor[0] - area.x, area.x + area.width - anchor[0], anchor[1] - area.y, area.y + area.height - anchor[1]);
+    const opacity = part.shown * Math.min(1, Math.max(0, inside / (FONT * area.height)));
+    return opacity > 0 ? [{ text: part.text, anchor, opacity }] : [];
+  });
+  return layOut(anchored, silhouette(state.camera, area, visible), area);
+}
+
+/**
+ * The point of a Part to point at: the middle of its box if that can be seen, else the point of
+ * the sides of its box that face the camera which can, nearest the middle in the picture.
+ * Undefined when none can be seen, or the Part is behind the camera.
+ */
+function anchorOf(camera: Camera, area: Box, box: Box3, blockers: readonly Box3[]): [number, number] | undefined {
+  const seen = (point: Vec3) =>
+    !blockers.some((other) => {
+      const stretch = through(other, camera.position, sub(point, camera.position));
+      return stretch !== undefined && stretch[1] > 0 && stretch[0] < 1 - 1e-6;
+    });
+  const centre = middle(box);
+  const aim = project(camera, area, centre);
+  if (aim === undefined) return undefined;
+  if (seen(centre)) return [aim.x, aim.y];
+  let best: { at: [number, number]; distance: number } | undefined;
+  for (const point of facing(camera.position, box)) {
+    const at = project(camera, area, point);
+    if (at === undefined || !seen(point)) continue;
+    const distance = Math.hypot(at.x - aim.x, at.y - aim.y);
+    if (best === undefined || distance < best.distance) best = { at: [at.x, at.y], distance };
+  }
+  return best?.at;
+}
+
+/** Points looked at along each edge of a side of a box that faces the camera, away from its edges. */
+const GRID = 7;
+
+function facing(eye: Vec3, { min, max }: Box3): Vec3[] {
+  return [0, 1, 2].flatMap((axis) => {
+    const at = eye[axis]! > max[axis]! ? max[axis]! : eye[axis]! < min[axis]! ? min[axis]! : undefined;
+    if (at === undefined) return [];
+    const [u, v] = [(axis + 1) % 3, (axis + 2) % 3] as [number, number];
+    return Array.from({ length: GRID * GRID }, (_, i) => {
+      const point: Vec3 = [0, 0, 0];
+      point[axis] = at;
+      point[u] = min[u]! + ((max[u]! - min[u]!) * ((i % GRID) + 1)) / (GRID + 1);
+      point[v] = min[v]! + ((max[v]! - min[v]!) * (Math.floor(i / GRID) + 1)) / (GRID + 1);
+      return point;
+    });
+  });
+}
+
+/** The box around the Parts that are there, in the picture, cut to its area. */
+function silhouette(camera: Camera, area: Box, boxes: readonly Box3[]): Box {
+  const points = boxes.flatMap(corners).flatMap((corner) => project(camera, area, corner) ?? []);
+  if (points.length === 0) return { x: area.x + area.width / 2, y: area.y + area.height / 2, width: 0, height: 0 };
+  const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
+  const xs = points.map((p) => clamp(p.x, area.x, area.x + area.width));
+  const ys = points.map((p) => clamp(p.y, area.y, area.y + area.height));
+  const [x, y] = [Math.min(...xs), Math.min(...ys)];
+  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+}
+
+interface Anchored {
+  text: string;
+  anchor: [number, number];
+  opacity: number;
+}
+
+/**
+ * Lays labels out beside the product, in a column on its left and right or a row above and below,
+ * whichever has more room, none overlapping another. Each goes to the side its Part is on, as near
+ * its Part as the others let it, in the same order, so leader lines on one side do not cross.
+ */
+function layOut(labels: readonly Anchored[], product: Box, area: Box): PlacedLabel[] {
+  const base = FONT * area.height;
+  const sizeAt = (fontSize: number) => labels.map(({ text }) => ({ width: textWidth(text, fontSize, 600) + fontSize * 1.1, height: fontSize * 1.7 }));
+  const centre = [product.x + product.width / 2, product.y + product.height / 2];
+  const room = {
+    columns: (product.x - area.x + (area.x + area.width - product.x - product.width)) / (2 * Math.max(...sizeAt(base).map((s) => s.width + base))),
+    rows: (product.y - area.y + (area.y + area.height - product.y - product.height)) / (2 * (sizeAt(base)[0]!.height + base)),
+  };
+  const columns = room.columns >= room.rows;
+  // Along a column labels stack by height, along a row by width.
+  const along = columns ? 1 : 0;
+  const length = columns ? area.height : area.width;
+  const gapOf = (fontSize: number) => fontSize * 0.35;
+  // Shrink the words until each side holds its half.
+  const need = (fontSize: number) => {
+    const sizes = sizeAt(fontSize).map((s) => (columns ? s.height : s.width) + gapOf(fontSize)).sort((a, b) => b - a);
+    return sizes.slice(0, Math.ceil(sizes.length / 2)).reduce((sum, s) => sum + s, 0);
+  };
+  const margin = base * 0.4;
+  const fontSize = base * Math.min(1, (length - 2 * margin) / need(base));
+  const gap = gapOf(fontSize);
+  const sizes = sizeAt(fontSize);
+  const items = labels.map((label, i) => ({ ...label, ...sizes[i]!, side: (label.anchor[1 - along]! < centre[1 - along]! ? 0 : 1) as 0 | 1, at: 0 }));
+
+  // Too many on one side: those nearest the other side go over to it.
+  const fill = (side: 0 | 1) => items.filter((item) => item.side === side).reduce((sum, item) => sum + (columns ? item.height : item.width) + gap, 0);
+  for (const side of [0, 1] as const) {
+    const other = (1 - side) as 0 | 1;
+    while (fill(side) > length - 2 * margin) {
+      const mine = items.filter((item) => item.side === side);
+      if (mine.length === 0) break;
+      const nearest = mine.reduce((a, b) => (Math.abs(b.anchor[1 - along]! - centre[1 - along]!) < Math.abs(a.anchor[1 - along]! - centre[1 - along]!) ? b : a));
+      const size = (columns ? nearest.height : nearest.width) + gap;
+      if (fill(other) + size > length - 2 * margin + 1e-9) break;
+      nearest.side = other;
+    }
+  }
+
+  const start = (columns ? area.y : area.x) + margin;
+  for (const side of [0, 1] as const) {
+    const mine = items.filter((item) => item.side === side).sort((a, b) => a.anchor[along]! - b.anchor[along]!);
+    const places = pack(
+      mine.map((item) => ({ want: item.anchor[along]!, size: columns ? item.height : item.width })),
+      gap,
+      start,
+      start + length - 2 * margin,
+    );
+    mine.forEach((item, i) => (item.at = places[i]!));
+  }
+
+  return items.map(({ text, anchor, opacity, width, height, side, at }) => {
+    let box: Box;
+    if (columns) {
+      const x = side === 0 ? Math.max(area.x + margin, product.x - base - width) : Math.min(area.x + area.width - margin - width, product.x + product.width + base);
+      box = { x, y: at, width, height };
+    } else {
+      const y = side === 0 ? Math.max(area.y + margin, product.y - base - height) : Math.min(area.y + area.height - margin - height, product.y + product.height + base);
+      box = { x: at, y, width, height };
+    }
+    return { text, anchor, box, opacity, fontSize };
+  });
+}
+
+/**
+ * Places things of `size` in a line from `low` to `high`, in the order given, `gap` apart, each as
+ * near the place it wants (its middle) as the others let it. Returns where each starts. Moves
+ * smoothly as the wanted places move.
+ */
+function pack(items: readonly { want: number; size: number }[], gap: number, low: number, high: number): number[] {
+  // Runs of things that touch, each placed as a whole where its things want it on average.
+  const runs: { first: number; count: number; start: number; length: number }[] = [];
+  const place = (run: (typeof runs)[number]) => {
+    let offset = 0;
+    let sum = 0;
+    for (let i = run.first; i < run.first + run.count; i++) {
+      const { want, size } = items[i]!;
+      sum += want - size / 2 - offset;
+      offset += size + gap;
+    }
+    run.length = offset - gap;
+    run.start = Math.max(low, Math.min(high - run.length, sum / run.count));
+  };
+  items.forEach((_, i) => {
+    const run = { first: i, count: 1, start: 0, length: 0 };
+    place(run);
+    runs.push(run);
+    while (runs.length > 1) {
+      const [before, last] = [runs.at(-2)!, runs.at(-1)!];
+      if (before.start + before.length + gap <= last.start) break;
+      runs.pop();
+      before.count += last.count;
+      place(before);
+    }
+  });
+  return runs.flatMap((run) => {
+    let at = run.start;
+    return items.slice(run.first, run.first + run.count).map(({ size }) => {
+      const start = at;
+      at += size + gap;
+      return start;
+    });
+  });
+}
+
+/** Where the leader line meets the label: the middle of its side that faces its Part. */
+function meets({ anchor, box }: PlacedLabel): [number, number] {
+  const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
+  const [dx, dy] = [anchor[0] - cx, anchor[1] - cy];
+  // Whichever side the line leaves through.
+  if (Math.abs(dx) * box.height >= Math.abs(dy) * box.width) return [dx < 0 ? box.x : box.x + box.width, cy];
+  return [cx, dy < 0 ? box.y : box.y + box.height];
+}
+
+function labelNode(label: PlacedLabel, theme: Theme): DisplayNode {
+  const { text, anchor, box, opacity, fontSize } = label;
+  const line = fontSize * 0.09;
+  return {
+    kind: 'group',
+    role: 'part-label',
+    opacity,
+    children: [
+      { kind: 'line', points: [anchor, meets(label)], stroke: theme.ink, strokeWidth: line },
+      { kind: 'ellipse', cx: anchor[0], cy: anchor[1], rx: fontSize * 0.2, ry: fontSize * 0.2, fill: theme.ink, stroke: theme.surface, strokeWidth: line },
+      { kind: 'rect', ...box, radius: box.height / 2, fill: theme.surface, stroke: theme.ink, strokeWidth: line },
+      { kind: 'text', x: box.x + box.width / 2, y: box.y + box.height / 2 + fontSize * 0.36, lines: [text], fontSize, fontWeight: 600, align: 'middle', fill: theme.ink },
+    ],
+  };
+}

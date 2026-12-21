@@ -1,5 +1,6 @@
 import { ACTION_PRESETS, defineComponent, z, type ElementDecl } from 'etoki';
 import { checkExplode, cueLengthOf, EXPLODE_ACTIONS } from './explode.ts';
+import { checkLabel, LABEL_ACTIONS, labelsOf } from './labels.ts';
 import { LIGHT_ACTIONS, LIGHT_CHECKS } from './light.ts';
 import { LOOK_ACTIONS, LOOK_CHECKS } from './look.ts';
 import type { PreparedAssembly } from './model.ts';
@@ -14,6 +15,7 @@ export const ACTIONS = [
   ...LOOK_ACTIONS,
   ...EXPLODE_ACTIONS,
   ...VIEW_ACTIONS,
+  ...LABEL_ACTIONS,
 ];
 
 /** The actions the whole Assembly supports. */
@@ -22,6 +24,7 @@ const ASSEMBLY_ACTIONS = [
   ...LIGHT_ACTIONS,
   ...EXPLODE_ACTIONS,
   ...VIEW_ACTIONS,
+  ...LABEL_ACTIONS,
 ];
 
 /** The actions each Part supports. */
@@ -30,6 +33,7 @@ const PART_ACTIONS = [
   ...LOOK_ACTIONS,
   ...EXPLODE_ACTIONS,
   ...PART_VIEW_ACTIONS,
+  ...LABEL_ACTIONS,
 ];
 
 /** What is wrong with the words of a Cue on a Part, by its action. */
@@ -57,6 +61,7 @@ export const assembly = defineComponent<AssemblyParams>({
     const model = cue.model as PreparedAssembly;
     if (EXPLODE_ACTIONS.includes(action)) return checkExplode(model, element, action, args);
     if (VIEW_ACTIONS.includes(action)) return checkView(cue, model);
+    if (LABEL_ACTIONS.includes(action)) return checkLabel(element, args);
     return element === undefined ? ASSEMBLY_CHECKS[action]?.(args) : PART_CHECKS[action]?.(element, args);
   },
   cueLength: (cue) => (VIEW_ACTIONS.includes(cue.action) ? viewLength(cue) : cueLengthOf(cue.model as PreparedAssembly, cue.element, cue.action, cue.args)),
@@ -66,5 +71,5 @@ export const assembly = defineComponent<AssemblyParams>({
     const lenses = (model as PreparedAssembly).parts.filter((part) => part.refracts).map((part) => part.name);
     return lenses.length === 0 ? undefined : `"${id}" has refracting lenses (${lenses.join(', ')}), which can more than double the time a frame takes; for drafts add --gpu, or give them the material glass, which does not refract`;
   },
-  draw: () => ({ kind: 'group', children: [] }),
+  draw: (context) => labelsOf(context, () => assemblyAt(context)),
 });
