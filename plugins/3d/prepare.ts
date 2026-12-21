@@ -2,18 +2,19 @@ import { readFileSync } from 'node:fs';
 import { definePrepare } from 'etoki';
 import { ASSEMBLY_FILE, isStep, type AssemblyFile, type PreparedAssembly } from './src/model.ts';
 import { explosion } from './src/prepare/explosion.ts';
-import { giveMaterials, refracts } from './src/prepare/materials.ts';
+import { giveMaterials, refracts, seeThrough } from './src/prepare/materials.ts';
 import { merge } from './src/prepare/merge.ts';
 import { checkLooks } from './src/prepare/looks.ts';
 import { groupShapes } from './src/prepare/parts.ts';
 import { shareRepeats } from './src/prepare/repeats.ts';
 import { readGlb, readShapes } from './src/prepare/shapes.ts';
+import { keepShells } from './src/prepare/shell.ts';
 import { boxOf, standUp, toUnitSize } from './src/prepare/size.ts';
 import { readStep } from './src/prepare/step.ts';
 import { writeGlb } from './src/prepare/write.ts';
 
 /** From the author's file to what the page draws: read its shapes, group them into Parts, and write those merged and compressed. */
-export default definePrepare<AssemblyFile>(async ({ model, source }) => {
+export default definePrepare<AssemblyFile>(async ({ model, source, openPage }) => {
   const file = readFileSync(source(model.file));
   const step = isStep(model.file);
   const document = step ? await readStep(file, model.file, model.detail ?? 'medium') : await readGlb(file, model.file);
@@ -23,9 +24,13 @@ export default definePrepare<AssemblyFile>(async ({ model, source }) => {
   checkLooks(model.views, parts.map(({ name }) => name));
   toUnitSize(parts);
   const given = giveMaterials(document, parts, model);
-  const placed = shareRepeats(parts.map(({ name, shapes }) => ({ name, pieces: merge(shapes) })));
+  const shells = new Set(parts.filter(({ name }) => (model.parts[name]?.keep ?? model.keep) === 'shell').map(({ name }) => name));
+  // Repeats first, so that a Shell is worked out once for all Parts alike.
+  const repeated = shareRepeats(parts.map(({ name, shapes }) => ({ name, pieces: merge(shapes) })));
+  const { parts: placed, reports } = await keepShells(repeated, shells, seeThrough, openPage);
   const boxes = parts.map(({ shapes }) => boxOf(shapes));
-  const { openings, steps } = explosion(parts.map(({ name }, i) => ({ box: boxes[i]!, explode: model.parts[name]?.explode })));
+  // A Shell cannot be opened, so it stays where it is unless the Model says otherwise; then it moves as one piece.
+  const { openings, steps } = explosion(parts.map(({ name }, i) => ({ box: boxes[i]!, explode: model.parts[name]?.explode ?? (shells.has(name) ? false : undefined) })));
   const data: PreparedAssembly = {
     file: ASSEMBLY_FILE,
     parts: parts.map((part, i) => ({
@@ -33,6 +38,7 @@ export default definePrepare<AssemblyFile>(async ({ model, source }) => {
       label: part.label,
       box: boxes[i]!,
       ...(refracts(part, model) ? { refracts: true as const } : {}),
+      ...(shells.has(part.name) ? { shell: true as const } : {}),
       open: openings[i]!,
     })),
     views: model.views,
