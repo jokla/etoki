@@ -12,6 +12,7 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
+import { preparedLine } from '../plugins/prepare.ts';
 import { buildPresentation } from '../presentation/html.ts';
 import { ProjectError } from '../project/problems.ts';
 import { SETTINGS_FILE } from '../project/settings.ts';
@@ -45,7 +46,7 @@ export interface Preview {
 
 // Videos too, so that a project whose video was missing or unusable recovers once that is replaced.
 const WATCHED = /\.(ya?ml|json|[cm]?[jt]s|mp4|m4v|mov)$/i;
-// `.etoki` holds the speech cache, which the preview itself writes.
+// `.etoki` holds the speech cache and prepared Models, which the preview itself writes.
 const SKIPPED = new Set(['node_modules', 'out', 'dist', '.git', '.scratch', '.claude', '.etoki']);
 const VERSION_PATH = '/__etoki/version';
 
@@ -68,7 +69,7 @@ function projectRoot(scriptPath: string): string {
 interface Used {
   /** The Plugins' folders. */
   folders: readonly string[];
-  /** The files the stage shows. */
+  /** The files the stage shows, and those its Models are prepared from. */
   files: readonly string[];
 }
 
@@ -122,18 +123,22 @@ export async function startPreview(scriptPath: string, options: PreviewOptions):
   // The page of the files' current version; rebuilt only when they change.
   let built: { version: string; page?: Promise<string> } | undefined;
 
+  /** Reload when these change too, from the version now being built on. */
+  function watch(current: { version: string }, now: Used): void {
+    if (JSON.stringify(now) === JSON.stringify(used)) return;
+    used = now;
+    current.version = fingerprint(root, used);
+  }
+
   async function build(current: { version: string }): Promise<string> {
     problems.length = 0;
     try {
       const started = performance.now();
       // The speech cache means only Beats whose narration changed are spoken again.
-      const { project, voice } = await loadVoicedProject(scriptPath, voiceOptions);
+      const { project, voice, prepared } = await loadVoicedProject(scriptPath, voiceOptions);
       if (voice !== undefined) log(spokeLine(voice, performance.now() - started));
-      const now: Used = { folders: project.plugins.map((p) => p.folder), files: [...project.files.values()] };
-      if (JSON.stringify(now) !== JSON.stringify(used)) {
-        used = now;
-        current.version = fingerprint(root, used);
-      }
+      if (prepared !== undefined) log(preparedLine(prepared));
+      watch(current, { folders: project.plugins.map((p) => p.folder), files: [...project.files.values(), ...project.sources] });
       const fontFaceCss = options.fontFaceCss ?? projectFontFaceCss(project);
       let clips: Map<string, Uint8Array> | undefined;
       if (voice !== undefined) {
@@ -155,6 +160,8 @@ export async function startPreview(scriptPath: string, options: PreviewOptions):
         return problemsPage('Etoki preview: no voice', [error.message]).replace('</body>', `${RELOAD_SCRIPT(current.version)}</body>`);
       }
       if (!(error instanceof ProjectError)) throw error;
+      // Also what a Model is prepared from, so that replacing a file with a problem is noticed.
+      watch(current, { ...used, files: [...new Set([...used.files, ...error.files])] });
       problems.push(...error.problems);
       log(error.message);
       return problemsPage('Etoki preview: problems', problems).replace('</body>', `${RELOAD_SCRIPT(current.version)}</body>`);

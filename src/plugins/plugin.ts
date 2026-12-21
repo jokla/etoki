@@ -37,6 +37,8 @@ export interface PluginDefinition {
 export interface PluginBundle {
   name: string;
   code: string;
+  /** The bundled painters of its pictures, which only the page runs; present when the stage shows one of them. */
+  painters?: string;
 }
 
 /** Name of the variable the bundle's IIFE assigns its module to. */

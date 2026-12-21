@@ -1,0 +1,5 @@
+# Tiny project for tests: a Model that a fixture Plugin prepares.
+etoki: 1
+plugins:
+  - ../plugins/stencil
+output: { width: 320, height: 180, fps: 10 }

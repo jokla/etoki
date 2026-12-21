@@ -27,8 +27,19 @@ export interface Scene {
   models: Record<string, unknown>;
   /** The files the stage shows (`Component.files`), by name as the Script writes them; absent when it shows none. */
   media?: Record<string, MediaInfo>;
+  /** Names of the files Plugins prepared, by the Model they belong to; absent when there are none. */
+  prepared?: Record<string, string[]>;
   /** The project's Plugins, bundled; their Components join the core ones. */
   plugins?: PluginBundle[];
+}
+
+/** The name, among all files of a project, of one a Plugin prepared for a Model. */
+export const preparedName = (model: string, file: string) => `model:${model}/${file}`;
+
+/** The name, among all files of a project, of what an instance calls `file`: a file prepared for its Model comes before one the Script names. */
+export function preparedFile(scene: Scene, instance: string, file: string): string {
+  const model = scene.stage.find((i) => i.id === instance)?.model;
+  return model !== undefined && scene.prepared?.[model]?.includes(file) === true ? preparedName(model, file) : file;
 }
 
 /** Share of the frame height reserved for captions at the bottom, in every version. */

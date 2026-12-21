@@ -4,9 +4,10 @@ import { parse as parseYaml, YAMLParseError } from 'yaml';
 import type { z } from 'zod';
 import type { CheckedBeat, ComponentRegistry } from '../components/component.ts';
 import { elementBoxes } from '../frame/frame.ts';
-import { captionBand, settledTime, type MediaInfo, type Scene } from '../frame/scene.ts';
+import { captionBand, preparedName, settledTime, type MediaInfo, type Scene } from '../frame/scene.ts';
 import { loadPlugins, type LoadedPlugin } from '../plugins/load.ts';
 import { componentRegistry, type ModelType } from '../plugins/plugin.ts';
+import type { PreparedModel } from '../plugins/prepare.ts';
 import { loadScript, ScriptError } from '../script/load.ts';
 import type { Script } from '../script/schema.ts';
 import { resolveStage, type Stage } from '../stage/stage.ts';
@@ -34,8 +35,13 @@ export interface Project {
   components: ComponentRegistry;
   /** The Plugins `etoki.yaml` lists, in order, each with its Director notes. */
   plugins: LoadedPlugin[];
-  /** The files stage instances show (e.g. Footage), as the Script writes them, to their absolute paths. */
+  /**
+   * The files stage instances show, by name, to their absolute paths: Footage under the name the
+   * Script writes, what Plugins prepared under `preparedName`.
+   */
   files: ReadonlyMap<string, string>;
+  /** The files its Models were prepared from (absolute). */
+  sources: readonly string[];
   /** The theme's font file (absolute), when it names one instead of Inter. */
   fontFile?: string;
 }
@@ -45,16 +51,55 @@ export interface LoadOptions {
   timer?: WordTimer;
 }
 
+/** A Model as read from its file. */
+export interface ReadModel {
+  /** The Model file (absolute) and how messages show it. */
+  file: string;
+  shown: string;
+  data: unknown;
+  /** The Plugin that prepares it, with the Model's type without the Plugin's name. */
+  preparedBy?: { plugin: LoadedPlugin; type: string };
+}
+
+/** A project's files as read, before its Script is timed and laid out: what the voice and Plugins prepare from. */
+export interface ReadProject {
+  scriptPath: string;
+  /** Undefined when there is none, like everything below that could not be read; `problems` says why. */
+  root: string | undefined;
+  settings: ProjectSettings | undefined;
+  script: Script | undefined;
+  fontFile: string | undefined;
+  plugins: LoadedPlugin[];
+  /** By the name the Script gives them; those with problems are left out. */
+  models: ReadonlyMap<string, ReadModel>;
+  problems: string[];
+}
+
+/** What came of preparing Models, by the name the Script gives them: the prepared Model, or why it failed. */
+export interface PreparedModels {
+  models: ReadonlyMap<string, PreparedModel | { problems: string[] }>;
+  /** Every file the Plugins asked for, found or not. */
+  sources: readonly string[];
+}
+
 /**
  * Load a Script and its project: find `etoki.yaml` in the Script's folder or above,
  * validate settings, Script and Models, compile the timeline and resolve the stage.
  * Throws ProjectError listing every problem found, each with its file and field.
+ *
+ * It does not run Plugins' prepare modules, which takes time: `loadVoicedProject` does. A project
+ * with a Model that has to be prepared is reported as a problem here.
  */
 export function loadProject(scriptPath: string, options: LoadOptions = {}): Project {
+  return finishProject(readProject(scriptPath), options);
+}
+
+/** The first half of loading: read and validate settings, Plugins, Script and Models. */
+export function readProject(scriptPath: string): ReadProject {
   const absScript = resolve(scriptPath);
   const problems: string[] = [];
   const root = findRoot(dirname(absScript));
-  const show = (file: string) => relative(root ?? dirname(absScript), file) || basename(file);
+  const show = shownFrom(root, absScript);
 
   let settings: ProjectSettings | undefined;
   if (root === undefined) {
@@ -66,8 +111,12 @@ export function loadProject(scriptPath: string, options: LoadOptions = {}): Proj
   const fontFile = root !== undefined && settings !== undefined ? checkFont(root, settings.theme.font, problems) : undefined;
   const plugins = root !== undefined && settings !== undefined ? loadPlugins(root, settings.plugins, SETTINGS_FILE, problems) : [];
   const modelTypes = new Map<string, ModelType>();
+  const preparers = new Map<string, { plugin: LoadedPlugin; type: string }>();
   for (const plugin of plugins) {
-    for (const [type, modelType] of Object.entries(plugin.definition.models ?? {})) modelTypes.set(`${plugin.name}/${type}`, modelType);
+    for (const [type, modelType] of Object.entries(plugin.definition.models ?? {})) {
+      modelTypes.set(`${plugin.name}/${type}`, modelType);
+      if (plugin.prepareFile !== undefined) preparers.set(`${plugin.name}/${type}`, { plugin, type });
+    }
   }
 
   let script: Script | undefined;
@@ -82,8 +131,7 @@ export function loadProject(scriptPath: string, options: LoadOptions = {}): Proj
     }
   }
 
-  const models: Record<string, unknown> = {};
-  const beforeModels = problems.length;
+  const models = new Map<string, ReadModel>();
   for (const [name, path] of Object.entries(script?.models ?? {})) {
     const file = resolve(dirname(absScript), path);
     if (!existsSync(file)) {
@@ -93,11 +141,39 @@ export function loadProject(scriptPath: string, options: LoadOptions = {}): Proj
     const data = parseYamlFile(file, show(file), problems);
     if (data !== undefined) {
       const model = checkModel(data, modelTypes, show(file), problems);
-      if (model !== undefined) models[name] = model.data;
+      const preparedBy = model?.type === undefined ? undefined : preparers.get(model.type);
+      if (model !== undefined) models.set(name, { file, shown: show(file), data: model.data, ...(preparedBy !== undefined ? { preparedBy } : {}) });
     }
   }
+  return { scriptPath: absScript, root, settings, script, fontFile, plugins, models, problems };
+}
+
+const shownFrom = (root: string | undefined, absScript: string) => (file: string) => relative(root ?? dirname(absScript), file) || basename(file);
+
+/** The second half of loading: compile the timeline and resolve the stage, with the voice's timings and the prepared Models. */
+export function finishProject(read: ReadProject, options: LoadOptions = {}, prepared: PreparedModels = { models: new Map(), sources: [] }): Project {
+  const { scriptPath: absScript, root, settings, script, fontFile, plugins } = read;
+  const problems = [...read.problems];
+  const show = shownFrom(root, absScript);
+  const files = new Map<string, string>();
+  const models: Record<string, unknown> = {};
+  const preparedFiles: Record<string, string[]> = {};
+  for (const [name, model] of read.models) {
+    if (model.preparedBy === undefined) {
+      models[name] = model.data;
+      continue;
+    }
+    const made = prepared.models.get(name) ?? { problems: [`${model.shown}: the Plugin "${model.preparedBy.plugin.name}" has to prepare this Model first; load the project with loadVoicedProject`] };
+    if ('problems' in made) {
+      problems.push(...made.problems.filter((p) => !problems.includes(p)));
+      continue;
+    }
+    models[name] = made.data;
+    if (made.files.size > 0) preparedFiles[name] = [...made.files.keys()];
+    for (const [file, path] of made.files) files.set(preparedName(name, file), path);
+  }
   // Components cannot be laid out from a Model that failed to load, so the layout check waits for it.
-  const modelsLoaded = problems.length === beforeModels;
+  const modelsLoaded = Object.keys(models).length === Object.keys(script?.models ?? {}).length;
 
   // Timing problems and Cue/layout problems are independent: collect both in one run.
   let timeline: Timeline | undefined;
@@ -109,7 +185,6 @@ export function loadProject(scriptPath: string, options: LoadOptions = {}): Proj
 
   const components = componentRegistry(plugins.map((p) => p.definition));
   const actions = new Set<string>([...CORE_ACTIONS, ...plugins.flatMap((p) => p.definition.actions ?? [])]);
-  const files = new Map<string, string>();
   const media: Record<string, MediaInfo> = {};
   const fileProblems = readFiles(script, components, dirname(absScript), show, files, media);
   problems.push(...fileProblems.map((p) => `${show(absScript)}: ${p}`));
@@ -117,16 +192,26 @@ export function loadProject(scriptPath: string, options: LoadOptions = {}): Proj
   if (settings !== undefined && script !== undefined && timeline !== undefined) {
     // Frames name the font by family; a font file gets its own family name.
     const theme = fontFile === undefined ? settings.theme : { ...settings.theme, font: fontFamilyOf(fontFile) };
-    scene = { output: settings.output, theme, timeline, stage: script.stage, models, ...(files.size > 0 ? { media } : {}), plugins: plugins.map((p) => p.bundle) };
-    const stage = resolveStage(scene, components);
+    const showsPicture = (p: LoadedPlugin) => script.stage.some((i) => i.component.startsWith(`${p.name}/`) && components.get(i.component)?.picture !== undefined);
+    scene = {
+      output: settings.output,
+      theme,
+      timeline,
+      stage: script.stage,
+      models,
+      ...(Object.keys(media).length > 0 ? { media } : {}),
+      ...(Object.keys(preparedFiles).length > 0 ? { prepared: preparedFiles } : {}),
+      plugins: plugins.map((p) => (p.painters !== undefined && showsPicture(p) ? { ...p.bundle, painters: p.painters } : p.bundle)),
+    };
+    const stage = resolveStage(scene, components, new Set(script.stage.filter((i) => i.model !== undefined && !Object.hasOwn(models, i.model)).map((i) => i.id)));
     const found = stage.ok ? [...actionProblems(stage.stage, actions), ...(modelsLoaded ? bandProblems(scene, stage.stage) : []), ...areaProblems(scene, stage.stage), ...(fileProblems.length === 0 ? componentProblems(scene, stage.stage) : [])] : stage.problems;
     problems.push(...found.map((p) => `${show(absScript)}: ${p}`));
   }
 
   if (problems.length > 0 || root === undefined || settings === undefined || script === undefined || timeline === undefined || scene === undefined) {
-    throw new ProjectError(problems);
+    throw new ProjectError(problems, prepared.sources);
   }
-  return { root, settings, scriptPath: absScript, scriptName: basename(absScript, extname(absScript)), script, timeline, scene, components, plugins, files, ...(fontFile !== undefined ? { fontFile } : {}) };
+  return { root, settings, scriptPath: absScript, scriptName: basename(absScript, extname(absScript)), script, timeline, scene, components, plugins, files, sources: prepared.sources, ...(fontFile !== undefined ? { fontFile } : {}) };
 }
 
 /**
@@ -154,7 +239,7 @@ function checkFont(root: string, font: string, problems: string[]): string | und
  * A Model file names its type as `type: plugin-name/type` and is validated by that
  * Plugin's schema (without the `type` field). A Model without a type loads as plain data.
  */
-function checkModel(data: unknown, types: ReadonlyMap<string, ModelType>, shown: string, problems: string[]): { data: unknown } | undefined {
+function checkModel(data: unknown, types: ReadonlyMap<string, ModelType>, shown: string, problems: string[]): { type?: string; data: unknown } | undefined {
   if (typeof data !== 'object' || data === null || Array.isArray(data) || !('type' in data)) return { data };
   const { type, ...rest } = data as Record<string, unknown>;
   const known = [...types.keys()];
@@ -169,7 +254,7 @@ function checkModel(data: unknown, types: ReadonlyMap<string, ModelType>, shown:
     }
     return undefined;
   }
-  return { data: result.data };
+  return { type, data: result.data };
 }
 
 /**
@@ -308,25 +393,6 @@ export function loadProjectPlugins(path: string): { root: string; plugins: Loade
   const plugins = settings !== undefined ? loadPlugins(root, settings.plugins, SETTINGS_FILE, problems) : [];
   if (problems.length > 0) throw new ProjectError(problems);
   return { root, plugins };
-}
-
-/**
- * The settings and Script of the project holding `scriptPath`, read without the rest of
- * the checks, so the voice can be prepared before loading. Undefined when either is
- * invalid: loadProject then reports every problem.
- */
-export function readSettingsAndScript(scriptPath: string): { root: string; settings: ProjectSettings; script: Script } | undefined {
-  const absScript = resolve(scriptPath);
-  const root = findRoot(dirname(absScript));
-  if (root === undefined || !existsSync(absScript)) return undefined;
-  const settings = parseFile(join(root, SETTINGS_FILE), ProjectSettingsSchema, SETTINGS_FILE, []);
-  if (settings === undefined) return undefined;
-  try {
-    return { root, settings, script: loadScript(readFileSync(absScript, 'utf8')) };
-  } catch (error) {
-    if (error instanceof ScriptError) return undefined;
-    throw error;
-  }
 }
 
 function findRoot(from: string): string | undefined {

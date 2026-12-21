@@ -22,6 +22,12 @@ export interface LoadedPlugin {
   notes: string;
   notesFile: string;
   definition: PluginDefinition;
+  /** The version in its package.json. */
+  version: string;
+  /** The module that prepares its Models (absolute), if it has one. */
+  prepareFile?: string;
+  /** The bundled painters of its pictures, if it has any. */
+  painters?: string;
   /** The bundled code, which the Scene carries into the browser. */
   bundle: PluginBundle;
 }
@@ -32,6 +38,10 @@ interface Manifest {
   plugin?: string;
   /** Director notes, default "DIRECTOR.md". */
   notes?: string;
+  /** Module that prepares its Models in Node (see prepare.ts); none by default. */
+  prepare?: string;
+  /** Module with the painters of its Components' pictures, run only in the page; none by default. */
+  painters?: string;
 }
 
 const ID = /^[a-z][a-z0-9-]*$/;
@@ -117,13 +127,15 @@ function loadPlugin(spec: string, folder: string, problem: (p: string) => void):
     return undefined;
   }
   let manifest: Manifest;
+  let version = '';
   try {
-    const pkg = JSON.parse(readFileSync(pkgFile, 'utf8')) as { etoki?: unknown };
+    const pkg = JSON.parse(readFileSync(pkgFile, 'utf8')) as { etoki?: unknown; version?: unknown };
     if (typeof pkg.etoki !== 'object' || pkg.etoki === null) {
       problem(`not an Etoki Plugin: ${pkgFile} needs an "etoki" field, e.g. "etoki": { "plugin": "plugin.ts", "notes": "DIRECTOR.md" }`);
       return undefined;
     }
     manifest = pkg.etoki as Manifest;
+    if (typeof pkg.version === 'string') version = pkg.version;
   } catch (error) {
     problem(`${pkgFile} is not valid JSON: ${(error as Error).message}`);
     return undefined;
@@ -133,7 +145,15 @@ function loadPlugin(spec: string, folder: string, problem: (p: string) => void):
   const notesFile = join(folder, manifest.notes ?? 'DIRECTOR.md');
   if (!existsSync(entry)) problem(`Plugin entry file not found (looked for ${entry}); set "etoki.plugin" in its package.json`);
   if (!existsSync(notesFile)) problem(`Plugin has no Director notes (looked for ${notesFile}); every Plugin ships a short Markdown guide for the Director`);
-  if (!existsSync(entry) || !existsSync(notesFile)) return undefined;
+  const optional = (field: 'prepare' | 'painters') => {
+    if (manifest[field] === undefined) return undefined;
+    const file = join(folder, manifest[field]);
+    if (!existsSync(file)) problem(`Plugin ${field} module not found (looked for ${file}); correct "etoki.${field}" in its package.json, or leave it out`);
+    return file;
+  };
+  const prepareFile = optional('prepare');
+  const paintersFile = optional('painters');
+  if ([entry, notesFile, prepareFile, paintersFile].some((file) => file !== undefined && !existsSync(file))) return undefined;
 
   const code = bundle(entry, problem);
   if (code === undefined) return undefined;
@@ -146,11 +166,30 @@ function loadPlugin(spec: string, folder: string, problem: (p: string) => void):
   }
   const definition = checkDefinition(exported, entry, problem);
   if (definition === undefined) return undefined;
-  return { name: definition.name, spec, folder, notes: readFileSync(notesFile, 'utf8'), notesFile, definition, bundle: { name: definition.name, code } };
+  const pictured = (definition.components ?? []).filter((c) => c.picture !== undefined);
+  if (pictured.length > 0 && paintersFile === undefined) {
+    problem(`Component "${pictured[0]!.type}" has a picture, which needs a painter; name the module that default-exports definePainters({ ${pictured[0]!.type}: … }) as "etoki.painters" in package.json`);
+    return undefined;
+  }
+  // Drawing libraries are large and embedded in every Presentation that shows a picture.
+  const painters = paintersFile === undefined ? undefined : bundle(paintersFile, problem, true);
+  if (paintersFile !== undefined && painters === undefined) return undefined;
+  return {
+    name: definition.name,
+    spec,
+    folder,
+    notes: readFileSync(notesFile, 'utf8'),
+    notesFile,
+    definition,
+    version,
+    bundle: { name: definition.name, code },
+    ...(prepareFile !== undefined ? { prepareFile } : {}),
+    ...(painters !== undefined ? { painters } : {}),
+  };
 }
 
-/** Bundle the Plugin into one script for the browser; `etoki` stays an import Etoki answers. */
-function bundle(entry: string, problem: (p: string) => void): string | undefined {
+/** Bundle a module of the Plugin into one script for the browser; `etoki` stays an import Etoki answers. */
+function bundle(entry: string, problem: (p: string) => void, minify = false): string | undefined {
   try {
     const result = buildSync({
       entryPoints: [entry],
@@ -162,6 +201,7 @@ function bundle(entry: string, problem: (p: string) => void): string | undefined
       target: 'es2022',
       logLevel: 'silent',
       external: ['etoki'],
+      minify,
     });
     return result.outputFiles[0]!.text;
   } catch (error) {
@@ -169,7 +209,7 @@ function bundle(entry: string, problem: (p: string) => void): string | undefined
     if (errors === undefined) throw error;
     for (const e of errors) {
       const builtin = /^Could not resolve "(node:[^"]+|[^"]+)"/.exec(e.text)?.[1];
-      const hint = builtin !== undefined && (builtin.startsWith('node:') || builtinModules.includes(builtin)) ? ' (Plugins also run in the browser, so they cannot use Node modules)' : '';
+      const hint = builtin !== undefined && (builtin.startsWith('node:') || builtinModules.includes(builtin)) ? ' (Plugins also run in the browser, so they cannot use Node modules, except in the "prepare" module)' : '';
       problem(`${e.location !== null ? `${e.location.file}:${e.location.line}:${e.location.column}: ` : ''}${e.text}${hint}`);
     }
     return undefined;

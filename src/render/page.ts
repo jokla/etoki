@@ -11,6 +11,7 @@ import { frameCount, type Scene } from '../frame/scene.ts';
 import { soundRuns, UNDER_VOICE, type SoundRun } from '../frame/sound.ts';
 import { corePainters } from '../picture/core.ts';
 import { Pictures } from '../picture/painter.ts';
+import { pluginPainters } from '../picture/plugins.ts';
 import { layVoiceTrack, type TrackBeat } from '../voice/track.ts';
 import { FILES_PATH } from './files.ts';
 import { addTo, fade, resample } from './mix.ts';
@@ -72,7 +73,7 @@ async function renderVideo(request: VideoRequest): Promise<VideoResult> {
   const started = performance.now();
   const { width, height, fps } = request.scene.output;
   const frame = layerRenderer(request.scene);
-  const pictures = openPictures();
+  const pictures = openPictures(request.scene);
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -231,8 +232,8 @@ function decodePcm(base64: string): Int16Array {
 }
 
 /** The Scene's pictures, their files fetched from Etoki's local server (`openRenderSession`). */
-function openPictures(): Pictures {
-  return new Pictures(corePainters, openFile);
+function openPictures(scene: Scene): Pictures {
+  return new Pictures(scene, new Map([...corePainters, ...pluginPainters(scene.plugins)]), openFile);
 }
 
 async function openFile(name: string): Promise<Blob> {
@@ -330,7 +331,7 @@ async function stillSvg(layers: ReturnType<typeof layerRenderer>, time: number, 
 async function renderStills(request: StillsRequest): Promise<StillsResult> {
   const { width, height } = request.scene.output;
   const layers = layerRenderer(request.scene);
-  const pictures = openPictures();
+  const pictures = openPictures(request.scene);
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;

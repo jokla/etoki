@@ -29,13 +29,14 @@ import { settledTime, type Scene } from '../frame/scene.ts';
 import { UNDER_VOICE } from '../frame/sound.ts';
 import { liveFootage } from '../picture/live-footage.ts';
 import { Pictures, type OpenPainter } from '../picture/painter.ts';
+import { pluginPainters } from '../picture/plugins.ts';
 import { autoplay, back, current, currentCue, holdLeft, jumpToBeat, jumpToChapter, next, playLength, progress, start, tick, type Pacing, type Position, type Progress } from './player.ts';
 
 export interface PresentationData {
   scene: Scene;
   /** Each narrated Beat's speech, by Beat id: Opus in WebM, base64-encoded. Absent when unvoiced. */
   voice?: Record<string, string>;
-  /** The files the stage shows, by name as the Script writes them: embedded, or where they are next to this file. Absent when it shows none. */
+  /** The files the stage shows, by name (`Project.files`): embedded, or where they are next to this file. Absent when it shows none. */
   files?: Record<string, { base64: string } | { url: string }>;
 }
 
@@ -105,13 +106,13 @@ function fileUrl(name: string): string {
   if (url === undefined) {
     const file = data.files?.[name];
     if (file === undefined) throw new Error(`"${name}" is not in this file`);
-    url = 'url' in file ? file.url : URL.createObjectURL(new Blob([decodeBase64(file.base64)], { type: 'video/mp4' }));
+    url = 'url' in file ? file.url : URL.createObjectURL(new Blob([decodeBase64(file.base64)], scene.media?.[name] === undefined ? {} : { type: 'video/mp4' }));
     fileUrls.set(name, url);
   }
   return url;
 }
-const painters = new Map<string, OpenPainter>([[footage.type, liveFootage(fileUrl, data.voice === undefined ? 1 : UNDER_VOICE)]]);
-const pictures = new Pictures(painters, async (name) => (await fetch(fileUrl(name))).blob());
+const painters = new Map<string, OpenPainter>([[footage.type, liveFootage(fileUrl, data.voice === undefined ? 1 : UNDER_VOICE)], ...pluginPainters(scene.plugins)]);
+const pictures = new Pictures(scene, painters, async (name) => (await fetch(fileUrl(name))).blob());
 
 /** The canvas of each picture on screen, by instance. Kept from frame to frame, so a picture stays until its next one is ready. */
 const canvases = new Map<string, HTMLCanvasElement>();

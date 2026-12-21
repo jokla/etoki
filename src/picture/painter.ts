@@ -1,5 +1,6 @@
 import type { Box } from '../display/list.ts';
 import type { PictureLayer } from '../frame/frame.ts';
+import { preparedFile, type Scene } from '../frame/scene.ts';
 
 export type PictureCanvas = CanvasRenderingContext2D;
 
@@ -21,7 +22,10 @@ export interface Painter<D = any> {
   close(): void;
 }
 
-/** Fetches a file the project names (`Component.files`), as the Script writes it. */
+/**
+ * Fetches a file by name: one a Plugin prepared for the instance's Model, or one the project names
+ * (`Component.files`), as the Script writes it. The Blob's type is not set.
+ */
 export type OpenFile = (name: string) => Promise<Blob>;
 
 /** Opens a painter for an instance, given the first data it has to show. */
@@ -35,8 +39,11 @@ export class Pictures {
   private readonly open = new Map<string, Promise<Painter>>();
   private readonly painters: Painters;
   private readonly openFile: OpenFile;
+  private readonly scene: Scene;
 
-  constructor(painters: Painters, openFile: OpenFile) {
+  /** `openFile` is given the name a file has in the project (`Project.files`). */
+  constructor(scene: Scene, painters: Painters, openFile: OpenFile) {
+    this.scene = scene;
     this.painters = painters;
     this.openFile = openFile;
   }
@@ -46,8 +53,8 @@ export class Pictures {
     let opening = this.open.get(layer.instance);
     if (opening === undefined) {
       const openPainter = this.painters.get(layer.component);
-      if (openPainter === undefined) throw new Error(`Component "${layer.component}" declares a picture but has no painter`);
-      opening = openPainter(layer.data, this.openFile);
+      if (openPainter === undefined) throw new Error(`Component "${layer.component}" declares a picture but has no painter${layer.component.includes('/') ? ' in its Plugin\'s "painters" module' : ''}`);
+      opening = openPainter(layer.data, (name) => this.openFile(preparedFile(this.scene, layer.instance, name)));
       this.open.set(layer.instance, opening);
     }
     return opening;

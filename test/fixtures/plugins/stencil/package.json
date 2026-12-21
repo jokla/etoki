@@ -1,0 +1,13 @@
+{
+  "name": "etoki-plugin-stencil",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Fixture Plugin for tests: prepares a text file into an image and draws it as a picture.",
+  "etoki": {
+    "plugin": "plugin.ts",
+    "notes": "DIRECTOR.md",
+    "prepare": "prepare.ts",
+    "painters": "painters.ts"
+  }
+}

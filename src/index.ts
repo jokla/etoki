@@ -6,6 +6,7 @@ export { compileTimeline, type Timeline, type TimedChapter, type TimedBeat, type
 export { toVtt } from './captions/vtt.ts';
 export { captions, type Caption } from './captions/vtt.ts';
 export { loadProject, type Project, type LoadOptions } from './project/load.ts';
+export { loadVoicedProject, localVoice, type VoicedProject } from './voice/project.ts';
 export { ProjectError } from './project/problems.ts';
 export { ProjectSettingsSchema, type ProjectSettings, type Theme, type OutputSettings } from './project/settings.ts';
 export type { DisplayNode, Rect, Ellipse, Line, Text, Group, Box, Paint } from './display/list.ts';
@@ -19,7 +20,7 @@ export { resolveStage, WHOLE_STAGE, type Stage, type StageResult } from './stage
 export { seenOpacity, DEFAULT_TRANSITION, type ElementState, type Visibility, type Emphasis } from './stage/state.ts';
 export { frameRenderer, layerRenderer, type FrameFunction, type FrameLayer, type PictureLayer, type FrameOptions } from './frame/frame.ts';
 export { captionBand, stageArea, frameCount, CAPTION_BAND, type Scene } from './frame/scene.ts';
-export { definePlugin } from './plugins/api.ts';
+export { definePainters, definePlugin, definePrepare } from './plugins/api.ts';
 export { evaluatePlugin, componentRegistry, sceneComponents, type PluginDefinition, type ModelType, type PluginBundle } from './plugins/plugin.ts';
 export { loadPlugins, type LoadedPlugin } from './plugins/load.ts';
 export { ACTION_PRESETS, CORE_ACTIONS, type CoreAction, type ResolvedCue } from './stage/state.ts';

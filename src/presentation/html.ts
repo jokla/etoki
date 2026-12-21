@@ -12,7 +12,7 @@ export interface PresentationInput {
    * (`presentationVoice`). Without it the Presentation is silent and has no voice toggle.
    */
   voice?: ReadonlyMap<string, Uint8Array>;
-  /** The files the stage shows (`presentationFiles`), by name as the Script writes them. */
+  /** The files the stage shows (`presentationFiles`), by name (`Project.files`). */
   files?: ReadonlyMap<string, PresentationFile>;
 }
 
@@ -114,9 +114,10 @@ export function sizeWarning(name: string, html: string, { scene, fontFaceCss, vo
   if (size <= SHAREABLE_SIZE) return undefined;
   // Files and speech are embedded as base64, a third larger than they are on disk.
   const embedded = (bytes: Uint8Array) => Math.ceil(bytes.length / 3) * 4;
-  const videos = [...(files ?? [])].flatMap(([file, f]) => ('bytes' in f ? [{ item: file, bytes: embedded(f.bytes) }] : []));
+  const shown = [...(files ?? [])].flatMap(([file, f]) => ('bytes' in f ? [{ item: file, bytes: embedded(f.bytes) }] : []));
+  const videos = shown.some(({ item }) => scene.media?.[item] !== undefined);
   const items = [
-    ...videos,
+    ...shown.map(({ item, bytes }) => ({ item: item.replace(/^model:([^/]+)\/(.*)$/, 'Model "$1" ($2)'), bytes })),
     { item: 'the voice', bytes: [...(voice?.values() ?? [])].reduce((sum, clip) => sum + embedded(clip), 0) },
     { item: 'the font', bytes: Buffer.byteLength(fontFaceCss) },
     { item: 'the Models', bytes: Buffer.byteLength(JSON.stringify(scene.models)) },
@@ -125,6 +126,6 @@ export function sizeWarning(name: string, html: string, { scene, fontFaceCss, vo
   const largest = items.filter((i) => i.bytes >= size / 100).sort((a, b) => b.bytes - a.bytes).slice(0, 5);
   return (
     `${name} is ${megabytes(size)}; many ways of sharing a file stop at ${megabytes(SHAREABLE_SIZE)}. Largest items: ${largest.map((i) => `${i.item} (${megabytes(i.bytes)})`).join(', ')}.` +
-    (videos.length > 0 ? ' Compress the videos, or set "presentation: { footage: files }" in etoki.yaml to keep them in a folder next to the HTML.' : '')
+    (videos ? ' Compress the videos, or set "presentation: { footage: files }" in etoki.yaml to keep them in a folder next to the HTML.' : '')
   );
 }

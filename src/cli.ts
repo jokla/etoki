@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import { parseArgs } from 'node:util';
+import { preparedLine } from './plugins/prepare.ts';
 import { directorNotes } from './project/notes.ts';
 import { ProjectError } from './project/problems.ts';
 import { scriptJsonSchema } from './script/schema.ts';
@@ -30,6 +31,9 @@ Commands:
   schema   Print the JSON Schema of a Script.
   notes    Print what a project offers a Script author: Cue actions, Components and their params, Model types and every Plugin's Director notes.
 
+Models that a Plugin prepares, such as ones that point at a CAD file:
+  check, render, snapshot and preview prepare them first. The result is kept in <project>/.etoki/prepared/ until the Model, a file it points at or the Plugin changes.
+
 Voice (when etoki.yaml has a voice section):
   check, render, snapshot and preview speak the narration first and use the voice's timings; check then lists each Beat's length.
   render --no-voice leaves the voice out of the video, clips and Presentation, but still prepares it (and may download the model): the voice's timings set the timeline.
@@ -38,12 +42,14 @@ Voice (when etoki.yaml has a voice section):
 
 /**
  * Load a project; when it is voiced, prepare the voice first (speaking only what the cache
- * lacks) and say how many Beats were spoken. Download notices go to stderr.
+ * lacks) and say how many Beats were spoken. The same for Models that Plugins prepare. Download
+ * notices go to stderr.
  */
 async function loadWithVoice(scriptPath: string) {
   const started = performance.now();
   const loaded = await loadVoicedProject(scriptPath, localVoice((line) => console.error(line)));
-  if (loaded.voice !== undefined) console.log(spokeLine(loaded.voice, performance.now() - started));
+  if (loaded.voice !== undefined) console.log(spokeLine(loaded.voice, performance.now() - started - (loaded.prepared?.prepared.reduce((ms, m) => ms + m.ms, 0) ?? 0)));
+  if (loaded.prepared !== undefined) console.log(preparedLine(loaded.prepared));
   return loaded;
 }
 

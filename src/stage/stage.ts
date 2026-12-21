@@ -51,9 +51,11 @@ export type StageResult = { ok: true; stage: Stage } | { ok: false; problems: st
 
 /**
  * Bind the stage declaration to Components, index its ids and resolve every Cue
- * (target exists, is unambiguous, supports the action). Collects all problems.
+ * (target exists, is unambiguous, supports the action). Collects all problems. Instances whose
+ * Model could not be loaded (`unloaded`, by id) are left out, with the Cues that may be theirs:
+ * the Model's own problem is the one to fix.
  */
-export function resolveStage(scene: Scene, registry: ComponentRegistry): StageResult {
+export function resolveStage(scene: Scene, registry: ComponentRegistry, unloaded: ReadonlySet<string> = new Set()): StageResult {
   const problems: string[] = [];
   const instances: ResolvedInstance[] = [];
 
@@ -71,6 +73,7 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry): StageRe
       }
       return;
     }
+    if (unloaded.has(decl.id)) return;
     const model = decl.model !== undefined ? scene.models[decl.model] : undefined;
     let elements: ElementDecl[];
     try {
@@ -129,6 +132,8 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry): StageRe
           key = candidates[0];
         }
         if (key === undefined) {
+          const [owner, element] = cue.target.split('.');
+          if (unloaded.has(owner!) || (element === undefined && unloaded.size > 0)) continue;
           problems.push(`${where}: no element "${cue.target}" on the stage (ids: ${[...actionsByKey.keys()].join(', ') || 'none'})`);
           continue;
         }

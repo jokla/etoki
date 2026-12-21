@@ -209,6 +209,17 @@ plugins:
 
 A Plugin is a folder with a `package.json` whose `etoki` field names its entry file and its Director notes. See [examples/pipeline-plugin](examples/pipeline-plugin) for one with a Model, three Components and a scheduler simulator.
 
+Two more modules are optional, for a Plugin that shows something made from a file, such as a CAD model. [test/fixtures/plugins/stencil](test/fixtures/plugins/stencil) is a small one that uses both.
+
+```json
+"etoki": { "plugin": "plugin.ts", "notes": "DIRECTOR.md", "prepare": "prepare.ts", "painters": "painters.ts" }
+```
+
+- **`prepare`** runs in Node before `check`, `render`, `snapshot` and `preview`, and never goes into the page. It default-exports `definePrepare(async ({ type, model, source, openPage }) => ({ data, files }))`. `source(path)` gives a file named in the Model, and `openPage()` a blank page in Etoki's browser. Components receive `data` as their Model. An error it throws is reported as a problem with the Model.
+- **`painters`** runs only in the page. It default-exports `definePainters({ <component>: async (data, openFile) => painter })`, with a painter for each Component that has a `picture`. `openFile(name)` opens a prepared file.
+
+What was prepared is kept in `.etoki/prepared/` until the Model, a file asked for with `source`, the Plugin's version or its prepare code changes. Import a large library with `import()` to make it optional: a missing one then fails only when it is used. Like all Plugin code, a prepare module runs with your own rights on your machine, so list only Plugins you trust.
+
 ## Directing with AI
 
 The **Director** is a Claude Code skill in this repo ([.claude/skills/director](.claude/skills/director/SKILL.md)). Point it at source material and it:
