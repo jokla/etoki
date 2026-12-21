@@ -107,7 +107,7 @@ parts:
   drive: { from: ["Motor", "Gear*"], keep: all }
 ```
 
-- With `keep: shell` at the top of the Model, all shapes that no Part claims become **one** Part, `rest`, whose Shell is taken as a whole. A product's insides vanish without being listed; name only the Parts the Script talks about. Give those that open, or are seen into, `keep: all`.
+- With `keep: shell` at the top of the Model, all shapes that no Part claims become **one** Part, `rest`, whose Shell is taken as a whole. A product's insides vanish without being listed; name only the Parts the Script talks about. Give those that open, or are seen into, `keep: all`. Pieces repeated inside `rest` are stored each time, so name a heavy piece that comes several times as Parts of their own (each one a Shell): alike Parts share one Shell.
 - What a neighbour covers is kept, because the neighbour may move. What can be seen through a see-through material (`glass`, `lens`, or a file material that blends or lets light through) is kept.
 - A Part you name is kept, even inside a Shell. If no Beat shows it, `etoki check` suggests `keep: none`.
 - A Shell stays put when the Assembly opens, and the others go around it. With an `explode` of its own it moves, as one piece.
