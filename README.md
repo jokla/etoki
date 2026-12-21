@@ -125,6 +125,18 @@ presentation:
 
 The videos are then written to `<script>-footage/` next to the HTML. Share the two together.
 
+Footage can also be drawn on an element of another instance that offers a surface, such as a Part of a 3D Assembly, instead of in an area. Give it `on: <instance>.<element>` and no `area`; `turn: 90` (or 180, 270) turns it clockwise on the surface. Its Cues stay the same:
+
+```yaml
+  - id: clip
+    component: footage
+    on: device.monitor
+    visible: true
+    params: { file: ../assets/demo.mp4 }
+```
+
+Such a video stays embedded in the Presentation even with `footage: files`, and `render` says so: browsers do not let a page opened from disk draw a video from a file next to it on a 3D surface.
+
 Run `etoki schema` for the full JSON Schema of a Script. Run `etoki notes <project>` for every Component, its params and elements, the Model types, and each Plugin's notes.
 
 ## Commands

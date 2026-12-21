@@ -152,6 +152,11 @@ export async function renderProject(project: Project, options: RenderOptions = {
       const stills = session !== undefined && stillPictures.length > 0 ? await presentationStills(session, project, stillPictures) : undefined;
       const beside = project.settings.presentation.footage === 'files';
       const shown = presentationFiles(project, beside);
+      if (beside) {
+        for (const name of onSurfaces(project)) {
+          warnings.push(`"${name}" is embedded in ${project.scriptName}.html all the same, although presentation.footage is "files": it is drawn on another picture (on: …), and browsers do not let a page opened from disk draw a video from a file next to it there`);
+        }
+      }
       const input: PresentationInput = { scene: project.scene, pageScript, fontFaceCss: projectFontFaceCss(project), files: shown, ...(voice !== undefined ? { voice } : {}), ...(stills !== undefined ? { stills } : {}) };
       const html = buildPresentation(input);
       write(`${project.scriptName}.html`, html);
@@ -208,8 +213,9 @@ const footageFolder = (project: Project) => `${project.scriptName}-footage`;
  */
 export function presentationFiles(project: Project, beside = false): Map<string, PresentationFile> {
   const taken = new Set<string>();
+  const embedded = onSurfaces(project);
   return new Map([...project.files].map(([name, file]): [string, PresentationFile] => {
-    if (!beside || project.scene.media?.[name] === undefined) return [name, { bytes: readFileSync(file) }];
+    if (!beside || project.scene.media?.[name] === undefined || embedded.has(name)) return [name, { bytes: readFileSync(file) }];
     const extension = extname(file);
     const stem = basename(file, extension);
     let copy = `${stem}${extension}`;
@@ -218,6 +224,20 @@ export function presentationFiles(project: Project, beside = false): Map<string,
     taken.add(copy.toLowerCase());
     return [name, { path: `${footageFolder(project)}/${copy}` }];
   }));
+}
+
+/**
+ * The videos drawn on another instance's picture (`on`), such as Footage on a Part. A page opened
+ * from disk may show a video from a file next to it, but WebGL refuses to draw it, so these stay embedded.
+ */
+function onSurfaces({ scene, components }: Project): Set<string> {
+  return new Set(
+    scene.stage.flatMap(({ on, component: type, params }) => {
+      if (on === undefined) return [];
+      const { files = [] } = components.get(type)!;
+      return files.map((key) => (params as Record<string, unknown>)[key]).filter((name): name is string => typeof name === 'string' && scene.media?.[name] !== undefined);
+    }),
+  );
 }
 
 /** The stage instances whose pictures some devices cannot draw (`Component.still`). */

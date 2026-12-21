@@ -5,9 +5,10 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { FootageFrame } from '../src/components/footage.ts';
 import { layerRenderer, type PictureLayer } from '../src/frame/frame.ts';
+import { soundRuns } from '../src/frame/sound.ts';
 import { loadVoicedProject } from '../src/voice/project.ts';
 import type { BoxNode } from './support/glb.ts';
-import { MONITOR, screenProject, type ScreenProject } from './support/screen.ts';
+import { MONITOR, screenProject, TONES, type ScreenProject } from './support/screen.ts';
 
 const work = mkdtempSync(join(tmpdir(), 'etoki-footage-on-part-test-'));
 afterAll(() => rmSync(work, { recursive: true, force: true }));
@@ -57,6 +58,16 @@ describe('Footage on a Part', () => {
     expect(face.size[0]).toBeCloseTo(1, 5);
     expect(face.size[1]).toBeCloseTo(9 / 16, 5);
     expect(face.centre[2]).toBeCloseTo(2 / 16, 5);
+  });
+});
+
+describe('the sound of Footage on a Part', () => {
+  it('is heard while it plays, as in an area', async () => {
+    const { project } = await load({ clip: TONES, params: '{ file: ../assets/clip.mp4, sound: true }', beats: ['{ id: on, say: "It {clip play} plays.", hold: 2s }'] });
+    const runs = soundRuns(project.scene);
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({ file: '../assets/clip.mp4', from: 0 });
+    expect(runs[0]!.duration).toBeCloseTo(2, 1);
   });
 });
 
