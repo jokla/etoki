@@ -1,0 +1,40 @@
+/** Boxes along the axes of the Assembly. */
+import type { Box3, Vec3 } from './model.ts';
+
+/** The box around several boxes. */
+export function union(boxes: readonly Box3[]): Box3 {
+  const side = (pick: 'min' | 'max', i: 0 | 1 | 2) => Math[pick](...boxes.map((b) => b[pick][i]));
+  return { min: [side('min', 0), side('min', 1), side('min', 2)], max: [side('max', 0), side('max', 1), side('max', 2)] };
+}
+
+/** A box moved by `by`. */
+export const moved = ({ min, max }: Box3, by: Vec3): Box3 => ({ min: add(min, by), max: add(max, by) });
+
+export const middle = ({ min, max }: Box3): Vec3 => min.map((low, i) => (low + max[i]!) / 2) as Vec3;
+
+export const corners = ({ min, max }: Box3): Vec3[] => [min[0], max[0]].flatMap((x) => [min[1], max[1]].flatMap((y) => [min[2], max[2]].map((z): Vec3 => [x, y, z])));
+
+export const holds = ({ min, max }: Box3, point: Vec3): boolean => point.every((x, i) => x > min[i]! && x < max[i]!);
+
+/**
+ * The stretch of the line from `start` along `along` that is inside a box, in multiples of
+ * `along`; undefined if the line misses the box or only touches it.
+ */
+export function through({ min, max }: Box3, start: Vec3, along: Vec3): [enters: number, leaves: number] | undefined {
+  let [enters, leaves] = [-Infinity, Infinity];
+  for (let i = 0; i < 3; i++) {
+    if (along[i] === 0) {
+      if (start[i]! <= min[i]! || start[i]! >= max[i]!) return undefined;
+      continue;
+    }
+    const [a, b] = [(min[i]! - start[i]!) / along[i]!, (max[i]! - start[i]!) / along[i]!];
+    enters = Math.max(enters, Math.min(a, b));
+    leaves = Math.min(leaves, Math.max(a, b));
+  }
+  return enters < leaves ? [enters, leaves] : undefined;
+}
+
+export const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+export const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+export const scale = (a: Vec3, by: number): Vec3 => [a[0] * by, a[1] * by, a[2] * by];
+export const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

@@ -18,6 +18,16 @@ const PartModel = z
   })
   .strict();
 
+const ViewModel = z
+  .object({
+    from: z
+      .tuple([z.number(), z.number(), z.number()])
+      .refine((from) => from.some((x) => x !== 0), 'give a direction to look from, e.g. [0, 0.2, 1] for the front, a little from above')
+      .describe('Where the camera stands, seen from what it looks at: x to the right, y up, z to the front. Only the direction counts; the distance follows from the size'),
+    look: z.string().optional().describe('The Part it shows, by its id; the whole Assembly by default'),
+  })
+  .strict();
+
 export const AssemblyModel = z
   .object({
     file: z
@@ -34,6 +44,15 @@ export const AssemblyModel = z
         }
       })
       .describe('The Parts by id. Shapes that none of them claims are grouped by the outermost names in the file'),
+    views: z
+      .record(z.string(), ViewModel)
+      .default({})
+      .superRefine((views, ctx) => {
+        for (const id of Object.keys(views)) {
+          if (!PART_ID.test(id)) ctx.addIssue({ code: 'custom', path: [id], message: 'Cues name a view by this, so use lowercase letters, digits and dashes, starting with a letter (e.g. "front-left")' });
+        }
+      })
+      .describe('Places for the camera, by the name that Cues give: {device view front}'),
   })
   .strict();
 
@@ -65,6 +84,7 @@ export interface PreparedAssembly {
   /** The prepared GLB. Its scene has one node per Part, under the Part's id. */
   file: string;
   parts: PreparedPart[];
+  views: Record<string, AssemblyFile['views'][string]>;
 }
 
 /** What the prepared GLB is called. */

@@ -63,7 +63,10 @@ export async function buildScene(renderer: WebGLRenderer, glb: ArrayBuffer): Pro
       const depth = new Map([...boxes].map(([name, box]) => [name, nearest(box, forward) + forward.dot(parts.get(name)!.position)]));
       [...parts.keys()]
         .sort((a, b) => depth.get(b)! - depth.get(a)!)
-        .forEach((name, order) => looks.get(name)!.show(state.parts[name]!.look, state.accent, order));
+        .forEach((name, order) => {
+          const { look, clear } = state.parts[name]!;
+          looks.get(name)!.show({ ...look, opacity: look.opacity * clear }, state.accent, order);
+        });
     },
   };
 }

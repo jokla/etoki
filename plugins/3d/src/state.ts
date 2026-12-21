@@ -4,9 +4,11 @@
  * src/draw only carries it out.
  */
 import type { DrawContext } from 'etoki';
-import { DEFAULT_VIEW, frame, type Camera } from './camera.ts';
+import type { Camera } from './camera.ts';
+import { mixNumbers } from './change.ts';
 import { lookOf, type Look } from './look.ts';
-import type { Box3, PreparedAssembly, Vec3 } from './model.ts';
+import type { PreparedAssembly, Vec3 } from './model.ts';
+import { viewAt } from './views.ts';
 
 export interface AssemblyState {
   /** The prepared GLB to draw. */
@@ -25,30 +27,29 @@ export interface PartState {
   look: Look;
   /** How far it is from its place in the closed Assembly. */
   position: Vec3;
+  /** 0..1, how much of it is left to be seen: less while it stands in front of the Part in view. */
+  clear: number;
 }
 
+/** How far each Part is from its place at the context's time, in the Model's order. The context may be of an earlier time than the one drawn, or of Infinity, when all has come to rest. */
+const positionsAt = (context: DrawContext<unknown>): Vec3[] => (context.model as PreparedAssembly).parts.map(() => [0, 0, 0]);
+
 export function assemblyAt(context: DrawContext<unknown>): AssemblyState {
-  const { area, theme } = context;
+  const { theme } = context;
   const { file, parts } = context.model as PreparedAssembly;
+  const { camera, clear } = viewAt(context, positionsAt);
+  const positions = positionsAt(context);
   return {
     file,
     background: theme.background,
     accent: theme.accent,
-    camera: frame(union(parts.map((p) => p.box)), DEFAULT_VIEW, area.width / area.height),
+    camera,
     parts: Object.fromEntries(
-      parts.map(({ name }) => [
-        name,
-        {
-          look: lookOf(context, name),
-          position: [0, 0, 0],
-        },
-      ]),
+      parts.map(({ name }, i) => {
+        const look = lookOf(context, name);
+        // What xray lets one see through is not in the way.
+        return [name, { look, position: positions[i]!, clear: mixNumbers(clear[name]!, 1, look.xray) }];
+      }),
     ),
   };
-}
-
-/** The box around several boxes. */
-export function union(boxes: readonly Box3[]): Box3 {
-  const side = (pick: 'min' | 'max', i: 0 | 1 | 2) => Math[pick](...boxes.map((b) => b[pick][i]));
-  return { min: [side('min', 0), side('min', 1), side('min', 2)], max: [side('max', 0), side('max', 1), side('max', 2)] };
 }
