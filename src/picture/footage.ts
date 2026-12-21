@@ -14,7 +14,9 @@ export const openFootage: OpenPainter<FootageFrame> = async ({ file, fit }, open
     input.dispose();
     throw new Error(`Footage "${file}" cannot be decoded by Etoki's browser; convert it with: ffmpeg -i <file> -c:v libx264 -pix_fmt yuv420p <file>.mp4`);
   }
-  const sink = new CanvasSink(track);
+  // Decoded in software: a graphics card's decoder can refuse a file that plays elsewhere (Etoki's own
+  // videos, in a --gpu render on one card), and software gives every machine the same frames.
+  const sink = new CanvasSink(track, { decoderOptions: { hardwareAcceleration: 'prefer-software' } });
   const firstTime = await track.getFirstTimestamp();
 
   // Frames are asked for mostly in order, so they are read as a stream: decoding each one from
