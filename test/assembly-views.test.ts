@@ -1,0 +1,320 @@
+/** The camera without a browser (seam A): views, orbit, and what fades to give a clear line of sight. */
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import type { Box } from '../src/display/list.ts';
+import { layerRenderer, type PictureLayer } from '../src/frame/frame.ts';
+import { loadVoicedProject } from '../src/voice/project.ts';
+import { project as toArea } from '../plugins/3d/src/camera.ts';
+import { assemblyProject, type AssemblyProject } from './support/assembly.ts';
+import type { BoxNode, Vec3 } from './support/glb.ts';
+
+const work = mkdtempSync(join(tmpdir(), 'etoki-assembly-views-test-'));
+afterAll(() => rmSync(work, { recursive: true, force: true }));
+let made = 0;
+
+const load = (options: AssemblyProject) => loadVoicedProject(assemblyProject(join(work, String(made++)), options), { openEngine: async () => expect.fail('opened a voice engine') });
+const problems = (options: AssemblyProject) => load(options).then(() => [], (error: { problems?: string[] }) => error.problems ?? [String(error)]);
+
+interface Camera {
+  position: Vec3;
+  target: Vec3;
+  fov: number;
+}
+interface State {
+  camera: Camera;
+  parts: Record<string, { position: Vec3; clear: number }>;
+}
+type Corners = { min: Vec3; max: Vec3 };
+
+/** Red, green and blue block in a row along x, from -0.5 to 0.5, each 0.3 wide or a little less, 0.25 high and deep. */
+const VIEWS = 'views:\n  front: { from: [0, 0, 1] }\n  back: { from: [0, 0, -1] }\n  side: { from: [1, 0, 0] }\n  top: { from: [0, 1, 0] }\n';
+
+/** A Script of one Beat: what its picture shows at any time, and when each Cue fires. */
+async function told(say: string, { model = VIEWS, ...options }: AssemblyProject = {}) {
+  const { project } = await load({ model, ...options, beats: [`{ id: beat, say: ${JSON.stringify(say)}, hold: 12s }`] });
+  const layers = layerRenderer(project.scene);
+  const picture = (time: number) => layers(time).find((l): l is PictureLayer => l.kind === 'picture')! as { box: Box; data: State };
+  const { parts } = project.scene.models['device'] as { parts: ({ name: string } & { box: Corners })[] };
+  const state = (time: number) => picture(time).data;
+  /** Where a Part is at a time. */
+  const boxAt = (name: string, time: number): Corners => {
+    const { box } = parts.find((p) => p.name === name)!;
+    const { position } = state(time).parts[name]!;
+    return { min: add(box.min, position), max: add(box.max, position) };
+  };
+  return { cues: project.scene.timeline.chapters[0]!.beats[0]!.cues.map((cue) => cue.time), picture, state, camera: (time: number) => state(time).camera, names: parts.map((p) => p.name), boxAt };
+}
+
+const add = (a: Vec3, b: Vec3) => a.map((x, i) => x + b[i]!) as Vec3;
+const sub = (a: Vec3, b: Vec3) => a.map((x, i) => x - b[i]!) as Vec3;
+const length = (a: Vec3) => Math.hypot(...a);
+/** From what the camera looks at to the camera, length 1. */
+const direction = ({ position, target }: Camera) => sub(position, target).map((x, _, d) => x / Math.hypot(...d)) as Vec3;
+const near = (a: Vec3, b: Vec3, digits = 2) => a.forEach((x, i) => expect(x).toBeCloseTo(b[i]!, digits));
+const corners = ({ min, max }: Corners) => [min[0], max[0]].flatMap((x) => [min[1], max[1]].flatMap((y) => [min[2], max[2]].map((z): Vec3 => [x, y, z])));
+
+/** Where a point lands in a picture, -1..1 from left to right and bottom to top, worked out as any camera would. */
+function lands(point: Vec3, { position, target, fov }: Camera, aspect: number): [number, number] {
+  const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const scale = (a: Vec3, by: number) => a.map((x) => x * by) as Vec3;
+  const unit = (a: Vec3) => scale(a, 1 / length(a));
+  const forward = unit(sub(target, position));
+  const right = unit([-forward[2], 0, forward[0]]);
+  const up = unit(sub([0, 1, 0], scale(forward, forward[1])));
+  const ray = sub(point, position);
+  const half = Math.tan((fov * Math.PI) / 360) * dot(ray, forward);
+  return [dot(ray, right) / half / aspect, dot(ray, up) / half];
+}
+/** How much of the picture's width or height, whichever is more, a box takes up; over 1 it does not fit. */
+const share = (box: Corners, { box: area, data }: { box: Box; data: State }) =>
+  Math.max(...corners(box).flatMap((c) => lands(c, data.camera, area.width / area.height).map(Math.abs)));
+
+/** No step from one moment to the next is a jump. */
+function expectSmooth(camera: (time: number) => Camera, from: number, to: number) {
+  const step = 0.005;
+  let last = camera(from);
+  for (let time = from + step; time <= to; time += step) {
+    const now = camera(time);
+    expect(length(sub(now.position, last.position)), `the camera at ${time}`).toBeLessThan(0.12);
+    expect(length(sub(now.target, last.target)), `what it looks at, at ${time}`).toBeLessThan(0.03);
+    last = now;
+  }
+}
+
+describe('a view', () => {
+  it('moves the camera to where the Model says, from the Cue on, and stays there', async () => {
+    const { cues, camera } = await told('Now {device view side} look at it.');
+    const start = cues[0]!;
+    expect(camera(start)).toEqual(camera(0));
+    near(direction(camera(start + 1)), [1, 0, 0]);
+    expect(camera(start + 5)).toEqual(camera(start + 1));
+    expectSmooth(camera, start - 0.1, start + 1.1);
+  });
+
+  it('takes as long as its Cue says', async () => {
+    const { cues, camera } = await told('Now {device view side 3s} look at it.');
+    expect(direction(camera(cues[0]! + 1.5))[0]).toBeLessThan(0.99);
+    near(direction(camera(cues[0]! + 3)), [1, 0, 0]);
+  });
+
+  it('without a name goes back to where the camera began', async () => {
+    const { cues, camera } = await told('Now {device view side} look at it and then {device view} at all.');
+    near(camera(cues[1]! + 1).position, camera(0).position, 9);
+  });
+
+  it('can be from straight above, with the front at the bottom', async () => {
+    const { cues, picture, boxAt } = await told('Now {device view top} look at it.');
+    const { box, data } = picture(cues[0]! + 1);
+    near(direction(data.camera), [0, 1, 0]);
+    const [left, right] = ['left', 'right'].map((name) => lands(boxAt(name, 0).max, data.camera, box.width / box.height));
+    expect(left![0]).toBeLessThan(right![0]);
+    const [x, , z] = [0, 1, 2].map((i) => boxAt('middle', 0).max[i]!) as Vec3;
+    expect(lands([x, 0, z], data.camera, 1)[1]).toBeLessThan(lands([x, 0, -z], data.camera, 1)[1]);
+  });
+
+  it('goes on from wherever the camera is when another interrupts it', async () => {
+    const { cues, camera } = await told('Now {device view back 3s} look {left view} at {device orbit left} this.');
+    expect(cues[2]! - cues[0]!).toBeLessThan(3);
+    expectSmooth(camera, 0, cues[2]! + 3);
+  });
+});
+
+describe('a viewed Part', () => {
+  const areas: Record<string, string[]> = { 'the whole stage': [], 'a narrow area': ['area: { x: 0.7, y: 0, width: 0.2, height: 1 }'], 'a small, wide area': ['area: { x: 0, y: 0.8, width: 1, height: 0.2 }'] };
+  it.each(Object.entries(areas))('fills a good share of %s', async (_, stage) => {
+    const { cues, picture, boxAt } = await told('Now {left view} look at it.', { stage });
+    const time = cues[0]! + 1;
+    expect(share(boxAt('left', time), picture(time))).toBeGreaterThan(0.5);
+    expect(share(boxAt('left', time), picture(time))).toBeLessThan(0.75);
+  });
+
+  it('is seen from the side the camera was on, or was on its way to', async () => {
+    const { cues, camera } = await told('Now {device view side} look and {left view} here.');
+    near(direction(camera(cues[1]! + 1)), [1, 0, 0]);
+    const hurried = await told('Now {device view side 9s} {left view} here.');
+    near(direction(hurried.camera(hurried.cues[1]! + 1)), [1, 0, 0]);
+  });
+
+  it('can have a view of its own in the Model', async () => {
+    const { cues, picture, boxAt } = await told('Now {device view detail} look at it.', { model: `${VIEWS}  detail: { from: [0, 0.2, 1], look: right }\n` });
+    const time = cues[0]! + 1;
+    near(direction(picture(time).data.camera), [0, 0.196, 0.981]);
+    expect(share(boxAt('right', time), picture(time))).toBeGreaterThan(0.5);
+    expect(share(boxAt('right', time), picture(time))).toBeLessThan(0.75);
+  });
+});
+
+describe('orbit', () => {
+  it('goes a quarter of the way round to the right, or as far and to the side it is told', async () => {
+    for (const [words, expected] of [['', [1, 0, 0]], [' left', [-1, 0, 0]], [' half', [0, 0, -1]], [' left full', [0, 0, 1]]] as [string, Vec3][]) {
+      const { cues, camera } = await told(`Now {device view front 0s} {device orbit${words} 2s} look.`);
+      near(direction(camera(cues[1]! + 2)), expected);
+      expectSmooth(camera, cues[1]!, cues[1]! + 2);
+    }
+  });
+
+  it('turns at an easy speed unless told how long to take', async () => {
+    const { cues, camera } = await told('Now {device view front 0s} {device orbit full} look.');
+    near(direction(camera(cues[1]! + 4)), [0, 0, -1]);
+    expect(camera(cues[1]! + 7)).not.toEqual(camera(cues[1]! + 8));
+    expect(camera(cues[1]! + 9)).toEqual(camera(cues[1]! + 8));
+  });
+
+  it('keeps what it goes around in the picture all the way', async () => {
+    const plate: BoxNode[] = [{ name: 'plate', box: [[-10, -1, -10], [10, 1, 10]], colour: [1, 1, 1] }];
+    for (const stage of [[], ['area: { x: 0.7, y: 0, width: 0.2, height: 1 }']]) {
+      const { cues, picture, boxAt } = await told('Now {device view front 0s} {device orbit full} look.', { shapes: plate, stage });
+      for (let time = cues[1]!; time < cues[1]! + 8; time += 0.1) expect(share(boxAt('plate', time), picture(time)), `at ${time}`).toBeLessThan(1);
+    }
+  });
+
+  it('goes around the Part in view', async () => {
+    const { cues, camera, picture, boxAt } = await told('Now {left view 0s} {device orbit} look.');
+    expect(camera(cues[1]! + 2).target).toEqual(camera(cues[1]!).target);
+    expect(share(boxAt('left', 0), picture(cues[1]! + 2))).toBeGreaterThan(0.5);
+  });
+});
+
+describe('the way of the camera', () => {
+  it.each(['{device view back 2s}', '{device orbit 2s}', '{device orbit left 2s}', '{knob view 2s}'])('never leads through the product: %s', async (cue) => {
+    // Close to the button on the front, then to the other side of a deep product.
+    const shapes: BoxNode[] = [
+      { name: 'body', box: [[-10, -10, -10], [10, 10, 10]], colour: [1, 1, 1] },
+      { name: 'button', box: [[-1, -1, 10], [1, 1, 11]], colour: [1, 0, 0] },
+      { name: 'knob', box: [[10, -1, -9], [11, 1, -7]], colour: [0, 0, 1] },
+    ];
+    const model = 'views:\n  close: { from: [0, 0, 1], look: button }\n  back: { from: [0.1, 0, -1], look: knob }\n';
+    const { cues, camera, boxAt } = await told(`Now {device view close 0s} ${cue} look.`, { shapes, model });
+    const { min, max } = boxAt('body', 0);
+    for (let time = cues[1]!; time < cues[1]! + 2; time += 0.02) {
+      const { position } = camera(time);
+      expect(position.every((x, i) => x > min[i]! && x < max[i]!), `inside at ${time}`).toBe(false);
+    }
+  });
+});
+
+describe('the line of sight', () => {
+  /** From the front: a lid, a board behind it, and a base behind that; a foot is out of the way below. */
+  const shapes: BoxNode[] = [
+    { name: 'lid', box: [[-10, -5, 4], [10, 5, 6]], colour: [1, 0, 0] },
+    { name: 'board', box: [[-5, -3, -1], [5, 3, 1]], colour: [0, 1, 0] },
+    { name: 'base', box: [[-10, -5, -6], [10, 5, -4]], colour: [0, 0, 1] },
+    { name: 'foot', box: [[-10, -9, -6], [10, -8, 6]], colour: [1, 1, 1] },
+  ];
+  const clear = (state: State) => Object.fromEntries(Object.entries(state.parts).map(([name, part]) => [name, part.clear]));
+
+  it('to a viewed Part is cleared of what is in front of it, and closes afterwards', async () => {
+    const { cues, state } = await told('Now {device view front} and {board view} look at it for a good while and then {device view front} again.', { shapes });
+    expect(clear(state(cues[1]!))).toEqual({ lid: 1, board: 1, base: 1, foot: 1 });
+    const { lid, ...others } = clear(state(cues[1]! + 0.5));
+    expect(lid).toBeGreaterThan(0.3);
+    expect(lid).toBeLessThan(0.8);
+    expect(others).toEqual({ board: 1, base: 1, foot: 1 });
+    expect(clear(state(cues[1]! + 1)).lid).toBeLessThan(0.2);
+    expect(clear(state(cues[2]! + 1))).toEqual({ lid: 1, board: 1, base: 1, foot: 1 });
+  });
+
+  it('is another from another side', async () => {
+    const { cues, state } = await told('Now {device view back} and {board view} look at it for a good while and then {device orbit half} there.', { shapes });
+    expect(clear(state(cues[1]! + 1))).toMatchObject({ lid: 1, board: 1, foot: 1 });
+    expect(clear(state(cues[1]! + 1)).base).toBeLessThan(0.2);
+    expect(clear(state(cues[2]! + 4))).toMatchObject({ base: 1, board: 1, foot: 1 });
+    expect(clear(state(cues[2]! + 4)).lid).toBeLessThan(0.2);
+  });
+
+  it('goes through a Part that is around the viewed one, but a Part does not fade for what is in it', async () => {
+    const nested: BoxNode[] = [{ name: 'case', box: [[-10, -5, -5], [10, 5, 5]], colour: [1, 1, 1] }, { name: 'motor', box: [[2, -2, -2], [6, 2, 2]], colour: [1, 0, 0] }];
+    const { cues, state } = await told('Now {motor view} look at it for a good while and then {case view} there.', { shapes: nested });
+    expect(clear(state(cues[0]! + 1)).case).toBeLessThan(0.2);
+    expect(clear(state(cues[1]! + 1))).toEqual({ case: 1, motor: 1 });
+  });
+
+  it('leaves alone a Part that xray lets one see through already', async () => {
+    const { cues, state } = await told('Now {lid xray} {device view front} and {board view} look at it.', { shapes });
+    expect(clear(state(cues[2]! + 1)).lid).toBe(1);
+  });
+});
+
+describe('an Assembly that comes apart', () => {
+  it('stays in the picture all the way, as large as fits', async () => {
+    for (const stage of [[], ['area: { x: 0.7, y: 0, width: 0.2, height: 1 }']]) {
+      const { cues, picture, names, boxAt, camera } = await told('Now {device explode} look at it for a good while and {device assemble} there.', { stage });
+      const fills = (time: number) => Math.max(...names.map((name) => share(boxAt(name, time), picture(time))));
+      for (let time = 0; time < cues[1]! + 3; time += 0.05) {
+        expect(fills(time)).toBeGreaterThan(0.8);
+        expect(fills(time)).toBeLessThan(0.95);
+      }
+      expect(length(sub(camera(cues[1]!).position, camera(cues[1]!).target))).toBeGreaterThan(1.1 * length(sub(camera(0).position, camera(0).target)));
+      expect(camera(cues[1]! + 3)).toEqual(camera(0));
+    }
+  });
+
+  it('has its Parts viewed where they are at that time', async () => {
+    const { cues, state, camera, boxAt } = await told('Now {left view} look at it for a while and {device explode} there.');
+    expect(state(cues[1]! + 3).parts['left']!.position[0]).toBeLessThan(-0.05);
+    for (const time of [cues[0]! + 1, cues[1]!, cues[1]! + 0.3, cues[1]! + 0.6, cues[1]! + 3]) {
+      const { min, max } = boxAt('left', time);
+      near(camera(time).target, min.map((low, i) => (low + max[i]!) / 2) as Vec3, 9);
+    }
+    const both = await told('Now {device explode} {left view} look at it and {device assemble} {device orbit left} there.');
+    expectSmooth(both.camera, 0, both.cues[3]! + 3);
+  });
+
+  it('has a clear line of sight to a Part once nothing stands in front of it any more', async () => {
+    const shapes: BoxNode[] = [
+      { name: 'lid', box: [[-10, 9, -5], [10, 11, 5]], colour: [1, 0, 0] },
+      { name: 'board', box: [[-10, -11, -5], [10, 8, 5]], colour: [0, 1, 0] },
+      { name: 'screw', box: [[-1, 10, -1], [1, 11, 1]], colour: [0, 0, 1] },
+    ];
+    const { cues, state } = await told('Now {screw view} look at it for a good while and {device explode} there.', { shapes, model: '' });
+    expect(state(cues[1]!).parts['lid']!.clear).toBeLessThan(0.2);
+    expect(state(cues[1]! + 0.01).parts['lid']!.clear).toBeLessThan(0.2);
+    expect(state(cues[1]! + 3).parts['lid']!.clear).toBe(1);
+  });
+});
+
+describe('a point of the Assembly', () => {
+  it('can be found in the picture without drawing it', async () => {
+    const { picture, boxAt } = await told('Look.', { stage: ['area: { x: 0.5, y: 0.25, width: 0.5, height: 0.5 }'] });
+    const { box, data } = picture(0);
+    for (const corner of corners(boxAt('left', 0))) {
+      const [x, y] = lands(corner, data.camera, box.width / box.height);
+      const found = toArea(data.camera, box, corner)!;
+      expect(found.x).toBeCloseTo(box.x + ((x + 1) / 2) * box.width, 6);
+      expect(found.y).toBeCloseTo(box.y + ((1 - y) / 2) * box.height, 6);
+    }
+    const { position, target } = data.camera;
+    expect(toArea(data.camera, box, target)!.depth).toBeCloseTo(length(sub(target, position)), 6);
+    expect(toArea(data.camera, box, add(position, sub(position, target)))).toBeUndefined();
+  });
+});
+
+describe('problems with views', () => {
+  const cue = (cue: string, model = VIEWS) => problems({ model, beats: [`{ id: beat, say: ${JSON.stringify(`${cue} Look.`)} }`] });
+
+  it('are named, with the closest view', async () => {
+    expect(await cue('{device view frnt}')).toEqual(['scripts/device.yaml: beat "beat": Cue {device view}: unknown view "frnt"; did you mean "front"?']);
+    expect(await cue('{device view underneath}')).toEqual([expect.stringMatching(/unknown view "underneath" \(views: front, back, side, top\)$/)]);
+    expect(await cue('{device view front}', '')).toEqual([expect.stringMatching(/unknown view "front"; the Model has no "views" yet/)]);
+    expect(await cue('{device view left}')).toEqual([expect.stringMatching(/"left" is a Part, not a view; write \{left view\}/)]);
+    expect(await cue('{device view front slowly}')).toEqual([expect.stringMatching(/"slowly" is one word too many/)]);
+  });
+
+  it('include words that a Part\'s view and orbit do not take', async () => {
+    expect(await cue('{left view front}')).toEqual([expect.stringMatching(/"front" is one word too many/)]);
+    expect(await cue('{device orbit 90}')).toEqual([expect.stringMatching(/"90" is not something orbit takes; .*left or right.*quarter, half or full/)]);
+    expect(await cue('{device orbit half full}')).toEqual([expect.stringMatching(/"full" is not something orbit takes/)]);
+    expect(await cue('{device orbit half left 3s}')).toEqual([]);
+  });
+
+  it('are found in the Model: a Part that is not there, and no direction', async () => {
+    expect(await problems({ model: 'views:\n  a: { from: [0, 0, 1], look: lefd }\n  b: { from: [0, 0, 1], look: engine }\n' })).toEqual([
+      'models/device.yaml: views.a.look: no Part "lefd"; did you mean "left"?',
+      'models/device.yaml: views.b.look: no Part "engine" (Parts: left, middle, right)',
+    ]);
+    expect(await problems({ model: 'views: { a: { from: [0, 0, 0] } }\n' })).toEqual([expect.stringMatching(/^models\/device\.yaml: views\.a\.from: .*direction/)]);
+    expect(await problems({ model: 'views: { Front: { from: [0, 0, 1] } }\n' })).toEqual([expect.stringMatching(/^models\/device\.yaml: views\.Front: /)]);
+  });
+});

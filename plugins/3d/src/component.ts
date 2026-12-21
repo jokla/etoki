@@ -1,8 +1,10 @@
 import { ACTION_PRESETS, defineComponent, z, type ElementDecl } from 'etoki';
+import { checkExplode, cueLengthOf, EXPLODE_ACTIONS } from './explode.ts';
 import { LIGHT_ACTIONS, LIGHT_CHECKS } from './light.ts';
 import { LOOK_ACTIONS, LOOK_CHECKS } from './look.ts';
 import type { PreparedAssembly } from './model.ts';
 import { assemblyAt } from './state.ts';
+import { checkView, PART_VIEW_ACTIONS, VIEW_ACTIONS, viewLength } from './views.ts';
 
 type AssemblyParams = Record<string, never>;
 
@@ -10,18 +12,24 @@ type AssemblyParams = Record<string, never>;
 export const ACTIONS = [
   ...LIGHT_ACTIONS,
   ...LOOK_ACTIONS,
+  ...EXPLODE_ACTIONS,
+  ...VIEW_ACTIONS,
 ];
 
 /** The actions the whole Assembly supports. */
 const ASSEMBLY_ACTIONS = [
   ...ACTION_PRESETS.instance,
   ...LIGHT_ACTIONS,
+  ...EXPLODE_ACTIONS,
+  ...VIEW_ACTIONS,
 ];
 
 /** The actions each Part supports. */
 const PART_ACTIONS = [
   ...['appear', 'hide', 'highlight', 'dim'],
   ...LOOK_ACTIONS,
+  ...EXPLODE_ACTIONS,
+  ...PART_VIEW_ACTIONS,
 ];
 
 /** What is wrong with the words of a Cue on a Part, by its action. */
@@ -44,7 +52,14 @@ export const assembly = defineComponent<AssemblyParams>({
     if (parts === undefined) throw new Error('it shows an Assembly, so give it a "model" whose file has "type: 3d/assembly"');
     return parts.map(({ name }) => ({ id: name, actions: PART_ACTIONS }));
   },
-  checkCue: ({ element, action, args }) => (element === undefined ? ASSEMBLY_CHECKS[action]?.(args) : PART_CHECKS[action]?.(element, args)),
+  checkCue(cue) {
+    const { element, action, args } = cue;
+    const model = cue.model as PreparedAssembly;
+    if (EXPLODE_ACTIONS.includes(action)) return checkExplode(model, element, action, args);
+    if (VIEW_ACTIONS.includes(action)) return checkView(cue, model);
+    return element === undefined ? ASSEMBLY_CHECKS[action]?.(args) : PART_CHECKS[action]?.(element, args);
+  },
+  cueLength: (cue) => (VIEW_ACTIONS.includes(cue.action) ? viewLength(cue) : cueLengthOf(cue.model as PreparedAssembly, cue.element, cue.action, cue.args)),
   picture: (context) => ({ box: context.area, data: assemblyAt(context) }),
   slow({ id, model }) {
     const lenses = (model as PreparedAssembly).parts.filter((part) => part.refracts).map((part) => part.name);

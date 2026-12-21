@@ -79,10 +79,11 @@ export interface Component<P = unknown> {
   elements?(input: { params: P; model: unknown }): ElementDecl[];
   /**
    * Checks the arguments of a Cue aimed at the instance (`element` undefined) or one of its
-   * elements, once its action is known to be supported. Returns what is wrong, written for
+   * elements, once its action is known to be supported. `model` is the Model the instance draws,
+   * for arguments that name something in it, such as a view. Returns what is wrong, written for
    * the author, or undefined if the Cue is fine.
    */
-  checkCue?(cue: { element: string | undefined; action: string; args: readonly string[]; params: P }): string | undefined;
+  checkCue?(cue: { element: string | undefined; action: string; args: readonly string[]; params: P; model: unknown }): string | undefined;
   /**
    * Seconds of animation a Cue aimed at the instance (`element` undefined) or one of its elements
    * starts, for an action whose length is not a plain transition (e.g. a timeline's `play`).

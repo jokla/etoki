@@ -1,6 +1,6 @@
 /** Which lighting setup an Assembly is seen in, and the `light` action that changes it. What each looks like is in src/draw/lighting.ts. */
 import { closest, type DrawContext } from 'etoki';
-import { changeTo, mixNumbers, valueAt } from './change.ts';
+import { changeTo, isDuration, mixNumbers, valueAt } from './change.ts';
 
 export const LIGHTS = ['studio', 'soft', 'dark'] as const;
 export type LightName = (typeof LIGHTS)[number];
@@ -18,8 +18,6 @@ export function lightOf({ cues, time }: DrawContext<unknown>): Light {
 
 /** The actions on the whole Assembly that are carried out here. */
 export const LIGHT_ACTIONS = ['light'];
-
-const isDuration = (arg: string) => /^\d+(\.\d+)?(ms|s)$/.test(arg);
 
 /** What is wrong with the words of a Cue on the whole Assembly, by its action. */
 export const LIGHT_CHECKS: Record<string, (args: readonly string[]) => string | undefined> = {

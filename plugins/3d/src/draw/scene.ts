@@ -47,7 +47,8 @@ export async function buildScene(renderer: WebGLRenderer, glb: ArrayBuffer): Pro
       // What is clear throws a faint shadow on the floor, and none on other Parts.
       const onParts = takes === 1 ? throwShadow(piece) : undefined;
       shadows.push(({ parts }) => {
-        const { opacity, xray } = parts[name]!.look;
+        const { look, clear } = parts[name]!;
+        const [opacity, xray] = [look.opacity * clear, look.xray];
         caster.shade = takes * opacity * (1 - 0.7 * xray);
         onParts?.(opacity * (1 - xray));
       });
@@ -84,7 +85,10 @@ export async function buildScene(renderer: WebGLRenderer, glb: ArrayBuffer): Pro
       const depth = new Map([...boxes].map(([name, box]) => [name, nearest(box, forward) + forward.dot(parts.get(name)!.position)]));
       [...parts.keys()]
         .sort((a, b) => depth.get(b)! - depth.get(a)!)
-        .forEach((name, order) => looks.get(name)!.show(state.parts[name]!.look, state.accent, order));
+        .forEach((name, order) => {
+          const { look, clear } = state.parts[name]!;
+          looks.get(name)!.show({ ...look, opacity: look.opacity * clear }, state.accent, order);
+        });
 
       const around = new Box3();
       for (const [name, box] of boxes) around.union(box.clone().translate(parts.get(name)!.position));
