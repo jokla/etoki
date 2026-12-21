@@ -39,7 +39,7 @@ export const StageInstanceSchema = z
     model: Id.optional(),
     /** Parameters passed to the Component. */
     params: z.record(z.string(), z.unknown()).default({}),
-    /** Where on the stage the instance lays out, as fractions of the stage; the whole stage by default. */
+    /** Where on the stage the instance lays out, as fractions of the stage; the whole stage by default, none with `on`. */
     area: AreaSchema.optional(),
     /** Draw the instance's picture on an element of another instance that offers a surface, such as a Part, instead of in an area: "device.monitor". */
     on: z
@@ -53,7 +53,9 @@ export const StageInstanceSchema = z
   })
   .strict()
   .refine((i) => i.on === undefined || i.area === undefined, { path: ['area'], message: 'an instance drawn "on" another one has no area of its own; leave out one of them' })
-  .refine((i) => i.turn === undefined || i.on !== undefined, { path: ['turn'], message: 'only turns a picture drawn "on" another instance; to turn one in an area, turn the video itself' });
+  .refine((i) => i.turn === undefined || i.on !== undefined, { path: ['turn'], message: 'only turns a picture drawn "on" another instance; to turn one in an area, turn the video itself' })
+  // The whole stage, unless the instance is drawn on another one.
+  .transform((i) => (i.on === undefined && i.area === undefined ? { ...i, area: { x: 0, y: 0, width: 1, height: 1 } } : i));
 
 export const BeatSchema = z
   .object({
