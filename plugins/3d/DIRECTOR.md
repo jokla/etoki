@@ -6,7 +6,7 @@ Shows a physical product, an **Assembly**, in 3D.
 
 ```yaml
 type: 3d/assembly
-file: ../assets/device.glb      # or .step/.stp; relative to the Model file, any units
+file: ../assets/device.glb      # or .step/.stp, or .ts (Parts as code); relative to the Model file, any units
 parts:
   drive:                        # the Part's id, which Cues name: {drive highlight}
     from: ["Motor", "Gear*"]    # names in the file
@@ -33,6 +33,25 @@ views:                          # places for the camera: {device view front}
 - **`up`**: the axis that points up in the file, `y` or `z`. CAD usually has `z` up, so that is the default for STEP; for GLB it is `y`. If the product lies on its back, set the other one.
 - A product placed several times has a name per place where the CAD tool gave one (`nut_1`, `nut_2`), and else its product's name (`nut`). Name one by its path: `Frame/nut_1`.
 - Parts that are the same thing in another place, such as four wheels, are stored once, from GLB files too. Within one Part, repeated shapes are stored each time. So if a heavy piece comes several times, make each its own Part to save space, unless they should move together.
+
+### Parts written as code
+
+`file: ../assets/device.ts` builds the Parts in TypeScript with replicad instead of reading a CAD file. It is for simple products and for ideas that have no CAD, and it comes out as a STEP file in memory, so everything above (`detail`, `up`, nesting, colours, repeats) applies. **The file is code that runs on the author's machine, with the author's rights, every time it is prepared. Write it yourself or read it first; never prepare a file you do not trust.** It needs `replicad` and `replicad-opencascadejs`, and `occt-wasm`, large optional installs used only while preparing (the error gives the command). None of them, nor the code, reaches any output.
+
+```ts
+import { makeBox } from 'replicad';
+import { defineParts } from 'etoki-3d';
+
+export default defineParts(() => [
+  { name: 'base', colour: '#c0392b', shape: makeBox([0, 0, 0], [20, 10, 10]) },
+  { name: 'tower/post', colour: '#2e86c1', shape: makeBox([20, 0, 0], [30, 10, 40]) },
+]);
+```
+
+- The file imports `replicad` (already started: do not start its kernel), `etoki-3d` (only `defineParts` and the type `CodePart`; `plugins/3d/code.d.ts` has the types), Node's own modules, and its own files and packages. Add `code.d.ts` to the `include` of your tsconfig.json for types.
+- The default export returns, or returns a promise of, a list of Parts `{ name, shape, colour? }`. Millimetres, z up (`up: y` if you built it standing the other way). A "/" in a name nests it, as in a STEP file: `board/chip-1`, claimed by `from: ["board/chip-1"]` or by `board`.
+- Every file the code imports is watched: editing any of them prepares again, and editing the Script does not.
+- A mistake names your own file, line and column, for a syntax error and for an error thrown while running, in the file that has it.
 
 ### How it comes apart
 

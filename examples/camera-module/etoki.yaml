@@ -1,0 +1,7 @@
+# Parts written as code: a small camera module built with replicad, in assets/camera.ts.
+# It is made up, and so are all its names.
+etoki: 1
+plugins:
+  - ../../plugins/3d
+voice:
+  name: af_heart

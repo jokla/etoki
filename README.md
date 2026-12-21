@@ -247,6 +247,8 @@ type: 3d/assembly
 file: ../assets/device.glb
 ```
 
+A product with no CAD file can be written as code: `file: ../assets/device.ts` is a TypeScript file that builds the Parts with replicad (`npm install replicad@1 replicad-opencascadejs@1 occt-wasm@5` where the Plugin is installed). **Such a file is code that runs on your machine whenever it is prepared, with your rights: read what you did not write before you prepare it.** `examples/camera-module` is a complete project. A mistake in the file names its file and line.
+
 A Script shows it, with `device: ../models/device.yaml` under its `models`:
 
 ```yaml
