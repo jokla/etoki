@@ -1,5 +1,5 @@
 /** Writing the prepared GLB: a node per Part, a primitive per piece, compressed with meshopt. */
-import { Logger, WebIO, type Document, type TypedArray } from '@gltf-transform/core';
+import { Logger, WebIO, type Document, type Material, type TypedArray } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { meshopt, prune } from '@gltf-transform/functions';
 import { MeshoptEncoder } from 'meshoptimizer';
@@ -7,13 +7,13 @@ import type { Piece } from './merge.ts';
 
 const TYPES = { 1: 'SCALAR', 2: 'VEC2', 3: 'VEC3', 4: 'VEC4' } as const;
 
-/** Write the Parts, with their materials from `document`, which gives up everything else it holds. */
-export async function writeGlb(document: Document, parts: readonly { name: string; pieces: readonly Piece[] }[]): Promise<Uint8Array> {
+/** Write the Parts, with their materials from `document`, which gives up everything else it holds. `given` are the materials that keep their names. */
+export async function writeGlb(document: Document, parts: readonly { name: string; pieces: readonly Piece[] }[], given: ReadonlySet<Material>): Promise<Uint8Array> {
   const root = document.getRoot();
   for (const old of [...root.listScenes(), ...root.listNodes(), ...root.listMeshes(), ...root.listAnimations(), ...root.listSkins(), ...root.listCameras(), ...root.listAccessors(), ...root.listBuffers()]) old.dispose();
   // Nothing of the file's own making stays but what is drawn: no notes, no exporter, no names but the Parts' ids.
   root.setExtras({});
-  for (const look of [...root.listMaterials(), ...root.listTextures()]) look.setName('').setExtras({});
+  for (const look of [...root.listMaterials(), ...root.listTextures()]) look.setName(given.has(look as Material) ? look.getName() : '').setExtras({});
   for (const texture of root.listTextures()) texture.setURI('');
   // These hold names and notes of their own; what is drawn does not need them.
   for (const extension of root.listExtensionsUsed()) if (/_variants$|_xmp|_lights_|_visibility$/.test(extension.extensionName)) extension.dispose();

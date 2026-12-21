@@ -5,6 +5,7 @@
  */
 import type { DrawContext } from 'etoki';
 import { DEFAULT_VIEW, frame, type Camera } from './camera.ts';
+import { lightOf, type Light } from './light.ts';
 import { lookOf, type Look } from './look.ts';
 import type { Box3, PreparedAssembly, Vec3 } from './model.ts';
 
@@ -16,6 +17,7 @@ export interface AssemblyState {
   /** The colour highlighted Parts shine in: the theme's accent. */
   accent: string;
   camera: Camera;
+  light: Light;
   /** By the Parts' ids. */
   parts: Record<string, PartState>;
 }
@@ -35,6 +37,7 @@ export function assemblyAt(context: DrawContext<unknown>): AssemblyState {
     background: theme.background,
     accent: theme.accent,
     camera: frame(union(parts.map((p) => p.box)), DEFAULT_VIEW, area.width / area.height),
+    light: lightOf(context),
     parts: Object.fromEntries(
       parts.map(({ name }) => [
         name,

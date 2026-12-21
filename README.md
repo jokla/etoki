@@ -262,7 +262,7 @@ parts:
   packaging: { from: ["Crate*"], keep: none }              # left out of every output
 ```
 
-Cues then address a Part like any element: `{drive appear}`, `{drive highlight}`, `{drive dim}`, `{drive colour red}`, `{drive xray}`. The Plugin's [Director notes](plugins/3d/DIRECTOR.md) explain them.
+Cues then address a Part like any element: `{drive appear}`, `{drive highlight}`, `{drive dim}`, `{drive colour red}`, `{drive xray}`. `material: brushed-aluminium` in the Model says what a Part is made of, and `{device light dark}` changes the light. The Plugin's [Director notes](plugins/3d/DIRECTOR.md) explain them.
 
 Etoki prepares the file once: it merges each Part's shapes by material and compresses them. Drawing is in software, so the same Script always gives the same video.
 

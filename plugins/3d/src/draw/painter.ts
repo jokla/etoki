@@ -2,14 +2,14 @@
 import type { Box, OpenFile, Painter } from 'etoki';
 import { WebGLRenderer } from 'three';
 import type { AssemblyState } from '../state.ts';
-import { toneMap } from './lighting.ts';
+import { prepareRenderer } from './lighting.ts';
 import { buildScene } from './scene.ts';
 
 export async function openAssembly(first: AssemblyState, openFile: OpenFile): Promise<Painter<AssemblyState>> {
   const glb = await (await openFile(first.file)).arrayBuffer();
   const canvas = document.createElement('canvas');
   const renderer = new WebGLRenderer({ canvas, antialias: true });
-  toneMap(renderer);
+  prepareRenderer(renderer);
   const { scene, camera, show } = await buildScene(renderer, glb);
   let state = first;
 
