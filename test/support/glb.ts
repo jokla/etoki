@@ -16,6 +16,8 @@ export interface BoxNode {
   opacity?: number;
   /** One primitive per face, each with its own copy of the material, as CAD exporters write them. */
   faces?: boolean;
+  /** A ball (16 × 8 facets) that fills the box, in place of the box: a shape with no flat face. */
+  ball?: boolean;
   /** false leaves the normals out, which means flat shading. */
   normals?: boolean;
   translation?: Vec3;
@@ -61,8 +63,28 @@ export function boxGlb(roots: readonly BoxNode[]): Buffer {
     const range = type === 'VEC3' ? { min: columns.map((c) => Math.fround(Math.min(...c))), max: columns.map((c) => Math.fround(Math.max(...c))) } : {};
     return json.accessors.push({ bufferView: json.bufferViews.length - 1, componentType: type === 'SCALAR' ? 5125 : 5126, count: type === 'SCALAR' ? values.length : values.length / 3, type, ...range }) - 1;
   };
-  const mesh = ({ box, colour, material: materialName, opacity = 1, faces, normals = true }: BoxNode) => {
+  const mesh = ({ box, colour, material: materialName, opacity = 1, faces, ball, normals = true }: BoxNode) => {
     const [min, max] = box!;
+    if (ball === true) {
+      const material = json.materials.push({ pbrMetallicRoughness: { baseColorFactor: [...colour!, 1], metallicFactor: 0, roughnessFactor: 0.8 } }) - 1;
+      const [around, along] = [16, 8];
+      const unit: number[] = [];
+      for (let j = 0; j <= along; j++) {
+        for (let i = 0; i <= around; i++) {
+          const [a, b] = [(2 * Math.PI * i) / around, (Math.PI * j) / along];
+          unit.push(Math.sin(b) * Math.cos(a), Math.cos(b), -Math.sin(b) * Math.sin(a));
+        }
+      }
+      const position = unit.map((x, k) => (min[k % 3]! + max[k % 3]!) / 2 + (x * (max[k % 3]! - min[k % 3]!)) / 2);
+      const indices: number[] = [];
+      for (let j = 0; j < along; j++) {
+        for (let i = 0; i < around; i++) {
+          const [p, q] = [j * (around + 1) + i, (j + 1) * (around + 1) + i];
+          indices.push(p, q, p + 1, p + 1, q, q + 1);
+        }
+      }
+      return json.meshes.push({ primitives: [{ attributes: { POSITION: accessor(position, 'VEC3'), ...(normals ? { NORMAL: accessor(unit, 'VEC3') } : {}) }, indices: accessor(indices, 'SCALAR'), material }] }) - 1;
+    }
     const primitives = (faces === true ? FACES.map((face) => [face]) : [FACES]).map((group) => {
       const material = json.materials.push({ ...(materialName !== undefined ? { name: materialName } : {}), pbrMetallicRoughness: { baseColorFactor: [...colour!, opacity], metallicFactor: 0, roughnessFactor: 0.8 }, ...(opacity < 1 ? { alphaMode: 'BLEND' } : {}) }) - 1;
       const position = group.flatMap((f) => f.corners.flatMap((c) => c.map((x, i) => (x === 1 ? max[i]! : min[i]!))));

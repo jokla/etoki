@@ -35,6 +35,8 @@ export interface DrawContext<P> {
   theme: Theme;
   /** The files the stage shows, by name as the Script writes them. */
   media: Media;
+  /** The instance's elements that another instance's picture is drawn on (`on`), in stage order. */
+  surfaces: readonly string[];
 }
 
 export type Media = Readonly<Record<string, MediaInfo>>;
@@ -114,6 +116,12 @@ export interface Component<P = unknown> {
    * it while it shows another picture, one turned by hand or a still.
    */
   picture?(context: DrawContext<P>): Picture;
+  /**
+   * Whether an element offers a surface that another instance's picture can be drawn on, written
+   * `on: <instance>.<element>` in the stage: undefined if it does, else why not, for the author.
+   * Without it, no element does. The Component's painter gets the pictures to draw (`Painter.ready`).
+   */
+  surface?(input: { element: string; params: P; model: unknown }): string | undefined;
   /**
    * Whether some devices cannot draw the picture, as when it needs WebGL. A Presentation then
    * carries a still of it for each Beat, taken from the settled frame, and shows that instead.

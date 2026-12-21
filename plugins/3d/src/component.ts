@@ -1,4 +1,4 @@
-import { ACTION_PRESETS, defineComponent, z, type ElementDecl } from 'etoki';
+import { ACTION_PRESETS, closest, defineComponent, z, type ElementDecl } from 'etoki';
 import { checkExplode, cueLengthOf, EXPLODE_ACTIONS } from './explode.ts';
 import { checkLabel, LABEL_ACTIONS, labelsOf } from './labels.ts';
 import { LIGHT_ACTIONS, LIGHT_CHECKS } from './light.ts';
@@ -69,6 +69,19 @@ export const assembly = defineComponent<AssemblyParams>({
   },
   check: ({ model, beats, at }) => checkShells(model as PreparedAssembly, beats, at),
   cueLength: (cue) => (VIEW_ACTIONS.includes(cue.action) ? viewLength(cue) : cueLengthOf(cue.model as PreparedAssembly, cue.element, cue.action, cue.args)),
+  surface({ element, model }) {
+    const parts = (model as PreparedAssembly).parts;
+    const part = parts.find((p) => p.name === element);
+    if (part === undefined) {
+      const near = closest(element, parts.map((p) => p.name));
+      return `there is no Part "${element}"${near !== undefined ? `; did you mean "${near}"?` : ` (Parts: ${parts.map((p) => p.name).join(', ')})`}`;
+    }
+    if (part.face === null) {
+      const flat = parts.filter((p) => p.face !== null).map((p) => p.name);
+      return `the Part "${element}" has no flat face to draw on (its largest is less than a sixteenth of its surface); name a Part with one, such as a screen${flat.length > 0 ? ` (Parts with one: ${flat.join(', ')})` : ''}`;
+    }
+    return undefined;
+  },
   picture: (context) => ({ box: context.area, data: assemblyAt(context) }),
   still: true,
   slow({ id, model }) {

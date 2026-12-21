@@ -16,7 +16,7 @@ export { bounds, mixColour, pointAlong, textWidth, wrapText, type Box, type Disp
 export { ACTION_PRESETS, CORE_ACTIONS, DEFAULT_TRANSITION, ease, seenOpacity, transitionLength, type CoreAction, type ElementState, type ResolvedCue } from '../stage/state.ts';
 export { closest } from '../project/closest.ts';
 export type { Theme } from '../project/settings.ts';
-export type { ByHand, OpenFile, OpenPainter, Painter, PictureCanvas } from '../picture/painter.ts';
+export type { ByHand, OpenFile, OpenPainter, Painter, PictureCanvas, SurfacePicture } from '../picture/painter.ts';
 export type { ModelType, PluginDefinition } from './plugin.ts';
 export type { PrepareContext, PrepareFunction, PrepareResult } from './prepare.ts';
 

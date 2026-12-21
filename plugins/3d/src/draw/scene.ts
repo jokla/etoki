@@ -2,11 +2,13 @@
 import { Box3, Color, Group, Mesh, PerspectiveCamera, Scene, Vector3, type WebGLRenderer } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import type { Face } from '../model.ts';
 import type { AssemblyState } from '../state.ts';
 import { floor, type Caster } from './floor.ts';
 import { light } from './lighting.ts';
 import { dress, type Dressed } from './look.ts';
 import { setMaterial, shadeOf } from './materials.ts';
+import { screen, type Screen } from './screens.ts';
 import { throwShadow } from './shadow.ts';
 
 export interface AssemblyScene {
@@ -16,16 +18,20 @@ export interface AssemblyScene {
   parts: ReadonlyMap<string, Group>;
   /** The box around each Part while the Assembly is closed. */
   boxes: ReadonlyMap<string, Box3>;
+  /** The faces that pictures are drawn on, by Part. */
+  screens: ReadonlyMap<string, Screen>;
   /** Make the scene show a state, whichever it showed before. */
   show(state: AssemblyState): void;
 }
 
-export async function buildScene(renderer: WebGLRenderer, glb: ArrayBuffer): Promise<AssemblyScene> {
+/** `faces` are those of Parts that pictures are drawn on (`AssemblyState.screens`). */
+export async function buildScene(renderer: WebGLRenderer, glb: ArrayBuffer, faces: Readonly<Record<string, Face>> = {}): Promise<AssemblyScene> {
   const file = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(glb, '');
   const scene = new Scene();
   const parts = new Map<string, Group>();
   const looks = new Map<string, Dressed>();
   const boxes = new Map<string, Box3>();
+  const screens = new Map<string, Screen>();
   const casters: Caster[] = [];
   /** Set how strong the shadow of each piece is, given its Part's look. */
   const shadows: ((state: AssemblyState) => void)[] = [];
@@ -56,6 +62,14 @@ export async function buildScene(renderer: WebGLRenderer, glb: ArrayBuffer): Pro
         onParts?.(opacity * (1 - xray));
       });
     }
+    const face = faces[name];
+    if (face !== undefined) {
+      // A piece of the Part, so that it fades and xrays with it; it throws no shadow, as the face under it does.
+      const shown = screen(face);
+      part.add(shown.mesh);
+      pieces.push(shown.mesh);
+      screens.set(name, shown);
+    }
     parts.set(name, part);
     looks.set(name, dress(part, pieces));
     boxes.set(name, box);
@@ -73,6 +87,7 @@ export async function buildScene(renderer: WebGLRenderer, glb: ArrayBuffer): Pro
     camera,
     parts,
     boxes,
+    screens,
     show(state) {
       background.set(state.background);
       const { position, target, fov } = state.camera;

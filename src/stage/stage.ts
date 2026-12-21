@@ -2,6 +2,7 @@ import type { Component, ComponentRegistry, ElementDecl } from '../components/co
 import type { Scene } from '../frame/scene.ts';
 import type { Box } from '../display/list.ts';
 import type { Area } from '../script/schema.ts';
+import { closest } from '../project/closest.ts';
 import { foldCamera, foldState, transitionLength, type ElementState, type ResolvedCue } from './state.ts';
 
 /** A stage instance bound to its Component, validated params and Model. */
@@ -15,6 +16,15 @@ export interface ResolvedInstance {
   area: Area;
   /** Addressable elements inside the instance (bare ids). */
   elements: ElementDecl[];
+  /** The element of another instance its picture is drawn on, instead of in its area, turned clockwise by `turn` degrees. */
+  on?: Surface;
+}
+
+/** Where an instance's picture is drawn on another instance (`on` in the stage). */
+export interface Surface {
+  instance: string;
+  element: string;
+  turn: 0 | 90 | 180 | 270;
 }
 
 /**
@@ -85,6 +95,7 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry, unloaded
     }
     instances.push({ id: decl.id, component, params: parsed.data, model, visible: decl.visible, area: decl.area ?? { x: 0, y: 0, width: 1, height: 1 }, elements });
   });
+  problems.push(...placeOnSurfaces(scene, instances, unloaded));
 
   // Every addressable key, and which keys a bare element id could mean.
   const actionsByKey = new Map<string, readonly string[]>();
@@ -186,6 +197,31 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry, unloaded
       animationEnd: (beatId) => endByBeat.get(beatId) ?? 0,
     },
   };
+}
+
+/** Bind each instance drawn `on` another one to its surface, if that offers one; what is wrong otherwise. */
+function placeOnSurfaces(scene: Scene, instances: ResolvedInstance[], unloaded: ReadonlySet<string>): string[] {
+  const problems: string[] = [];
+  scene.stage.forEach((decl, i) => {
+    const inst = instances.find((x) => x.id === decl.id);
+    if (decl.on === undefined || inst === undefined) return;
+    const where = `stage[${i}] ("${decl.id}"): on: "${decl.on}"`;
+    const [target, element] = decl.on.split('.') as [string, string];
+    if (unloaded.has(target)) return;
+    if (inst.component.picture === undefined) return void problems.push(`${where}: only a picture, such as Footage, can be drawn on another instance; "${inst.component.type}" draws shapes, so give it an "area" instead`);
+    const host = instances.find((x) => x.id === target);
+    if (host === undefined || host === inst) {
+      const others = instances.filter((x) => x !== inst && x.component.surface !== undefined).map((x) => x.id);
+      const near = closest(target, others);
+      return void problems.push(`${where}: there is no instance "${target}" to draw on${near !== undefined ? `; did you mean "${near}"?` : others.length > 0 ? ` (instances that offer surfaces: ${others.join(', ')})` : '; no instance on the stage offers a surface'}`);
+    }
+    if (host.component.surface === undefined) return void problems.push(`${where}: "${target}" (${host.component.type}) offers no surface to draw on; give "${decl.id}" an "area" instead`);
+    if (host.on !== undefined || scene.stage.some((d) => d.id === target && d.on !== undefined)) return void problems.push(`${where}: "${target}" is itself drawn on another instance`);
+    const wrong = host.component.surface({ element, params: host.params, model: host.model });
+    if (wrong !== undefined) return void problems.push(`${where}: ${wrong}`);
+    inst.on = { instance: target, element, turn: decl.turn ?? 0 };
+  });
+  return problems;
 }
 
 /** Why a Component type is not in the registry, naming what is. */

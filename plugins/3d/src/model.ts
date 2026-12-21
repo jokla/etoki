@@ -119,6 +119,22 @@ export interface PreparedPart {
   triangles: number;
   /** Where it goes when the Assembly opens; null if it is kept in place. */
   open: Opening | null;
+  /** Its largest flat face, where a picture can be drawn on it; null if it has none. */
+  face: Face | null;
+}
+
+/**
+ * A rectangle around a flat face of a Part, as the closed Assembly has it. A picture drawn on it
+ * has its top towards `normal × right` and is seen from the side `normal` points to.
+ */
+export interface Face {
+  centre: Vec3;
+  /** Out of the Part. */
+  normal: Vec3;
+  /** Along the face, to the right as seen from in front of it. */
+  right: Vec3;
+  /** Width along `right`, height upwards. */
+  size: [number, number];
 }
 
 export interface Opening {

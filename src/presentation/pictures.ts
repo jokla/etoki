@@ -101,13 +101,13 @@ export class StagePictures {
     this.shown = new Map(
       layers.map((layer) => {
         const standIn = still(layer.instance);
-        const key = JSON.stringify([layer.data, layer.box, layer.clip, layer.opacity, running, standIn]);
+        const key = JSON.stringify([layer.data, layer.surfaces, layer.box, layer.clip, layer.opacity, running, standIn]);
         const shown = before.get(layer.instance) ?? { canvas: this.canvasFor(layer.instance), layer, running, still: standIn, key: '', changed: true, asked: 0, pixels: { ...this.scene.output }, drawnAt: -Infinity, drawnIn: -Infinity, blurred: false };
         if (shown.key !== key) Object.assign(shown, { layer, running, still: standIn, key, changed: true });
         return [layer.instance, shown];
       }),
     );
-    this.pictures.restAllBut(new Set(this.shown.keys()));
+    this.pictures.restAllBut(new Set([...this.shown.values()].flatMap(({ layer }) => [layer.instance, ...(layer.surfaces ?? []).map((s) => s.instance)])));
     return [...this.shown.values()].map(({ canvas }) => canvas);
   }
 

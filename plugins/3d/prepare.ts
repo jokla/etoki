@@ -1,6 +1,7 @@
 import { definePrepare } from 'etoki';
 import type { Page } from 'playwright';
 import { ASSEMBLY_FILE, type AssemblyFile, type PreparedAssembly } from './src/model.ts';
+import { largestFlatFace } from './src/prepare/faces.ts';
 import { explosion } from './src/prepare/explosion.ts';
 import { giveMaterials, refracts, seeThrough } from './src/prepare/materials.ts';
 import { merge } from './src/prepare/merge.ts';
@@ -41,6 +42,7 @@ export default definePrepare<AssemblyFile>(async ({ model, source, openPage }) =
       ...(inside.has(part.name) ? { inside: inside.get(part.name)! } : {}),
       triangles: countTriangles(placed[i]!.pieces),
       open: openings[i]!,
+      face: largestFlatFace(part.shapes),
     })),
     views: model.views,
     steps,

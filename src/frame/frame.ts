@@ -37,6 +37,24 @@ export interface PictureLayer {
   clip: Box;
   /** 0..1, from appear, hide and dim. */
   opacity: number;
+  /** The pictures of other instances drawn on its elements (`on`), each while it is seen; absent when there are none. */
+  surfaces?: SurfaceLayer[];
+}
+
+/** A picture drawn on an element of another instance's picture, such as Footage on a Part. */
+export interface SurfaceLayer {
+  /** The element it is drawn on. */
+  element: string;
+  /** The stage instance whose picture it is. */
+  instance: string;
+  /** Its Component type, which names the painter. */
+  component: string;
+  /** What to show (`Picture.data`). */
+  data: unknown;
+  /** Degrees, clockwise, to turn it on the element. */
+  turn: 0 | 90 | 180 | 270;
+  /** 0..1, from appear, hide and dim. */
+  opacity: number;
 }
 
 /** A frame's layers, bottom first: complete SVG documents the size of the frame, with pictures between them. */
@@ -83,9 +101,12 @@ export function layerRenderer(scene: Scene, registry: ComponentRegistry = sceneC
     const layers: FrameLayer[] = [];
     let pending: DisplayNode[] = [];
     stage.instances.forEach((inst, i) => {
+      // Drawn on another instance's picture, so not by itself.
+      if (inst.on !== undefined) return;
       const picture = pictureOf(scene, stage, inst, time);
       const opacity = seenOpacity(stage.stateAt(inst.id, time));
       if (picture !== undefined && opacity > 0) {
+        const surfaces = surfacesOf(scene, stage, inst, time);
         if (pending.length > 0 || layers.length === 0) layers.push({ kind: 'svg', svg: svg(pending, { background: layers.length === 0, band: false }) });
         pending = [];
         const scale = area.width / view.width;
@@ -99,6 +120,7 @@ export function layerRenderer(scene: Scene, registry: ComponentRegistry = sceneC
           stageBox: box,
           clip: area,
           opacity,
+          ...(surfaces.length > 0 ? { surfaces } : {}),
         });
       }
       pending.push(nodes[i]!);
@@ -174,6 +196,18 @@ export function elementBoxes(scene: Scene, stage: Stage, time: number): Map<stri
   return boxes;
 }
 
+/** The pictures drawn on an instance's elements at `time`, of those instances that are seen then. */
+function surfacesOf(scene: Scene, stage: Stage, host: ResolvedInstance, time: number): SurfaceLayer[] {
+  return stage.instances.flatMap((inst): SurfaceLayer[] => {
+    if (inst.on?.instance !== host.id) return [];
+    const opacity = seenOpacity(stage.stateAt(inst.id, time));
+    const picture = pictureOf(scene, stage, inst, time);
+    if (picture === undefined || opacity === 0) return [];
+    const { element, turn } = inst.on;
+    return [{ element, instance: inst.id, component: inst.component.type, data: picture.data, turn, opacity }];
+  });
+}
+
 /** What a Component is given to draw an instance at `time`. */
 export function drawContext(scene: Scene, stage: Stage, inst: ResolvedInstance, time: number): DrawContext<any> {
   const key = (elementId?: string) => (elementId === undefined ? inst.id : `${inst.id}.${elementId}`);
@@ -187,6 +221,7 @@ export function drawContext(scene: Scene, stage: Stage, inst: ResolvedInstance, 
     time,
     theme: scene.theme,
     media: scene.media ?? {},
+    surfaces: stage.instances.flatMap((other) => (other.on?.instance === inst.id ? [other.on.element] : [])),
   };
 }
 
@@ -232,7 +267,8 @@ export function drawStage(scene: Scene, stage: Stage, time: number, boxes: Map<s
       return out.kind === 'group' ? { ...out, children: out.children.map((child) => qualify(child, inner)) } : out;
     };
     const content = qualify(drawn);
-    const box = pictureOf(scene, stage, inst, time)?.box ?? bounds(content);
+    // One drawn on another instance takes up no place on the stage.
+    const box = inst.on !== undefined ? undefined : (pictureOf(scene, stage, inst, time)?.box ?? bounds(content));
     if (box !== undefined) boxes.set(inst.id, box);
     return { kind: 'group', id: inst.id, opacity: seenOpacity(stage.stateAt(inst.id, time)), children: [content] };
   });
