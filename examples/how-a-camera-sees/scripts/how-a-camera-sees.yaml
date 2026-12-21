@@ -1,5 +1,7 @@
-# How a camera sees. All names are made up; the Parts are code (../assets/scene.ts) and the clip of
-# the pinwheel was rendered with Etoki (../clip).
+# How a camera sees: a camera films a pinwheel and shows it on a monitor. Everything is generated
+# and made up: the Parts are code (../assets/scene.ts), and the clip of the spinning pinwheel that
+# plays on the sensor (upside down) and on the monitor was rendered once with Etoki itself and
+# saved as ../assets/pinwheel.mp4; ../clip/scripts/pinwheel.yaml says how to make it again.
 etoki: 1
 title: How a camera sees
 models:
@@ -23,28 +25,29 @@ chapters:
     title: The scene
     beats:
       - id: the-scene
-        say: "{light hide 0s} {rig view scene 0s} A camera is filming a {pinwheel label} pinwheel. A {cable-1 label} cable joins it to a {monitor label} monitor, still dark."
+        say: "{light hide 0s} {led colour red 0s} {rig view scene 0s} A camera is filming a {pinwheel label} pinwheel. A {cable-1 label} cable joins it to a {monitor label} monitor, still dark."
         snapshot: true
       - id: open-it
-        say: "{rig label off} Let's open the camera. {rig explode} Its {lenses label} lenses gather the light, and the {sensor label} image sensor turns it into a picture."
+        say: "{rig label off} Let's open the camera. {rig explode} {rig view bench} Its {lenses label} lenses gather the light, a {filter label} filter takes out what we cannot see, and the {sensor label} image sensor turns it into a picture."
         hold: 1s
         snapshot: true
   - id: light
     title: Follow the light
     beats:
       - id: follow-the-light
-        say: "{rig label off} {rig light dark} In the dark, we can follow the {light appear} light. {rig view light} Rays from the pinwheel pass through the lenses and cross before they reach the sensor."
+        say: "{rig label off} {rig light dark 1.5s} {lenses assemble} In the dark, we can follow the {light appear} light. {rig view light} Rays from the pinwheel pass through the lenses, and cross before they reach the sensor."
+        hold: 1s
         snapshot: true
       - id: upside-down
-        say: "{sensor view} Up close, the sensor shows {on-sensor appear} {on-sensor play spun} the pinwheel, but upside down: the lenses turn every picture over."
-        hold: 1s
+        say: "{light hide} {rig view sensor} Up close, the sensor shows {on-sensor appear} {on-sensor play spun} the pinwheel, but upside down: the lenses turn every picture over."
+        hold: 1.5s
         snapshot: true
   - id: picture
     title: The picture
     beats:
       - id: the-signal
-        say: "{light hide} {rig light studio} {rig view cable} The sensor's picture leaves as a signal {cable-1 colour accent} along {cable-2 colour accent +0.2s} {cable-3 colour accent +0.4s} {cable-4 colour accent +0.6s} {cable-5 colour accent +0.8s} {cable-6 colour accent +1s} the cable."
-        hold: 1s
+        say: "{on-sensor hide} {rig light studio 1.5s} {rig view cable} {back assemble} {board assemble} The board reads the sensor, and sends the picture {cable-1 colour accent 0.3s +0.00s} {cable-2 colour accent 0.3s +0.25s} {cable-3 colour accent 0.3s +0.50s} {cable-4 colour accent 0.3s +0.75s} {cable-5 colour accent 0.3s +1.00s} {cable-6 colour accent 0.3s +1.25s} along the cable."
+        hold: 2s
         snapshot: true
       - id: the-picture
         say: "{rig assemble} The camera closes, and {rig view monitor} the monitor shows {on-monitor appear} {on-monitor play spun} the pinwheel the right way up."

@@ -8,15 +8,21 @@ import { defineParts, type CodePart } from 'etoki-3d';
 import { wheel } from './pinwheel.ts';
 
 /** Where the camera's optical axis is: its height, and where the pinwheel's hub stands on it. */
-const HEIGHT = 70;
-const WHEEL_X = 180;
+const HEIGHT = 105;
+/** The camera is drawn in its own millimetres and shown this much larger, so that it is the main thing in the picture. */
+const S = 1.7;
+const WHEEL_X = 215;
+const WHEEL_RADIUS = 55;
+/** Where the monitor stands on the table, x and z. */
+const MONITOR = [-215, -110] as const;
+type Vec = [number, number, number];
 
 export default defineParts(() => {
   const parts: CodePart[] = [];
   const add = (name: string, colour: string, shape: Shape3D) => parts.push({ name, colour, shape });
 
   // The camera is built along +Z (front forwards), then turned to look along +X and lifted.
-  const toWorld = (shape: Shape3D) => shape.rotate(90, [0, 0, 0], [0, 1, 0]).translate(0, HEIGHT, 0);
+  const toWorld = (shape: Shape3D) => shape.rotate(90, [0, 0, 0], [0, 1, 0]).scale(S, [0, 0, 0]).translate(0, HEIGHT, 0);
   const cam = (name: string, colour: string, shape: Shape3D) => add(name, colour, toWorld(shape));
   const plate = (w: number, h: number, r: number, z: number, depth: number) => drawRoundedRectangle(w, h, r).sketchOnPlane('XY', z).extrude(depth) as Shape3D;
   const cyl = (r: number, h: number, z: number) => makeCylinder(r, h, [0, 0, z], [0, 0, 1]);
@@ -25,7 +31,10 @@ export default defineParts(() => {
   let body = plate(46, 44, 6, -25, 50).fillet(2, (e) => e.inPlane('XY', 25));
   body = body.cut(plate(40, 38, 3, -26, 48)).cut(cyl(12, 10, 20));
   cam('camera/body', '#2b2f36', body);
-  cam('camera/back', '#2b2f36', plate(46, 44, 6, -29, 4).chamfer(0.6, (e) => e.inPlane('XY', -29)).fuse(makeBox([-6, -6, -33], [6, 6, -29])));
+  // A recording light on top, at the front, and a button behind it.
+  cam('camera/led', '#ff3b30', cyl(2.2, 1.2, 0).rotate(-90, [0, 0, 0], [1, 0, 0]).translate(12, 22, 16));
+  cam('camera/button', '#c9a24a', cyl(3.2, 1.6, 0).rotate(-90, [0, 0, 0], [1, 0, 0]).translate(-10, 22, 4));
+  cam('camera/back', '#2b2f36', plate(46, 44, 6, -29, 4).chamfer(0.6, (e) => e.inPlane('XY', -29)).fuse(makeBox([-6, -14, -33], [6, -2, -29])));
   cam('camera/barrel', '#9aa0a8', tube(15, 12.6, 33, 25));
   cam('camera/ring', '#c9a24a', tube(17, 12.6, 6, 56).chamfer(0.6, (e) => e.ofCurveType('CIRCLE')));
   const lens = (z: number, R1: number, R2: number, th: number) =>
@@ -43,44 +52,52 @@ export default defineParts(() => {
   );
 
   // The camera's stand, below it on the table (y = 0).
-  add('stand/post', '#3a3d42', makeCylinder(4, HEIGHT - 22, [0, 0, 0], [0, 1, 0]));
-  add('stand/foot', '#3a3d42', makeCylinder(26, 4, [0, 0, 0], [0, 1, 0]).chamfer(1, (e) => e.inBox([-40, 3.9, -40], [40, 4.1, 40])));
+  add('stand/post', '#3a3d42', makeCylinder(5, HEIGHT - 22 * S, [0, 0, 0], [0, 1, 0]));
+  add('stand/foot', '#3a3d42', makeCylinder(32, 5, [0, 0, 0], [0, 1, 0]).chamfer(1, (e) => e.inBox([-40, 4.9, -40], [40, 5.1, 40])));
 
-  // The light: two rays from the top and the bottom of the wheel, crossing in the lens, so the top lands at the bottom of the sensor.
-  const ray = (from: [number, number, number], to: [number, number, number]) => {
+  // The pinwheel, facing the camera but turned a little towards the front, on its stick.
+  const TURNED = -90 + 35;
+  for (const part of wheel('pinwheel', WHEEL_RADIUS)) parts.push({ ...part, shape: (part.shape as Shape3D).rotate(TURNED, [0, 0, 0], [0, 1, 0]).translate(WHEEL_X, HEIGHT, 0) });
+  const behind = [WHEEL_X + 4 * Math.cos((35 * Math.PI) / 180), -4 * Math.sin((35 * Math.PI) / 180)] as const;
+  add('pinwheel/stick', '#d9c7a0', makeCylinder(2, HEIGHT, [behind[0], 4, behind[1]], [0, 1, 0]));
+  add('pinwheel/foot', '#3a3d42', makeCylinder(14, 4, [behind[0], 0, behind[1]], [0, 1, 0]).chamfer(1, (e) => e.inBox([-1e3, 3.9, -1e3], [1e3, 4.1, 1e3])));
+
+  // The light: rays from the top, bottom and sides of the wheel, crossing in the middle lens, so the top lands at the bottom of the sensor.
+  const ray = (from: Vec, to: Vec) => {
     const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
     const length = Math.hypot(d[0]!, d[1]!, d[2]!);
-    return makeCylinder(0.9, length, from, [d[0]! / length, d[1]! / length, d[2]! / length]);
+    return makeCylinder(0.7, length, from, [d[0]! / length, d[1]! / length, d[2]! / length]);
   };
-  const crossing: [number, number, number] = [41, HEIGHT, 0];
-  const sensor = -11.2;
-  for (const [name, side] of [['ray-top', 1], ['ray-bottom', -1]] as const) {
-    const start: [number, number, number] = [WHEEL_X - 4, HEIGHT + side * 48, 0];
-    const slope = (start[1] - HEIGHT) / (start[0] - crossing[0]);
-    const end: [number, number, number] = [sensor, HEIGHT + slope * (sensor - crossing[0]), 0];
-    add(`light/${name}`, '#ff9d14', ray(start, crossing).fuse(ray(crossing, end)) as Shape3D);
+  const crossing: Vec = [40.2 * S, HEIGHT, 0];
+  const sensor = -11.2 * S;
+  const reach = WHEEL_RADIUS * 0.8;
+  let light: Shape3D | undefined;
+  for (const [dy, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+    // A point of the wheel's own plane, which is turned with it.
+    const start: Vec = [WHEEL_X + dz * reach * Math.sin((35 * Math.PI) / 180), HEIGHT + dy * reach, dz * reach * Math.cos((35 * Math.PI) / 180)];
+    const t = (sensor - crossing[0]) / (start[0] - crossing[0]);
+    const end: Vec = [sensor, HEIGHT + t * (start[1] - HEIGHT), t * start[2]];
+    const both = ray(start, crossing).fuse(ray(crossing, end)) as Shape3D;
+    light = light === undefined ? both : (light.fuse(both) as Shape3D);
   }
+  add('light/rays', '#ff9d14', light!);
 
-  // The pinwheel, facing the camera, on its stick.
-  for (const part of wheel('pinwheel')) parts.push({ ...part, shape: (part.shape as Shape3D).rotate(-90, [0, 0, 0], [0, 1, 0]).translate(WHEEL_X, HEIGHT, 0) });
-  add('pinwheel/stick', '#d9c7a0', makeCylinder(2.2, HEIGHT + 2, [WHEEL_X + 6, 0, 0], [0, 1, 0]));
-  add('pinwheel/foot', '#3a3d42', makeCylinder(16, 4, [WHEEL_X + 6, 0, 0], [0, 1, 0]));
-
-  // The monitor, behind the camera and facing the front.
-  const MX = -150;
-  add('monitor/foot', '#3a3d42', makeBox([MX - 40, 0, -30], [MX + 40, 5, 10]).fillet(2, (e) => e.inBox([MX - 50, 4.9, -40], [MX + 50, 5.1, 20])));
-  add('monitor/neck', '#3a3d42', makeBox([MX - 8, 5, -18], [MX + 8, 70, -8]));
-  add('monitor/bezel', '#1c1e22', drawRoundedRectangle(170, 100, 5).sketchOnPlane('XY', -8).extrude(10).translate(MX, 120, 0).fillet(1.5, (e) => e.inPlane('XY', 2)) as Shape3D);
-  // 16:9, bevelled at the back so its front is the largest flat face.
-  add('monitor/screen', '#08090c', makeBox([MX - 78, 75, 2], [MX + 78, 165, 3]).chamfer(0.4, (e) => e.inPlane('XY', 2)));
+  // The monitor, behind the camera to the left, turned a little to the left.
+  const monitor = (shape: Shape3D) => shape.rotate(-20, [0, 0, 0], [0, 1, 0]).translate(MONITOR[0], 0, MONITOR[1]);
+  add('monitor/foot', '#3a3d42', monitor(makeBox([-35, 0, -31], [35, 5, 9]).fillet(8, (e) => e.inDirection('Y'))));
+  add('monitor/neck', '#3a3d42', monitor(makeBox([-7, 5, -16], [7, 62, -7])));
+  add('monitor/bezel', '#1c1e22', monitor((drawRoundedRectangle(132, 80, 4).sketchOnPlane('XY', -7).extrude(8) as Shape3D).translate(0, 100, 0).fillet(1.2, (e) => e.inPlane('XY', 1))));
+  // 16:9, bevelled at the back so that its front is the largest flat face.
+  add('monitor/screen', '#08090c', monitor(makeBox([-60, 66.25, 1], [60, 133.75, 1.8]).chamfer(0.3, (e) => e.inPlane('XY', 1))));
 
   // The cable, from the back of the camera down to the table and along it to the monitor's foot, in six lengths.
-  const path: [number, number, number][] = [[-33, HEIGHT, 0], [-48, HEIGHT, 0], [-60, 40, 0], [-64, 3, 0], [-90, 3, 0], [-130, 3, -10], [MX + 30, 3, -14]];
+  const [mx, mz] = MONITOR;
+  const path: Vec[] = [[-33 * S, HEIGHT - 8 * S, 0], [-68, HEIGHT - 8 * S, 0], [-82, 55, 0], [-86, 3.2, 0], [-104, 3.2, -30], [-150, 3.2, -84], [mx + 24, 3.2, mz - 4]];
   for (let i = 0; i < path.length - 1; i++) {
     const [a, b] = [path[i]!, path[i + 1]!];
     const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     const length = Math.hypot(d[0]!, d[1]!, d[2]!);
-    const piece = makeCylinder(2.6, length, a, [d[0]! / length, d[1]! / length, d[2]! / length]).fuse(makeSphere(2.6).translate(...b));
+    const piece = makeCylinder(3.2, length, a, [d[0]! / length, d[1]! / length, d[2]! / length]).fuse(makeSphere(3.2).translate(...b));
     add(`cable/length-${i + 1}`, '#202124', piece as Shape3D);
   }
   return parts;

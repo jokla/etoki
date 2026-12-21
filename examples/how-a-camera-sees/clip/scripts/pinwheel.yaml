@@ -1,3 +1,14 @@
+# The clip of the pinwheel spinning, ../../assets/pinwheel.mp4, which the explainer plays on the
+# sensor and on the monitor. It is made with Etoki itself, from the same wheel as the scene
+# (../../assets/pinwheel.ts) lying flat, filmed from straight above while the camera orbits it,
+# so the wheel turns in the picture. To make it again, from the repo root:
+#
+#   node dist/etoki.mjs render examples/how-a-camera-sees/clip/scripts/pinwheel.yaml --no-captions --only video
+#   cp examples/how-a-camera-sees/clip/out/pinwheel/pinwheel.mp4 examples/how-a-camera-sees/assets/pinwheel.mp4
+#
+# The orbit stands back from the wheel during its first and last second (the Plugin keeps the
+# whole box in the picture while it turns), so the explainer plays only the steady middle:
+# `start: 1.4s` to the Mark `spun: 6.6s`. The same render gives the same bytes every time.
 etoki: 1
 title: A pinwheel spinning
 models:
