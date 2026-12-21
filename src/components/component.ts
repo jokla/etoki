@@ -34,6 +34,18 @@ export interface DrawContext<P> {
 }
 
 /**
+ * The picture an instance shows at one moment: where its pixels go and what they show, as
+ * plain data. The painter of the Component's type (src/picture) turns it into pixels in the
+ * browser, so the state of a picture can be computed and tested without drawing it.
+ */
+export interface Picture {
+  /** Where the picture goes, in stage coordinates. */
+  box: Box;
+  /** What to show, as plain JSON the Component's painter understands. */
+  data: unknown;
+}
+
+/**
  * A Component: a pure function of parameters, Model, element states and time that
  * returns a display list. It never emits SVG itself.
  *
@@ -64,6 +76,15 @@ export interface Component<P = unknown> {
    * once its last animation has ended.
    */
   cueLength?(cue: { element: string | undefined; action: string; args: readonly string[]; params: P; model: unknown }): number | undefined;
+  /** Names of the params that hold a file's path, relative to the Script. `loadProject` checks the files exist and serves them to the render page. */
+  files?: readonly (keyof P & string)[];
+  /**
+   * The pixels the instance shows at a time, for a Component that draws more than shapes. The
+   * engine places it in stage order under what `draw` returns, and applies appear, hide and the
+   * camera. An instance with a picture and no elements also fades itself on `dim`; `appear`
+   * brings it back.
+   */
+  picture?(context: DrawContext<P>): Picture;
   draw(context: DrawContext<P>): DisplayNode;
 }
 

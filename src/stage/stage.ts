@@ -195,13 +195,19 @@ function unknownComponent(type: string, registry: ComponentRegistry): string {
  * own Cue (`earlier` holds the Cues that fire before this one); `hide` on a whole instance
  * leaves its elements' states alone, so it comes back as it was. `dim` on an element dims
  * every other element of its instance and keeps the target clear (`undim`); `dim` on a
- * whole instance brings all its elements back to normal (`restore`).
+ * whole instance brings all its elements back to normal (`restore`), or, when it is a picture
+ * without elements, fades the picture until it appears again.
  */
 function expand(cue: ResolvedCue, instances: readonly ResolvedInstance[], earlier: readonly ResolvedCue[]): ResolvedCue[] {
   const [instanceId, elementId] = cue.key.split('.') as [string, string | undefined];
   // An element can only be seen if its instance is: appearing brings the instance in too.
   if (cue.action === 'appear' && elementId !== undefined) return [cue, { ...cue, key: instanceId }];
   const inst = instances.find((i) => i.id === instanceId)!;
+  // A picture has no elements to dim, so `dim` fades the picture itself and `appear` clears it again.
+  if (inst.component.picture !== undefined && inst.elements.length === 0) {
+    if (cue.action === 'dim') return [cue];
+    if (cue.action === 'appear') return [cue, { ...cue, action: 'undim' }];
+  }
   // Appearing as a whole shows the instance and its elements, except those an own Cue hid
   // last (an element that only started hidden appears with it).
   if (cue.action === 'appear') {

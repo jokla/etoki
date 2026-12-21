@@ -124,7 +124,7 @@ export async function startPreview(scriptPath: string, options: PreviewOptions):
       let clips: Map<string, Uint8Array> | undefined;
       if (voice !== undefined) {
         if (session === undefined) {
-          const opening = openRenderSession(fontFaceCss, options.renderPageScript);
+          const opening = openRenderSession(fontFaceCss, undefined, options.renderPageScript);
           opening.catch(() => {
             if (session === opening) session = undefined;
           });

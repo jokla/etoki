@@ -33,6 +33,8 @@ export interface Project {
   components: ComponentRegistry;
   /** The Plugins `etoki.yaml` lists, in order, each with its Director notes. */
   plugins: LoadedPlugin[];
+  /** The files stage instances show (e.g. Footage), as the Script writes them, to their absolute paths. */
+  files: ReadonlyMap<string, string>;
   /** The theme's font file (absolute), when it names one instead of Inter. */
   fontFile?: string;
 }
@@ -106,20 +108,21 @@ export function loadProject(scriptPath: string, options: LoadOptions = {}): Proj
 
   const components = componentRegistry(plugins.map((p) => p.definition));
   const actions = new Set<string>([...CORE_ACTIONS, ...plugins.flatMap((p) => p.definition.actions ?? [])]);
+  const files = new Map<string, string>();
   let scene: Scene | undefined;
   if (settings !== undefined && script !== undefined && timeline !== undefined) {
     // Frames name the font by family; a font file gets its own family name.
     const theme = fontFile === undefined ? settings.theme : { ...settings.theme, font: fontFamilyOf(fontFile) };
     scene = { output: settings.output, theme, timeline, stage: script.stage, models, plugins: plugins.map((p) => p.bundle) };
     const stage = resolveStage(scene, components);
-    const found = stage.ok ? [...actionProblems(stage.stage, actions), ...(modelsLoaded ? bandProblems(scene, stage.stage) : []), ...areaProblems(scene, stage.stage)] : stage.problems;
+    const found = stage.ok ? [...actionProblems(stage.stage, actions), ...(modelsLoaded ? bandProblems(scene, stage.stage) : []), ...areaProblems(scene, stage.stage), ...fileProblems(stage.stage, dirname(absScript), show, files)] : stage.problems;
     problems.push(...found.map((p) => `${show(absScript)}: ${p}`));
   }
 
   if (problems.length > 0 || root === undefined || settings === undefined || script === undefined || timeline === undefined || scene === undefined) {
     throw new ProjectError(problems);
   }
-  return { root, settings, scriptPath: absScript, scriptName: basename(absScript, extname(absScript)), script, timeline, scene, components, plugins, ...(fontFile !== undefined ? { fontFile } : {}) };
+  return { root, settings, scriptPath: absScript, scriptName: basename(absScript, extname(absScript)), script, timeline, scene, components, plugins, files, ...(fontFile !== undefined ? { fontFile } : {}) };
 }
 
 /**
@@ -165,6 +168,21 @@ function checkModel(data: unknown, types: ReadonlyMap<string, ModelType>, shown:
   return { data: result.data };
 }
 
+/** Find the files the instances' params name (`Component.files`), relative to the Script, into `files`; one problem per file that is missing. */
+function fileProblems(stage: Stage, scriptDir: string, show: (file: string) => string, files: Map<string, string>): string[] {
+  const problems: string[] = [];
+  for (const inst of stage.instances) {
+    for (const param of inst.component.files ?? []) {
+      const name = (inst.params as Record<string, string | undefined>)[param];
+      if (name === undefined) continue;
+      const file = resolve(scriptDir, name);
+      if (statSync(file, { throwIfNoEntry: false })?.isFile() === true) files.set(name, file);
+      else problems.push(`stage "${inst.id}": params.${param}: file "${name}" not found (looked for ${show(file)})`);
+    }
+  }
+  return problems;
+}
+
 /** A Component may only support actions that exist, so a typo in a Plugin is caught here, not at render. */
 function actionProblems(stage: Stage, actions: ReadonlySet<string>): string[] {
   const problems: string[] = [];
@@ -200,7 +218,11 @@ function bandProblems(scene: Scene, stage: Stage): string[] {
   return problems;
 }
 
-/** Two instances on screen together on a Beat's settled frame whose areas overlap: one problem per pair, at its first Beat. */
+/**
+ * Two instances on screen together on a Beat's settled frame whose areas overlap: one problem
+ * per pair, at its first Beat. Shapes listed after a picture may lie over it: that is how a
+ * callout is put on Footage.
+ */
 function areaProblems(scene: Scene, stage: Stage): string[] {
   const problems: string[] = [];
   const reported = new Set<string>();
@@ -219,7 +241,12 @@ function areaProblems(scene: Scene, stage: Stage): string[] {
             Math.min(a.area.x + a.area.width, b.area.x + b.area.width) - Math.max(a.area.x, b.area.x) > eps &&
             Math.min(a.area.y + a.area.height, b.area.y + b.area.height) - Math.max(a.area.y, b.area.y) > eps;
           if (!overlap) continue;
+          if (a.component.picture !== undefined && b.component.picture === undefined) continue;
           reported.add(pair);
+          if (a.component.picture === undefined && b.component.picture !== undefined) {
+            problems.push(`beat "${beat.id}": "${b.id}" is drawn over "${a.id}", which is on screen in the same place; list "${a.id}" after "${b.id}" in the stage to put it on top, or give each its own "area"`);
+            continue;
+          }
           problems.push(
             `beat "${beat.id}": "${a.id}" and "${b.id}" are both on screen and their areas overlap ("${a.id}": ${showArea(a.area)}; "${b.id}": ${showArea(b.area)}), so one draws over the other; give each its own "area" on the stage (fractions of the stage, e.g. { y: 0, height: 0.6 } and { y: 0.6, height: 0.4 }), or hide one before the other appears`,
           );

@@ -67,7 +67,7 @@ export interface SnapshotReport {
  */
 export async function renderSnapshots(project: Project, options: { outDir?: string; names?: string[]; everyBeat?: boolean } = {}): Promise<SnapshotReport> {
   const outDir = options.outDir ?? join(project.root, 'out', project.scriptName);
-  const session = await openRenderSession(projectFontFaceCss(project));
+  const session = await openRenderSession(projectFontFaceCss(project), project.files);
   try {
     return await writeSnapshots(session, project, outDir, options.names, options.everyBeat);
   } finally {
@@ -125,7 +125,7 @@ export async function renderProject(project: Project, options: RenderOptions = {
   // The browser is started only for outputs drawn in it.
   const spoken = options.voiceTrack !== false ? options.voice : undefined;
   const voicedPresentation = wanted.has('presentation') && spoken !== undefined;
-  const session = wanted.has('video') || wanted.has('clips') || wanted.has('snapshots') || voicedPresentation ? await openRenderSession(projectFontFaceCss(project)) : undefined;
+  const session = wanted.has('video') || wanted.has('clips') || wanted.has('snapshots') || voicedPresentation ? await openRenderSession(projectFontFaceCss(project), project.files) : undefined;
   try {
     if (session !== undefined && wanted.has('video')) {
       const full = await session.video(project.scene, { from: 0, to: project.timeline.duration, captions, ...(voice !== undefined ? { voice } : {}) });

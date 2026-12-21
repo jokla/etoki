@@ -1,9 +1,9 @@
 import { captions as captionList, type Caption } from '../captions/vtt.ts';
-import type { ComponentRegistry } from '../components/component.ts';
+import type { ComponentRegistry, DrawContext, Picture } from '../components/component.ts';
 import { bounds, escape, num, toSvg, wrapText, type Box, type DisplayNode } from '../display/list.ts';
 import { sceneComponents } from '../plugins/plugin.ts';
 import { ProjectError } from '../project/problems.ts';
-import { resolveStage, type Stage } from '../stage/stage.ts';
+import { resolveStage, type ResolvedInstance, type Stage } from '../stage/stage.ts';
 import { DIMMED, seenOpacity } from '../stage/state.ts';
 import { areaBox, captionBand, stageArea, type Scene } from './scene.ts';
 
@@ -20,9 +20,30 @@ export type FrameFunction = (time: number, options?: FrameOptions) => string;
 const CAPTION_FONT = 44;
 const CAPTION_LINE = 56;
 
+/** A picture within a frame: what its Component's painter draws, and how the frame shows it. */
+export interface PictureLayer {
+  kind: 'picture';
+  /** The stage instance showing it. */
+  instance: string;
+  /** Its Component type, which names the painter. */
+  component: string;
+  /** What to show (`Picture.data`). */
+  data: unknown;
+  /** Where it goes in frame pixels, with the camera applied; may reach outside `clip`. */
+  box: Box;
+  /** The stage area in frame pixels; nothing of the picture shows outside it. */
+  clip: Box;
+  /** 0..1, from appear, hide and dim. */
+  opacity: number;
+}
+
+/** A frame's layers, bottom first: complete SVG documents the size of the frame, with pictures between them. */
+export type FrameLayer = { kind: 'svg'; svg: string } | PictureLayer;
+
 /**
  * The frame function. Prepare a Scene once (resolve the stage, split captions) and return the pure
  * frame function: same Scene, time and options give the same SVG, in Node or a browser.
+ * Pictures are pixels, so they are not in this SVG; `layerRenderer` gives them too.
  *
  * Every addressable element is drawn with `data-etoki-id` (its canonical id),
  * `data-etoki-visibility` (hidden | showing | visible | hiding), `data-etoki-emphasis`
@@ -39,13 +60,60 @@ const CAPTION_LINE = 56;
  * reports this earlier).
  */
 export function frameRenderer(scene: Scene, registry: ComponentRegistry = sceneComponents(scene.plugins)): FrameFunction {
+  const prepare = framePreparer(scene, registry);
+  return (time, options = {}) => {
+    const { nodes, svg } = prepare(time, options);
+    return svg(nodes, { background: true, band: true });
+  };
+}
+
+/**
+ * The frame function for a renderer that can also draw pictures: the frame as layers. A frame
+ * without pictures is one layer, the same SVG `frameRenderer` gives. Otherwise each picture sits
+ * at its instance's place in stage order, under what the instance draws itself, and the last
+ * layer is an SVG that ends with the caption band.
+ */
+export function layerRenderer(scene: Scene, registry: ComponentRegistry = sceneComponents(scene.plugins)): (time: number, options?: FrameOptions) => FrameLayer[] {
+  const prepare = framePreparer(scene, registry);
+  return (time, options = {}) => {
+    const { stage, nodes, view, svg } = prepare(time, options);
+    const area = stageArea(scene.output);
+    const layers: FrameLayer[] = [];
+    let pending: DisplayNode[] = [];
+    stage.instances.forEach((inst, i) => {
+      const picture = pictureOf(scene, stage, inst, time);
+      const opacity = seenOpacity(stage.stateAt(inst.id, time));
+      if (picture !== undefined && opacity > 0) {
+        if (pending.length > 0 || layers.length === 0) layers.push({ kind: 'svg', svg: svg(pending, { background: layers.length === 0, band: false }) });
+        pending = [];
+        const scale = area.width / view.width;
+        const { box } = picture;
+        layers.push({
+          kind: 'picture',
+          instance: inst.id,
+          component: inst.component.type,
+          data: picture.data,
+          box: { x: area.x + (box.x - view.x) * scale, y: area.y + (box.y - view.y) * scale, width: box.width * scale, height: box.height * scale },
+          clip: area,
+          opacity,
+        });
+      }
+      pending.push(nodes[i]!);
+    });
+    layers.push({ kind: 'svg', svg: svg(pending, { background: layers.length === 0, band: true }) });
+    return layers;
+  };
+}
+
+/** What both frame functions share: draw the stage at a time, and write some of its nodes as an SVG the size of the frame. */
+function framePreparer(scene: Scene, registry: ComponentRegistry) {
   const resolved = resolveStage(scene, registry);
   if (!resolved.ok) throw new ProjectError(resolved.problems);
   const stage = resolved.stage;
   const captions = captionList(scene.timeline);
   const { width, height } = scene.output;
 
-  return (time, options = {}) => {
+  return (time: number, options: FrameOptions) => {
     const drawCaptions = options.captions ?? true;
     const boxes = new Map<string, Box>();
     const nodes = drawStage(scene, stage, time, boxes);
@@ -64,21 +132,24 @@ export function frameRenderer(scene: Scene, registry: ComponentRegistry = sceneC
     };
     const area = stageArea(scene.output);
     const view = stage.cameraAt(time, area, (key) => boxes.get(key));
-    const body =
-      `<svg data-etoki-role="stage" x="${num(area.x)}" y="${num(area.y)}" width="${num(area.width)}" height="${num(area.height)}" viewBox="${num(view.x)} ${num(view.y)} ${num(view.width)} ${num(view.height)}" overflow="hidden">` +
-      nodes.map((n) => toSvg(n, annotate)).join('') +
-      `</svg>`;
-    const band = captionBandSvg(scene, drawCaptions ? captionAt(captions, time) : undefined, time);
-    const style = options.fontFaceCss ? `<style>${options.fontFaceCss}</style>` : '';
-    return (
-      `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${escape(scene.theme.font)}, sans-serif">` +
-      style +
-      `<defs><marker id="etoki-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker></defs>` +
-      `<rect width="${width}" height="${height}" fill="${escape(scene.theme.background)}"/>` +
-      body +
-      band +
-      `</svg>`
-    );
+    const svg = (shown: readonly DisplayNode[], parts: { background: boolean; band: boolean }): string => {
+      const body =
+        `<svg data-etoki-role="stage" x="${num(area.x)}" y="${num(area.y)}" width="${num(area.width)}" height="${num(area.height)}" viewBox="${num(view.x)} ${num(view.y)} ${num(view.width)} ${num(view.height)}" overflow="hidden">` +
+        shown.map((n) => toSvg(n, annotate)).join('') +
+        `</svg>`;
+      const band = parts.band ? captionBandSvg(scene, drawCaptions ? captionAt(captions, time) : undefined, time) : '';
+      const style = options.fontFaceCss ? `<style>${options.fontFaceCss}</style>` : '';
+      return (
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${escape(scene.theme.font)}, sans-serif">` +
+        style +
+        `<defs><marker id="etoki-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker></defs>` +
+        (parts.background ? `<rect width="${width}" height="${height}" fill="${escape(scene.theme.background)}"/>` : '') +
+        body +
+        band +
+        `</svg>`
+      );
+    };
+    return { stage, nodes, view, svg };
   };
 }
 
@@ -100,21 +171,31 @@ export function elementBoxes(scene: Scene, stage: Stage, time: number): Map<stri
   return boxes;
 }
 
+/** What a Component is given to draw an instance at `time`. */
+function drawContext(scene: Scene, stage: Stage, inst: ResolvedInstance, time: number): DrawContext<any> {
+  const key = (elementId?: string) => (elementId === undefined ? inst.id : `${inst.id}.${elementId}`);
+  return {
+    id: inst.id,
+    params: inst.params,
+    model: inst.model,
+    area: areaBox(inst.area, stageArea(scene.output)),
+    state: (elementId) => stage.stateAt(key(elementId), time),
+    cues: (elementId) => stage.cuesAt(key(elementId), time),
+    time,
+    theme: scene.theme,
+  };
+}
+
+/** The picture an instance shows at `time`, if its Component draws one. */
+function pictureOf(scene: Scene, stage: Stage, inst: ResolvedInstance, time: number): Picture | undefined {
+  return inst.component.picture?.(drawContext(scene, stage, inst, time));
+}
+
 /** Draw every instance, applying visibility and qualifying element ids. */
 export function drawStage(scene: Scene, stage: Stage, time: number, boxes: Map<string, Box>): DisplayNode[] {
-  const area = stageArea(scene.output);
   return stage.instances.map((inst) => {
     const declared = new Set(inst.elements.map((e) => e.id));
-    const drawn = inst.component.draw({
-      id: inst.id,
-      params: inst.params,
-      model: inst.model,
-      area: areaBox(inst.area, area),
-      state: (elementId) => stage.stateAt(elementId === undefined ? inst.id : `${inst.id}.${elementId}`, time),
-      cues: (elementId) => stage.cuesAt(elementId === undefined ? inst.id : `${inst.id}.${elementId}`, time),
-      time,
-      theme: scene.theme,
-    });
+    const drawn = inst.component.draw(drawContext(scene, stage, inst, time));
     // A nested element is seen at its own dim level, not its container's too, so `dim` on a
     // block inside a lane keeps the block clear while the lane fades. An element holding other
     // elements therefore passes its dim fade down (`fade`) to its own shapes instead of
@@ -147,9 +228,9 @@ export function drawStage(scene: Scene, stage: Stage, time: number, boxes: Map<s
       return out.kind === 'group' ? { ...out, children: out.children.map((child) => qualify(child, inner)) } : out;
     };
     const content = qualify(drawn);
-    const box = bounds(content);
+    const box = pictureOf(scene, stage, inst, time)?.box ?? bounds(content);
     if (box !== undefined) boxes.set(inst.id, box);
-    return { kind: 'group', id: inst.id, opacity: stage.stateAt(inst.id, time).opacity, children: [content] };
+    return { kind: 'group', id: inst.id, opacity: seenOpacity(stage.stateAt(inst.id, time)), children: [content] };
   });
 }
 

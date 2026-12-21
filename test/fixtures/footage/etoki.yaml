@@ -1,0 +1,3 @@
+# Footage on a small frame, so that tests render quickly.
+etoki: 1
+output: { width: 640, height: 360, fps: 30 }

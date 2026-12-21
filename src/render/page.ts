@@ -1,13 +1,16 @@
 /**
  * Runs inside the pinned browser. Draws each frame with the frame function, rasterises
- * the SVG onto a canvas (Blob URL → img.decode → drawImage) and encodes it in the page
- * with Mediabunny (WebCodecs). Proven by spike/svg-video.
+ * its SVG layers onto a canvas (Blob URL → img.decode → drawImage) with the pictures between
+ * them, and encodes it in the page with Mediabunny (WebCodecs). Proven by spike/svg-video.
  */
 import { registerAacEncoder } from '@mediabunny/aac-encoder';
 import { AudioSample, AudioSampleSource, BufferTarget, CanvasSource, canEncodeAudio, canEncodeVideo, Mp4OutputFormat, Output, WebMOutputFormat } from 'mediabunny';
-import { frameRenderer } from '../frame/frame.ts';
+import { frameRenderer, layerRenderer, type FrameLayer } from '../frame/frame.ts';
 import { frameCount, type Scene } from '../frame/scene.ts';
+import { corePainters } from '../picture/core.ts';
+import { Pictures } from '../picture/painter.ts';
 import { layVoiceTrack, type TrackBeat } from '../voice/track.ts';
+import { FILES_PATH } from './files.ts';
 
 /** Every Beat's speech, for the voice track. */
 export interface VoiceTrackRequest {
@@ -58,7 +61,8 @@ const BITS_PER_PIXEL = 0.12;
 async function renderVideo(request: VideoRequest): Promise<VideoResult> {
   const started = performance.now();
   const { width, height, fps } = request.scene.output;
-  const frame = frameRenderer(request.scene);
+  const frame = layerRenderer(request.scene);
+  const pictures = openPictures();
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -83,11 +87,11 @@ async function renderVideo(request: VideoRequest): Promise<VideoResult> {
   const frames = frameCount(request.from, request.to, fps);
   if (voice !== undefined && request.voice !== undefined) await addVoice(voice, request.voice, request.from, frames / fps);
   for (let i = 0; i < frames; i++) {
-    const svg = frame(request.from + i / fps, { captions: request.captions, fontFaceCss: request.fontFaceCss });
-    await rasterise(svg, ctx, width, height);
+    await drawFrame(frame(request.from + i / fps, { captions: request.captions, fontFaceCss: request.fontFaceCss }), pictures, ctx, width, height);
     await source.add(i / fps, 1 / fps);
   }
   await output.finalize();
+  await pictures.close();
 
   return { frames, base64: toBase64(new Uint8Array(output.target.buffer!)), renderMs: performance.now() - started };
 }
@@ -157,14 +161,36 @@ function decodePcm(base64: string): Int16Array {
   return pcm;
 }
 
-async function rasterise(svg: string, ctx: CanvasRenderingContext2D, width: number, height: number): Promise<void> {
+/** The Scene's pictures, their files fetched from Etoki's local server (`openRenderSession`). */
+function openPictures(): Pictures {
+  return new Pictures(corePainters, async (name) => {
+    const response = await fetch(`${FILES_PATH}${encodeURIComponent(name)}`);
+    if (!response.ok) throw new Error(`could not read "${name}" (${response.status})`);
+    return response.blob();
+  });
+}
+
+/** Get every layer ready, then draw them onto the canvas bottom first. */
+async function drawFrame(layers: FrameLayer[], pictures: Pictures, ctx: CanvasRenderingContext2D, width: number, height: number): Promise<void> {
+  const draws: ((ctx: CanvasRenderingContext2D) => void)[] = [];
+  for (const layer of layers) {
+    if (layer.kind === 'picture') draws.push(await pictures.ready(layer));
+    else {
+      const img = await loadSvg(layer.svg, width, height);
+      draws.push(() => ctx.drawImage(img, 0, 0, width, height));
+    }
+  }
+  ctx.clearRect(0, 0, width, height);
+  for (const draw of draws) draw(ctx);
+}
+
+async function loadSvg(svg: string, width: number, height: number): Promise<HTMLImageElement> {
   const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
   try {
     const img = new Image(width, height);
     img.src = url;
     await img.decode();
-    ctx.clearRect(0, 0, width, height);
-    ctx.drawImage(img, 0, 0, width, height);
+    return img;
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -179,24 +205,28 @@ export interface StillsRequest {
 }
 
 export interface StillsResult {
-  /** Per requested time: the self-contained SVG and the same frame as a base64 PNG. */
+  /** Per requested time: the self-contained SVG (without pictures) and the same frame as a base64 PNG. */
   stills: { svg: string; png: string }[];
 }
 
 async function renderStills(request: StillsRequest): Promise<StillsResult> {
   const { width, height } = request.scene.output;
   const frame = frameRenderer(request.scene);
+  const layers = layerRenderer(request.scene);
+  const pictures = openPictures();
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d')!;
   const stills: StillsResult['stills'] = [];
   for (const time of request.times) {
-    const svg = frame(time, { captions: request.captions, fontFaceCss: request.fontFaceCss });
-    await rasterise(svg, ctx, width, height);
+    const options = { captions: request.captions, fontFaceCss: request.fontFaceCss };
+    const svg = frame(time, options);
+    await drawFrame(layers(time, options), pictures, ctx, width, height);
     const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG encoding failed'))), 'image/png'));
     stills.push({ svg, png: toBase64(new Uint8Array(await blob.arrayBuffer())) });
   }
+  await pictures.close();
   return { stills };
 }
 

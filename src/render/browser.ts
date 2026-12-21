@@ -1,8 +1,9 @@
-import { readFileSync } from 'node:fs';
+import { createReadStream, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { chromium, type Browser, type Page } from 'playwright';
 import type { Scene } from '../frame/scene.ts';
+import { FILES_PATH } from './files.ts';
 import type { StillsRequest, StillsResult, VideoRequest, VideoResult, VoiceClipsResult, VoiceTrackRequest } from './page.ts';
 
 /** One open render page in Etoki's pinned headless Chromium. Reuse it for every output of a render. */
@@ -20,11 +21,20 @@ export interface RenderSession {
  * Start the pinned browser on a page holding the bundled frame function and Mediabunny.
  * The page is served from 127.0.0.1 because WebCodecs needs a secure context.
  * `fontFaceCss` (the project's fonts, as data URIs) is embedded into every frame.
+ * `files` are the files pictures are drawn from (`Project.files`), served under their names.
  * `pageScript` is the bundled `dist/page.js`, which sits next to the bundled CLI.
  */
-export async function openRenderSession(fontFaceCss: string, pageScript = readFileSync(new URL('./page.js', import.meta.url), 'utf8')): Promise<RenderSession> {
+export async function openRenderSession(fontFaceCss: string, files: ReadonlyMap<string, string> = new Map(), pageScript = readFileSync(new URL('./page.js', import.meta.url), 'utf8')): Promise<RenderSession> {
   const html = `<!doctype html><meta charset="utf-8"><script>${pageScript.replace(/<\/script/gi, '<\\/script')}</script>`;
-  const server = createServer((_req, res) => {
+  const server = createServer((req, res) => {
+    if (req.url?.startsWith(FILES_PATH) === true) {
+      const file = files.get(decodeURIComponent(req.url.slice(FILES_PATH.length)));
+      if (file === undefined) return void res.writeHead(404).end();
+      const content = createReadStream(file);
+      // Unreadable since the project was loaded: the page reports it by name.
+      content.once('error', () => (res.headersSent ? res.destroy() : res.writeHead(404).end()));
+      return void content.pipe(res);
+    }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(html);
   });

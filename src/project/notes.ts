@@ -63,6 +63,12 @@ const VOICE_NOTES = [
 
 /** What a core Component's params schema cannot say on its own. */
 const CORE_DETAILS: Record<string, () => string[]> = {
+  footage: () => [
+    'Shows a finished video, such as a recording or a cinematic render, fitted whole into its area. The file is an MP4 with H.264 video, its path relative to the Script. The first frame stands until a Cue plays it.',
+    'Cue `{<instance> play}` plays the video at normal speed to its end, where the last frame stays. `{<instance> dim}` fades the video itself, and `{<instance> appear}` brings it back.',
+    'To put a callout or another Component over the video, list it after the video in the stage; their areas may overlap.',
+    '',
+  ],
   graph: () => [
     'Draws a laid-out node-and-connection diagram, from its Model or from `params.nodes` and `params.connections`. Laid out with dagre, or in lanes when nodes have a `lane`: each lane a labelled band (rows when the graph runs right, columns when it runs down), in the order of `lanes` or of first use.',
     `Elements: each lane id, node id and connection id (default "from-to"). Lanes support: ${GRAPH_ACTIONS.lane.join(', ')}. Nodes support: ${GRAPH_ACTIONS.node.join(', ')}. Connections support: ${GRAPH_ACTIONS.connection.join(', ')}.`,
