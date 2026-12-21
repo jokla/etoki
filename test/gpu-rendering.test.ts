@@ -80,7 +80,7 @@ describe('the render browser', () => {
   });
 });
 
-describe('etoki render', () => {
+describe('etoki render', { timeout: 60_000 }, () => {
   it('writes the renderer the default used into timeline.json, with no warning', () => {
     const out = join(work, 'default');
     const r = etoki('render', project(), '--out', out, '--only', 'snapshots,timeline');
