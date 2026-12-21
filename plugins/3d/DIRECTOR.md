@@ -62,6 +62,7 @@ Shows the whole Assembly from the front, slightly above and to the right, as lar
 | `{device view front}` | goes to a view of the Model; `{device view}` goes back to where the camera began |
 | `{device orbit}` | goes a quarter of the way round what is in view, to the right; `{device orbit left half}` as far as it says (`quarter`, `half` or `full`) and to the left |
 
+- While the Assembly opens, the camera backs off to keep all of it in the picture; a Part in view is followed.
 - `{device explode}` and `{device assemble}` open and close the whole Assembly. They take up to 2 seconds, more with more Parts, unless the Cue says how long: `{device explode 3s}`. Put the Cue early enough in its Beat, or give the Beat a longer `hold`, so that the Beat ends with all Parts settled.
 - The Part in the middle does not move, so `explode` on it is an error until the Model gives it an `axis`.
 - Each takes an optional duration at the end: `{drive xray 1s}`.
