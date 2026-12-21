@@ -5,6 +5,10 @@
  * on its way, "still" when it cannot be drawn here and the Beat's still stands in, and "error"
  * when there is none. `data-etoki-by-hand` is "turned" once the presenter has turned it, and
  * "back" while it goes back to the Script's picture.
+ *
+ * What an instance draws over its picture with the role `over-picture`, such as labels that
+ * point at Parts of it, fits the picture of the frame only. It is hidden while the canvas shows
+ * another: turned by hand, or a still of where the Beat ends while it plays.
  */
 import type { PictureLayer } from '../frame/frame.ts';
 import type { Scene } from '../frame/scene.ts';
@@ -74,7 +78,10 @@ export class StagePictures {
 
   /** Draw the pictures that changed since they were last drawn, and no others. */
   draw(): void {
-    for (const shown of this.shown.values()) if (shown.changed) this.fill(shown);
+    for (const shown of this.shown.values()) {
+      if (shown.changed) this.fill(shown);
+      this.follow(shown);
+    }
   }
 
   /** What can be taken hold of at a point of the frame: only the topmost picture there counts. */
@@ -122,6 +129,15 @@ export class StagePictures {
     }
   }
 
+  /** Show what lies over a picture only while the picture is the frame's. */
+  private follow({ canvas, layer, hand, running }: Shown): void {
+    const ready = canvas.dataset.etokiReady;
+    const astray = hand !== undefined || ready === 'error' || (ready === 'still' && running);
+    for (const node of canvas.parentElement?.querySelectorAll<SVGElement>(`[data-etoki-id="${CSS.escape(layer.instance)}"] [data-etoki-role="over-picture"]`) ?? []) {
+      node.style.visibility = astray ? 'hidden' : '';
+    }
+  }
+
   private canvasFor(instance: string): HTMLCanvasElement {
     const canvas = document.createElement('canvas');
     canvas.width = this.scene.output.width;
@@ -141,6 +157,7 @@ export class StagePictures {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       draw(ctx);
       canvas.dataset.etokiReady = state;
+      this.follow(shown);
     };
     this.pictures
       .ready(layer, shown.running)

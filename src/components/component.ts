@@ -104,7 +104,9 @@ export interface Component<P = unknown> {
    * The pixels the instance shows at a time, for a Component that draws more than shapes. The
    * engine places it in stage order under what `draw` returns, and applies appear, hide and the
    * camera. An instance with a picture and no elements also fades itself on `dim`; `appear`
-   * brings it back.
+   * brings it back. What `draw` returns lies over the picture; a group with the role
+   * `over-picture` is drawn to fit the picture exactly (labels on it), so the Presentation hides
+   * it while it shows another picture, one turned by hand or a still.
    */
   picture?(context: DrawContext<P>): Picture;
   /**
