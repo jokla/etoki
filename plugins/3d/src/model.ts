@@ -10,11 +10,35 @@ const Keep = z
   // The Shell is not worked out yet, and keeping everything instead would hand out what the author meant to remove.
   .refine((keep) => keep !== 'shell', 'keeping only the Shell is not possible yet; use "all", or "none" to leave the shapes out');
 
+const AXES = ['x', 'y', 'z', '+x', '+y', '+z', '-x', '-y', '-z'] as const;
+
+/** What an author corrects of how a Part comes apart. What is left out stays as Etoki works it out. */
+const Correction = z
+  .object({
+    axis: z.enum(AXES, 'expected x, y or z, or one way along it, e.g. -x (x is to the right, y up, z to the front)').optional().describe('The axis it moves along: x to the right, y up, z to the front; "-x" is to the left'),
+    distance: z.number().positive('expected more than 0; for the other way, write e.g. "axis: -x", and to keep the Part in place "explode: false"').optional().describe('How far it goes; 1 is the longest side of the Assembly'),
+    order: z.number().int('expected a whole number, 1 or more').min(1, 'expected 1 or more; 1 leaves first').optional().describe('Its turn: 1 leaves first and returns last'),
+  })
+  .strict();
+export type Correction = z.infer<typeof Correction>;
+
 const PartModel = z
   .object({
     from: z.array(z.string().min(1)).min(1, 'name at least one shape, e.g. ["Motor", "Gear*"]').describe('Names in the file; * matches any text, and "Frame/*" is what is directly inside Frame. Everything under a name goes with it'),
     label: z.string().min(1).optional().describe('How the Part is called on screen; its id by default'),
     keep: Keep.optional().describe('"none" leaves the Part out of everything; the Assembly\'s `keep` by default'),
+    explode: z
+      .custom<unknown>((value) => value === false || (typeof value === 'object' && value !== null), 'expected what to correct, e.g. { axis: x, distance: 1.5, order: 2 }, or false to keep the Part in place')
+      // Not a union, whose errors do not say what is wrong.
+      .transform((value, ctx): Correction | false => {
+        if (value === false) return false;
+        const { success, data, error } = Correction.safeParse(value);
+        if (success) return data;
+        for (const { path, message } of error.issues) ctx.addIssue({ code: 'custom', path, message });
+        return z.NEVER;
+      })
+      .optional()
+      .describe('How it comes apart, where Etoki should do otherwise; false keeps it in place'),
   })
   .strict();
 
@@ -55,6 +79,15 @@ export interface PreparedPart {
   label: string;
   /** Where the Part is while the Assembly is closed. */
   box: Box3;
+  /** Where it goes when the Assembly opens; null if it is kept in place. */
+  open: Opening | null;
+}
+
+export interface Opening {
+  /** How far the Part goes from its place in the closed Assembly. */
+  offset: Vec3;
+  /** Its turn: 1 is the first to leave and the last to return. */
+  order: number;
 }
 
 /**
@@ -65,6 +98,8 @@ export interface PreparedAssembly {
   /** The prepared GLB. Its scene has one node per Part, under the Part's id. */
   file: string;
   parts: PreparedPart[];
+  /** How many turns it takes to open; no Part's `order` is higher. */
+  steps: number;
 }
 
 /** What the prepared GLB is called. */

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { definePrepare } from 'etoki';
 import { ASSEMBLY_FILE, type AssemblyFile, type PreparedAssembly } from './src/model.ts';
+import { explosion } from './src/prepare/explosion.ts';
 import { merge } from './src/prepare/merge.ts';
 import { groupShapes } from './src/prepare/parts.ts';
 import { readShapes } from './src/prepare/shapes.ts';
@@ -13,13 +14,17 @@ export default definePrepare<AssemblyFile>(async ({ model, source }) => {
   const parts = groupShapes(shapes, model);
   toUnitSize(parts);
   const pieces = parts.map(({ name, shapes }) => ({ name, pieces: merge(shapes) }));
+  const boxes = parts.map(({ shapes }) => boxOf(shapes));
+  const { openings, steps } = explosion(parts.map(({ name }, i) => ({ box: boxes[i]!, explode: model.parts[name]?.explode })));
   const data: PreparedAssembly = {
     file: ASSEMBLY_FILE,
-    parts: parts.map(({ name, label, shapes }) => ({
+    parts: parts.map(({ name, label }, i) => ({
       name,
       label,
-      box: boxOf(shapes),
+      box: boxes[i]!,
+      open: openings[i]!,
     })),
+    steps,
   };
   return { data, files: { [ASSEMBLY_FILE]: await writeGlb(document, pieces) } };
 });

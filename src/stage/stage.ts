@@ -144,7 +144,7 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry, unloaded
         }
         const inst = instances.find((x) => key === x.id || key.startsWith(`${x.id}.`))!;
         const element = key === inst.id ? undefined : key.slice(inst.id.length + 1);
-        const wrong = inst.component.checkCue?.({ element, action: cue.action, args: cue.args, params: inst.params });
+        const wrong = inst.component.checkCue?.({ element, action: cue.action, args: cue.args, params: inst.params, model: inst.model });
         if (wrong !== undefined) {
           problems.push(`${where}: ${wrong}`);
           continue;

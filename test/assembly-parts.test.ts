@@ -222,6 +222,6 @@ describe('a Cue on a Part', () => {
 
   it('must name a Part that is there and an action that Parts have', async () => {
     expect(await wrong('{lef highlight}')).toEqual([expect.stringMatching(/no element "lef" on the stage \(ids: device, device\.left, device\.middle, device\.right\)/)]);
-    expect(await wrong('{left flow}')).toEqual([expect.stringMatching(/"device\.left" does not support "flow" \(it supports: appear, hide, highlight, dim, colour, xray\)/)]);
+    expect(await wrong('{left flow}')).toEqual([expect.stringMatching(/"device\.left" does not support "flow" \(it supports: appear, hide, highlight, dim, colour, xray, .*\)/)]);
   });
 });

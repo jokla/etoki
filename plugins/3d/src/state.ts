@@ -4,9 +4,11 @@
  * src/draw only carries it out.
  */
 import type { DrawContext } from 'etoki';
+import { union } from './box.ts';
 import { DEFAULT_VIEW, frame, type Camera } from './camera.ts';
+import { positionOf } from './explode.ts';
 import { lookOf, type Look } from './look.ts';
-import type { Box3, PreparedAssembly, Vec3 } from './model.ts';
+import type { PreparedAssembly, Vec3 } from './model.ts';
 
 export interface AssemblyState {
   /** The prepared GLB to draw. */
@@ -36,19 +38,13 @@ export function assemblyAt(context: DrawContext<unknown>): AssemblyState {
     accent: theme.accent,
     camera: frame(union(parts.map((p) => p.box)), DEFAULT_VIEW, area.width / area.height),
     parts: Object.fromEntries(
-      parts.map(({ name }) => [
-        name,
+      parts.map((part) => [
+        part.name,
         {
-          look: lookOf(context, name),
-          position: [0, 0, 0],
+          look: lookOf(context, part.name),
+          position: positionOf(context, part),
         },
       ]),
     ),
   };
-}
-
-/** The box around several boxes. */
-export function union(boxes: readonly Box3[]): Box3 {
-  const side = (pick: 'min' | 'max', i: 0 | 1 | 2) => Math[pick](...boxes.map((b) => b[pick][i]));
-  return { min: [side('min', 0), side('min', 1), side('min', 2)], max: [side('max', 0), side('max', 1), side('max', 2)] };
 }
