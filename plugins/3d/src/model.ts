@@ -22,7 +22,7 @@ export type Correction = z.infer<typeof Correction>;
 
 const PartModel = z
   .object({
-    from: z.array(z.string().min(1)).min(1, 'name at least one shape, e.g. ["Motor", "Gear*"]').describe('Names in the file; * matches any text, and "Frame/*" is what is directly inside Frame. Everything under a name goes with it'),
+    from: z.array(z.string().min(1)).min(1, 'name at least one shape, e.g. ["Motor", "Gear*"]').describe('Names in the file; * matches any text, "Frame/*" is what is directly inside Frame, and "/Screw*" only what is at the top of the file. Everything under a name goes with it'),
     label: z.string().min(1).optional().describe('How the Part is called on screen; its id by default'),
     material: MaterialSchema.optional().describe('What the whole Part is made of; as in the file by default'),
     keep: Keep.optional().describe('"shell" keeps only what can be seen from outside the Part on its own, "none" leaves it out of everything; the Assembly\'s `keep` by default'),

@@ -20,7 +20,7 @@ views:                          # places for the camera: {device view front}
 ```
 
 - **Parts** are what Cues can address. Name the ones the narration talks about; you need not list the rest.
-- **`from`** names shapes or groups at any depth of the file, exactly as written there, capitals included. `*` matches any text within a name. `Frame/Motor` is the `Motor` directly inside `Frame`. Everything under a name goes with it.
+- **`from`** names shapes or groups at any depth of the file, exactly as written there, capitals included. `*` matches any text within a name. `Frame/Motor` is the `Motor` directly inside `Frame`. A pattern that begins with `/` only matches at the top of the file: where every servo holds a `Screw:1`, `/Screw*` takes only the screws that stand alone. Everything under a name goes with it.
 - Shapes that no Part claims become Parts by themselves, one per outermost name in the file. Their ids are those names in lowercase with dashes: `Body_0437` is `body-0437`. `etoki check` lists all ids when a Cue names one that does not exist.
 - A shape can be in one Part only, and every pattern must match something. The errors name the shapes and the closest name.
 - **`material`** gives a whole Part one material in place of all the file gave it. CAD files rarely carry any, so set it for every Part the viewer looks at. A Part without one keeps the file's colours.

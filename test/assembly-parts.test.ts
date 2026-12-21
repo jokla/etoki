@@ -72,6 +72,14 @@ describe('the parts of a Model', () => {
     expect(others).toHaveLength(1);
   });
 
+  it('take only what is at the top of the file with a pattern that begins with "/"', async () => {
+    // As in a robot arm whose every servo holds a "Screw:1", next to the screws at the top.
+    const shapes = [{ name: 'Servo:1', children: [cube('Screw:1', 0), cube('Body', 1)] }, { name: 'Servo:2', children: [cube('Screw:1', 2), cube('Body', 3)] }, cube('Screw:1', 4), cube('Screw:2', 5)];
+    const parts = await partsOf({ shapes, model: 'parts:\n  servo: { from: ["/Servo:1"] }\n  screws: { from: ["/Screw*"] }\n' });
+    expect(spans(parts, 6)).toEqual(['servo 0-2', 'screws 4-6', 'servo-2 2-4']);
+    expect(await problems({ shapes, model: 'parts:\n  servo: { from: ["/Servo:1"] }\n  screws: { from: ["Screw*"] }\n' })).toEqual([expect.stringContaining('"Servo:1/Screw:1" belongs to the Part "servo" already')]);
+  });
+
   it('take names as they are, whatever characters they have', async () => {
     const shapes = [cube('Bolt M3/8 (x2)', 0), cube('Bolt M3/8 .x2.', 1)];
     expect(spans(await partsOf({ shapes, model: 'parts: { bolt: { from: ["Bolt M3/8 (x2)"] } }\n' }), 2)).toEqual(['bolt 0-1', 'bolt-m3-8-x2 1-2']);

@@ -82,10 +82,15 @@ function suggestion(pattern: string, shapes: readonly Shape[]): string {
   return ` (it holds: ${paths.slice(0, LISTED).join(', ')}${paths.length > LISTED ? `, and ${paths.length - LISTED} more` : ''})`;
 }
 
-/** Finds a pattern's names in a path, wherever they come in it: what lies under a name goes with it. */
+/**
+ * Finds a pattern's names in a path, wherever they come in it: what lies under a name goes with it.
+ * A pattern that begins with "/" only matches at the top of the file, for files that use the same
+ * name inside many groups (a "Screw:1" in every servo).
+ */
 function toPattern(pattern: string): RegExp {
-  const names = pattern.split('*').map((text) => text.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&'));
-  return new RegExp(`(^|/)${names.join('[^/]*')}(/|$)`);
+  const top = pattern.startsWith('/');
+  const names = (top ? pattern.slice(1) : pattern).split('*').map((text) => text.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&'));
+  return new RegExp(`${top ? '^' : '(^|/)'}${names.join('[^/]*')}(/|$)`);
 }
 
 /** An id for a name in the file ("Body_0437" gives "body-0437"), unlike those in `taken`, which it joins. */
