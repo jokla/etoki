@@ -31,6 +31,8 @@ export interface VideoRequest {
   fontFaceCss: string;
   /** The voice, for an AAC voice track; no audio track without it. */
   voice?: VoiceTrackRequest;
+  /** `software` also encodes in software: a hardware video encoder would make the bytes depend on the machine. */
+  renderer: 'software' | 'gpu';
 }
 
 export interface VideoResult {
@@ -88,6 +90,7 @@ async function renderVideo(request: VideoRequest): Promise<VideoResult> {
     fullCodecString: H264_CODEC,
     bitrate: Math.round(width * height * fps * BITS_PER_PIXEL),
     keyFrameInterval: 2,
+    hardwareAcceleration: request.renderer === 'software' ? 'prefer-software' : 'no-preference',
   });
   output.addVideoTrack(source, { frameRate: fps });
   const sounds = soundRuns(request.scene);

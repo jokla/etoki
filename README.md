@@ -142,6 +142,7 @@ Run `etoki schema` for the full JSON Schema of a Script. Run `etoki notes <proje
 - `--out <folder>`: write somewhere else.
 - `--only video,clips,presentation,snapshots,vtt,timeline`: write only some outputs.
 - `--no-captions`: no captions burnt into the video.
+- `--gpu`: draw on the graphics card (see [Software or graphics card](#software-or-graphics-card)).
 - `--no-voice`: no narration, same timing. Footage with `sound: true` is still heard.
 
 ## Voice
@@ -196,9 +197,16 @@ output:
   width: 1920
   height: 1080
   fps: 30
+  renderer: software     # or gpu
 ```
 
 Every field is optional, and the values above are the defaults.
+
+### Software or graphics card
+
+By default Etoki draws in software, on the processor, and says so explicitly to the browser. The same project then gives the same video bytes on every machine, whatever graphics card it has. A long 3D film can take many minutes this way.
+
+For drafts, `output: renderer: gpu` in `etoki.yaml`, or `--gpu` on `etoki render` and `etoki snapshot`, draws on the graphics card instead: several times faster for 3D, but the files are not the same bytes on another machine, so `render` warns, and `timeline.json` records `"renderer": "gpu"`. Etoki asks the browser what it really drew with. If that is software (SwiftShader, llvmpipe and the like) or WebGL is missing, it stops with an error and writes nothing: it never falls back silently. The option does not change any system or driver setting.
 
 ## Plugins
 

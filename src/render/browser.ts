@@ -5,6 +5,7 @@ import { chromium, type Browser, type Page } from 'playwright';
 import type { SnapshotPicture } from '../frame/excalidraw.ts';
 import type { Scene } from '../frame/scene.ts';
 import { FILES_PATH } from './files.ts';
+import { GraphicsError, isSoftwareRenderer, rendererArgs, webglRenderer, type Renderer } from './renderer.ts';
 import type { StillsRequest, StillsResult, VideoRequest, VideoResult, VoiceClipsResult, VoiceTrackRequest } from './page.ts';
 
 /** One open render page in Etoki's pinned headless Chromium. Reuse it for every output of a render. */
@@ -15,7 +16,16 @@ export interface RenderSession {
   stills(scene: Scene, times: number[], options?: { captions?: boolean }): Promise<{ svg: string; png: Uint8Array; pictures: SnapshotPicture[] }[]>;
   /** Each Beat's speech as its own Opus-in-WebM clip, in the order given, for the Presentation. */
   voiceClips(voice: VoiceTrackRequest): Promise<Uint8Array[]>;
+  /** The browser's own name for what it draws with (WebGL's unmasked renderer), when it has WebGL. */
+  readonly graphics: string | undefined;
   close(): Promise<void>;
+}
+
+export interface SessionOptions {
+  /** What to draw with (default software). `gpu` checks that the browser really got a graphics card and throws if not. */
+  renderer?: Renderer;
+  /** Replaces the arguments that choose the renderer; for tests that need a machine without a card. */
+  chromiumArgs?: string[];
 }
 
 /**
@@ -23,9 +33,11 @@ export interface RenderSession {
  * The page is served from 127.0.0.1 because WebCodecs needs a secure context.
  * `fontFaceCss` (the project's fonts, as data URIs) is embedded into every frame.
  * `files` are the files pictures are drawn from (`Project.files`), served under their names.
+ * `renderer` software is chosen explicitly, never left to the browser. With gpu the session is refused unless
+ * the browser reports a graphics card: it never falls back to software silently.
  * `pageScript` is the bundled `dist/page.js`, which sits next to the bundled CLI.
  */
-export async function openRenderSession(fontFaceCss: string, files: ReadonlyMap<string, string> = new Map(), pageScript = readFileSync(new URL('./page.js', import.meta.url), 'utf8')): Promise<RenderSession> {
+export async function openRenderSession(fontFaceCss: string, files: ReadonlyMap<string, string> = new Map(), pageScript = readFileSync(new URL('./page.js', import.meta.url), 'utf8'), { renderer = 'software', chromiumArgs }: SessionOptions = {}): Promise<RenderSession> {
   const html = `<!doctype html><meta charset="utf-8"><script>${pageScript.replace(/<\/script/gi, '<\\/script')}</script>`;
   const server = createServer((req, res) => {
     if (req.url?.startsWith(FILES_PATH) === true) {
@@ -42,7 +54,7 @@ export async function openRenderSession(fontFaceCss: string, files: ReadonlyMap<
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   let browser: Browser | undefined;
   try {
-    browser = await chromium.launch();
+    browser = await chromium.launch({ args: chromiumArgs ?? rendererArgs(renderer) });
     const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     const context = await browser.newContext();
     // Everything a render needs is in the page; nothing is fetched from elsewhere (workers included).
@@ -54,10 +66,15 @@ export async function openRenderSession(fontFaceCss: string, files: ReadonlyMap<
     await page.waitForFunction(() => typeof window.etoki?.renderStills === 'function').catch(() => {
       throw new Error(`the render page did not start${errors.length > 0 ? `: ${errors.join('; ')}` : ''}`);
     });
+    const graphics = await page.evaluate(webglRenderer);
+    if (renderer === 'gpu' && (graphics === undefined || isSoftwareRenderer(graphics))) {
+      throw new GraphicsError(graphics);
+    }
     const opened = browser;
     return {
+      graphics,
       async video(scene, range) {
-        const request: VideoRequest = { scene, ...range, fontFaceCss };
+        const request: VideoRequest = { scene, ...range, fontFaceCss, renderer };
         const result: VideoResult = await page.evaluate((r) => window.etoki.renderVideo(r), request);
         return { bytes: Buffer.from(result.base64, 'base64'), frames: result.frames, renderMs: result.renderMs };
       },

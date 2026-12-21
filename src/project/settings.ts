@@ -28,6 +28,8 @@ export const OutputSchema = z
     width: z.number().int().min(16).max(7680).default(1920),
     height: z.number().int().min(16).max(4320).default(1080),
     fps: z.number().int().min(1).max(120).default(30),
+    /** `software` gives the same bytes on every machine; `gpu` is faster but not reproducible elsewhere. */
+    renderer: z.enum(['software', 'gpu'], { error: 'must be "software" (the same bytes everywhere) or "gpu" (faster, uses the graphics card)' }).default('software'),
   })
   .strict();
 

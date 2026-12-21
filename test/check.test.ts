@@ -151,7 +151,7 @@ describe('ambiguous ids', () => {
       'S',
     );
     const scene: Scene = {
-      output: { width: 1920, height: 1080, fps: 30 },
+      output: { width: 1920, height: 1080, fps: 30, renderer: 'software' },
       theme: {} as Scene['theme'],
       timeline: compileTimeline(script),
       stage: script.stage,
