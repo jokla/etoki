@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { AssemblyModel, type AssemblyFile } from '../plugins/3d/src/model.ts';
 import { readGlb, readShapes } from '../plugins/3d/src/prepare/shapes.ts';
 import { sheetEntries, sheetText } from '../plugins/3d/src/sheet/entries.ts';
-import { layoutSheet } from '../plugins/3d/src/sheet/layout.ts';
+import { layoutSheet, numbers } from '../plugins/3d/src/sheet/layout.ts';
 import { countTriangles } from '../plugins/3d/src/prepare/triangles.ts';
 import { boxGlb, type BoxNode } from './support/glb.ts';
 
@@ -62,5 +62,18 @@ describe('the Part sheet entries', () => {
     expect(captions.sort()).toEqual(['case', 'chip', 'core']);
     const hidden = pages[0]!.draw.find((item) => item.kind === 'text' && item.text.startsWith('Not visible'));
     expect(hidden).toMatchObject({ text: expect.stringContaining('2, 3') });
+  });
+});
+
+describe('the list of entries not visible from the front', () => {
+  it('writes runs as ranges and cuts a long list off with how many more, so that it fits on the page', () => {
+    expect(numbers([1, 2, 5, 6, 7, 8, 12], 140)).toBe('1, 2, 5-8, 12');
+    // A robot arm with 82 screws hidden in it gave a line wider than the page.
+    const many = Array.from({ length: 60 }, (_, i) => 3 * i + 1);
+    const text = numbers(many, 140);
+    expect(text.length).toBeLessThanOrEqual(140);
+    expect(text).toMatch(/^1, 4, 7, .*, and \d+ more$/);
+    const shown = text.replace(/, and \d+ more$/, '').split(', ').length;
+    expect(Number(text.match(/and (\d+) more$/)![1]) + shown).toBe(60);
   });
 });

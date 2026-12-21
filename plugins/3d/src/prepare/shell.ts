@@ -61,18 +61,26 @@ export const DIFFERS = 0.001;
 
 const triangles = countTriangles;
 
+/** How many Parts the figures name; the others are counted together. */
+const LISTED_PARTS = 12;
+
 /** What to tell the author: the triangles of each Part before and after, and the Shells that differ from their Parts. */
 export function shellNotes(before: readonly PlacedPart[], after: readonly PlacedPart[], reports: readonly ShellReport[]): { figures: string[]; warnings: string[] } {
   const [all, kept] = [before, after].map((parts) => parts.reduce((sum, { pieces }) => sum + triangles(pieces), 0)) as [number, number];
   const each = after.map(({ name, pieces }, i) => {
     const [had, has] = [triangles(before[i]!.pieces), triangles(pieces)];
-    return `${name} ${has}${reports.some((r) => r.name === name) ? ` of ${had} (Shell)` : has === had ? '' : ` of ${had}`}`;
+    const shell = reports.some((r) => r.name === name);
+    return { text: `${name} ${has}${shell ? ` of ${had} (Shell)` : has === had ? '' : ` of ${had}`}`, has, first: shell || has !== had };
   });
+  // A CAD file with a hundred screws would make a line of thousands of characters: the Shells and the heaviest Parts tell enough.
+  const shown = new Set([...each.keys()].sort((a, b) => Number(each[b]!.first) - Number(each[a]!.first) || each[b]!.has - each[a]!.has || a - b).slice(0, LISTED_PARTS));
+  const others = each.filter((_, i) => !shown.has(i));
+  const listed = [...each.filter((_, i) => shown.has(i)).map(({ text }) => text), ...(others.length === 0 ? [] : [`and ${others.length} more with ${others.reduce((sum, { has }) => sum + has, 0)}`])];
   const fewer = all === kept ? '' : `, ${Math.round((100 * (all - kept)) / all)}% fewer`;
   const warnings = reports
     .filter(({ differs }) => differs > DIFFERS)
     .map(({ name, differs }) => `the Shell of "${name}" differs from the whole Part in ${(100 * differs).toFixed(2)}% of its pixels, seen from directions not used to find it; look at it closely, or give it "keep: all"`);
-  return { figures: [`triangles: ${kept} of ${all} kept${fewer}; ${each.join(', ')}`], warnings };
+  return { figures: [`triangles: ${kept} of ${all} kept${fewer}; ${listed.join(', ')}`], warnings };
 }
 
 export interface Limits {
