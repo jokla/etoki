@@ -9,6 +9,7 @@
     "plugin": "plugin.ts",
     "notes": "DIRECTOR.md",
     "prepare": "prepare.ts",
+    "sheet": "sheet.ts",
     "painters": "painters.ts"
   },
   "dependencies": {

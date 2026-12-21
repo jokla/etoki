@@ -27,6 +27,30 @@ views:                          # places for the camera: {device view front}
 - **`keep: none`** leaves a Part out of every output, its name included. At the top level of the Model it goes for everything that does not say `keep: all`, so only the Parts you list with that are shown.
 - **`views`** name sides to look from. `from` is a direction, as seen from the product: x to the right, y up, z to the front. Only the direction counts; Etoki works out the distance. `look` is the Part to show, or the whole Assembly without it.
 
+### From a raw CAD file to a good Model
+
+Start with a Model that holds only the file, then look at the Parts before writing any:
+
+```yaml
+type: 3d/assembly
+file: ../assets/device.step
+```
+
+`etoki parts models/device.yaml` writes a **Part sheet** into `out/parts/device/` and prints its list. Open `part-sheet.png` (and `part-sheet-2.png` and on, when there are more than ten entries) as an image, and read the list beside it. It takes a few seconds, less the second time.
+
+- Page 1 shows the whole product from the front, right and above, with a number on each entry. Below it every entry has a tile of its own, enlarged and alone, under the same number as in the list, with its name, size and triangles. Small things are readable in their tile; a small picture beside it shows where it sits. Entries that cannot be seen from the front are listed under the picture: find them by their tile.
+- The list has one line per entry: its number, name, whether it is a Part the Model already names or an unclaimed shape, its size in the file's units (millimetres for STEP files and code, metres for a GLB; width, height, depth after `up`) and its triangles. Below it are the shapes inside the entries, written as `from` names them.
+- An unclaimed entry is an outermost name of the file. When the file has few of those it is split one level further, one level at a time, so that something can be told apart. If everything is in one entry, the names inside are in the shapes list.
+- A Part with `keep: none` is on the sheet too, marked "left out", so you can see what you removed.
+
+From the sheet:
+
+1. Name the Parts the story talks about, from what the pictures show and the sizes say (a long thin one is a shaft, flat and wide a board). Write each as `from: [...]` with the names the list gives, using `*` for numbered families (`screw-*`). Run `etoki parts` again: the numbers of claimed Parts come first, and what is still unclaimed follows.
+2. Group small hardware (screws, nuts, washers) into one Part unless the story is about them; they come apart together and share one label.
+3. Choose `keep: none` for what the viewer should never see (packaging, test jigs, hidden fixtures). Check the triangles: a few entries often hold most of them, and those are the ones worth a lower `detail`, or a `keep` decision.
+4. Fix the way up (`up`) if a tile shows the product on its side: tiles stand it as the Model says.
+5. Give a material to every Part the viewer looks at, then look at the settled frame of each Beat (`etoki snapshot <script> --every-beat`).
+
 ### STEP files
 
 `file: ../assets/device.step` takes CAD as it is, with its names, nesting and colours. It needs `occt-wasm`, a large optional install used only while preparing; the error says how to get it.
