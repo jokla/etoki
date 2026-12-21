@@ -38,7 +38,9 @@ async function open(options: AssemblyProject) {
       return [node.getName(), pieces] as const;
     }),
   );
-  return { root, parts, drawn, notes: prepared!.notes, file };
+  /** By Part, the accessor of each piece's positions: the same object for Parts that share their geometry. */
+  const positions = Object.fromEntries(document.getRoot().listNodes().map((node) => [node.getName(), node.getMesh()!.listPrimitives().map((piece) => piece.getAttribute('POSITION'))]));
+  return { root, parts, drawn, positions, notes: prepared!.notes, file };
 }
 
 const RED: Vec3 = [1, 0, 0];
@@ -80,6 +82,13 @@ describe('keep: shell', () => {
     expect(colours((await open({ shapes: [...walls, window, inner], model })).drawn['case']!)).toEqual(['1,0,0', '0,0,1', '0,1,0']);
     const closed = { ...window, opacity: 1 };
     expect(colours((await open({ shapes: [...walls, closed, inner], model })).drawn['case']!)).toEqual(['1,0,0', '0,0,1']);
+  }, 60_000);
+
+  it('is worked out once for Parts that are alike, which go on sharing their geometry', async () => {
+    const holder = (name: string, x: number): BoxNode => ({ name, translation: [x, 0, 0], children: [box(`${name} outer`, [-5, -5, -5], [5, 5, 5], RED), box(`${name} inner`, [-2, -2, -2], [2, 2, 2], GREEN)] });
+    const { drawn, positions } = await open({ shapes: [holder('First', -10), holder('Second', 10)], model: 'keep: shell\nparts:\n  first: { from: [First] }\n  second: { from: [Second] }\n' });
+    expect(drawn).toEqual({ first: [{ colour: '1,0,0', triangles: 12 }], second: [{ colour: '1,0,0', triangles: 12 }] });
+    expect(positions['second']![0]).toBe(positions['first']![0]);
   }, 60_000);
 
   it('says how many triangles each Part keeps, and how many fewer that makes', async () => {
@@ -201,4 +210,19 @@ describe('a Shell found from too few directions', () => {
       await browser.close();
     }
   }, 60_000);
+});
+
+/**
+ * The public CAx-IF test assembly as1-oc-214, which is not in the repository (see test/assembly-step.test.ts):
+ * point ETOKI_AS1 at as1-oc-214.stp to run this.
+ */
+describe.skipIf(process.env.ETOKI_AS1 === undefined)('as1-oc-214 with keep: shell', () => {
+  it('keeps the brackets it holds twice sharing their geometry, and gives the same file twice', async () => {
+    const options = { shapes: readFileSync(process.env.ETOKI_AS1!), file: 'device.step', model: 'keep: shell\nparts:\n  bracket-1: { from: [l-bracket-assembly_1] }\n  bracket-2: { from: [l-bracket-assembly_2] }\n' };
+    const first = await open(options);
+    expect(first.positions['bracket-2']).toEqual(first.positions['bracket-1']);
+    first.positions['bracket-2']!.forEach((position, i) => expect(position).toBe(first.positions['bracket-1']![i]));
+    expect(first.notes.filter((note) => 'warning' in note)).toEqual([]);
+    expect((await open(options)).file.equals(first.file)).toBe(true);
+  }, 120_000);
 });
