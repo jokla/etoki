@@ -55,7 +55,7 @@ async function told(say: string, { hold = '12s', ...options }: AssemblyProject &
   const { project } = await load({ ...options, beats: [`{ id: beat, say: ${JSON.stringify(say)}, hold: ${hold} }`] });
   const layers = layerRenderer(project.scene);
   const picture = (time: number) => layers(time).find((l): l is PictureLayer => l.kind === 'picture') as (PictureLayer & { data: State }) | undefined;
-  const labels = (time: number) => labelsIn(layers(time).at(-1)!.svg as string);
+  const labels = (time: number) => labelsIn((layers(time).at(-1) as { svg: string }).svg);
   const { parts } = project.scene.models['device'] as { parts: { name: string; label: string; box: Corners }[] };
   const boxAt = (name: string, time: number): Corners => {
     const { box } = parts.find((p) => p.name === name)!;
