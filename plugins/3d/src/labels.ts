@@ -88,6 +88,8 @@ export function placeLabels(context: DrawContext<unknown>, state: AssemblyState,
     const opacity = part.shown * Math.min(1, Math.max(0, inside / (FONT * area.height)));
     return opacity > 0 ? [{ text: part.text, anchor, opacity }] : [];
   });
+  // Every labelled Part may be out of the picture or behind others.
+  if (anchored.length === 0) return [];
   return layOut(anchored, silhouette(state.camera, area, visible), area);
 }
 

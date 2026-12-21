@@ -81,6 +81,28 @@ function wrap(text: string, chars: number): string[] {
 }
 
 /** The pages of a sheet. `unit` is how the file's lengths are called, `title` what the sheet is of. */
+/** About as many characters as fit after "Not visible from this side" across the page, at 16 pixels. */
+const HIDDEN_CHARACTERS = 140;
+
+/** Numbers in order as text, runs of three or more as "4-9", cut off with "and N more" where it would get longer than `room`. */
+export function numbers(list: readonly number[], room: number): string {
+  const runs: string[] = [];
+  const counts: number[] = [];
+  for (let i = 0; i < list.length; ) {
+    let j = i;
+    while (j + 1 < list.length && list[j + 1] === list[j]! + 1) j++;
+    if (j - i >= 2) {
+      runs.push(`${list[i]}-${list[j]}`);
+      counts.push(j - i + 1);
+    } else for (let k = i; k <= j; k++) runs.push(String(list[k])), counts.push(1);
+    i = j + 1;
+  }
+  let shown = runs.length;
+  const text = (n: number) => runs.slice(0, n).join(', ') + (n < runs.length ? `, and ${counts.slice(n).reduce((a, b) => a + b, 0)} more` : '');
+  while (shown > 1 && text(shown).length > room) shown--;
+  return text(shown);
+}
+
 export function layoutSheet(entries: readonly SheetEntry[], title: string, unit: string): Page[] {
   const items = entries.map((entry) => ({ id: entry.number - 1, shapes: entry.shapes }));
   const overviewHeight = OVERVIEW.height;
@@ -133,7 +155,7 @@ export function layoutSheet(entries: readonly SheetEntry[], title: string, unit:
     }
     for (const badge of badges) draw.push({ kind: 'badge', x: badge.x, y: HEADER + badge.y, radius: badge.radius, text: String(badge.number) });
     const hidden = entries.filter((entry) => !seen.has(entry.number - 1)).map((entry) => entry.number);
-    if (hidden.length > 0) draw.push({ kind: 'text', x: 20, y: HEADER + overviewHeight - 12, text: `Not visible from this side, see their tiles: ${hidden.join(', ')}`, size: 16, colour: '#444850' });
+    if (hidden.length > 0) draw.push({ kind: 'text', x: 20, y: HEADER + overviewHeight - 12, text: `Not visible from this side, see their tiles: ${numbers(hidden, HIDDEN_CHARACTERS)}`, size: 16, colour: '#444850' });
     return draw;
   };
 

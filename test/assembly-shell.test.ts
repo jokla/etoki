@@ -192,6 +192,20 @@ function boxPiece([x0, y0, z0]: Vec3, [x1, y1, z1]: Vec3): Piece {
   return { material: null, attributes: new Map([['POSITION', { size: 3, values: new Float64Array(corners) }], ['NORMAL', { size: 3, values: new Float64Array(24).fill(0) }]]), indices: new Uint32Array(indices) };
 }
 
+describe('the triangle figures of an Assembly with many Parts', () => {
+  it('name the Shells and the heaviest Parts, and count the others together', () => {
+    const screws = Array.from({ length: 30 }, (_, i) => ({ name: `screw-${i + 1}`, pieces: [boxPiece([i, 0, 0], [i + 0.5, 1, 1])] }));
+    const heavy = { name: 'housing', pieces: [boxPiece([0, 0, 0], [1, 1, 1]), boxPiece([1, 0, 0], [2, 1, 1])] };
+    const before = [...screws, heavy];
+    const after = [...screws, { name: 'housing', pieces: [heavy.pieces[0]!] }];
+    const report = { name: 'housing', before: 24, after: 12, directions: 16, differs: 0 };
+    const [figure] = shellNotes(before, after, [report]).figures;
+    // In the Model's order; of the screws, all equally heavy, the first ones.
+    const named = [...screws.slice(0, 11).map(({ name }) => `${name} 12`), 'housing 12 of 24 (Shell)'];
+    expect(figure).toBe(`triangles: 372 of 384 kept, 3% fewer; ${named.join(', ')}, and 19 more with 228`);
+  });
+});
+
 describe('a Shell found from too few directions', () => {
   it('is caught from the directions that check it, and named in a warning', async () => {
     const browser = await chromium.launch({ args: rendererArgs('software') });
