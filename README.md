@@ -241,7 +241,7 @@ plugins:
   - ../etoki/plugins/3d
 ```
 
-A Model file names the product, a GLB file with Y up, in any units:
+A Model file names the product, a GLB or STEP file in any units (STEP, the exchange format of CAD tools, needs one more package: `npm install occt-wasm@5` where the Plugin is installed):
 
 ```yaml
 # models/device.yaml

@@ -52,12 +52,19 @@ const ViewModel = z
   })
   .strict();
 
+const DETAILS = ['low', 'medium', 'high'] as const;
+export type Detail = (typeof DETAILS)[number];
+
+export const isStep = (file: string): boolean => /\.(step|stp)$/i.test(file);
+
 export const AssemblyModel = z
   .object({
     file: z
       .string()
-      .regex(/\.glb$/i, 'expected a .glb file, relative to the Model file; export the product as binary glTF (GLB)')
-      .describe('The product, a GLB file relative to the Model file'),
+      .regex(/\.(glb|step|stp)$/i, 'expected a .glb, .step or .stp file, relative to the Model file; export the product as binary glTF (GLB), or as STEP from a CAD tool')
+      .describe('The product, a GLB or STEP file relative to the Model file'),
+    detail: z.enum(DETAILS).optional().describe('How closely the triangles of a STEP file follow its curved surfaces, relative to the size of the Assembly; "medium" by default. Less detail makes the output smaller'),
+    up: z.enum(['y', 'z']).optional().describe('The axis of the file that points up: by default z in a STEP file and y in a GLB'),
     keep: Keep.default('all').describe('For Parts that do not say otherwise, and for shapes that no Part claims'),
     parts: z
       .record(z.string(), PartModel)
@@ -78,7 +85,8 @@ export const AssemblyModel = z
       })
       .describe('Places for the camera, by the name that Cues give: {device view front}'),
   })
-  .strict();
+  .strict()
+  .refine(({ file, detail }) => detail === undefined || isStep(file), { path: ['detail'], message: 'only for STEP files; a GLB holds triangles already, so set the detail where it is exported' });
 
 /** The Model as written. */
 export type AssemblyFile = z.infer<typeof AssemblyModel>;

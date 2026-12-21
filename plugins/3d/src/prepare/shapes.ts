@@ -26,9 +26,8 @@ export interface Shape {
   indices: Uint32Array;
 }
 
-/** The shapes of a GLB, and the document that holds their materials. `name` is how messages show the file. */
-export async function readShapes(glb: Uint8Array, name: string): Promise<{ document: Document; shapes: Shape[] }> {
-  const document = await readDocument(glb, name);
+/** The shapes of a document, which goes on holding their materials. `name` is how messages show the file. */
+export async function readShapes(document: Document, name: string): Promise<Shape[]> {
   // CAD exporters write a material per face, however few there are.
   await document.transform(uninstance(), dedup({ propertyTypes: ['Texture', 'Material'] }));
 
@@ -37,10 +36,11 @@ export async function readShapes(glb: Uint8Array, name: string): Promise<{ docum
   const scene = root.getDefaultScene() ?? root.listScenes()[0];
   const shapes = topNodes(scene?.listChildren() ?? []).flatMap((node, i) => shapesUnder(node, [], `shape-${i + 1}`));
   if (shapes.length === 0) throw new Error(`${name}: there is nothing in it to show; it has no triangles (lines and points are left out)`);
-  return { document, shapes };
+  return shapes;
 }
 
-async function readDocument(glb: Uint8Array, name: string): Promise<Document> {
+/** A GLB file as a document. */
+export async function readGlb(glb: Uint8Array, name: string): Promise<Document> {
   await MeshoptDecoder.ready;
   const io = new WebIO().setLogger(new Logger(Logger.Verbosity.SILENT)).registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
   try {

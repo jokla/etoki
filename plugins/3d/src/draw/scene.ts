@@ -36,7 +36,8 @@ export async function buildScene(renderer: WebGLRenderer, glb: ArrayBuffer): Pro
     const name = node.name;
     parts.set(name, part);
     looks.set(name, dress(part, pieces));
-    boxes.set(name, new Box3().setFromObject(part));
+    // By its vertices: a repeated Part may be turned, and the turned box of its geometry would be too large.
+    boxes.set(name, new Box3().setFromObject(part, true));
     scene.add(part);
   }
   light(renderer, scene);
