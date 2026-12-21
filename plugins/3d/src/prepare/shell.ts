@@ -11,6 +11,7 @@ import { overlap } from '../box.ts';
 import type { Box3 } from '../model.ts';
 import type { Piece } from './merge.ts';
 import type { PlacedPart } from './repeats.ts';
+import { countTriangles } from './triangles.ts';
 
 /** What came of one Part's Shell. */
 export interface ShellReport extends Omit<ShellResult, 'of'> {
@@ -58,7 +59,7 @@ export interface ShellResult {
 /** More of a Part's pixels than this may not differ from the whole Part, or Etoki warns. */
 export const DIFFERS = 0.001;
 
-const triangles = (pieces: readonly Piece[]) => pieces.reduce((sum, { indices }) => sum + indices.length / 3, 0);
+const triangles = countTriangles;
 
 /** What to tell the author: the triangles of each Part before and after, and the Shells that differ from their Parts. */
 export function shellNotes(before: readonly PlacedPart[], after: readonly PlacedPart[], reports: readonly ShellReport[]): { figures: string[]; warnings: string[] } {

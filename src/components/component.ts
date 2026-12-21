@@ -113,6 +113,11 @@ export interface Component<P = unknown> {
    */
   picture?(context: DrawContext<P>): Picture;
   /**
+   * Whether some devices cannot draw the picture, as when it needs WebGL. A Presentation then
+   * carries a still of it for each Beat, taken from the settled frame, and shows that instead.
+   */
+  still?: boolean;
+  /**
    * What the instance's files sound like: which stretch of which file is heard when, from all
    * the Cues aimed at the instance itself. The engine silences it while the instance is hidden.
    */

@@ -55,15 +55,19 @@ const DETAILS = ['low', 'medium', 'high'] as const;
 export type Detail = (typeof DETAILS)[number];
 
 export const isStep = (file: string): boolean => /\.(step|stp)$/i.test(file);
+/** A TypeScript file that builds the Parts: code, not a file of CAD. */
+export const isCode = (file: string): boolean => /\.ts$/i.test(file);
+/** Whatever comes out of CAD, drawn or exported, whose z is up and whose curves are triangulated here. */
+export const isCad = (file: string): boolean => isStep(file) || isCode(file);
 
 export const AssemblyModel = z
   .object({
     file: z
       .string()
-      .regex(/\.(glb|step|stp)$/i, 'expected a .glb, .step or .stp file, relative to the Model file; export the product as binary glTF (GLB), or as STEP from a CAD tool')
-      .describe('The product, a GLB or STEP file relative to the Model file'),
-    detail: z.enum(DETAILS).optional().describe('How closely the triangles of a STEP file follow its curved surfaces, relative to the size of the Assembly; "medium" by default. Less detail makes the output smaller'),
-    up: z.enum(['y', 'z']).optional().describe('The axis of the file that points up: by default z in a STEP file and y in a GLB'),
+      .regex(/\.(glb|step|stp|ts)$/i, 'expected a .glb, .step, .stp or .ts file, relative to the Model file; export the product as binary glTF (GLB), or as STEP from a CAD tool, or write the Parts as code in a .ts file')
+      .describe('The product, a GLB or STEP file, or a TypeScript file that builds the Parts, relative to the Model file'),
+    detail: z.enum(DETAILS).optional().describe('How closely the triangles of a STEP file or of Parts written as code follow its curved surfaces, relative to the size of the Assembly; "medium" by default. Less detail makes the output smaller'),
+    up: z.enum(['y', 'z']).optional().describe('The axis of the file that points up: by default z in a STEP file or code and y in a GLB'),
     keep: Keep.default('all').describe('For Parts that do not say otherwise, and for shapes that no Part claims; with "shell" those become one Part, "rest", whose Shell is taken as a whole'),
     parts: z
       .record(z.string(), PartModel)
@@ -85,7 +89,7 @@ export const AssemblyModel = z
       .describe('Places for the camera, by the name that Cues give: {device view front}'),
   })
   .strict()
-  .refine(({ file, detail }) => detail === undefined || isStep(file), { path: ['detail'], message: 'only for STEP files; a GLB holds triangles already, so set the detail where it is exported' });
+  .refine(({ file, detail }) => detail === undefined || isCad(file), { path: ['detail'], message: 'only for STEP files and Parts written as code; a GLB holds triangles already, so set the detail where it is exported' });
 
 /** The Model as written. */
 export type AssemblyFile = z.infer<typeof AssemblyModel>;

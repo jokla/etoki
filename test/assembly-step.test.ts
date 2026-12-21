@@ -98,7 +98,7 @@ describe('a STEP file', () => {
     const wrong = [expect.stringMatching(/device\.step: it cannot be read as a STEP file/)];
     expect(await problems(step(Buffer.from('not a STEP file')))).toEqual(wrong);
     expect(await problems(step(trolley.subarray(0, 0)))).toEqual(wrong);
-    expect(await problems({ shapes: trolley, file: 'device.igs' })).toEqual([expect.stringMatching(/file: expected a \.glb, \.step or \.stp file/)]);
+    expect(await problems({ shapes: trolley, file: 'device.igs' })).toEqual([expect.stringMatching(/file: expected a \.glb, \.step, \.stp or \.ts file/)]);
   });
 });
 

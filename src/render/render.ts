@@ -3,7 +3,7 @@ import { basename, extname, join } from 'node:path';
 import { excalidrawSnapshot } from '../frame/excalidraw.ts';
 import { snapshotPoints } from '../frame/snapshots.ts';
 import { toVtt } from '../captions/vtt.ts';
-import { buildPresentation, sizeWarning, type PresentationFile, type PresentationInput } from '../presentation/html.ts';
+import { buildPresentation, sizeWarning, type PresentationFile, type PresentationInput, type PresentationStills } from '../presentation/html.ts';
 import type { Project } from '../project/load.ts';
 import { projectFontFaceCss } from './fonts.ts';
 import { chapterClips } from './chapters.ts';
@@ -11,6 +11,7 @@ import { ProjectError } from '../project/problems.ts';
 import { openRenderSession, type RenderSession } from './browser.ts';
 import type { Renderer } from './renderer.ts';
 import type { VoiceTrackRequest } from './page.ts';
+import { settledTime } from '../frame/scene.ts';
 import type { Timeline } from '../timing/compile.ts';
 import { VOICE_SAMPLE_RATE } from '../voice/engine.ts';
 import type { PreparedVoice } from '../voice/prepare.ts';
@@ -132,7 +133,8 @@ export async function renderProject(project: Project, options: RenderOptions = {
   // The browser is started only for outputs drawn in it.
   const spoken = options.voiceTrack !== false ? options.voice : undefined;
   const voicedPresentation = wanted.has('presentation') && spoken !== undefined;
-  const session = wanted.has('video') || wanted.has('clips') || wanted.has('snapshots') || voicedPresentation ? await openRenderSession(projectFontFaceCss(project), project.files, undefined, { renderer }) : undefined;
+  const stillPictures = wanted.has('presentation') ? stillInstances(project) : [];
+  const session = wanted.has('video') || wanted.has('clips') || wanted.has('snapshots') || voicedPresentation || stillPictures.length > 0 ? await openRenderSession(projectFontFaceCss(project), project.files, undefined, { renderer }) : undefined;
   if (session !== undefined && renderer === 'gpu') {
     warnings.push(`rendered on the graphics card (${session.graphics}): these files are not reproducible on another machine; render without --gpu for files that are`);
   }
@@ -147,9 +149,10 @@ export async function renderProject(project: Project, options: RenderOptions = {
     if (wanted.has('presentation')) {
       const pageScript = readFileSync(new URL('./presentation.js', import.meta.url), 'utf8');
       const voice = session !== undefined && spoken !== undefined ? await presentationVoice(session, project.timeline, spoken) : undefined;
+      const stills = session !== undefined && stillPictures.length > 0 ? await presentationStills(session, project, stillPictures) : undefined;
       const beside = project.settings.presentation.footage === 'files';
       const shown = presentationFiles(project, beside);
-      const input: PresentationInput = { scene: project.scene, pageScript, fontFaceCss: projectFontFaceCss(project), files: shown, ...(voice !== undefined ? { voice } : {}) };
+      const input: PresentationInput = { scene: project.scene, pageScript, fontFaceCss: projectFontFaceCss(project), files: shown, ...(voice !== undefined ? { voice } : {}), ...(stills !== undefined ? { stills } : {}) };
       const html = buildPresentation(input);
       write(`${project.scriptName}.html`, html);
       for (const [name, file] of shown) {
@@ -215,6 +218,16 @@ export function presentationFiles(project: Project, beside = false): Map<string,
     taken.add(copy.toLowerCase());
     return [name, { path: `${footageFolder(project)}/${copy}` }];
   }));
+}
+
+/** The stage instances whose pictures some devices cannot draw (`Component.still`). */
+const stillInstances = (project: Project) => project.scene.stage.filter((i) => project.components.get(i.component)?.still === true).map((i) => i.id);
+
+/** What stands in for the pictures of `instances` where a device cannot draw them: each Beat's settled frame. */
+async function presentationStills(session: RenderSession, project: Project, instances: string[]): Promise<PresentationStills> {
+  const beats = project.timeline.chapters.flatMap((c) => c.beats);
+  const { images, shown } = await session.pictureStills(project.scene, beats.map((beat) => settledTime(beat, project.settings.output.fps)), instances);
+  return { images, beats: Object.fromEntries(beats.map(({ id }, i) => [id, shown[i]!])) };
 }
 
 /** Every spoken Beat's speech placed at the Beat's time, for the render page to lay on one track. */

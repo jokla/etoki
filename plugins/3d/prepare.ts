@@ -1,26 +1,21 @@
-import { readFileSync } from 'node:fs';
 import { definePrepare } from 'etoki';
 import type { Page } from 'playwright';
-import { ASSEMBLY_FILE, isStep, type AssemblyFile, type PreparedAssembly } from './src/model.ts';
+import { ASSEMBLY_FILE, type AssemblyFile, type PreparedAssembly } from './src/model.ts';
 import { explosion } from './src/prepare/explosion.ts';
 import { giveMaterials, refracts, seeThrough } from './src/prepare/materials.ts';
 import { merge } from './src/prepare/merge.ts';
 import { checkLooks } from './src/prepare/looks.ts';
 import { groupShapes } from './src/prepare/parts.ts';
 import { shareRepeats } from './src/prepare/repeats.ts';
-import { readGlb, readShapes } from './src/prepare/shapes.ts';
+import { readAssemblyFile } from './src/prepare/read.ts';
 import { insideShells, keepShells, shellNotes } from './src/prepare/shell.ts';
-import { boxOf, standUp, toUnitSize } from './src/prepare/size.ts';
-import { readStep } from './src/prepare/step.ts';
+import { boxOf, toUnitSize } from './src/prepare/size.ts';
+import { countTriangles } from './src/prepare/triangles.ts';
 import { writeGlb } from './src/prepare/write.ts';
 
-/** From the author's file to what the page draws: read its shapes, group them into Parts, and write those merged and compressed. */
+/** From the author's file (a GLB, STEP or code that runs here) to what the page draws: read its shapes, group them into Parts, keep only the Shells of those that ask for it, and write those merged and compressed. */
 export default definePrepare<AssemblyFile>(async ({ model, source, openPage }) => {
-  const file = readFileSync(source(model.file));
-  const step = isStep(model.file);
-  const document = step ? await readStep(file, model.file, model.detail ?? 'medium') : await readGlb(file, model.file);
-  const shapes = await readShapes(document, model.file);
-  if ((model.up ?? (step ? 'z' : 'y')) === 'z') standUp(shapes);
+  const { document, shapes } = await readAssemblyFile(model, source);
   const parts = groupShapes(shapes, model);
   checkLooks(model.views, parts.map(({ name }) => name));
   toUnitSize(parts);
@@ -44,7 +39,7 @@ export default definePrepare<AssemblyFile>(async ({ model, source, openPage }) =
       ...(refracts(part, model) ? { refracts: true as const } : {}),
       ...(shells.has(part.name) ? { shell: true as const } : {}),
       ...(inside.has(part.name) ? { inside: inside.get(part.name)! } : {}),
-      triangles: placed[i]!.pieces.reduce((sum, { indices }) => sum + indices.length / 3, 0),
+      triangles: countTriangles(placed[i]!.pieces),
       open: openings[i]!,
     })),
     views: model.views,

@@ -3,12 +3,13 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "3D Assemblies for Etoki: a product from a GLB or STEP file, drawn with three.js.",
+  "description": "3D Assemblies for Etoki: a product from a GLB or STEP file, or from Parts written as code, drawn with three.js.",
   "license": "Apache-2.0",
   "etoki": {
     "plugin": "plugin.ts",
     "notes": "DIRECTOR.md",
     "prepare": "prepare.ts",
+    "sheet": "sheet.ts",
     "painters": "painters.ts"
   },
   "dependencies": {
@@ -19,10 +20,18 @@
     "three": "0.188.0"
   },
   "peerDependencies": {
-    "occt-wasm": "^5.28.0"
+    "occt-wasm": "^5.28.0",
+    "replicad": "^1.2.2",
+    "replicad-opencascadejs": "^1.2.1"
   },
   "peerDependenciesMeta": {
     "occt-wasm": {
+      "optional": true
+    },
+    "replicad": {
+      "optional": true
+    },
+    "replicad-opencascadejs": {
       "optional": true
     }
   },

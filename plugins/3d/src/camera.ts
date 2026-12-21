@@ -30,8 +30,10 @@ export interface Pose extends Side {
 
 /** Narrow, like a product photo: Parts far away do not look much smaller. */
 const FOV = 28;
+/** The share of the picture that the whole Assembly takes up, and a Part, which is seen with some of what is around it. */
+export const FILL = { whole: 0.86, part: 0.6 };
 /** Straight up or down there is no telling where up on the screen is, so the camera stays this close to it. */
-const STEEPEST = (89.9 * Math.PI) / 180;
+export const STEEPEST = (89.9 * Math.PI) / 180;
 
 /** From the front, a little to the right and above. */
 export const DEFAULT_SIDE = sideOf([0.5, 0.4, 1]);
@@ -43,7 +45,7 @@ export function sideOf([x, y, z]: Vec3): Side {
 }
 
 /** Towards the camera, towards the right and up on the screen, each of length 1. */
-function axesOf({ yaw, pitch }: Side): { back: Vec3; right: Vec3; up: Vec3 } {
+export function axesOf({ yaw, pitch }: Side): { back: Vec3; right: Vec3; up: Vec3 } {
   const [sy, cy, sp, cp] = [Math.sin(yaw), Math.cos(yaw), Math.sin(pitch), Math.cos(pitch)];
   return { back: [sy * cp, sp, cy * cp], right: [cy, 0, -sy], up: [-sy * sp, cp, -cy * sp] };
 }

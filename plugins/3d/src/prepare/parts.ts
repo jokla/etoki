@@ -15,7 +15,22 @@ export interface PartShapes {
  * nobody claims, grouped by the outermost names in the file, in the file's order, or all in one,
  * "rest", when the Assembly keeps only Shells. Parts that are not kept are gone. Throws an AggregateError with every pattern that is wrong.
  */
-export function groupShapes(shapes: readonly Shape[], { file, parts, keep }: AssemblyFile): PartShapes[] {
+export function groupShapes(shapes: readonly Shape[], model: AssemblyFile): PartShapes[] {
+  const kept = everyPart(shapes, model).filter((part) => !part.leftOut);
+  if (kept.length === 0) throw new Error('every Part is left out (keep: none), so there is nothing to show; give the Parts to show "keep: all"');
+  return kept.map(({ name, label, shapes }) => ({ name, label, shapes }));
+}
+
+/** A Part as the Model makes it, kept or not. */
+export interface EveryPart extends PartShapes {
+  /** Named by the Model's `parts`, as against made from what nobody claimed. */
+  claimed: boolean;
+  /** `keep: none`: it is in no output. */
+  leftOut: boolean;
+}
+
+/** All Parts in the order of groupShapes, including those that are left out, and which of them the Model claimed. Throws an AggregateError with every pattern that is wrong. */
+export function everyPart(shapes: readonly Shape[], { file, parts, keep }: AssemblyFile): EveryPart[] {
   const problems: string[] = [];
   const owner = new Map<Shape, string>();
   const claims = Object.entries(parts).map(([name, { from, label }]) => {
@@ -47,9 +62,10 @@ export function groupShapes(shapes: readonly Shape[], { file, parts, keep }: Ass
   }
   const ids = new Set(Object.keys(parts));
   const rest = [...groups].map(([label, shapes]) => ({ name: newId(label, ids), label, shapes }));
-  const kept = [...claims.filter(({ name }) => (parts[name]!.keep ?? keep) !== 'none'), ...(keep === 'none' ? [] : rest)];
-  if (kept.length === 0) throw new Error('every Part is left out (keep: none), so there is nothing to show; give the Parts to show "keep: all"');
-  return kept;
+  return [
+    ...claims.map((part) => ({ ...part, claimed: true, leftOut: (parts[part.name]!.keep ?? keep) === 'none' })),
+    ...rest.map((part) => ({ ...part, claimed: false, leftOut: keep === 'none' })),
+  ];
 }
 
 const pathOf = (shape: Shape) => shape.path.join('/');

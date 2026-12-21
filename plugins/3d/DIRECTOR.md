@@ -6,7 +6,7 @@ Shows a physical product, an **Assembly**, in 3D.
 
 ```yaml
 type: 3d/assembly
-file: ../assets/device.glb      # or .step/.stp; relative to the Model file, any units
+file: ../assets/device.glb      # or .step/.stp, or .ts (Parts as code); relative to the Model file, any units
 parts:
   drive:                        # the Part's id, which Cues name: {drive highlight}
     from: ["Motor", "Gear*"]    # names in the file
@@ -28,6 +28,30 @@ views:                          # places for the camera: {device view front}
 - **`keep: shell`** keeps only the Part's **Shell**: what can be seen from outside that Part on its own, with every other Part taken away. Its insides are removed while preparing, so they are in no output: the HTML is smaller and drawing is faster. See **Shells** below.
 - **`views`** name sides to look from. `from` is a direction, as seen from the product: x to the right, y up, z to the front. Only the direction counts; Etoki works out the distance. `look` is the Part to show, or the whole Assembly without it.
 
+### From a raw CAD file to a good Model
+
+Start with a Model that holds only the file, then look at the Parts before writing any:
+
+```yaml
+type: 3d/assembly
+file: ../assets/device.step
+```
+
+`etoki parts models/device.yaml` writes a **Part sheet** into `out/parts/device/` and prints its list. Open `part-sheet.png` (and `part-sheet-2.png` and on, when there are more than ten entries) as an image, and read the list beside it. It takes a few seconds, less the second time.
+
+- Page 1 shows the whole product from the front, right and above, with a number on each entry. Below it every entry has a tile of its own, enlarged and alone, under the same number as in the list, with its name, size and triangles. Small things are readable in their tile; a small picture beside it shows where it sits. Entries that cannot be seen from the front are listed under the picture: find them by their tile.
+- The list has one line per entry: its number, name, whether it is a Part the Model already names or an unclaimed shape, its size in the file's units (millimetres for STEP files and code, metres for a GLB; width, height, depth after `up`) and its triangles. Below it are the shapes inside the entries, written as `from` names them.
+- An unclaimed entry is an outermost name of the file. When the file has few of those it is split one level further, one level at a time, so that something can be told apart. If everything is in one entry, the names inside are in the shapes list.
+- A Part with `keep: none` is on the sheet too, marked "left out", so you can see what you removed.
+
+From the sheet:
+
+1. Name the Parts the story talks about, from what the pictures show and the sizes say (a long thin one is a shaft, flat and wide a board). Write each as `from: [...]` with the names the list gives, using `*` for numbered families (`screw-*`). Run `etoki parts` again: the numbers of claimed Parts come first, and what is still unclaimed follows.
+2. Group small hardware (screws, nuts, washers) into one Part unless the story is about them; they come apart together and share one label.
+3. Choose `keep: none` for what the viewer should never see (packaging, test jigs, hidden fixtures). Check the triangles: a few entries often hold most of them, and those are the ones worth a lower `detail`, or a `keep` decision.
+4. Fix the way up (`up`) if a tile shows the product on its side: tiles stand it as the Model says.
+5. Give a material to every Part the viewer looks at, then look at the settled frame of each Beat (`etoki snapshot <script> --every-beat`).
+
 ### STEP files
 
 `file: ../assets/device.step` takes CAD as it is, with its names, nesting and colours. It needs `occt-wasm`, a large optional install used only while preparing; the error says how to get it.
@@ -36,6 +60,25 @@ views:                          # places for the camera: {device view front}
 - **`up`**: the axis that points up in the file, `y` or `z`. CAD usually has `z` up, so that is the default for STEP; for GLB it is `y`. If the product lies on its back, set the other one.
 - A product placed several times has a name per place where the CAD tool gave one (`nut_1`, `nut_2`), and else its product's name (`nut`). Name one by its path: `Frame/nut_1`.
 - Parts that are the same thing in another place, such as four wheels, are stored once, from GLB files too. Within one Part, repeated shapes are stored each time. So if a heavy piece comes several times, make each its own Part to save space, unless they should move together.
+
+### Parts written as code
+
+`file: ../assets/device.ts` builds the Parts in TypeScript with replicad instead of reading a CAD file. It is for simple products and for ideas that have no CAD, and it comes out as a STEP file in memory, so everything above (`detail`, `up`, nesting, colours, repeats) applies. **The file is code that runs on the author's machine, with the author's rights, every time it is prepared. Write it yourself or read it first; never prepare a file you do not trust.** It needs `replicad` and `replicad-opencascadejs`, and `occt-wasm`, large optional installs used only while preparing (the error gives the command). None of them, nor the code, reaches any output.
+
+```ts
+import { makeBox } from 'replicad';
+import { defineParts } from 'etoki-3d';
+
+export default defineParts(() => [
+  { name: 'base', colour: '#c0392b', shape: makeBox([0, 0, 0], [20, 10, 10]) },
+  { name: 'tower/post', colour: '#2e86c1', shape: makeBox([20, 0, 0], [30, 10, 40]) },
+]);
+```
+
+- The file imports `replicad` (already started: do not start its kernel), `etoki-3d` (only `defineParts` and the type `CodePart`; `plugins/3d/code.d.ts` has the types), Node's own modules, and its own files and packages. Add `code.d.ts` to the `include` of your tsconfig.json for types.
+- The default export returns, or returns a promise of, a list of Parts `{ name, shape, colour? }`. Millimetres, z up (`up: y` if you built it standing the other way). A "/" in a name nests it, as in a STEP file: `board/chip-1`, claimed by `from: ["board/chip-1"]` or by `board`.
+- Every file the code imports is watched: editing any of them prepares again, and editing the Script does not.
+- A mistake names your own file, line and column, for a syntax error and for an error thrown while running, in the file that has it.
 
 ### How it comes apart
 
@@ -122,4 +165,5 @@ Shows the whole Assembly from the front, slightly above and to the right, as lar
 - To build a product up Part by Part, start with `visible: false` and let each Part `appear`.
 - Do not give an instance the id of one of its Parts: Cues could not tell them apart.
 - The picture fills its area with the theme's background colour, so it hides what lies under it. List anything drawn over it after it in `stage`.
+- In the Presentation a presenter can turn and zoom the product by hand; the next step brings back your camera. The HTML also carries a still of each Beat's settled picture, for devices without WebGL.
 - The Model is prepared once, which takes a moment, and again when it or the file changes.

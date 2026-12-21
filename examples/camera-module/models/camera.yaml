@@ -1,0 +1,13 @@
+# The product is a TypeScript file that builds the Parts; the Plugin runs it when it prepares.
+# It needs replicad and replicad-opencascadejs, and occt-wasm, installed where the Plugin is.
+type: 3d/assembly
+file: ../assets/camera.ts
+up: y # the camera looks along +Z, so this is how it was drawn
+parts:
+  housing: { from: ["housing-front", "housing-back", "gasket", "screw-*"], label: Housing }
+  optics: { from: ["barrel", "lens-*", "spacer-*", "ir-filter"], label: Lens stack }
+  sensor: { from: ["sensor"], label: Image sensor }
+  board: { from: ["board"], label: Circuit board }
+views:
+  front: { from: [0.3, 0.2, 1] }
+  sensor: { from: [0.4, 0.25, 1], look: sensor }
