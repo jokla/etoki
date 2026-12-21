@@ -1,0 +1,26 @@
+/** Values that Cues change over time. */
+import { ease, transitionLength, type ResolvedCue } from 'etoki';
+
+/** A value on its way to `to`, from when a Cue fires. */
+export interface Change<T> {
+  time: number;
+  length: number;
+  to: T;
+}
+
+/** The change a Cue starts, as long as the duration it gives (`{motor xray 1s}`) or else a plain transition. */
+export const changeTo = <T>({ time, args }: ResolvedCue, to: T): Change<T> => ({ time, length: transitionLength(args), to });
+
+/**
+ * The value at `time`, given all changes that started by then, in order. As with the core's
+ * actions, one that is interrupted by the next goes on from wherever it had got to.
+ * `mix(a, b, p)` is what lies the share `p` of the way from a to b.
+ */
+export function valueAt<T>(initial: T, changes: readonly Change<T>[], time: number, mix: (a: T, b: T, p: number) => T): T {
+  return changes.reduce((from, { time: start, length, to }, i) => {
+    const until = changes[i + 1]?.time ?? time;
+    return until >= start + length ? to : mix(from, to, ease((until - start) / length));
+  }, initial);
+}
+
+export const mixNumbers = (a: number, b: number, p: number): number => a + (b - a) * p;

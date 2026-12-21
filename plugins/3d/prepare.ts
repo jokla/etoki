@@ -10,9 +10,16 @@ import { writeGlb } from './src/prepare/write.ts';
 /** From the author's file to what the page draws: read its shapes, group them into Parts, and write those merged and compressed. */
 export default definePrepare<AssemblyFile>(async ({ model, source }) => {
   const { document, shapes } = await readShapes(readFileSync(source(model.file)), model.file);
-  const parts = groupShapes(shapes);
+  const parts = groupShapes(shapes, model);
   toUnitSize(parts);
   const pieces = parts.map(({ name, shapes }) => ({ name, pieces: merge(shapes) }));
-  const data: PreparedAssembly = { file: ASSEMBLY_FILE, parts: parts.map(({ name, shapes }) => ({ name, box: boxOf(shapes) })) };
+  const data: PreparedAssembly = {
+    file: ASSEMBLY_FILE,
+    parts: parts.map(({ name, label, shapes }) => ({
+      name,
+      label,
+      box: boxOf(shapes),
+    })),
+  };
   return { data, files: { [ASSEMBLY_FILE]: await writeGlb(document, pieces) } };
 });

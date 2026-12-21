@@ -44,7 +44,7 @@ export interface PrepareResult {
   files?: Readonly<Record<string, Uint8Array | string>>;
 }
 
-/** The default export of a prepare module. Throw an Error to report a problem with the Model. Returning nothing leaves the Model as it is. */
+/** The default export of a prepare module. Throw an Error to report a problem with the Model, or an AggregateError for several. Returning nothing leaves the Model as it is. */
 export type PrepareFunction<M = any> = (context: PrepareContext<M>) => Promise<PrepareResult | undefined> | PrepareResult | undefined;
 
 /** A Model to prepare. */
@@ -182,7 +182,7 @@ export class Preparer {
         },
       });
     } catch (error) {
-      throw new PrepareError([error instanceof Error ? `${error.name === 'Error' ? '' : `${error.name}: `}${error.message}` : String(error)]);
+      throw new PrepareError((error instanceof AggregateError ? error.errors : [error]).map((e: unknown) => (e instanceof Error ? `${e.name === 'Error' ? '' : `${e.name}: `}${e.message}` : String(e))));
     } finally {
       await Promise.all(pages.map((page) => page.context().close()));
     }

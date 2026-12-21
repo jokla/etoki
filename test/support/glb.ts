@@ -10,6 +10,8 @@ export interface BoxNode {
   box?: [Vec3, Vec3];
   /** Linear RGB, 0..1; required with `box`. */
   colour?: Vec3;
+  /** The name of its material. */
+  material?: string;
   /** One primitive per face, each with its own copy of the material, as CAD exporters write them. */
   faces?: boolean;
   /** false leaves the normals out, which means flat shading. */
@@ -57,10 +59,10 @@ export function boxGlb(roots: readonly BoxNode[]): Buffer {
     const range = type === 'VEC3' ? { min: columns.map((c) => Math.fround(Math.min(...c))), max: columns.map((c) => Math.fround(Math.max(...c))) } : {};
     return json.accessors.push({ bufferView: json.bufferViews.length - 1, componentType: type === 'SCALAR' ? 5125 : 5126, count: type === 'SCALAR' ? values.length : values.length / 3, type, ...range }) - 1;
   };
-  const mesh = ({ box, colour, faces, normals = true }: BoxNode) => {
+  const mesh = ({ box, colour, material: materialName, faces, normals = true }: BoxNode) => {
     const [min, max] = box!;
     const primitives = (faces === true ? FACES.map((face) => [face]) : [FACES]).map((group) => {
-      const material = json.materials.push({ pbrMetallicRoughness: { baseColorFactor: [...colour!, 1], metallicFactor: 0, roughnessFactor: 0.8 } }) - 1;
+      const material = json.materials.push({ ...(materialName !== undefined ? { name: materialName } : {}), pbrMetallicRoughness: { baseColorFactor: [...colour!, 1], metallicFactor: 0, roughnessFactor: 0.8 } }) - 1;
       const position = group.flatMap((f) => f.corners.flatMap((c) => c.map((x, i) => (x === 1 ? max[i]! : min[i]!))));
       const normal = group.flatMap((f) => f.corners.flatMap(() => f.normal));
       const indices = group.flatMap((_, i) => [0, 1, 2, 0, 2, 3].map((k) => 4 * i + k));

@@ -246,7 +246,17 @@ stage:
   - { id: device, component: 3d/assembly, model: device, visible: true }
 ```
 
-The outermost names in the file are the Assembly's Parts. Etoki prepares the file once: it merges each Part's shapes by material and compresses them. Drawing is in software, so the same Script always gives the same video.
+The outermost names in the file are the Assembly's Parts, unless the Model groups its shapes:
+
+```yaml
+parts:
+  drive: { from: ["Motor", "Gear*"], label: Drive unit }   # names in the file; * matches any text
+  packaging: { from: ["Crate*"], keep: none }              # left out of every output
+```
+
+Cues then address a Part like any element: `{drive appear}`, `{drive highlight}`, `{drive dim}`, `{drive colour red}`, `{drive xray}`. The Plugin's [Director notes](plugins/3d/DIRECTOR.md) explain them.
+
+Etoki prepares the file once: it merges each Part's shapes by material and compresses them. Drawing is in software, so the same Script always gives the same video.
 
 ## Directing with AI
 

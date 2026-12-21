@@ -1,12 +1,39 @@
 /** The `3d/assembly` Model: as an author writes it, and as Components get it once prepared. */
 import { z } from 'etoki';
 
+/** How a Part is called in Cues: an id as everywhere in Etoki. */
+const PART_ID = /^[a-z][a-z0-9-]*$/;
+
+/** What is kept of a Part in the prepared Assembly. */
+const Keep = z
+  .enum(['all', 'shell', 'none'])
+  // The Shell is not worked out yet, and keeping everything instead would hand out what the author meant to remove.
+  .refine((keep) => keep !== 'shell', 'keeping only the Shell is not possible yet; use "all", or "none" to leave the shapes out');
+
+const PartModel = z
+  .object({
+    from: z.array(z.string().min(1)).min(1, 'name at least one shape, e.g. ["Motor", "Gear*"]').describe('Names in the file; * matches any text, and "Frame/*" is what is directly inside Frame. Everything under a name goes with it'),
+    label: z.string().min(1).optional().describe('How the Part is called on screen; its id by default'),
+    keep: Keep.optional().describe('"none" leaves the Part out of everything; the Assembly\'s `keep` by default'),
+  })
+  .strict();
+
 export const AssemblyModel = z
   .object({
     file: z
       .string()
       .regex(/\.glb$/i, 'expected a .glb file, relative to the Model file; export the product as binary glTF (GLB)')
       .describe('The product, a GLB file relative to the Model file'),
+    keep: Keep.default('all').describe('For Parts that do not say otherwise, and for shapes that no Part claims'),
+    parts: z
+      .record(z.string(), PartModel)
+      .default({})
+      .superRefine((parts, ctx) => {
+        for (const id of Object.keys(parts)) {
+          if (!PART_ID.test(id)) ctx.addIssue({ code: 'custom', path: [id], message: 'Cues name a Part by this, so use lowercase letters, digits and dashes, starting with a letter (e.g. "gear-box")' });
+        }
+      })
+      .describe('The Parts by id. Shapes that none of them claims are grouped by the outermost names in the file'),
   })
   .strict();
 
@@ -22,7 +49,10 @@ export interface Box3 {
 }
 
 export interface PreparedPart {
+  /** Its id, which Cues name it by. */
   name: string;
+  /** How it is called on screen. */
+  label: string;
   /** Where the Part is while the Assembly is closed. */
   box: Box3;
 }
@@ -32,7 +62,7 @@ export interface PreparedPart {
  * Assembly units: its longest side is 1 and its centre the origin, whatever the file's units. Y is up.
  */
 export interface PreparedAssembly {
-  /** The prepared GLB. Its scene has one node per Part, under the Part's name. */
+  /** The prepared GLB. Its scene has one node per Part, under the Part's id. */
   file: string;
   parts: PreparedPart[];
 }

@@ -53,7 +53,7 @@ describe('the Parts of a GLB', () => {
   it('take in every shape under them, and those of the same name', async () => {
     const box: BoxNode = { box: [[0, 0, 0], [1, 1, 1]], colour: [1, 1, 1] };
     const { model } = await open({ shapes: [{ name: 'Lid', children: [{ ...box, name: 'knob' }, { ...box, translation: [1, 0, 0] }] }, { ...box, name: 'screw', translation: [2, 0, 0] }, { ...box, name: 'screw', translation: [3, 0, 0] }, { ...box, translation: [2, 1, 0] }] });
-    expect(model.parts.map((p) => p.name)).toEqual(['Lid', 'screw', 'shape-4']);
+    expect(model.parts.map((p) => p.name)).toEqual(['lid', 'screw', 'shape-4']);
     expect(model.parts.map(({ box }) => box.max[0] - box.min[0])).toEqual([0.5, 0.5, 0.25]);
   });
 });

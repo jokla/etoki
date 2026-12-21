@@ -14,6 +14,7 @@ export { latencyBar, LATENCY_BAR_ACTIONS, type LatencyBarData } from '../compone
 export { timeline, TIMELINE_ACTIONS, type TimelineData } from '../components/timeline.ts';
 export { bounds, mixColour, pointAlong, textWidth, wrapText, type Box, type DisplayNode } from '../display/list.ts';
 export { ACTION_PRESETS, CORE_ACTIONS, DEFAULT_TRANSITION, ease, seenOpacity, transitionLength, type CoreAction, type ElementState, type ResolvedCue } from '../stage/state.ts';
+export { closest } from '../project/closest.ts';
 export type { Theme } from '../project/settings.ts';
 export type { OpenFile, OpenPainter, Painter, PictureCanvas } from '../picture/painter.ts';
 export type { ModelType, PluginDefinition } from './plugin.ts';

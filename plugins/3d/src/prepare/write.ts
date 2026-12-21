@@ -11,8 +11,12 @@ const TYPES = { 1: 'SCALAR', 2: 'VEC2', 3: 'VEC3', 4: 'VEC4' } as const;
 export async function writeGlb(document: Document, parts: readonly { name: string; pieces: readonly Piece[] }[]): Promise<Uint8Array> {
   const root = document.getRoot();
   for (const old of [...root.listScenes(), ...root.listNodes(), ...root.listMeshes(), ...root.listAnimations(), ...root.listSkins(), ...root.listCameras(), ...root.listAccessors(), ...root.listBuffers()]) old.dispose();
-  // Nothing of the file's own making stays but what is drawn: no notes, no exporter, no names of shapes.
+  // Nothing of the file's own making stays but what is drawn: no notes, no exporter, no names but the Parts' ids.
   root.setExtras({});
+  for (const look of [...root.listMaterials(), ...root.listTextures()]) look.setName('').setExtras({});
+  for (const texture of root.listTextures()) texture.setURI('');
+  // These hold names and notes of their own; what is drawn does not need them.
+  for (const extension of root.listExtensionsUsed()) if (/_variants$|_xmp|_lights_|_visibility$/.test(extension.extensionName)) extension.dispose();
   delete root.getAsset().copyright;
   root.getAsset().generator = 'Etoki';
 

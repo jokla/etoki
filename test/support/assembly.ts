@@ -17,7 +17,7 @@ export interface AssemblyProject {
   shapes?: readonly BoxNode[] | Uint8Array;
   /** More lines of the Model file. */
   model?: string;
-  /** More fields of the stage instance `device`, e.g. "area: { x: 0, width: 0.5 }". */
+  /** More fields of the stage instance `device`, e.g. "area: { x: 0, width: 0.5 }". It is visible unless they say so. */
   stage?: string[];
   /** The Beats, as YAML list items; default one with a Snapshot. */
   beats?: string[];
@@ -32,7 +32,7 @@ export function assemblyProject(root: string, { shapes = BLOCKS, model = '', sta
   const script = join(root, 'scripts/device.yaml');
   writeFileSync(
     script,
-    `etoki: 1\ntitle: A device\nmodels:\n  device: ../models/device.yaml\nstage:\n  - id: device\n    component: 3d/assembly\n    model: device\n    visible: true\n${stage.map((line) => `    ${line}\n`).join('')}chapters:\n  - id: only\n    beats:\n${beats.map((beat) => `      - ${beat}\n`).join('')}`,
+    `etoki: 1\ntitle: A device\nmodels:\n  device: ../models/device.yaml\nstage:\n  - id: device\n    component: 3d/assembly\n    model: device\n${stage.some((line) => line.startsWith('visible')) ? '' : '    visible: true\n'}${stage.map((line) => `    ${line}\n`).join('')}chapters:\n  - id: only\n    beats:\n${beats.map((beat) => `      - ${beat}\n`).join('')}`,
   );
   return script;
 }

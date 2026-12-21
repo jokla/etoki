@@ -1,19 +1,81 @@
 /** Which shapes make up which Part. */
+import { closest } from 'etoki';
+import type { AssemblyFile } from '../model.ts';
 import type { Shape } from './shapes.ts';
 
 export interface PartShapes {
+  /** The Part's id. */
   name: string;
+  label: string;
   shapes: Shape[];
 }
 
-/** One Part per outermost name in the file, in the file's order. */
-export function groupShapes(shapes: readonly Shape[]): PartShapes[] {
-  const parts = new Map<string, Shape[]>();
+/**
+ * The Parts of the Model in its order, each with the shapes its patterns name; then the shapes
+ * nobody claims, grouped by the outermost names in the file, in the file's order. Parts that are
+ * not kept are gone. Throws an AggregateError with every pattern that is wrong.
+ */
+export function groupShapes(shapes: readonly Shape[], { file, parts, keep }: AssemblyFile): PartShapes[] {
+  const problems: string[] = [];
+  const owner = new Map<Shape, string>();
+  const claims = Object.entries(parts).map(([name, { from, label }]) => {
+    const found = new Set<Shape>();
+    for (const pattern of from) {
+      const named = toPattern(pattern);
+      const matches = shapes.filter((shape) => named.test(pathOf(shape)));
+      if (matches.length === 0) problems.push(`parts.${name}.from: "${pattern}" matches nothing in ${file}${suggestion(pattern, shapes)}`);
+      for (const shape of matches) found.add(shape);
+    }
+    const taken = [...found].filter((shape) => owner.has(shape));
+    for (const other of new Set(taken.map((shape) => owner.get(shape)!))) {
+      const [first, ...more] = taken.filter((shape) => owner.get(shape) === other);
+      problems.push(`parts.${name}.from: "${pathOf(first!)}" ${more.length > 0 ? `and ${more.length} more belong` : 'belongs'} to the Part "${other}" already; a shape can be in one Part only, so narrow the patterns of one of them`);
+    }
+    for (const shape of found) if (!owner.has(shape)) owner.set(shape, name);
+    return { name, label: label ?? name, shapes: [...found] };
+  });
+  if (problems.length > 0) throw new AggregateError(problems.map((problem) => new Error(problem)));
+
+  const groups = new Map<string, Shape[]>();
   for (const shape of shapes) {
-    const name = shape.path[0]!;
-    const own = parts.get(name);
-    if (own === undefined) parts.set(name, [shape]);
+    if (owner.has(shape)) continue;
+    const own = groups.get(shape.path[0]!);
+    if (own === undefined) groups.set(shape.path[0]!, [shape]);
     else own.push(shape);
   }
-  return [...parts].map(([name, shapes]) => ({ name, shapes }));
+  const ids = new Set(Object.keys(parts));
+  const rest = [...groups].map(([label, shapes]) => ({ name: newId(label, ids), label, shapes }));
+  const kept = [...claims.filter(({ name }) => (parts[name]!.keep ?? keep) !== 'none'), ...(keep === 'none' ? [] : rest)];
+  if (kept.length === 0) throw new Error('every Part is left out (keep: none), so there is nothing to show; give the Parts to show "keep: all"');
+  return kept;
+}
+
+const pathOf = (shape: Shape) => shape.path.join('/');
+
+/** How many names a message lists. */
+const LISTED = 8;
+
+/** What to write instead of a pattern that matches nothing: the closest name in the file, or else some of its names. */
+function suggestion(pattern: string, shapes: readonly Shape[]): string {
+  const paths = [...new Set(shapes.flatMap(({ path }) => path.map((_, i) => path.slice(0, i + 1).join('/'))))];
+  const names = [...new Set([...shapes.flatMap((shape) => shape.path), ...paths])];
+  const near = closest(pattern.toLowerCase(), names.map((name) => name.toLowerCase()));
+  if (near !== undefined) return `; did you mean "${names.find((name) => name.toLowerCase() === near)}"?`;
+  return ` (it holds: ${paths.slice(0, LISTED).join(', ')}${paths.length > LISTED ? `, and ${paths.length - LISTED} more` : ''})`;
+}
+
+/** Finds a pattern's names in a path, wherever they come in it: what lies under a name goes with it. */
+function toPattern(pattern: string): RegExp {
+  const names = pattern.split('*').map((text) => text.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&'));
+  return new RegExp(`(^|/)${names.join('[^/]*')}(/|$)`);
+}
+
+/** An id for a name in the file ("Body_0437" gives "body-0437"), unlike those in `taken`, which it joins. */
+function newId(name: string, taken: Set<string>): string {
+  const plain = name.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const base = /^[a-z]/.test(plain) ? plain : `part-${plain}`.replace(/-$/, '');
+  let id = base;
+  for (let i = 2; taken.has(id); i++) id = `${base}-${i}`;
+  taken.add(id);
+  return id;
 }
