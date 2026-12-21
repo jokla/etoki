@@ -193,6 +193,11 @@ export async function renderProject(project: Project, options: RenderOptions = {
   }
 }
 
+/** A speed relative to real time, with two figures when it is far below 1, so that 24 times slower does not read "0.0×". */
+export function realTime(speed: number): string {
+  return speed >= 0.1 ? speed.toFixed(1) : speed.toPrecision(2);
+}
+
 /** Why drawing `seconds` of video in software took longer than they last, for each instance whose Component knows a reason. */
 function slowWarnings({ scene, components }: Project, seconds: number, renderMs: number): string[] {
   const speed = seconds / (renderMs / 1000);
@@ -200,7 +205,7 @@ function slowWarnings({ scene, components }: Project, seconds: number, renderMs:
   return scene.stage.flatMap(({ id, component: type, params, model }) => {
     const component = components.get(type)!;
     const reason = component.slow?.({ id, params: component.params.parse(params), model: model === undefined ? undefined : scene.models[model] });
-    return reason === undefined ? [] : [`drawing in software was slow (${speed.toFixed(1)}× real time), because ${reason}`];
+    return reason === undefined ? [] : [`drawing in software was slow (${realTime(speed)}× real time), because ${reason}`];
   });
 }
 

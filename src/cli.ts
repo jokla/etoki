@@ -12,7 +12,7 @@ import { ProjectError } from './project/problems.ts';
 import { partSheet } from './project/sheet.ts';
 import { scriptJsonSchema } from './script/schema.ts';
 import { startPreview } from './preview/server.ts';
-import { parseOutputs, renderProject, renderSnapshots } from './render/render.ts';
+import { parseOutputs, realTime, renderProject, renderSnapshots } from './render/render.ts';
 import { GraphicsError } from './render/renderer.ts';
 import { VoiceModelError } from './voice/model.ts';
 import { loadVoicedProject, localVoice, spokeLine } from './voice/project.ts';
@@ -173,7 +173,7 @@ async function main(argv: string[]): Promise<number> {
   if (report.video !== undefined) {
     const speed = report.video.duration / (report.video.renderMs / 1000);
     console.log(
-      `Rendered "${project.script.title}": ${report.video.frames} frames, ${report.video.duration.toFixed(2)} s at ${width}×${height}, ${fps} fps, in ${(report.video.renderMs / 1000).toFixed(2)} s (${speed.toFixed(1)}× real time)`,
+      `Rendered "${project.script.title}": ${report.video.frames} frames, ${report.video.duration.toFixed(2)} s at ${width}×${height}, ${fps} fps, in ${(report.video.renderMs / 1000).toFixed(2)} s (${realTime(speed)}× real time)`,
     );
   } else {
     console.log(`Rendered ${only?.join(', ') ?? 'outputs'} of "${project.script.title}" in ${(report.renderMs / 1000).toFixed(2)} s`);
