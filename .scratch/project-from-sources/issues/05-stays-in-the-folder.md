@@ -4,11 +4,15 @@
 
 **Blocked by:** none
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Models, Footage, Assembly files, fonts and Plugins
-- [ ] It names the file, the field, and the fix: copy into `assets/`, or install the Plugin by name
-- [ ] A symbolic link that leads out counts too
-- [ ] The repo's own examples show it for their Plugins, and tests that pin their output are updated
+- [x] Models, Footage, Assembly files, fonts and Plugins
+- [x] It names the file, the field, and the fix: copy into `assets/`, or install the Plugin by name
+- [x] A symbolic link that leads out counts too
+- [x] The repo's own examples show it for their Plugins, and tests that pin their output are updated
+
+## Answer
+
+`src/project/portable.ts`. A Plugin listed by name is left out: `npm install` brings it.
 
 ## Comments

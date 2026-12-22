@@ -7,6 +7,7 @@
  * A project with problems is shown as a page listing them (and printed to the terminal)
  * instead of stopping the server.
  */
+import { BrowserError } from '../browser.ts';
 import { projectFontFaceCss } from '../render/fonts.ts';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
@@ -155,9 +156,9 @@ export async function startPreview(scriptPath: string, options: PreviewOptions):
       const end = html.lastIndexOf('</body>');
       return `${html.slice(0, end)}${RELOAD_SCRIPT(current.version)}${html.slice(end)}`;
     } catch (error) {
-      if (error instanceof VoiceModelError) {
+      if (error instanceof VoiceModelError || error instanceof BrowserError) {
         log(error.message);
-        return problemsPage('Etoki preview: no voice', [error.message]).replace('</body>', `${RELOAD_SCRIPT(current.version)}</body>`);
+        return problemsPage(error instanceof BrowserError ? 'Etoki preview: no Chromium' : 'Etoki preview: no voice', [error.message]).replace('</body>', `${RELOAD_SCRIPT(current.version)}</body>`);
       }
       if (!(error instanceof ProjectError)) throw error;
       // Also what a Model is prepared from, so that replacing a file with a problem is noticed.

@@ -1,7 +1,8 @@
 import { createReadStream, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { chromium, type Browser, type Page } from 'playwright';
+import type { Browser, Page } from 'playwright';
+import { launchBrowser } from '../browser.ts';
 import type { SnapshotPicture } from '../frame/excalidraw.ts';
 import type { Scene } from '../frame/scene.ts';
 import { FILES_PATH } from './files.ts';
@@ -56,7 +57,7 @@ export async function openRenderSession(fontFaceCss: string, files: ReadonlyMap<
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   let browser: Browser | undefined;
   try {
-    browser = await chromium.launch({ args: chromiumArgs ?? rendererArgs(renderer) });
+    browser = await launchBrowser({ args: chromiumArgs ?? rendererArgs(renderer) });
     const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     const context = await browser.newContext();
     // Everything a render needs is in the page; nothing is fetched from elsewhere (workers included).

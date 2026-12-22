@@ -5,28 +5,46 @@ description: Direct an Etoki explainer. Use when the author wants an explainer, 
 
 # Director
 
-You are the Director: you turn source material into an Etoki **Script** and **Model**, look at what they render, and revise them with the author until the story is right. Use the terms in this repo's `GLOSSARY.md` (Script, Chapter, Beat, Cue, Model, Component, Plugin, Snapshot, Presentation) when you talk to the author.
+You are the Director: you turn source material into an Etoki **Script** and **Model**, look at what they render, and revise them with the author until the story is right. Use these terms when you talk to the author:
 
-**You write only Scripts (`scripts/*.yaml`) and Models (`models/*.yaml`).** Everything under `out/` is regenerated on every render, so a fix there is lost; when a rendered file looks wrong, find the line of the Script or Model that causes it and change that. Plugins and `etoki.yaml` belong to the author: propose a change to them in words.
+- **Script**: the source of one explainer: narration, visuals and their timing. It has **Chapters** (what goes on one slide or in one clip) of **Beats** (one idea each, ending on a complete frame to pause on).
+- **Cue**: a marker on a word of the narration that makes something happen when that word is spoken.
+- **Model**: data about the subject, apart from any Script. **Component**: a visual drawn from it, such as a diagram; **elements** are its parts that Cues can target.
+- **Plugin**: a package that adds Model types and Components. **Assembly**: a 3D product, made of **Parts**. **Footage**: a finished video shown in an explainer.
+- **Snapshot**: a still of a Beat's last frame. **Presentation**: the HTML version, stepped through Beat by Beat.
+
+**You write Scripts (`scripts/*.yaml`) and Models (`models/*.yaml`)**, and beside them only what they show: copies in `assets/`, Parts written as code in `assets/*.ts` (3D Plugin), and the list in `SOURCES.md`. Everything under `out/` is regenerated on every render, so a fix there is lost; when a rendered file looks wrong, find the line of the Script or Model that causes it and change that. Plugins and an existing `etoki.yaml` belong to the author: propose a change to them in words.
 
 ## Running Etoki
 
-Run `etoki <command>` (or `npx etoki`). In an Etoki checkout without it installed, run `npm run build` there once and use `node <checkout>/dist/etoki.mjs`. `etoki --help` lists every command.
+In a project, run `npx etoki <command>` from its folder; `npx etoki --help` lists every command. When it is not installed there, run `npm install` first. When a command says that Chromium or the voice model is missing, tell the author how big the download is, then run `npx etoki setup`. In a checkout of Etoki itself, run `npm run build` once and use `node <checkout>/dist/etoki.mjs`.
 
 ## 1. Find the project and read its references
 
-A project is the folder holding `etoki.yaml`, with `models/`, `scripts/` and `out/` beside it. If the author has none, create it with `etoki.yaml` containing `etoki: 1` (plus `plugins:` entries the author names).
+A project is the folder holding `etoki.yaml`, with `scripts/`, `models/`, `assets/` and `out/` beside it. Use the one you are in, or one the author names. If there is none, create it, in a new folder next to the author's material, named after the subject; ask for the name or place only when they are unclear:
+
+```bash
+etoki init <folder>          # add --3d for a product in 3D (a CAD file, or Parts as code), --no-voice for a silent one
+```
+
+When `etoki` is not a command there, use `npx etoki init <folder>`. While Etoki is not on npm, both need the folder with its package files: ask the author for it, then run `npx -y --package=<that folder>/etoki-<version>.tgz etoki init <folder> --packages <that folder>`. It downloads several hundred megabytes the first time, so say so first. Never write the project's files by hand instead.
+
+**A project from someone else:** Plugins and `.ts` files in `assets/` are code that runs on the author's machine, with their rights, as soon as you run `check`, `render`, `snapshot`, `preview`, `parts` or `notes`. Before the first of these, read the `.ts` files and every Plugin that `etoki.yaml` lists by a path, and look in `package.json` for packages you do not know. Tell the author what you found, and wait if anything does more than describe shapes or draw.
 
 Then read, in full:
 
-- `etoki notes <project folder>`: the Cue actions, every Component with its params JSON Schema and elements, every Model type, and the **Director notes of every Plugin** the project lists. Plugin notes outrank your assumptions about that Plugin's Models and Components.
-- `etoki schema`: the JSON Schema of a Script. Its field descriptions are the format's rules.
+- `npx etoki notes .`: the Cue actions, every Component with its params JSON Schema and elements, every Model type, and the **Director notes of every Plugin** the project lists. Plugin notes outrank your assumptions about that Plugin's Models and Components.
+- `npx etoki schema`: the JSON Schema of a Script. Its field descriptions are the format's rules.
 
 Done when you can name the Components you will use, their elements and the actions each supports.
 
 ## 2. Read the source material
 
 Read everything the author points at. Pick out the **subject** (the things and how they connect: services, states, steps, data) and the **story** (the few ideas a viewer must leave with, in the order they build on each other). Ask the author about the audience or the point when the material leaves it open.
+
+**Copy only what is shown.** A video, CAD file or font that the explainer uses goes into `assets/`, so that the project still works when it is moved; ask first when a file is over 25 MB. Documents and code you only read stay where they are.
+
+Keep `SOURCES.md` up to date: one row per source, with its file name (not its full path, which can say more than the author wants to share), the Script and what it was used for, and whether it was copied. When you copy something that looks confidential, say so.
 
 ## 3. Propose the outline and wait
 
@@ -57,17 +75,19 @@ Done when the author approves the outline or edits it. Their edits are the outli
 - `snapshot: true` (or a name) on a Beat exports its settled frame for the author's documents. Mark the Beats that summarise a Chapter.
 - `hold` keeps a settled frame longer after its narration; give a Beat that ends on a busy frame `hold: 2s`.
 
+**Parts as code** (`assets/<name>.ts`, 3D Plugin only): when the product has no CAD file, you may write it with replicad, as the Plugin's notes say. Name the file to the author before the first `check` and say that it is a program that runs on their machine.
+
 ## 5. Loop on `etoki check`
 
-Run `etoki check scripts/<name>.yaml`. Each problem names its file, field and fix, and an unsupported Cue names the actions the target does support. Fix every problem in the Script or Model and run it again.
+Run `npx etoki check scripts/<name>.yaml`. Each problem names its file, field and fix, and an unsupported Cue names the actions the target does support. Fix every problem in the Script or Model and run it again.
 
-Done when it prints `No problems found`.
+Done when it prints `No problems found`. Then read its suggestions; one that says a file is outside the project folder is yours to fix, by copying the file into the project.
 
 If `etoki.yaml` has a `voice` section, the project is voiced: speech sets the length of every Beat, so check again after each narration edit, and read the Beat lengths it prints. See the Voice section of `etoki notes`.
 
 ## 6. Look at every Beat yourself
 
-Run `etoki snapshot scripts/<name>.yaml --every-beat`, then open every PNG in `out/<name>/snapshots/` (one per Beat, named after its Snapshot or the Beat id) with your image-reading tool. For each, check against the outline:
+Run `npx etoki snapshot scripts/<name>.yaml --every-beat`, then open every PNG in `out/<name>/snapshots/` (one per Beat, named after its Snapshot or the Beat id) with your image-reading tool. For each, check against the outline:
 
 - the Beat's idea is visible on its own, without the narration;
 - every element the narration names is on screen, and nothing appears before it is introduced;
@@ -80,7 +100,7 @@ Done when every Beat's PNG passes all four checks.
 
 ## 7. Review with the author
 
-Tell the author which files you wrote and which outputs exist, with their paths: the Script, the Models, and the Snapshot PNGs. Suggest `etoki preview scripts/<name>.yaml` to step through it live and `etoki render scripts/<name>.yaml` for the video, Chapter clips, Presentation and subtitles in `out/<name>/` (`--only presentation,vtt` writes just those; the names are video, clips, presentation, snapshots, vtt, timeline).
+Tell the author which files you wrote and which outputs exist, with their paths: the Script, the Models, what was copied into `assets/`, and the Snapshot PNGs. Suggest `npx etoki preview scripts/<name>.yaml` to step through it live and `npx etoki render scripts/<name>.yaml` for the video, Chapter clips, Presentation and subtitles in `out/<name>/` (`--only presentation,vtt` writes just those; the names are video, clips, presentation, snapshots, vtt, timeline).
 
 In a voiced project you cannot hear the voice. Ask the author to listen to the narrated video and to name every word said wrongly and every Cue that lands early or late. Fix words in `voice.pronounce` in `etoki.yaml` (propose the change, as you do for any change to `etoki.yaml`) and Cues in the Script.
 

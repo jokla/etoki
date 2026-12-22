@@ -15,6 +15,7 @@ import { CORE_ACTIONS } from '../stage/state.ts';
 import { compileTimelineLoose, type Timeline } from '../timing/compile.ts';
 import type { WordTimer } from '../timing/word-timer.ts';
 import { readMp4 } from './mp4.ts';
+import { portabilityAdvice } from './portable.ts';
 import { ProjectError } from './problems.ts';
 import { ProjectSettingsSchema, SETTINGS_FILE, type ProjectSettings } from './settings.ts';
 import { DEFAULT_FONT, FONT_FILES, fontFamilyOf } from '../render/fonts.ts';
@@ -191,7 +192,7 @@ export function finishProject(read: ReadProject, options: LoadOptions = {}, prep
   const fileProblems = readFiles(script, components, dirname(absScript), show, files, media);
   problems.push(...fileProblems.map((p) => `${show(absScript)}: ${p}`));
   let scene: Scene | undefined;
-  const advice: string[] = [];
+  const advice: string[] = root === undefined || settings === undefined || script === undefined ? [] : portabilityAdvice({ root, script: show(absScript), settings, scriptDir: dirname(absScript), models: script.models, footage: files, sources: prepared.sources });
   if (settings !== undefined && script !== undefined && timeline !== undefined) {
     // Frames name the font by family; a font file gets its own family name.
     const theme = fontFile === undefined ? settings.theme : { ...settings.theme, font: fontFamilyOf(fontFile) };
@@ -402,6 +403,16 @@ export function loadProjectPlugins(path: string): { root: string; plugins: Loade
   const plugins = settings !== undefined ? loadPlugins(root, settings.plugins, SETTINGS_FILE, problems) : [];
   if (problems.length > 0) throw new ProjectError(problems);
   return { root, plugins };
+}
+
+/** The settings of the project holding the folder `from`, or undefined outside a project. Throws ProjectError when they are not valid. */
+export function projectSettings(from: string): { root: string; settings: ProjectSettings } | undefined {
+  const root = findRoot(resolve(from));
+  if (root === undefined) return undefined;
+  const problems: string[] = [];
+  const settings = parseFile(join(root, SETTINGS_FILE), ProjectSettingsSchema, SETTINGS_FILE, problems);
+  if (settings === undefined) throw new ProjectError(problems);
+  return { root, settings };
 }
 
 function findRoot(from: string): string | undefined {

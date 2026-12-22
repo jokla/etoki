@@ -8,6 +8,7 @@
 
 - [ ] Time from the first command to the sample video (goal: 5 minutes)
 - [ ] The Director makes their video without help; what they had to ask is written down here
+- [ ] First, in Claude Code by the author: from a short document to Snapshots, in a project outside the repo (left over from 04)
 - [ ] The same in GitHub Copilot; the Director is listed once
 - [ ] The author listens to the sample's narration
 

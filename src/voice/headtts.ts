@@ -6,24 +6,21 @@
  */
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
-import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
-import { dirname, extname, join, normalize, sep } from 'node:path';
-import { chromium, type Browser } from 'playwright';
+import { extname, join, normalize, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { Browser } from 'playwright';
+import { launchBrowser } from '../browser.ts';
 import type { VoiceEngine } from './engine.ts';
 import { brokenVoiceModel, MODEL_ID, MODEL_REVISION } from './model.ts';
 import type { VoicePageSpeech } from './page.ts';
 import { speechItems } from './pronounce.ts';
 
-/** The folder of an installed npm package, found from its main module (not every package exports package.json). */
-function packageDir(name: string, from = import.meta.url): string {
-  let dir = dirname(createRequire(from).resolve(name));
-  while (!existsSync(join(dir, 'package.json')) || JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).name !== name) {
-    const parent = dirname(dir);
-    if (parent === dir) throw new Error(`cannot find the installed package ${name}`);
-    dir = parent;
-  }
-  return dir;
+/** The engine's files, which the build copies into `dist/voice` (ADR 0008): next to the bundled CLI, or there from the source. */
+function engineDir(): string {
+  const found = ['./voice', '../../dist/voice'].map((path) => fileURLToPath(new URL(path, import.meta.url))).find((dir) => existsSync(join(dir, 'engine.json')));
+  if (found === undefined) throw new Error('the voice engine is not built; in a checkout of Etoki, run "npm run build"');
+  return found;
 }
 
 const ORT_WASM = 'ort-wasm-simd-threaded.asyncify';
@@ -63,23 +60,15 @@ const TYPES: Record<string, string> = {
 // Cross-origin isolation lets ONNX Runtime use threads (SharedArrayBuffer).
 const ISOLATED = { 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp', 'cross-origin-resource-policy': 'same-origin' };
 
-/** The folders of the packages the voice page loads; ONNX Runtime is the one transformers.js depends on. */
-function enginePackages(): { headtts: string; transformers: string; ort: string } {
-  const transformers = packageDir('@huggingface/transformers');
-  return { headtts: packageDir('@met4citizen/headtts'), transformers, ort: packageDir('onnxruntime-web', join(transformers, 'package.json')) };
-}
-
-const packageVersion = (dir: string) => JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).version as string;
-
 /**
  * The name the HeadTTS engine will have, known without starting it (so the speech cache
  * can be read without the model): the versions of HeadTTS, transformers.js and ONNX
  * Runtime, the model and its revision, the backend, precision and thread count.
  */
 export function headTtsEngineName(): string {
-  const { headtts, transformers, ort } = enginePackages();
+  const versions = JSON.parse(readFileSync(join(engineDir(), 'engine.json'), 'utf8')) as Record<string, string>;
   return (
-    `headtts ${packageVersion(headtts)}, transformers.js ${packageVersion(transformers)}, onnxruntime-web ${packageVersion(ort)}, ` +
+    `headtts ${versions['@met4citizen/headtts']}, transformers.js ${versions['@huggingface/transformers']}, onnxruntime-web ${versions['onnxruntime-web']}, ` +
     `Kokoro-82M v1.0 ONNX @${MODEL_REVISION.slice(0, 12)}, wasm fp32, ${ORT_THREADS} threads`
   );
 }
@@ -96,11 +85,8 @@ export interface HeadTtsOptions {
 /** Start the pinned browser on the voice page and load the model. Close it when done. */
 export async function openHeadTtsEngine(options: HeadTtsOptions): Promise<VoiceEngine> {
   const pageScript = options.pageScript ?? readFileSync(new URL('./voice-page.js', import.meta.url), 'utf8');
-  const { headtts, transformers, ort } = enginePackages();
   const roots: Record<string, string> = {
-    '/npm/@met4citizen/headtts/': headtts,
-    '/npm/@huggingface/transformers/': transformers,
-    '/npm/onnxruntime-web/': ort,
+    '/npm/': engineDir(),
     [`/model/${MODEL_ID}/`]: options.modelDir,
   };
   const html = `<!doctype html><meta charset="utf-8"><script type="module">${pageScript.replace(/<\/script/gi, '<\\/script')}</script>`;
@@ -130,7 +116,7 @@ export async function openHeadTtsEngine(options: HeadTtsOptions): Promise<VoiceE
 
   let browser: Browser | undefined;
   try {
-    browser = await chromium.launch();
+    browser = await launchBrowser();
     const context = await browser.newContext();
     const refused: string[] = [];
     // Workers' requests go through the context too.

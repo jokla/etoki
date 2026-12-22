@@ -37,5 +37,14 @@
   },
   "devDependencies": {
     "@types/three": "^0.187.0"
-  }
+  },
+  "files": [
+    "code.d.ts",
+    "painters.ts",
+    "plugin.ts",
+    "prepare.ts",
+    "sheet.ts",
+    "DIRECTOR.md",
+    "src"
+  ]
 }

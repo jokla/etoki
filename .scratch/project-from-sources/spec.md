@@ -68,6 +68,7 @@ my-video/
   models/              about the subject
   assets/              videos and CAD files that a Script shows, and Parts as code
   SOURCES.md           what the explainers were made from
+  README.md            how to run it, for whoever gets the folder
   package.json         etoki at an exact version, and the Plugins
   .claude/skills/director/   .agents/skills/director/
   .gitignore           node_modules/, out/, .etoki/
@@ -95,7 +96,7 @@ my-video/
 
 ### The packages
 
-- Only what is needed is packed (`files`): `dist`, the skill, the template, `LICENSE` and the notices.
+- Only what is needed is packed (`files`): `dist`, the skill, `LICENSE` and the notices.
 - HeadTTS, transformers.js and ONNX Runtime's WASM (about 30 MB) are copied into `dist` by the build and become dev dependencies. npm gives a package no other way to leave out what a dependency brings. The engine's name, which is part of the voice cache's key, stays the same, so nothing cached is spoken again.
 - Playwright gets an exact version, for it decides the Chromium and with it the bytes.
 - `LICENSE` (Apache-2.0) is added, and a notices file for the code inside the bundles and the copied voice files. Mediabunny is MPL-2.0: its notice says where its source is.
@@ -116,7 +117,7 @@ my-video/
 
 ## Implementation notes
 
-- New code: `src/project/init.ts` (what to write, pure, given the package's facts), `src/setup.ts`, and the template in `template/`. The CLI only parses and prints.
+- New code: `src/project/init.ts` (what to write, pure, given the package's facts), `src/setup.ts`, with the sample in it. The CLI only parses and prints.
 - `packageDir` in `src/voice/headtts.ts` finds the engine in `node_modules` today. It should look in `dist/voice/` only, so that a checkout and an install take the same path.
 - `types` for Plugin authors (`import … from 'etoki'`) are not in the package today, and are not part of this PR.
 - The examples stay as they are: they are part of the repo and refer to Plugins by path.
