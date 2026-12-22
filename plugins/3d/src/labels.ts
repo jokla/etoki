@@ -9,6 +9,7 @@ import { corners, middle, moved, sub, through } from './box.ts';
 import { project, type Camera } from './camera.ts';
 import { changeTo, isDuration, mixNumbers, valueAt } from './change.ts';
 import type { Box3, PreparedAssembly, Vec3 } from './model.ts';
+import { isBefore } from './sight.ts';
 import type { AssemblyState } from './state.ts';
 
 export const LABEL_ACTIONS = ['label'];
@@ -67,6 +68,7 @@ export function placeLabels(context: DrawContext<unknown>, state: AssemblyState,
   const { area } = context;
   const { parts } = context.model as PreparedAssembly;
   const boxes = parts.map(({ name, box }) => moved(box, state.parts[name]!.position));
+  const surfaces = parts.map(({ name, surface }) => surface.map((box) => moved(box, state.parts[name]!.position)));
   // Only Parts that are there and not seen through hide others.
   const solid = parts.map(({ name }) => {
     const { look, clear } = state.parts[name]!;
@@ -80,8 +82,8 @@ export function placeLabels(context: DrawContext<unknown>, state: AssemblyState,
   });
   if (labelled.length === 0) return [];
   const anchored = labelled.flatMap((part) => {
-    const blockers = boxes.filter((_, i) => i !== part.index && solid[i]);
-    const anchor = anchorOf(state.camera, area, part.box, blockers);
+    const blockers = surfaces.flatMap((surface, i) => (i !== part.index && solid[i] ? surface : []));
+    const anchor = anchorOf(state.camera, area, part.box, surfaces[part.index]!, blockers);
     if (anchor === undefined) return [];
     // Fades as its Part leaves the picture, rather than vanish at its edge.
     const inside = Math.min(anchor[0] - area.x, area.x + area.width - anchor[0], anchor[1] - area.y, area.y + area.height - anchor[1]);
@@ -92,22 +94,22 @@ export function placeLabels(context: DrawContext<unknown>, state: AssemblyState,
 }
 
 /**
- * The point of a Part to point at: the middle of its box if that can be seen, else the point of
- * the sides of its box that face the camera which can, nearest the middle in the picture.
- * Undefined when none can be seen, or the Part is behind the camera.
+ * The point of a Part to point at: the middle of its box if the Part can be seen there, else the
+ * point nearest to it in the picture where it can: of the sides of its box that face the camera, or
+ * the middle of a piece of its surface. Undefined when none can be seen, or the Part is behind the camera.
  */
-function anchorOf(camera: Camera, area: Box, box: Box3, blockers: readonly Box3[]): [number, number] | undefined {
-  const seen = (point: Vec3) =>
-    !blockers.some((other) => {
-      const stretch = through(other, camera.position, sub(point, camera.position));
-      return stretch !== undefined && stretch[1] > 0 && stretch[0] < 1 - 1e-6;
-    });
+function anchorOf(camera: Camera, area: Box, box: Box3, surface: readonly Box3[], blockers: readonly Box3[]): [number, number] | undefined {
+  const seen = (point: Vec3) => {
+    const along = sub(point, camera.position);
+    // The Part's own surface is somewhere on that line: a frame has none in its middle.
+    return surface.some((own) => (through(own, camera.position, along)?.[1] ?? 0) > 0) && !blockers.some((other) => isBefore(other, camera.position, along));
+  };
   const centre = middle(box);
   const aim = project(camera, area, centre);
   if (aim === undefined) return undefined;
   if (seen(centre)) return [aim.x, aim.y];
   let best: { at: [number, number]; distance: number } | undefined;
-  for (const point of facing(camera.position, box)) {
+  for (const point of [...facing(camera.position, box), ...surface.map(middle)]) {
     const at = project(camera, area, point);
     if (at === undefined || !seen(point)) continue;
     const distance = Math.hypot(at.x - aim.x, at.y - aim.y);

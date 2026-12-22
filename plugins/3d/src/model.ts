@@ -109,6 +109,8 @@ export interface PreparedPart {
   label: string;
   /** Where the Part is while the Assembly is closed. */
   box: Box3;
+  /** Where its surface is within that, as a few boxes: what is between them is empty. */
+  surface: Box3[];
   /** Whether it bends what is seen through it, which is slow to draw. */
   refracts?: true;
   /** Whether only its Shell is kept: it cannot be opened or seen into. */

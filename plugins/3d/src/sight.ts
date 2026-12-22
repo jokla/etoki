@@ -10,20 +10,18 @@ const HIDDEN = 0.3;
 const SLIVER = 0.05;
 
 /**
- * Which of `others` hide the box `seen` from `eye`: indices into `others`. Judged by the boxes
- * around things, so what is inside `seen` is not in front of it, and something around it is.
+ * Which of `others` hide the box `seen` from `eye`: indices into `others`. Each is given as the
+ * boxes its surface is in, so a case around `seen` is in front of it, and a frame around it is not.
  */
-export function inFront(eye: Vec3, seen: Box3, others: readonly Box3[]): Set<number> {
+export function inFront(eye: Vec3, seen: Box3, others: readonly (readonly Box3[])[]): Set<number> {
   const hides = others.map(() => 0);
   let [hidden, whole] = [0, 0];
   for (const { point, size } of facing(eye, seen)) {
     const along = point.map((x, i) => x - eye[i]!) as Vec3;
     whole += size;
     let any = false;
-    others.forEach((box, i) => {
-      const stretch = through(box, eye, along);
-      // Up to the point itself: what touches it from behind does not hide it.
-      if (stretch === undefined || stretch[1] <= 0 || stretch[0] >= 1 - 1e-6) return;
+    others.forEach((surface, i) => {
+      if (!surface.some((box) => isBefore(box, eye, along))) return;
       hides[i]! += size;
       any = true;
     });
@@ -31,6 +29,13 @@ export function inFront(eye: Vec3, seen: Box3, others: readonly Box3[]): Set<num
   }
   if (hidden <= HIDDEN * whole) return new Set();
   return new Set(hides.flatMap((size, i) => (size > SLIVER * whole ? [i] : [])));
+}
+
+/** Whether a box is on the way from `eye` to the point `along` further on, up to the point itself: what touches it from behind does not hide it. */
+export function isBefore(box: Box3, eye: Vec3, along: Vec3): boolean {
+  const stretch = through(box, eye, along);
+  // Surfaces are given to a ten thousandth, so what lies against the point may seem to reach a little past it.
+  return stretch !== undefined && stretch[1] > 0 && stretch[0] < 1 - 3e-4 / Math.hypot(...along);
 }
 
 /** Points all over the sides of a box that face `eye`, each with the size it is seen at. */

@@ -1,6 +1,6 @@
 /** What the `view` and `orbit` Cues do: where the camera is, and which Parts fade to let it see the one it looks at. */
 import { closest, ease, transitionLength, type DrawContext, type ResolvedCue } from 'etoki';
-import { moved, union } from './box.ts';
+import { moved, sub, union } from './box.ts';
 import { cameraOf, DEFAULT_SIDE, FILL, frame, nearestTurn, plan, sideOf, type Camera, type Pose, type Side } from './camera.ts';
 import { isDuration, mixNumbers, valueAt } from './change.ts';
 import { cueLengthOf, EXPLODE_ACTIONS } from './explode.ts';
@@ -67,7 +67,8 @@ export function viewAt(context: DrawContext<unknown>, positionsAt: PositionsAt):
     const viewed = parts.findIndex(({ name }) => name === aim.look);
     if (viewed < 0) return parts.map(() => 1);
     const boxes = boxesAt(Infinity, told);
-    const hiding = inFront(cameraOf(show(aim, boxes)).position, boxes[viewed]!, boxes.map((box, i) => (i === viewed ? NOWHERE : box)));
+    const surfaces = parts.map(({ box, surface }, i) => (i === viewed ? [] : surface.map((b) => moved(b, sub(boxes[i]!.min, box.min)))));
+    const hiding = inFront(cameraOf(show(aim, boxes)).position, boxes[viewed]!, surfaces);
     return parts.map((_, i) => (hiding.has(i) ? IN_FRONT : 1));
   };
   // A Part can come to stand in front by moving, too.
@@ -80,9 +81,6 @@ export function viewAt(context: DrawContext<unknown>, positionsAt: PositionsAt):
 
   return { camera: cameraOf(poseAt(moves.length, time)), clear: Object.fromEntries(parts.map(({ name }, i) => [name, clear[i]!])) };
 }
-
-/** A box that nothing meets. */
-const NOWHERE: Box3 = { min: [Infinity, Infinity, Infinity], max: [Infinity, Infinity, Infinity] };
 
 /** The Cues with one of `actions` fired so far, on the Assembly or a Part, in order. */
 function aimedAt(context: DrawContext<unknown>, actions: readonly string[]): { part: string | undefined; cue: ResolvedCue }[] {
