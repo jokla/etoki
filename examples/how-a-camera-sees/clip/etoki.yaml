@@ -1,0 +1,6 @@
+# The clip of the pinwheel spinning that the explainer plays on the sensor and the monitor.
+etoki: 1
+plugins:
+  - ../../../plugins/3d
+output: { width: 640, height: 360 }
+theme: { background: "#bcdff2" }

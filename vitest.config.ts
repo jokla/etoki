@@ -9,5 +9,8 @@ export default defineConfig({
     exclude: [...configDefaults.exclude, '.claude/**'],
     // Seam B tests run the bundled CLI; build it once for all of them.
     globalSetup: ['test/support/build.ts'],
+    // Many tests start a browser that draws in software on several threads, or a CAD kernel. The default of 5 s
+    // is what those take on a busy machine, not a sign that something hangs.
+    testTimeout: 30_000,
   },
 });
