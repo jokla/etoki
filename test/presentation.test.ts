@@ -6,7 +6,7 @@ import { animationEnds, frameRenderer } from '../src/frame/frame.ts';
 import { settledTime } from '../src/frame/scene.ts';
 import { DEFAULT_TRANSITION } from '../src/stage/state.ts';
 import { loadProject } from '../src/project/load.ts';
-import { autoplay, back, current as view, currentCue, holdLeft, jumpToBeat, playLength, jumpToChapter, next, playPause, progress, start, tick } from '../src/presentation/player.ts';
+import { autoplay, autoplayTurned, back, current as view, currentCue, holdLeft, jumpToBeat, playLength, jumpToChapter, next, playPause, progress, start, tick } from '../src/presentation/player.ts';
 
 const project = loadProject(join(import.meta.dirname, 'fixtures/two-beats/scripts/two-beats.yaml'));
 const twoBeats = project.timeline;
@@ -128,9 +128,33 @@ describe('Presentation Pause', () => {
     expect(playPause(twoBeats, settled)).toEqual(next(twoBeats, settled));
   });
 
+  it('cannot hold the end of the last Beat, which has no wait, nor of any Beat with Autoplay off', () => {
+    const last = next(twoBeats, next(twoBeats, next(twoBeats, next(twoBeats, start()))));
+    expect(playPause(twoBeats, last, true)).toEqual(last);
+    const settled = next(twoBeats, playing);
+    expect(playPause(twoBeats, settled)).toEqual(next(twoBeats, settled));
+  });
+
+  it('is ended by turning Autoplay on; turning it off ends only the Pause of a wait', () => {
+    const held = playPause(twoBeats, next(twoBeats, playing), true);
+    expect(autoplayTurned(paused, true)).toEqual(playing);
+    expect(autoplayTurned(paused, false)).toEqual(paused);
+    expect(autoplayTurned(held, false)).toEqual(next(twoBeats, playing));
+  });
+
   it('is ended by Next, which settles the Beat, by Back, Home and by the jumps', () => {
     for (const to of [next(twoBeats, paused), back(twoBeats, paused), start(), jumpToBeat(twoBeats, 'second', paused), jumpToChapter(twoBeats, 'closing', paused)]) expect(to.paused).toBeFalsy();
     expect(next(twoBeats, paused).phase).toBe('settled');
+  });
+
+  it('holds Autoplay\u2019s wait, and continues it with the same seconds left', () => {
+    const waiting = autoplay(twoBeats, next(twoBeats, playing), 0.5, pacing);
+    const held = playPause(twoBeats, waiting, true);
+    expect(held).toMatchObject({ beat: 0, phase: 'settled', paused: true });
+    expect(autoplay(twoBeats, held, 100, pacing)).toEqual(held);
+    const continued = playPause(twoBeats, held, true);
+    expect(continued).toEqual(waiting);
+    expect(holdLeft(twoBeats, continued)).toBeCloseTo(first!.end - first!.start - 0.6, 6);
   });
 });
 
