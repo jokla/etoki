@@ -59,6 +59,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 @keyframes etoki-pulse{50%{opacity:.45}}
 #stage{grid-area:stage;min-height:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);touch-action:pan-y}
 #stage>*{grid-area:1/1;width:100%;height:100%;object-fit:contain;pointer-events:none}
+#paused{grid-area:stage;justify-self:end;align-self:start;margin:8px;padding:4px 10px;border-radius:6px;background:rgba(0,0,0,.75);color:#fff;font-size:14px;line-height:20px;pointer-events:none}
+body:not([data-etoki-paused="true"]) #paused{display:none}
 #notes{grid-area:notes;padding:10px 16px;background:#1b1b1b;font-size:18px;min-height:2.4em}
 #status{grid-area:status;padding:4px 16px;background:#1b1b1b;color:#888;font-size:12px}
 body.hide-outline #outline,body.hide-notes #notes,body.hide-notes #status{display:none}
@@ -66,10 +68,13 @@ body.hide-outline{grid-template-columns:1fr;grid-template-areas:"stage" "notes" 
 #controls{grid-area:controls;display:none;gap:6px;padding:6px 8px;background:#1b1b1b}
 #controls button{flex:1;min-height:44px;padding:0 12px;border:1px solid #333;border-radius:6px;text-align:center;font-size:16px;color:#ddd}
 #controls button:active{background:#262c3a}
-#controls .next{flex:2;border-color:#5b8cff;background:#1e2a4a;color:#fff}
+#controls button:disabled{opacity:.35;cursor:default}
+#controls .play{flex:3;white-space:nowrap}
+#controls .play.due{border-color:#5b8cff;background:#1e2a4a;color:#fff}
 @media (max-width:800px) and (orientation:portrait){
 body,body.hide-outline{grid-template-columns:1fr;grid-template-rows:auto auto auto auto minmax(0,1fr);grid-template-areas:"stage" "controls" "notes" "status" "outline"}
-#stage>*{height:auto}
+/* The frame's shape, not the canvas's own: its pixels follow the size it is shown at, so it would redraw for ever. */
+#stage>*{height:auto;aspect-ratio:var(--etoki-frame)}
 #controls{display:flex}
 #outline{width:auto;padding-bottom:max(8px,env(safe-area-inset-bottom))}
 #notes{font-size:16px;min-height:0}
@@ -78,7 +83,7 @@ body,body.hide-outline{grid-template-columns:1fr;grid-template-rows:auto auto au
 body,body.hide-outline{grid-template-columns:1fr auto;grid-template-rows:minmax(0,1fr);grid-template-areas:"stage controls"}
 #notes,#status{display:none}
 #controls{display:flex;flex-direction:column;padding-right:max(8px,env(safe-area-inset-right))}
-#controls button{min-width:64px}
+#controls button{min-width:8.5em}
 #outline{position:fixed;inset:0 auto 0 0;z-index:1;width:min(300px,80vw);box-shadow:0 0 24px #000}
 }
 `;
@@ -104,8 +109,8 @@ export function buildPresentation({ scene, pageScript, fontFaceCss, voice, files
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
     `<title>${scene.timeline.title.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</title>` +
     `<style>${fontFaceCss}${STYLE}</style></head><body>` +
-    `<nav id="outline" aria-label="Beats"></nav><main id="stage"></main>` +
-    `<div id="controls"><button class="back" aria-label="Back">◀</button><button class="next" aria-label="Next">Next ▶</button><button class="beats" aria-label="Beat outline">☰</button></div>` +
+    `<nav id="outline" aria-label="Beats"></nav><main id="stage" style="--etoki-frame:${scene.output.width}/${scene.output.height}"></main><div id="paused" role="status">❚❚ Paused</div>` +
+    `<div id="controls"><button class="restart" aria-label="Restart from the beginning">↺</button><button class="play">▶ Play</button><button class="beats" aria-label="Beat outline">☰</button></div>` +
     `<div id="notes" aria-label="Speaker notes"></div><div id="status"></div>` +
     `<script type="application/json" id="etoki-data">${safeJson(data)}</script>` +
     `<script>${safeScript(pageScript)}</script></body></html>`

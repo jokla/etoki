@@ -18,7 +18,7 @@ async function open(options: AssemblyProject) {
 }
 const problems = (options: AssemblyProject) => open(options).then(() => [], (error: { problems?: string[] }) => error.problems ?? [String(error)]);
 
-const MATERIALS = ['white-plastic', 'black-plastic', 'brushed-aluminium', 'steel', 'brass', 'copper', 'rubber', 'circuit-board', 'glass', 'lens', 'screen', 'glow'];
+const MATERIALS = ['white-plastic', 'black-plastic', 'brushed-aluminium', 'steel', 'brass', 'copper', 'rubber', 'circuit-board', 'glass', 'lens', 'screen', 'image-sensor', 'glow'];
 const materials = (named: Record<string, string>) => `parts:\n${Object.entries(named).map(([part, material]) => `  ${part}: { from: [${part}], material: ${material} }\n`).join('')}`;
 
 describe('the material of a Part', () => {

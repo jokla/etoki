@@ -5,7 +5,7 @@ import { LIGHT_ACTIONS, LIGHT_CHECKS } from './light.ts';
 import { LOOK_ACTIONS, LOOK_CHECKS } from './look.ts';
 import type { PreparedAssembly } from './model.ts';
 import { checkShellCue, checkShells } from './shell.ts';
-import { assemblyAt } from './state.ts';
+import { assemblyAt, type AssemblyState } from './state.ts';
 import { checkView, PART_VIEW_ACTIONS, VIEW_ACTIONS, viewLength } from './views.ts';
 
 type AssemblyParams = Record<string, never>;
@@ -38,7 +38,7 @@ const PART_ACTIONS = [
 ];
 
 /** A 3D product, drawn by the painter in src/draw from the state src/state.ts works out. Its elements are the Parts. */
-export const assembly = defineComponent<AssemblyParams>({
+export const assembly = defineComponent<AssemblyParams, AssemblyState>({
   type: 'assembly',
   params: z.object({}).strict() as z.ZodType<AssemblyParams>,
   actions: ASSEMBLY_ACTIONS,
@@ -78,5 +78,6 @@ export const assembly = defineComponent<AssemblyParams>({
     const lenses = (model as PreparedAssembly).parts.filter((part) => part.refracts).map((part) => part.name);
     return lenses.length === 0 ? undefined : `"${id}" has refracting lenses (${lenses.join(', ')}), which can more than double the time a frame takes; for drafts add --gpu, or give them the material glass, which does not refract`;
   },
-  draw: (context) => labelsOf(context, (time) => assemblyAt({ ...context, time, cues: (id) => context.cues(id).filter((cue) => cue.time <= context.time) })),
+  // Turned by hand, labels are laid out for what is shown, and their sides too.
+  draw: (context) => labelsOf(context, (time) => context.shown ?? assemblyAt({ ...context, time, cues: (id) => context.cues(id).filter((cue) => cue.time <= context.time) })),
 });

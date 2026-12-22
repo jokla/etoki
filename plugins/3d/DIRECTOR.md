@@ -130,6 +130,7 @@ parts:
 | `glass` | windows and covers: see-through, but bends nothing |
 | `lens` | lenses: bends what is behind it. In software a frame can take more than twice as long, so use it only where that shows |
 | `screen` | a display that is on; its large faces glow blue |
+| `image-sensor` | the chip of a camera: bare silicon that shimmers in rainbow colours, which wander as the camera moves. The chip only; make its frame and contacts Parts of their own |
 | `glow` | lamps, light beams, signals: gives off its own light and casts no shadow. Amber; `{beam colour red}` changes it |
 
 ## Component `3d/assembly`
@@ -157,7 +158,7 @@ Shows the whole Assembly from the front, slightly above and to the right, as lar
 - `{device explode}` and `{device assemble}` open and close the whole Assembly. They take up to 2 seconds, more with more Parts, unless the Cue says how long: `{device explode 3s}`. Put the Cue early enough in its Beat, or give the Beat a longer `hold`, so that the Beat ends with all Parts settled.
 - The Part in the middle does not move, so `explode` on it is an error until the Model gives it an `axis`.
 - Each takes an optional duration at the end: `{drive xray 1s}`.
-- A view takes 1 s and a full orbit 8 s (a quarter 2 s), unless the Cue gives a time: `{device orbit full 12s}`. Leave the Beat as long, or give it a `hold`.
+- A view takes 1 s and a full orbit 8 s (a quarter 2 s), unless the Cue gives a time: `{device orbit full 12s}`. Leave the Beat as long, or give it a `hold`. To open the Script on a view, put `{device view side 0s}` before its first word.
 - Parts in front of the viewed one fade while it is in view, and come back with the next view of something else. What is around it counts as in front; `xray` it first to keep it visible. A Part that the camera passes close to dissolves too, for as long as it is near. A Part with the material `glow`, such as a beam of light, does not fade.
 - To show a Part from its best side, give it a view in the Model with `look`. To show it from another side afterwards, `orbit`.
 - `focus` zooms the flat picture. Use `view` to go up to a Part.
@@ -170,6 +171,6 @@ Shows the whole Assembly from the front, slightly above and to the right, as lar
 - To build a product up Part by Part, start with `visible: false` and let each Part `appear`.
 - Do not give an instance the id of one of its Parts: Cues could not tell them apart.
 - The picture fills its area with the theme's background colour, so it hides what lies under it. List anything drawn over it after it in `stage`.
-- In the Presentation a presenter can turn and zoom the product by hand; the next step brings back your camera. The HTML also carries a still of each Beat's settled picture, for devices without WebGL.
+- In the Presentation a presenter can turn and zoom the product by hand. Doing so while a Beat plays, or Autoplay waits, pauses it, and in a Pause a drag anywhere on the stage turns the product; continuing, or the next step, brings back your camera. The HTML also carries a still of each Beat's settled picture, for devices without WebGL.
 - The Model is prepared once, which takes a moment, and again when it or the file changes.
 - To show a video on a Part, such as a monitor's screen, give a `footage` instance `on: device.monitor` in place of an `area`. It is drawn on the Part's largest flat face, upright: its top points up, or to the back on a face that lies flat. `turn: 90` (or 180, 270) turns it clockwise. It moves, fades, hides and xrays with the Part, glows like a screen, and plays on its own Cues. Of two faces equally large (the front and back of a panel), the one facing away from the middle of the Assembly wins; if that is the wrong one, make the screen a Part of its own. A Part whose largest flat face is less than a sixteenth of its surface, such as a ball, has none, and `check` says so.

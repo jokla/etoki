@@ -6,7 +6,7 @@ import { animationEnds, frameRenderer } from '../src/frame/frame.ts';
 import { settledTime } from '../src/frame/scene.ts';
 import { DEFAULT_TRANSITION } from '../src/stage/state.ts';
 import { loadProject } from '../src/project/load.ts';
-import { autoplay, back, current as view, currentCue, holdLeft, jumpToBeat, playLength, jumpToChapter, next, progress, start, tick } from '../src/presentation/player.ts';
+import { autoplay, autoplayTurned, back, current as view, currentCue, holdLeft, jumpToBeat, playLength, jumpToChapter, next, playPause, progress, start, tick } from '../src/presentation/player.ts';
 
 const project = loadProject(join(import.meta.dirname, 'fixtures/two-beats/scripts/two-beats.yaml'));
 const twoBeats = project.timeline;
@@ -108,6 +108,54 @@ describe('Presentation stepping', () => {
   });
 });
 
+describe('Presentation Pause', () => {
+  const playing = tick(twoBeats, next(twoBeats, start()), 0.1, pacing);
+  const paused = playPause(twoBeats, playing)!;
+
+  it('stops the clock in the middle of a Beat, and continues from the same moment', () => {
+    expect(paused).toMatchObject({ beat: 0, phase: 'playing', paused: true, elapsed: playing.elapsed });
+    expect(tick(twoBeats, paused, 100, pacing)).toEqual(paused);
+    expect(autoplay(twoBeats, paused, 100, pacing)).toEqual(paused);
+    expect(current(twoBeats, paused)).toEqual(current(twoBeats, playing));
+    const continued = playPause(twoBeats, paused)!;
+    expect(continued).toEqual(playing);
+    expect(tick(twoBeats, continued, 0.1, pacing).elapsed).toBeCloseTo(0.2, 6);
+  });
+
+  it('has nothing to pause before and after a Beat, so that Space or a tap steps on', () => {
+    expect(playPause(twoBeats, start())).toBeUndefined();
+    expect(playPause(twoBeats, next(twoBeats, playing))).toBeUndefined();
+  });
+
+  it('cannot pause at the end of the last Beat, which has no wait, nor of any Beat with Autoplay off', () => {
+    const last = next(twoBeats, next(twoBeats, next(twoBeats, next(twoBeats, start()))));
+    expect(playPause(twoBeats, last, true)).toBeUndefined();
+    expect(playPause(twoBeats, next(twoBeats, playing))).toBeUndefined();
+  });
+
+  it('is ended by turning Autoplay on; turning it off ends only the Pause of a wait', () => {
+    const waited = playPause(twoBeats, next(twoBeats, playing), true)!;
+    expect(autoplayTurned(paused, true)).toEqual(playing);
+    expect(autoplayTurned(paused, false)).toEqual(paused);
+    expect(autoplayTurned(waited, false)).toEqual(next(twoBeats, playing));
+  });
+
+  it('is ended by Next, which settles the Beat, by Back, Home and by the jumps', () => {
+    for (const to of [next(twoBeats, paused), back(twoBeats, paused), start(), jumpToBeat(twoBeats, 'second', paused), jumpToChapter(twoBeats, 'closing', paused)]) expect(to.paused).toBeFalsy();
+    expect(next(twoBeats, paused).phase).toBe('settled');
+  });
+
+  it('pauses Autoplay\u2019s wait, and continues it with the same seconds left', () => {
+    const waiting = autoplay(twoBeats, next(twoBeats, playing), 0.5, pacing);
+    const waited = playPause(twoBeats, waiting, true)!;
+    expect(waited).toMatchObject({ beat: 0, phase: 'settled', paused: true });
+    expect(autoplay(twoBeats, waited, 100, pacing)).toEqual(waited);
+    const continued = playPause(twoBeats, waited, true)!;
+    expect(continued).toEqual(waiting);
+    expect(holdLeft(twoBeats, continued)).toBeCloseTo(first!.end - first!.narrationEnd - 0.5, 6);
+  });
+});
+
 describe('Presentation autoplay', () => {
   it('plays a ready Beat, settles it when its animation ends, holds for the rest of its length, then plays the next', () => {
     const playing = autoplay(twoBeats, start(), 0, pacing);
@@ -121,9 +169,26 @@ describe('Presentation autoplay', () => {
     expect(current(twoBeats, autoplay(twoBeats, holding, 0.01, pacing))).toMatchObject({ beatId: 'second', phase: 'playing' });
   });
 
-  it('holds a whole Beat length on a settled frame reached with Back, and stays on the last Beat', () => {
-    const backed = back(twoBeats, next(twoBeats, next(twoBeats, next(twoBeats, start()))));
-    expect(holdLeft(twoBeats, backed)).toBeCloseTo(first!.end - first!.start, 6);
+  it("waits only the Beat's hold after one that was skipped, or gone back to before Autoplay was turned on", () => {
+    const hold = first!.end - first!.narrationEnd;
+    const playing = next(twoBeats, start());
+    const skipped = next(twoBeats, playing);
+    const backed = back(twoBeats, next(twoBeats, skipped));
+    for (const settled of [skipped, backed]) expect(holdLeft(twoBeats, settled)).toBeCloseTo(hold, 6);
+    // Skipped with less than that left, it waits no longer for it.
+    const late = next(twoBeats, { ...playing, elapsed: first!.end - first!.start - hold / 2 });
+    expect(holdLeft(twoBeats, late)).toBeCloseTo(hold / 2, 6);
+  });
+
+  it('plays the Beat before again with Back, and stays on the last Beat', () => {
+    const inSecond = next(twoBeats, next(twoBeats, next(twoBeats, start())));
+    // Back plays the Beat before again: its settled frame would stand still and silent for as long as the Beat is.
+    for (const from of [inSecond, playPause(twoBeats, inSecond, true)!]) {
+      const again = back(twoBeats, from, true);
+      expect(again).toEqual({ beat: 0, phase: 'ready', elapsed: 0 });
+      expect(autoplay(twoBeats, again, 0.1, pacing)).toEqual({ beat: 0, phase: 'playing', elapsed: 0 });
+    }
+    const backed = back(twoBeats, inSecond);
     const last = next(twoBeats, next(twoBeats, backed));
     expect(current(twoBeats, last)).toMatchObject({ beatId: 'second', phase: 'settled' });
     expect(current(twoBeats, autoplay(twoBeats, last, 100, pacing))).toMatchObject({ beatId: 'second', phase: 'settled' });

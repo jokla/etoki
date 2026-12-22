@@ -56,6 +56,13 @@ describe('a material', () => {
     expect(board[1]).toBeGreaterThan(board[0]);
   }, 120_000);
 
+  it('image-sensor shimmers in several colours across the chip', async () => {
+    const at = shoot('sensor', { shapes: [{ name: 'chip', box: [[0, 0, 0], [32, 18, 1]], colour: [0.5, 0.5, 0.5] }], model: materials(['chip']).replace('material: chip', 'material: image-sensor'), beats: { plain: '' } });
+    const across = (await at('plain', [[90, 90], [125, 90], [160, 90], [195, 90], [230, 90]])) as Rgb[];
+    const strongest = new Set(across.map((colour) => colour.indexOf(Math.max(...colour))));
+    expect(strongest.size).toBeGreaterThan(1);
+  }, 120_000);
+
   it('left out keeps the colour the file has', async () => {
     const at = shoot('own', { shapes: row(['left', 'right', 'steel'], [0.8, 0.02, 0.02]), model: materials(['steel']), beats: { plain: '' } });
     const [left, right, steel] = (await at('plain', [[70, 85], [160, 85], [245, 85]])) as [Rgb, Rgb, Rgb];

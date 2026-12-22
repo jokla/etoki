@@ -339,7 +339,7 @@ describe('etoki render: Presentation', () => {
     }
   }, 60_000);
 
-  it('on a phone, puts the stage full width above touch controls, and steps with taps and swipes', async () => {
+  it('on a phone, puts the stage full width above touch controls, and plays on with a tap', async () => {
     const browser = await chromium.launch();
     try {
       const phone = { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true };
@@ -351,21 +351,10 @@ describe('etoki render: Presentation', () => {
       const stage = (await page.locator('#stage > svg').boundingBox())!;
       expect(stage.width).toBeCloseTo(375, 0);
       expect((await page.locator('#controls').boundingBox())!.y).toBeGreaterThanOrEqual(stage.y + stage.height - 1);
-      expect(await page.locator('#outline [aria-current="step"] .hint').textContent()).toContain('Tap Next');
-      await page.locator('#controls .next').tap(); // play
-      await page.locator('#stage').tap(); // a tap on the stage is Next: the settled frame
+      expect(await page.locator('#outline [aria-current="step"] .hint').textContent()).toContain('Tap to play');
+      await page.locator('#controls .play').tap(); // plays both Beats, one after the other
       await at('first', 'settled');
-      const swipe = (from: number, to: number) =>
-        page.evaluate(([a, b]) => {
-          const el = document.getElementById('stage')!;
-          const at = (type: string, x: number) => el.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', clientX: x, clientY: 100, bubbles: true }));
-          at('pointerdown', a);
-          at('pointerup', b);
-        }, [from, to] as const);
-      await swipe(300, 100); // swipe left: next
       await at('second', 'settled');
-      await page.locator('#controls .back').tap();
-      await at('first', 'settled');
       await page.locator('#controls .beats').tap(); // the outline button hides the Beat outline
       expect(await page.locator('#outline').isVisible()).toBe(false);
       await page.close();

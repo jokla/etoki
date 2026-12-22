@@ -113,6 +113,11 @@ export class Hand {
     });
   }
 
+  /** Whether any Part can be seen, to take hold of. */
+  holdsAny(): boolean {
+    return (this.told?.parts.length ?? 0) > 0;
+  }
+
   /** Take hold of the camera where it is, also on its way back. */
   private grab(): Offset | undefined {
     if (this.told === undefined) return undefined;

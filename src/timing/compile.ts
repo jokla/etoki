@@ -1,6 +1,7 @@
 import { CueSyntaxError, parseNarration } from '../script/cues.ts';
 import { ScriptError } from '../script/load.ts';
 import { parseDuration, type Script } from '../script/schema.ts';
+import { transitionLength } from '../stage/state.ts';
 import { readingSpeedTimer, round, type TimingSource, type WordTimer, type WordTiming } from './word-timer.ts';
 
 /** A Cue placed on the video's clock. */
@@ -103,7 +104,9 @@ export function compileTimelineLoose(script: Script, timer?: WordTimer): { timel
       const cues: TimedCue[] = [];
       for (const cue of narration.cues) {
         const anchor = cue.wordIndex < words.length ? words[cue.wordIndex]!.start : round(start + spoken);
-        const time = round(anchor + cue.offset);
+        // What the Script opens with: a voice says its first word a moment into the video, and the picture would jump there.
+        const opening = start === 0 && cue.wordIndex === 0 && cue.offset === 0 && transitionLength(cue.args) === 0;
+        const time = opening ? start : round(anchor + cue.offset);
         if (time < start || time > end) {
           problems.push(`${where}: Cue ${cue.raw} would fire at ${(time - start).toFixed(2)}s, outside the Beat (0–${length.toFixed(2)}s); reduce its offset`);
           continue;

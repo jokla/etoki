@@ -92,7 +92,7 @@ chapters:
 ```
 
 - **Stage:** the Components shown, each with an `id`. Give each one a `model`, `params` or both, and an optional `area` of the frame.
-- **Cue:** `{target action}`, written just before the word it fires on. The target is a Stage id or `id.element`, such as a node or connection. Add an offset at the end, such as `+0.3s`, to fire later.
+- **Cue:** `{target action}`, written just before the word it fires on. The target is a Stage id or `id.element`, such as a node or connection. Add an offset at the end, such as `+0.3s`, to fire later. A Cue that takes no time (`{device view side 0s}`) on the Script's first word sets what the video opens with.
 - **Actions:** elements start hidden, so make one `appear` before you `flow`, `highlight` or `pulse` it. The actions are `appear`, `hide`, `highlight`, `dim`, `pulse`, `flow`, `focus`, `reveal` and `play`. Which elements support which action depends on the Component. `etoki check` tells you when a Cue uses one that isn't supported.
 - **Timing:** a Beat lasts its narration plus its `hold` (default `1s`). A Beat with no narration needs a fixed `duration`, such as `duration: 2s`.
 - **Snapshots:** `snapshot: <name>` exports the Beat's settled frame as a Snapshot.
@@ -184,8 +184,9 @@ Narration text never leaves your machine. The only download is the model itself.
 
 | Key | Action |
 | --- | --- |
-| → / Space / Page Down | Next step |
-| ← / Page Up | Back |
+| → / Page Down | Next step |
+| Space | While a Beat plays, or Autoplay waits after one, pause it (picture, voice and Footage), or continue it from the same moment; else next step |
+| ← / Page Up | Back to the end of the previous Beat; with Autoplay on, plays that Beat again |
 | Home | Back to the start |
 | A | Autoplay on or off |
 | V | Voice on or off (on by default) |
@@ -193,9 +194,9 @@ Narration text never leaves your machine. The only download is the model itself.
 | N | Show or hide the notes |
 | M | Show or hide the Beat outline |
 
-An Assembly in 3D turns when you drag it with the mouse or swipe it with a finger, and grows or shrinks with the wheel or a pinch. The next step (any key, tap or button) glides back to the Script's camera, and so does autoplay when it starts a Beat. Where a device cannot draw 3D, or loses it, the Presentation shows a still of each Beat's settled picture instead; they add a few kilobytes per Beat to the HTML.
+An Assembly in 3D turns when you drag it with the mouse or swipe it with a finger, and grows or shrinks with the wheel or a pinch. Taking hold of it while a Beat plays, or while Autoplay waits, pauses, so it is only turned by hand while the Script stands still; a sign on the stage says "drag to turn", and in a Pause a drag or pinch starting anywhere on the stage turns or zooms it. The next step (a key, tap or button), or continuing a paused Beat, glides back to the Script's camera while the Beat goes on, and so does autoplay when it starts a Beat. Where a device cannot draw 3D, or loses it, the Presentation shows a still of each Beat's settled picture instead; they add a few kilobytes per Beat to the HTML.
 
-On a phone or tablet, tap the stage or swipe left for the next step and swipe right to go back. A swipe that starts on a 3D product turns it instead. On a small screen, Back, Next and ☰ (Beat outline) buttons sit next to the stage. Held upright, the stage spans the full width with the notes and Beat outline below it. Held sideways, the stage fills the screen and ☰ opens the Beat outline over it.
+A click on the stage pauses a playing Beat, and another continues it; before and after a Beat a click does nothing. With Autoplay on, its wait after a Beat is paused and continued in the same ways, and goes on with what was left of it. On a phone or tablet, a tap pauses and continues the same way, and before and after a Beat it steps on. The end of a drag, swipe or pinch does neither, and none of them changes the Beat: pick one in the Beat outline for that. Autoplay is on from the start on a touch screen, but waits for the first tap, so that the Presentation then plays through; to present one Beat at a time, turn it off in the Beat outline. On a small screen, ↺ (restart from the beginning), Play/Pause and ☰ (Beat outline) buttons sit next to the stage. Play/Pause does what Space does, is highlighted while the Script waits for it, and at the end becomes Play again. Held upright, the stage spans the full width with the notes and Beat outline below it. Held sideways, the stage fills the screen and ☰ opens the Beat outline over it, until you pick a Beat.
 
 ## Theme and output size
 

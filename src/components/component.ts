@@ -14,7 +14,7 @@ export interface ElementDecl {
 }
 
 /** What a Component is given to draw one frame. */
-export interface DrawContext<P> {
+export interface DrawContext<P, D = unknown> {
   /** The stage instance id. */
   id: string;
   params: P;
@@ -37,6 +37,13 @@ export interface DrawContext<P> {
   media: Media;
   /** The instance's elements that another instance's picture is drawn on (`on`), in stage order. */
   surfaces: readonly string[];
+  /**
+   * Given only to `draw`, by the Presentation, while the instance's picture shows something other
+   * than its data, as when turned by hand: what it does show, as `ByHand.shown` gave it. A group
+   * with the role `over-picture` is then drawn to fit this. It is shown as drawn, without the
+   * states (hidden, dimmed) that Cues gave to elements inside it.
+   */
+  shown?: D;
 }
 
 export type Media = Readonly<Record<string, MediaInfo>>;
@@ -57,11 +64,11 @@ export interface CheckedBeat {
  * plain data. The painter of the Component's type (src/picture) turns it into pixels in the
  * browser, so the state of a picture can be computed and tested without drawing it.
  */
-export interface Picture {
+export interface Picture<D = unknown> {
   /** Where the picture goes, in stage coordinates. */
   box: Box;
   /** What to show, as plain JSON the Component's painter understands. */
-  data: unknown;
+  data: D;
 }
 
 /**
@@ -73,7 +80,7 @@ export interface Picture {
  * element, and fades dimmed elements, so Components only draw; they read `state()` for
  * anything else (highlight, pulse, flow). The camera (`focus`) is the engine's too.
  */
-export interface Component<P = unknown> {
+export interface Component<P = unknown, D = unknown> {
   /** Core type ("callout") or Plugin type ("plugin-name/type"). */
   type: string;
   /** Validates and defaults the stage instance's `params`. */
@@ -113,9 +120,10 @@ export interface Component<P = unknown> {
    * camera. An instance with a picture and no elements also fades itself on `dim`; `appear`
    * brings it back. What `draw` returns lies over the picture; a group with the role
    * `over-picture` is drawn to fit the picture exactly (labels on it), so the Presentation hides
-   * it while it shows another picture, one turned by hand or a still.
+   * it while it shows another picture, one turned by hand or a still. Where the painter says what
+   * a turned picture shows (`ByHand.shown`), it is drawn again for that once the picture rests.
    */
-  picture?(context: DrawContext<P>): Picture;
+  picture?(context: DrawContext<P>): Picture<D>;
   /**
    * Whether an element offers a surface that another instance's picture can be drawn on, written
    * `on: <instance>.<element>` in the stage: undefined if it does, else why not, for the author.
@@ -137,13 +145,13 @@ export interface Component<P = unknown> {
    * refracting lenses`, and what to do about it. `etoki render` says so when it took longer than the video lasts.
    */
   slow?(input: { id: string; params: P; model: unknown }): string | undefined;
-  draw(context: DrawContext<P>): DisplayNode;
+  draw(context: DrawContext<P, D>): DisplayNode;
 }
 
 /** Components by type. */
-export type ComponentRegistry = ReadonlyMap<string, Component<any>>;
+export type ComponentRegistry = ReadonlyMap<string, Component<any, any>>;
 
-/** Identity helper that keeps a Component's params type checked. */
-export function defineComponent<P>(component: Component<P>): Component<P> {
+/** Identity helper that keeps a Component's params and picture data (`D`) types checked. */
+export function defineComponent<P, D = unknown>(component: Component<P, D>): Component<P, D> {
   return component;
 }

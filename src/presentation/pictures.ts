@@ -6,9 +6,8 @@
  * when there is none. `data-etoki-by-hand` is "turned" once the presenter has turned it, and
  * "back" while it goes back to the Script's picture.
  *
- * What an instance draws over its picture with the role `over-picture`, such as labels that
- * point at Parts of it, fits the picture of the frame only. It is hidden while the canvas shows
- * another: turned by hand, or a still of where the Beat ends while it plays.
+ * What an instance draws over its picture, such as labels, is shown only where it fits what the
+ * canvas shows (over-picture.ts).
  *
  * A canvas has as many pixels as the screen shows it with: the frame's shape fitted into the
  * canvas element, times the device pixel ratio. When that changes, as on resizing the window or
@@ -22,20 +21,26 @@
 import type { PictureLayer } from '../frame/frame.ts';
 import type { Scene } from '../frame/scene.ts';
 import { Pictures, type ByHand, type OpenFile, type Painters } from '../picture/painter.ts';
+import { OverPicture, type DrawOver } from './over-picture.ts';
+
+/** How the Beat's clock stands: running, paused in the middle of the Beat, or between, on its first or settled frame. */
+export type BeatClock = 'running' | 'paused' | 'between';
 
 interface Shown {
   canvas: HTMLCanvasElement;
   layer: PictureLayer;
-  running: boolean;
+  clock: BeatClock;
   still: number | undefined;
   /** All that decides what is on the canvas, but for the presenter's hand. */
   key: string;
   /** It does not show all of this yet. */
   changed: boolean;
+  /** It was last shown by a painter that lets a presenter turn it, not as a still. */
+  turnable: boolean;
   /** Counts what the canvas was asked to show, so that a picture that is late does not replace a newer one. */
   asked: number;
-  /** Turned by hand, or on its way back: the share of the way it has gone, and the seconds all of it takes. */
-  hand?: 'turned' | { share: number; seconds: number };
+  /** Turned by hand, or on its way back: the share of the way it has gone, the seconds all of it takes, and whether a Pause has stopped it there. */
+  hand?: 'turned' | { share: number; seconds: number; stopped?: boolean };
   /** The canvas's size in pixels that it is drawn at when sharp. */
   pixels: Pixels;
   /** When it was last drawn: in milliseconds of `performance.now()`, and which call of `draw` it was. */
@@ -43,6 +48,7 @@ interface Shown {
   drawnIn: number;
   /** It was last drawn with fewer pixels, as it moved. */
   blurred: boolean;
+  over: OverPicture;
 }
 
 interface Pixels {
@@ -70,6 +76,7 @@ export class StagePictures {
   private readonly pictures: Pictures;
   private readonly scene: Scene;
   private readonly openStill: (still: number) => Promise<ImageBitmap>;
+  private readonly drawOver: DrawOver;
   /** The share of its width and height that a moving picture is drawn with, as the frames have come so far. */
   private moving = 1;
   private lastDraw: number | undefined;
@@ -78,9 +85,10 @@ export class StagePictures {
   private draws = 0;
 
   /** `openStill` opens one of the images that `show` names. */
-  constructor(scene: Scene, painters: Painters, openFile: OpenFile, openStill: (still: number) => Promise<ImageBitmap>) {
+  constructor(scene: Scene, painters: Painters, openFile: OpenFile, openStill: (still: number) => Promise<ImageBitmap>, drawOver: DrawOver) {
     this.scene = scene;
     this.openStill = openStill;
+    this.drawOver = drawOver;
     this.pictures = new Pictures(scene, painters, openFile, (instance) => {
       const shown = this.shown.get(instance);
       if (shown !== undefined) shown.changed = true;
@@ -92,15 +100,16 @@ export class StagePictures {
     this.pictures.load(layer).catch(() => undefined);
   }
 
-  /** The canvases for these pictures, bottom first. `draw` fills them. `running` says that the Beat plays, and `still` which image stands in for a picture that cannot be drawn. */
-  show(layers: readonly PictureLayer[], running: boolean, still: (instance: string) => number | undefined): HTMLCanvasElement[] {
+  /** The canvases for these pictures, bottom first. `draw` fills them. `clock` says how the Beat stands, and `still` which image stands in for a picture that cannot be drawn. */
+  show(layers: readonly PictureLayer[], clock: BeatClock, still: (instance: string) => number | undefined): HTMLCanvasElement[] {
     const before = this.shown;
     this.shown = new Map(
       layers.map((layer) => {
         const standIn = still(layer.instance);
-        const key = JSON.stringify([layer.data, layer.surfaces, layer.box, layer.clip, layer.opacity, running, standIn]);
-        const shown = before.get(layer.instance) ?? { canvas: this.canvasFor(layer.instance), layer, running, still: standIn, key: '', changed: true, asked: 0, pixels: { ...this.scene.output }, drawnAt: -Infinity, drawnIn: -Infinity, blurred: false };
-        if (shown.key !== key) Object.assign(shown, { layer, running, still: standIn, key, changed: true });
+        const key = JSON.stringify([layer.data, layer.surfaces, layer.box, layer.clip, layer.opacity, clock === 'running', standIn]);
+        const shown = before.get(layer.instance) ?? { canvas: this.canvasFor(layer.instance), layer, clock, still: standIn, key: '', changed: true, turnable: false, asked: 0, pixels: { ...this.scene.output }, drawnAt: -Infinity, drawnIn: -Infinity, blurred: false, over: new OverPicture(layer.instance, this.drawOver) };
+        shown.clock = clock;
+        if (shown.key !== key) Object.assign(shown, { layer, still: standIn, key, changed: true });
         return [layer.instance, shown];
       }),
     );
@@ -124,7 +133,7 @@ export class StagePictures {
         this.fill(shown, still ? 1 : this.moving, now);
         moved ||= !still;
       } else if (shown.blurred && still) this.fill(shown, 1, now);
-      this.follow(shown);
+      this.fitOver(shown);
     }
     // What drawing a moving picture costs shows in how long one of the next few frames takes, as the browser draws a frame or two behind.
     // Steps by the presenter draw between frames; those say nothing about it.
@@ -135,16 +144,34 @@ export class StagePictures {
     if (moved) this.movedIn = this.draws;
   }
 
-  /** What can be taken hold of at a point of the frame: only the topmost picture there counts. */
-  holdAt(x: number, y: number): Hold | undefined {
+  /** Whether any picture on the stage can be turned by hand. */
+  turnable(): boolean {
+    return [...this.shown.values()].some((shown) => shown.turnable);
+  }
+
+  /**
+   * What can be taken hold of at a point of the frame: only the topmost picture there counts.
+   * With `anywhere`, a point with nothing to hold gets the turnable picture nearest to it.
+   */
+  holdAt(x: number, y: number, anywhere = false): Hold | undefined {
     const inside = (box: PictureLayer['box']) => x >= box.x && y >= box.y && x < box.x + box.width && y < box.y + box.height;
-    const shown = [...this.shown.values()].findLast(({ layer }) => inside(layer.box) && inside(layer.clip));
-    if (shown === undefined) return undefined;
+    const top = [...this.shown.values()].findLast(({ layer }) => inside(layer.box) && inside(layer.clip));
+    if (top !== undefined) {
+      const { box } = top.layer;
+      if (this.pictures.byHand(top.layer.instance)?.holds((x - box.x) / box.width, (y - box.y) / box.height) === true) return this.hold(top);
+    }
+    if (!anywhere) return undefined;
+    const away = ({ layer: { box } }: Shown) => Math.hypot(box.x + box.width / 2 - x, box.y + box.height / 2 - y);
+    const [nearest] = [...this.shown.values()].filter((shown) => shown.turnable).sort((a, b) => away(a) - away(b));
+    return nearest && this.hold(nearest);
+  }
+
+  private hold(shown: Shown): Hold | undefined {
     const hand = this.pictures.byHand(shown.layer.instance);
-    const { box } = shown.layer;
-    if (hand?.holds((x - box.x) / box.width, (y - box.y) / box.height) !== true) return undefined;
+    if (hand === undefined) return undefined;
     const act = (change: (hand: ByHand) => void) => {
       change(hand);
+      shown.over.moved();
       shown.hand = 'turned';
       shown.canvas.dataset.etokiByHand = 'turned';
       shown.changed = true;
@@ -163,6 +190,11 @@ export class StagePictures {
     for (const shown of this.shown.values()) if (shown.hand === 'turned') this.goBack(shown, 0, this.pictures.byHand(shown.layer.instance)?.wayBack() ?? 0);
   }
 
+  /** Stop those on their way back where they are, until `advance` moves them on. */
+  halt(): void {
+    for (const { hand } of this.shown.values()) if (typeof hand === 'object') hand.stopped = true;
+  }
+
   /** Move those on their way back on by the seconds that `passed`. */
   advance(passed: number): void {
     for (const shown of this.shown.values()) if (typeof shown.hand === 'object') this.goBack(shown, Math.min(1, shown.hand.share + passed / shown.hand.seconds), shown.hand.seconds);
@@ -170,6 +202,7 @@ export class StagePictures {
 
   private goBack(shown: Shown, share: number, seconds: number): void {
     this.pictures.byHand(shown.layer.instance)?.back(share);
+    shown.over.moved();
     shown.changed = true;
     if (share < 1) {
       shown.hand = { share, seconds };
@@ -180,13 +213,8 @@ export class StagePictures {
     }
   }
 
-  /** Show what lies over a picture only while the picture is the frame's. */
-  private follow({ canvas, layer, hand, running }: Shown): void {
-    const ready = canvas.dataset.etokiReady;
-    const astray = hand !== undefined || ready === 'error' || (ready === 'still' && running);
-    for (const node of canvas.parentElement?.querySelectorAll<SVGElement>(`[data-etoki-id="${CSS.escape(layer.instance)}"] [data-etoki-role="over-picture"]`) ?? []) {
-      node.style.visibility = astray ? 'hidden' : '';
-    }
+  private fitOver({ canvas, layer, hand, clock, over }: Shown): void {
+    over.fit(canvas, hand === undefined ? undefined : hand === 'turned' || hand.stopped ? 'turned' : 'back', clock !== 'between', () => this.pictures.byHand(layer.instance)?.shown?.());
   }
 
   /** How many pixels the screen shows a canvas with, or undefined while it is not shown. */
@@ -226,11 +254,13 @@ export class StagePictures {
       ctx.setTransform(pixels.width / output.width, 0, 0, pixels.height / output.height, 0, 0);
       draw(ctx);
       ctx.resetTransform();
+      const hand = this.pictures.byHand(layer.instance);
+      shown.turnable = state === 'true' && hand !== undefined && (hand.holdsAny?.() ?? true);
       canvas.dataset.etokiReady = state === 'true' && pixels !== shown.pixels ? 'moving' : state;
-      this.follow(shown);
+      this.fitOver(shown);
     };
     this.pictures
-      .ready(layer, shown.running)
+      .ready(layer, shown.clock === 'running')
       .then((draw) => show('true', draw))
       .catch(async (error: unknown) => {
         const message = error instanceof Error ? error.message : String(error);

@@ -39,8 +39,8 @@ function presentation(name: string, project: AssemblyProject, edit: (script: str
   return join(out, 'device.html');
 }
 
-/** Opens a Presentation with its stage exactly the size of the frame, captions off, counting what WebGL draws. */
-async function open(file: string, { from = browser, ready, ...options }: BrowserContextOptions & { from?: Browser; ready?: string } = {}): Promise<Page> {
+/** Opens a Presentation with its stage exactly the size of the frame, or laid out `asItIs`, captions off, counting what WebGL draws. */
+async function open(file: string, { from = browser, ready, asItIs = false, ...options }: BrowserContextOptions & { from?: Browser; ready?: string; asItIs?: boolean } = {}): Promise<Page> {
   const context = await from.newContext({ viewport: { width: 640, height: 500 }, ...options });
   const page = await context.newPage();
   page.on('pageerror', (error) => expect.fail(error.message));
@@ -66,7 +66,9 @@ async function open(file: string, { from = browser, ready, ...options }: Browser
     };
   });
   await page.goto(pathToFileURL(file).href);
-  await page.addStyleTag({ content: 'body{display:block!important}#outline,#controls{display:none!important}#stage{width:320px!important;height:180px!important}' });
+  // On by default on a touch screen; these tests step by hand.
+  if ((await page.evaluate(() => document.body.dataset.etokiAutoplay)) === 'true') await page.keyboard.press('a');
+  if (!asItIs) await page.addStyleTag({ content: 'body{display:block!important}#outline,#controls{display:none!important}#stage{width:320px!important;height:180px!important}' });
   await page.keyboard.press('c');
   await shown(page, ready);
   return page;
@@ -119,6 +121,15 @@ async function drag(page: Page, from: readonly [number, number], to: readonly [n
   await page.mouse.move(...from);
   await page.mouse.down();
   await page.mouse.move(...to, { steps: 5 });
+}
+
+/** Fingers going from one place to another: a list of places for each. */
+async function swipe(page: Page, ...fingers: (readonly [from: readonly [number, number], to: readonly [number, number]])[]) {
+  const cdp = await page.context().newCDPSession(page);
+  const at = (share: number) => fingers.map(([a, b], id) => ({ id, x: a[0] + (b[0] - a[0]) * share, y: a[1] + (b[1] - a[1]) * share }));
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
+  for (let i = 1; i <= 5; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(i / 5) });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 }
 
 /** The middle of the product: the stage area is 320×153, above the caption band. */
@@ -194,22 +205,6 @@ describe('an Assembly in the Presentation', () => {
     expect(await picture(page)).toBe(script['open']);
   }, 60_000);
 
-  it('can be turned while it moves, and goes on moving', async () => {
-    const page = await open(file);
-    await step(page, 'whole');
-    await page.keyboard.press('ArrowRight');
-    await drag(page, PRODUCT, [200, 70]);
-    await page.mouse.up();
-    await page.waitForFunction(() => document.body.dataset.etokiPhase === 'settled');
-    await shown(page);
-    const turned = await picture(page);
-    expect(turned).not.toBe(script['open']);
-    await page.keyboard.press('Home');
-    await step(page, 'whole');
-    await step(page, 'open');
-    expect(await picture(page)).toBe(script['open']);
-  }, 60_000);
-
   it('is zoomed by the wheel on the product, not beside it', async () => {
     const page = await open(file);
     await step(page, 'whole');
@@ -242,6 +237,17 @@ describe('an Assembly in the Presentation', () => {
     expect(turned).toBeGreaterThan(settled);
     await page.waitForTimeout(500);
     expect(await draws()).toBe(turned);
+  }, 60_000);
+
+  it('draws nothing while nothing changes on a phone held upright, where the stage takes its height from the picture', async () => {
+    const page = await open(file, { viewport: { width: 390, height: 844 }, hasTouch: true, asItIs: true });
+    const pictures = () => page.evaluate(() => (window as unknown as { seen: { pictures: number } }).seen.pictures);
+    await step(page, 'whole');
+    // Time for a moving picture to be drawn sharp.
+    await page.waitForTimeout(500);
+    const settled = await pictures();
+    await page.waitForTimeout(500);
+    expect(await pictures()).toBe(settled);
   }, 60_000);
 
   it('draws it once while a Beat plays that does not change it', async () => {
@@ -318,17 +324,9 @@ describe('an Assembly in the Presentation', () => {
   });
 
   describe('on a touch screen', () => {
-    /** Fingers going from one place to another: a list of places for each. */
-    async function swipe(page: Page, ...fingers: (readonly [from: readonly [number, number], to: readonly [number, number]])[]) {
-      const cdp = await page.context().newCDPSession(page);
-      const at = (share: number) => fingers.map(([a, b], id) => ({ id, x: a[0] + (b[0] - a[0]) * share, y: a[1] + (b[1] - a[1]) * share }));
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
-      for (let i = 1; i <= 5; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(i / 5) });
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    }
     const beat = (page: Page) => page.evaluate(() => document.body.dataset.etokiBeat);
 
-    it('is turned by a swipe that starts on it, also up and down, while one elsewhere steps', async () => {
+    it('is turned by a swipe that starts on it, also up and down, while one elsewhere does nothing', async () => {
       const page = await open(file, { hasTouch: true });
       await step(page, 'whole');
       for (const to of [[90, 76], [160, 150]] as const) {
@@ -338,12 +336,10 @@ describe('an Assembly in the Presentation', () => {
         expect(await beat(page)).toBe('whole');
         expect(await picture(page)).not.toBe(before);
       }
-      await swipe(page, [[100, 6], [40, 6]]);
-      await page.waitForFunction(() => document.body.dataset.etokiBeat === 'open');
-      await swipe(page, [[40, 6], [100, 6]]);
-      await page.waitForFunction(() => document.body.dataset.etokiBeat === 'whole');
-      await shown(page);
-      expect(await picture(page)).toBe(script['whole']);
+      const turned = await picture(page);
+      for (const [from, to] of [[100, 40], [40, 100]] as const) await swipe(page, [[from, 6], [to, 6]]);
+      expect(await beat(page)).toBe('whole');
+      expect(await picture(page)).toBe(turned);
       // A tap is no swipe: it steps on the product too.
       await page.touchscreen.tap(...PRODUCT);
       await page.waitForFunction(() => document.body.dataset.etokiBeat === 'open');
@@ -361,6 +357,262 @@ describe('an Assembly in the Presentation', () => {
       expect(await beat(page)).toBe('whole');
     }, 60_000);
   });
+});
+
+/** The wheel turned at a point of the window, and two frames for the stage to take it up. */
+const wheel = (page: Page, [x, y]: readonly [number, number], deltaY: number) =>
+  page.evaluate(
+    async ([x, y, deltaY]) => {
+      document.getElementById('stage')!.dispatchEvent(new WheelEvent('wheel', { clientX: x, clientY: y, deltaY, cancelable: true }));
+      for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+    },
+    [x, y, deltaY] as const,
+  );
+
+describe('pausing a Beat with an Assembly', () => {
+  let file: string;
+  beforeAll(() => {
+    // Narration long enough that the Beat still plays, with captions on, when the test has done its part.
+    // With captions off it settles at once, and Autoplay waits as long.
+    file = presentation('long', { beats: [`{ id: long, say: "${'Look at this product. '.repeat(20)}" }`, '{ id: after, say: Look at this. }'] });
+  }, 60_000);
+
+  const paused = (page: Page) => page.evaluate(() => `${document.body.dataset.etokiPhase} ${document.body.dataset.etokiPaused}`);
+  async function playing(options: BrowserContextOptions = {}): Promise<Page> {
+    const page = await open(file, options);
+    await page.keyboard.press('c');
+    await page.keyboard.press('ArrowRight');
+    await shown(page);
+    expect(await paused(page)).toBe('playing false');
+    return page;
+  }
+
+  /** With Autoplay on, in its wait at the end of the first Beat. */
+  async function waiting(options: BrowserContextOptions = {}): Promise<Page> {
+    const page = await open(file, options);
+    await page.keyboard.press('a');
+    await page.waitForFunction(() => document.body.dataset.etokiPhase === 'settled');
+    await shown(page);
+    expect(await paused(page)).toBe('settled false');
+    return page;
+  }
+
+  /** Beside the product. */
+  const BESIDE = [6, 6] as const;
+  type Hand = (page: Page, at: readonly [number, number]) => Promise<unknown>;
+  const HANDS: [string, BrowserContextOptions, Hand][] = [
+    ['drag', {}, async (page, [x, y]) => {
+      await drag(page, [x, y], [x + 40, y + 10]);
+      await page.mouse.up();
+    }],
+    ['wheel', {}, (page, at) => wheel(page, at, 100)],
+    // Up and down, which does not step beside the product.
+    ['swipe', { hasTouch: true }, (page, [x, y]) => swipe(page, [[x, y], [x, y + 60]])],
+    ['pinch', { hasTouch: true }, (page, [x, y]) => swipe(page, [[x, y], [x + 20, y]], [[x + 100, y], [x + 80, y]])],
+  ];
+  const WHILE = [['a playing Beat', playing, 'playing'], ["Autoplay's wait", waiting, 'settled']] as const;
+
+  describe.each(WHILE)('while it is %s', (_, reach, phase) => {
+    it.each(HANDS)('pauses when the product is taken hold of with a %s, not beside it', async (_, options, hand) => {
+      const page = await reach(options);
+      await hand(page, BESIDE);
+      expect(await paused(page)).toBe(`${phase} false`);
+      const before = await picture(page);
+      await hand(page, PRODUCT);
+      await shown(page);
+      expect(await paused(page)).toBe(`${phase} true`);
+      expect(await picture(page)).not.toBe(before);
+      // And stays paused, turned, under the same hand again.
+      await hand(page, PRODUCT);
+      expect(await paused(page)).toBe(`${phase} true`);
+    }, 60_000);
+  });
+
+  it.each([
+    ['drag', {}, async (page: Page) => {
+      await drag(page, BESIDE, [66, 16]);
+      await page.mouse.up();
+    }],
+    ['swipe', { hasTouch: true }, (page: Page) => swipe(page, [[100, 6], [40, 6]])],
+  ] as const)('is turned in a Pause by a %s anywhere on the stage, which does not step', async (_, options, hand) => {
+    const page = await playing(options);
+    await page.keyboard.press(' ');
+    await shown(page);
+    const before = await picture(page);
+    await hand(page);
+    await shown(page);
+    expect(await paused(page)).toBe('playing true');
+    expect(await page.evaluate(() => document.body.dataset.etokiBeat)).toBe('long');
+    expect(await picture(page)).not.toBe(before);
+  }, 60_000);
+
+  it('is left alone by a wheel that only goes sideways', async () => {
+    const page = await playing();
+    await page.evaluate(([x, y]) => document.getElementById('stage')!.dispatchEvent(new WheelEvent('wheel', { clientX: x, clientY: y, deltaX: 80, deltaY: 0, cancelable: true })), PRODUCT);
+    expect(await paused(page)).toBe('playing false');
+    expect(await page.evaluate(() => document.querySelector<HTMLElement>('[data-etoki-picture]')!.dataset.etokiByHand)).toBeUndefined();
+  }, 60_000);
+
+  it('is turned without a Pause or a sign before a Beat and after it', async () => {
+    const page = await open(file);
+    for (const phase of ['ready', 'settled']) {
+      if (phase === 'settled') await step(page, 'long');
+      const before = await picture(page);
+      await drag(page, PRODUCT, [220, 60]);
+      await page.mouse.up();
+      await wheel(page, PRODUCT, 100);
+      await shown(page);
+      expect(await picture(page)).not.toBe(before);
+      expect(await paused(page)).toBe(`${phase} false`);
+      expect(await page.locator('#paused').isVisible()).toBe(false);
+    }
+  }, 60_000);
+
+  it('goes on at once while the camera glides back, to exactly the Script\'s picture', async () => {
+    const page = await playing();
+    const script = await picture(page);
+    await drag(page, PRODUCT, [280, 30]);
+    await page.mouse.up();
+    await shown(page);
+    expect(await paused(page)).toBe('playing true');
+    const [atOnce, later] = await page.evaluate(async () => {
+      const sample = () => ({ paused: document.body.dataset.etokiPaused, hand: document.querySelector<HTMLElement>('[data-etoki-picture]')!.dataset.etokiByHand, played: parseFloat(document.querySelector<HTMLElement>('#outline .current .bar span')!.style.width) });
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+      const atOnce = sample();
+      for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+      return [atOnce, sample()];
+    });
+    expect([atOnce.paused, atOnce.hand, later.hand]).toEqual(['false', 'back', 'back']);
+    expect(later.played).toBeGreaterThan(atOnce.played);
+    await shown(page);
+    expect(await picture(page)).toBe(script);
+  }, 60_000);
+
+  it('pauses again when taken hold of on the way back, without a jump', async () => {
+    const page = await playing();
+    const script = await picture(page);
+    await drag(page, PRODUCT, [280, 30]);
+    await page.mouse.up();
+    await shown(page);
+    const turned = await picture(page);
+    await page.keyboard.press(' ');
+    await page.waitForTimeout(400);
+    // In one go, so that the way back does not go on in between. So little that it cannot be seen.
+    const before = await page.evaluate(([x, y]) => {
+      const canvas = document.querySelector<HTMLCanvasElement>('[data-etoki-picture]')!;
+      const before = canvas.toDataURL();
+      if (canvas.dataset.etokiByHand !== 'back') throw new Error('already back');
+      document.getElementById('stage')!.dispatchEvent(new WheelEvent('wheel', { clientX: x, clientY: y, deltaY: 1, cancelable: true }));
+      return before;
+    }, PRODUCT);
+    await shown(page);
+    expect(await paused(page)).toBe('playing true');
+    const held = await picture(page);
+    expect(await difference(page, held, before)).toBeLessThan(0.5);
+    expect(await difference(page, held, script)).toBeGreaterThan(2);
+    expect(await difference(page, held, turned)).toBeGreaterThan(2);
+    await page.waitForTimeout(300);
+    expect(await picture(page)).toBe(held);
+  }, 60_000);
+
+  it('stops the camera on its way back, and goes on with it once continued', async () => {
+    const page = await playing();
+    const script = await picture(page);
+    await drag(page, PRODUCT, [280, 30]);
+    await page.mouse.up();
+    await shown(page);
+    // In one go, so that the way back has not ended before it is paused.
+    await page.evaluate(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+      for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+      for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+    });
+    expect(await paused(page)).toBe('playing true');
+    const stopped = await picture(page);
+    expect(await difference(page, stopped, script)).toBeGreaterThan(2);
+    // Longer than the whole way back takes.
+    await page.waitForTimeout(2500);
+    expect(await picture(page)).toBe(stopped);
+    await page.keyboard.press(' ');
+    await shown(page);
+    expect(await picture(page)).toBe(script);
+  }, 60_000);
+
+  it("keeps a turned product where it is when Autoplay is turned off in a paused wait", async () => {
+    const page = await waiting();
+    await drag(page, PRODUCT, [280, 30]);
+    await page.mouse.up();
+    await shown(page);
+    const turned = await picture(page);
+    await page.keyboard.press('a');
+    expect(await paused(page)).toBe('settled false');
+    await page.waitForTimeout(1000);
+    expect(await picture(page)).toBe(turned);
+    expect(await page.evaluate(() => document.querySelector<HTMLElement>('[data-etoki-picture]')!.dataset.etokiByHand)).toBe('turned');
+  }, 60_000);
+
+  it('does not say that the product can be turned while none of its Parts is there yet', async () => {
+    const all = (action: string) => ['left', 'middle', 'right'].map((part) => `{device.${part} ${action}}`).join(' ');
+    const page = await open(presentation('appearing', { beats: [`{ id: gone, say: "${all('hide')} Gone." }`, `{ id: late, say: "${'Wait for it. '.repeat(20)}${all('appear')} Here." }`] }));
+    await step(page, 'gone');
+    await page.keyboard.press('c');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press(' ');
+    await shown(page);
+    expect(await paused(page)).toBe('playing true');
+    await expect.poll(() => page.locator('#paused').textContent()).toBe('❚❚ Paused');
+  }, 60_000);
+
+  it('says that the product can be turned, but not over a still', async () => {
+    const sign = (page: Page) => page.locator('#paused').textContent();
+    const live = await playing();
+    await live.keyboard.press(' ');
+    expect(await sign(live)).toBe('❚❚ Paused · drag to turn');
+    const without = await chromium.launch({ args: ['--disable-3d-apis'] });
+    try {
+      const page = await open(file, { from: without, ready: 'still' });
+      await page.keyboard.press('c');
+      await page.keyboard.press('ArrowRight');
+      await shown(page, 'still');
+      await page.keyboard.press(' ');
+      await shown(page, 'still');
+      expect(await paused(page)).toBe('playing true');
+      expect(await sign(page)).toBe('❚❚ Paused');
+    } finally {
+      await without.close();
+    }
+  }, 60_000);
+
+  it('pauses and continues with a click on the product, not at the end of a drag', async () => {
+    const page = await playing();
+    const dragged = async (from: readonly [number, number]) => {
+      await drag(page, from, [from[0] + 60, from[1] + 10]);
+      await page.mouse.up();
+      return paused(page);
+    };
+    expect(await dragged(BESIDE)).toBe('playing false');
+    await page.mouse.click(...PRODUCT);
+    expect(await paused(page)).toBe('playing true');
+    expect(await dragged(PRODUCT)).toBe('playing true');
+    await page.mouse.click(...PRODUCT);
+    expect(await paused(page)).toBe('playing false');
+    // Taken hold of, it pauses, and letting go does not continue.
+    expect(await dragged(PRODUCT)).toBe('playing true');
+  }, 60_000);
+
+  it('pauses and continues with a tap on the product, not at the end of a swipe or pinch', async () => {
+    const page = await playing({ hasTouch: true });
+    for (const state of ['playing true', 'playing false']) {
+      await page.touchscreen.tap(...PRODUCT);
+      expect(await paused(page)).toBe(state);
+    }
+    await swipe(page, [[100, 6], [100, 6]], [[220, 6], [220, 6]]);
+    expect(await paused(page)).toBe('playing false');
+    await swipe(page, [PRODUCT, [90, 76]]);
+    await swipe(page, [[100, 76], [140, 76]], [[220, 76], [180, 76]]);
+    expect(await paused(page)).toBe('playing true');
+  }, 60_000);
 });
 
 describe('several Assemblies in small areas, with focus', () => {
@@ -402,3 +654,177 @@ describe('several Assemblies in small areas, with focus', () => {
   }, 120_000);
 });
 
+
+describe('labels of an Assembly in the Presentation', () => {
+  let file: string;
+  beforeAll(() => {
+    file = presentation('labelled', {
+      beats: ['{ id: named, say: "{device label} Here are its parts.", hold: 1s }', '{ id: more, say: Look at them., hold: 3s }'],
+    });
+  }, 120_000);
+
+  /** The labels on the stage: how much of them is seen, 0..1, and where their boxes are. */
+  const labels = (page: Page) =>
+    page.evaluate(() => {
+      const over = document.querySelector('#stage [data-etoki-role="over-picture"]')!;
+      const style = getComputedStyle(over);
+      return { seen: style.visibility === 'hidden' ? 0 : Number(style.opacity), at: [...over.querySelectorAll('rect')].map((r) => `${r.getAttribute('x')},${r.getAttribute('y')}`) };
+    });
+  const seen = (page: Page, share: 0 | 1) =>
+    page.waitForFunction((share) => {
+      const style = getComputedStyle(document.querySelector('#stage [data-etoki-role="over-picture"]')!);
+      return (style.visibility === 'hidden' ? 0 : Number(style.opacity)) === share;
+    }, share);
+  /**
+   * Does something that hides the labels, and waits until they have been hidden since. The page itself
+   * looks at every frame: they come back so soon that a look from outside can miss it on a busy machine.
+   */
+  async function hidesThem(page: Page, act: () => Promise<unknown>): Promise<void> {
+    await page.evaluate(() => {
+      const watch = { hidden: false };
+      Object.assign(window, { watch });
+      const look = () => {
+        const over = document.querySelector('#stage [data-etoki-role="over-picture"]');
+        watch.hidden ||= over !== null && getComputedStyle(over).visibility === 'hidden';
+        if (!watch.hidden) requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    await act();
+    await page.waitForFunction(() => (window as unknown as { watch: { hidden: boolean } }).watch.hidden);
+  }
+  const svg = (page: Page) => page.evaluate(() => [...document.querySelectorAll('#stage > svg')].map((s) => s.outerHTML).join(''));
+  /** Counts the changes to the stage for half a second. */
+  const changes = (page: Page) =>
+    page.evaluate(async () => {
+      let count = 0;
+      const observer = new MutationObserver((records) => (count += records.length));
+      observer.observe(document.getElementById('stage')!, { subtree: true, childList: true, attributes: true, characterData: true });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      observer.disconnect();
+      return count;
+    });
+
+  it('hide while the product is turned, come back at new places once it rests, and are as before at the Script\'s camera', async () => {
+    const page = await open(file);
+    await step(page, 'named');
+    const before = { svg: await svg(page), picture: await picture(page), labels: await labels(page) };
+    expect(before.labels.seen).toBe(1);
+    expect(before.labels.at.length).toBe(3);
+
+    await hidesThem(page, () => drag(page, PRODUCT, [200, 70]));
+    // Still turning, for longer than it takes to rest. Moved and looked at within the page, as on a busy
+    // machine the way there and back can take so long that it does rest.
+    const turning = await page.evaluate(async () => {
+      const stage = document.getElementById('stage')!;
+      const over = document.querySelector('#stage [data-etoki-role="over-picture"]')!;
+      const looks: { sinceMove: number; hidden: boolean }[] = [];
+      for (let i = 0; i < 8; i++) {
+        stage.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, pointerType: 'mouse', buttons: 1, clientX: 204 + 4 * i, clientY: 70, bubbles: true }));
+        const moved = performance.now();
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        looks.push({ sinceMove: performance.now() - moved, hidden: getComputedStyle(over).visibility === 'hidden' });
+      }
+      return looks;
+    });
+    const soon = turning.filter(({ sinceMove }) => sinceMove < 300);
+    expect(soon.length).toBeGreaterThan(4);
+    expect(soon.every(({ hidden }) => hidden)).toBe(true);
+    // At rest, with the button still down.
+    await seen(page, 1);
+    const turned = await labels(page);
+    expect(turned.at.length).toBeGreaterThan(0);
+    expect(turned.at).not.toEqual(before.labels.at);
+    // Sharp again, too, where it was drawn with fewer pixels as it moved.
+    await shown(page);
+    expect(await changes(page)).toBe(0);
+    await page.mouse.up();
+
+    // The way back, to the same Beat.
+    await page.keyboard.press('Home');
+    expect((await labels(page).catch(() => ({ seen: 0 }))).seen).toBeLessThan(1);
+    await step(page, 'named');
+    await seen(page, 1);
+    expect(await picture(page)).toBe(before.picture);
+    await expect.poll(() => svg(page)).toBe(before.svg);
+  }, 60_000);
+
+  it('fade out on the way back, and return once the camera is back', async () => {
+    const page = await open(file);
+    await step(page, 'named');
+    await drag(page, PRODUCT, [280, 30]);
+    await page.mouse.up();
+    await seen(page, 1);
+    // Steps on to the next Beat, which plays while the camera goes back; sampled every frame.
+    const samples = await page.evaluate(async () => {
+      const samples: { back: boolean; seen: number }[] = [];
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+      const start = performance.now();
+      while (performance.now() - start < 3000) {
+        await new Promise(requestAnimationFrame);
+        const over = document.querySelector('#stage [data-etoki-role="over-picture"]')!;
+        const style = getComputedStyle(over);
+        samples.push({ back: document.querySelector<HTMLElement>('[data-etoki-picture]')!.dataset.etokiByHand === 'back', seen: style.visibility === 'hidden' ? 0 : Number(style.opacity) });
+        if (samples.at(-1)!.seen === 1 && !samples.at(-1)!.back) break;
+      }
+      return samples;
+    });
+    const back = samples.filter((s) => s.back);
+    expect(back.length).toBeGreaterThan(3);
+    expect(back.at(-1)!.seen).toBe(0);
+    expect(back.every((s, i) => i === 0 || s.seen <= back[i - 1]!.seen)).toBe(true);
+    expect(samples.at(-1)).toEqual({ back: false, seen: 1 });
+  }, 60_000);
+
+  it('come back on a product turned in a Pause, and after it goes on', async () => {
+    const page = await open(file);
+    // In one go, so that the Beat is still in the middle.
+    await page.evaluate(() => {
+      for (const key of ['ArrowRight', 'ArrowRight', 'ArrowRight', ' ']) document.dispatchEvent(new KeyboardEvent('keydown', { key }));
+    });
+    await page.waitForFunction(() => document.body.dataset.etokiPaused === 'true');
+    await shown(page);
+    await seen(page, 1);
+    const paused = await labels(page);
+    await hidesThem(page, () => drag(page, PRODUCT, [280, 30]));
+    await page.mouse.up();
+    await seen(page, 1);
+    expect((await labels(page)).at).not.toEqual(paused.at);
+    await hidesThem(page, () => page.keyboard.press(' '));
+    await seen(page, 1);
+    await page.waitForFunction(() => document.body.dataset.etokiPhase === 'settled');
+    await shown(page);
+    expect((await labels(page)).at).toEqual(paused.at);
+  }, 60_000);
+
+  it('come back for where the camera stands when it is paused on its way back', async () => {
+    const page = await open(file);
+    // With captions on, the Beat plays for as long as its narration.
+    await page.keyboard.press('c');
+    await page.evaluate(() => {
+      for (const key of ['ArrowRight', 'ArrowRight', 'ArrowRight', ' ']) document.dispatchEvent(new KeyboardEvent('keydown', { key }));
+    });
+    await shown(page);
+    await seen(page, 1);
+    const script = await labels(page);
+    await hidesThem(page, () => drag(page, PRODUCT, [280, 30]));
+    await page.mouse.up();
+    await seen(page, 1);
+    // In one go, so that the way back has not ended before it is paused.
+    await hidesThem(page, () =>
+      page.evaluate(async () => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+        for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+      }),
+    );
+    await seen(page, 1);
+    expect(await page.evaluate(() => [document.body.dataset.etokiPaused, document.querySelector<HTMLElement>('[data-etoki-picture]')!.dataset.etokiByHand])).toEqual(['true', 'back']);
+    expect((await labels(page)).at).not.toEqual(script.at);
+    expect(await changes(page)).toBe(0);
+    await page.keyboard.press(' ');
+    await shown(page);
+    await seen(page, 1);
+    expect((await labels(page)).at).toEqual(script.at);
+  }, 60_000);
+});

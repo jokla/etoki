@@ -2,37 +2,46 @@
  * Runs inside the Presentation file. Draws frames live as SVG with the frame function (no
  * video), and steps Beat by Beat with the arrow keys. The Beat outline beside the stage lists
  * every Chapter and Beat and shows whether the current Beat is still animating or done. The
- * state is also written to `data-etoki-beat`, `data-etoki-phase` and `data-etoki-step` on the
- * body, which tests and the preview read.
+ * state is also written to `data-etoki-beat`, `data-etoki-phase`, `data-etoki-step` and
+ * `data-etoki-paused` on the body, which tests and the preview read.
  *
- * Keys: Right / Space / PageDown next; Left / PageUp back; Home first Beat; N notes;
+ * Keys: Right / PageDown next; Space next too, but while a Beat plays it pauses it at once and
+ * then continues it from the same moment (a sign on the stage says so), as it does Autoplay's
+ * wait at the end of a Beat; Left / PageUp back; Home first Beat; N notes;
  * C captions; M Beat outline; A autoplay (steps on by itself at the video's pace);
  * V voice, in a voiced project (on by default).
  *
- * On a phone or tablet: tap the stage or swipe left for next, swipe right for back. On a small
- * screen a bar of Back, Next and Beat outline buttons sits by the stage; on a phone held
+ * A click on the stage pauses a playing Beat (or Autoplay's wait) and continues it, and does
+ * nothing before or after one. A tap on the stage does the same, and before and after a Beat
+ * steps on.
+ *
+ * On a touch screen Autoplay is on from the start, but waits for the first tap or button. On a small
+ * screen a bar of Restart, Play/Pause and Beat outline buttons sits by the stage; on a phone held
  * sideways the stage fills the screen and the Beat outline opens over it from that bar.
  *
  * The voice: each narrated Beat's speech has an `<audio data-etoki-beat>` element. While the
- * voice is on, a Beat plays its speech from the start whenever it starts playing, and any
+ * voice is on, a Beat plays its speech from the start whenever it starts playing, a Pause stops
+ * it until the Beat is continued from the same moment, and any
  * step away (Next to its settled frame, another Beat, Back, Home) stops it. While it speaks,
  * the Beat's clock follows the audio, so the Beat settles, and autoplay moves on, only once
  * the narration has ended. `data-etoki-voice` on the body says whether the voice is on.
  *
  * Pictures: a frame's layers are stacked in the stage, each picture on a canvas of its own
  * (pictures.ts). One that its painter lets a presenter turn is turned by dragging or swiping it
- * and zoomed with the wheel or a pinch (gestures.ts). The next step brings it back.
+ * and zoomed with the wheel or a pinch (gestures.ts). Taking hold of it pauses a playing Beat
+ * or Autoplay's wait, so it is only ever moved by hand while the Script stands still, and the sign
+ * says so. Going on, and the next step, bring it back. Labels on it are drawn anew where it comes to rest.
  */
 import { footage } from '../components/footage.ts';
-import { animationEnds, layerRenderer, type FrameLayer } from '../frame/frame.ts';
+import { animationEnds, layerRenderer, overPictureRenderer, type FrameLayer } from '../frame/frame.ts';
 import { settledTime, type Scene } from '../frame/scene.ts';
 import { UNDER_VOICE } from '../frame/sound.ts';
 import { liveFootage } from '../picture/live-footage.ts';
 import type { OpenPainter } from '../picture/painter.ts';
 import { pluginPainters } from '../picture/plugins.ts';
 import { listen } from './gestures.ts';
-import { StagePictures, type Hold } from './pictures.ts';
-import { autoplay, back, current, currentCue, holdLeft, jumpToBeat, jumpToChapter, next, playLength, progress, start, tick, type Pacing, type Position, type Progress } from './player.ts';
+import { StagePictures, type BeatClock, type Hold } from './pictures.ts';
+import { autoplay, autoplayTurned, back, current, currentCue, holdLeft, jumpToBeat, jumpToChapter, next, playLength, playPause, progress, start, tick, type Pacing, type Position, type Progress } from './player.ts';
 
 export interface PresentationData {
   scene: Scene;
@@ -54,11 +63,18 @@ const beats = timeline.chapters.flatMap((c) => c.beats);
 const stage = document.getElementById('stage')!;
 const notes = document.getElementById('notes')!;
 const outline = document.getElementById('outline')!;
+const sign = document.getElementById('paused')!;
 const status = document.getElementById('status')!;
 
 let position: Position = start();
 let captions = true;
-let autoplaying = false;
+/** On a touch screen, whose hints say Tap. There a Presentation plays through as any video does, unless told not to. */
+const touch = matchMedia('(pointer:coarse)').matches;
+/** A phone held sideways: it has no room beside the stage, so the Beat outline opens over it, and closes once a Beat is picked. */
+const sideways = matchMedia('(max-height:500px) and (orientation:landscape)');
+let autoplaying = touch;
+/** Autoplay plays nothing before the presenter has asked for something to play. */
+let asked = false;
 let voiceOn = false;
 const pacing = (): Pacing => ({ ends, captions, voice: voiceOn });
 let lastTick: number | undefined;
@@ -123,7 +139,10 @@ function openStill(index: number): Promise<ImageBitmap> {
   stills.set(index, opening);
   return opening;
 }
-const pictures = new StagePictures(scene, painters, async (name) => (await fetch(fileUrl(name))).blob(), openStill);
+const overPicture = overPictureRenderer(scene);
+/** The time of the frame on the stage, at which what lies over a turned picture is drawn anew. */
+let onStage = 0;
+const pictures = new StagePictures(scene, painters, async (name) => (await fetch(fileUrl(name))).blob(), openStill, (instance, shown) => overPicture(onStage, instance, shown));
 
 /**
  * Which still stands in for a picture that cannot be drawn: the current Beat's, and on a Beat's
@@ -139,7 +158,7 @@ function stillFor(instance: string): number | undefined {
 
 /** Stack a frame's layers in the stage, bottom first. */
 function showLayers(layers: FrameLayer[]): void {
-  const canvases = pictures.show(layers.filter((l) => l.kind === 'picture'), position.phase === 'playing', stillFor);
+  const canvases = pictures.show(layers.filter((l) => l.kind === 'picture'), beatClock(position), stillFor);
   let next = 0;
   stage.replaceChildren(
     ...layers.map((layer) => {
@@ -200,14 +219,17 @@ for (const chapter of timeline.chapters) {
     bar.append(element('span', ''));
     const hint = element('span', 'hint');
     row.append(icon, element('span', 'caption', beat.caption), dotBox, bar, hint);
-    onClick(row, () => jumpToBeat(timeline, beat.id, position));
+    onClick(row, () => {
+      if (sideways.matches) document.body.classList.add('hide-outline');
+      return jumpToBeat(timeline, beat.id, position);
+    });
     outline.append(row);
     rows.push({ row, icon, dots, bar, hint });
   }
 }
 
-/** On a touch screen the hints say Tap, not →. */
-const press = matchMedia('(pointer:coarse)').matches ? 'Tap Next' : 'Press →';
+const press = touch ? 'Tap' : 'Press →';
+const resume = touch ? 'Tap' : 'Space';
 const ICONS = { play: '●', wait: '▶', next: '✓', end: '■' } as const;
 
 function hintFor(p: Progress): string {
@@ -229,7 +251,7 @@ function drawOutline(): void {
   const chapterId = beats[index]!.chapterId;
   const p = progress(timeline, position);
   document.body.dataset.etokiAutoplay = String(autoplaying);
-  autoplayButton.textContent = autoplaying ? '❚❚ Autoplay on' : '▶ Autoplay off';
+  autoplayButton.textContent = autoplaying ? '↻ Autoplay on' : '▶ Autoplay off';
   autoplayButton.setAttribute('aria-pressed', String(autoplaying));
   document.body.dataset.etokiVoice = String(voiceOn);
   voiceButton.textContent = voiceOn ? '🔊 Voice on' : '🔇 Voice off';
@@ -243,7 +265,7 @@ function drawOutline(): void {
     else r.row.removeAttribute('aria-current');
     r.icon.textContent = isCurrent ? ICONS[p.step] : i < index ? '✓' : '○';
     r.dots.forEach((d, k) => d.classList.toggle('fired', i < index || (isCurrent && k < p.fired)));
-    r.hint.textContent = isCurrent ? hintFor(p) : '';
+    r.hint.textContent = !isCurrent ? '' : position.paused ? `Paused · ${resume} to continue` : hintFor(p);
   });
   const settleAt = playLength(timeline, position, pacing());
   const bar = rows[index]!.bar.firstElementChild as HTMLElement;
@@ -256,27 +278,49 @@ function drawOutline(): void {
 
 /** The Beat speech that is playing (or about to), if any. */
 let speaking: HTMLAudioElement | undefined;
+/** Counts what was asked to play, so that one cut short does not end the one after it, which may be the same speech again. */
+let playbacks = 0;
+
+/**
+ * Phones, iPhones above all, only let a sound play by itself once a tap or key has touched its element, and each
+ * Beat has its own. Loading them does, in the first one, so that Autoplay can speak the Beats after it.
+ */
+const FIRST = ['pointerup', 'touchend', 'click', 'keydown'] as const;
+function readyVoices(): void {
+  // Not every event counts for the browser as asked for by the presenter.
+  if (navigator.userActivation?.isActive === false) return;
+  for (const type of FIRST) document.removeEventListener(type, readyVoices, true);
+  for (const audio of voices.values()) if (audio !== speaking) audio.load();
+}
+if (voiced) for (const type of FIRST) document.addEventListener(type, readyVoices, true);
 
 function stopVoice(): void {
   speaking?.pause();
   speaking = undefined;
 }
 
+/** Whether the Beat is running: in the middle of being played, and not paused. */
+const running = (at: Position) => at.phase === 'playing' && !at.paused;
+
+const beatClock = (at: Position): BeatClock => (running(at) ? 'running' : at.phase === 'playing' ? 'paused' : 'between');
+
 /**
- * Keep the audio in step with the position: start the current Beat's speech from its start
- * when the Beat starts playing, and stop it on any step away. A Beat that settles by itself
- * has finished its narration, so its speech is left to end.
+ * Keep the audio in step with the position: start the current Beat's speech from where the Beat
+ * is when it starts running, at its start, after a Pause or over again, and stop it in a Pause and on any step
+ * away. A Beat that settles by itself has finished its narration, so its speech is left to end.
  */
 function followVoice(before: Position, natural: boolean): void {
   const audio = voiceOn ? voices.get(beats[position.beat]!.id) : undefined;
-  const started = position.phase === 'playing' && (before.phase !== 'playing' || before.beat !== position.beat);
-  if (audio === undefined || position.beat !== before.beat || (!natural && position.phase !== 'playing') || started) stopVoice();
-  if (audio !== undefined && started) {
+  const started = running(position) && (!running(before) || before.beat !== position.beat || position.elapsed < before.elapsed);
+  if (audio === undefined || position.beat !== before.beat || (!natural && !running(position)) || started) stopVoice();
+  // A Beat can play on after its speech has ended, and audio told to play at its end starts over.
+  if (audio !== undefined && started && !(position.elapsed >= audio.duration)) {
     speaking = audio;
     heard = { at: -1, still: 0 };
     audio.currentTime = position.elapsed;
+    const playback = ++playbacks;
     audio.play().catch(() => {
-      if (speaking === audio) speaking = undefined;
+      if (playbacks === playback) speaking = undefined;
     });
   }
 }
@@ -302,6 +346,7 @@ function clockStep(seconds: number): number {
 function step(to: Position): void {
   const before = position;
   position = to;
+  asked = true;
   letGo();
   followVoice(before, false);
   draw();
@@ -314,10 +359,12 @@ function letGo(): void {
 
 function draw(): void {
   const view = current(timeline, position, scene.output.fps);
+  onStage = view.time;
   showLayers(frame(view.time, { captions }));
   document.body.dataset.etokiBeat = view.beatId;
   document.body.dataset.etokiChapter = view.chapterId;
   document.body.dataset.etokiPhase = view.phase;
+  document.body.dataset.etokiPaused = String(position.paused === true);
   document.body.dataset.etokiCaptions = String(captions);
   const index = beats.findIndex((b) => b.id === view.beatId);
   const cue = currentCue(timeline, view);
@@ -325,7 +372,15 @@ function draw(): void {
   document.body.dataset.etokiCue = cueText;
   status.textContent = `Beat ${index + 1} of ${beats.length} · ${view.beatId}${cueText === '' ? '' : ` · Cue: ${cueText}`}${autoplaying ? ' · Autoplay' : ''}`;
   notes.textContent = beats[index]!.caption;
+  drawSign();
+  drawControls();
   drawOutline();
+}
+
+/** The sign on the stage, seen in a Pause (CSS), says whether what is there can be turned. A still that takes a picture's place cannot. */
+function drawSign(): void {
+  const text = pictures.turnable() ? '❚❚ Paused · drag to turn' : '❚❚ Paused';
+  if (sign.textContent !== text) sign.textContent = text;
 }
 
 function frameLoop(now: number): void {
@@ -335,36 +390,67 @@ function frameLoop(now: number): void {
   requestAnimationFrame(frameLoop);
   const seconds = clockStep(passed);
   const before = position;
-  pictures.advance(passed);
-  if (autoplaying) position = autoplay(timeline, position, seconds, pacing());
+  // A Pause stops the camera on its way back too.
+  if (position.paused) pictures.halt();
+  else pictures.advance(passed);
+  if (autoplaying && asked) position = autoplay(timeline, position, seconds, pacing());
   else if (position.phase === 'playing') position = tick(timeline, position, seconds, pacing());
   if (position !== before) followVoice(before, true);
   // Also where autoplay starts a Beat that was ready: what was turned meanwhile would else stand astray until its end.
   if (position.beat !== before.beat || (position.phase === 'playing' && before.phase === 'ready')) letGo();
-  // A new frame while playing or on a change of Beat or phase; a held frame only counts down.
-  if (position.phase === 'playing' || position.phase !== before.phase || position.beat !== before.beat) draw();
+  // A new frame while playing or on a change of Beat or phase; a held frame only counts down, and a paused one stays.
+  if (running(position) || position.phase !== before.phase || position.beat !== before.beat) draw();
   else {
     if (position !== before) drawOutline();
     // Only pictures that were turned by hand, or that the browser lost.
     pictures.draw();
+    // Which the browser may take away, or give back, at any time.
+    drawSign();
   }
 }
 
 const toggle = (id: string) => document.body.classList.toggle(id);
 
-/** The V key and the outline's button both turn the voice on or off; turned on, a playing Beat speaks from where it is. */
+/** The V key and the outline's button both turn the voice on or off; turned on, a running Beat speaks from where it is, and a paused one once it is continued. */
 function toggleVoice(): void {
   if (!voiced) return;
   voiceOn = !voiceOn;
   stopVoice();
-  if (voiceOn && position.phase === 'playing') followVoice({ ...position, phase: 'ready' }, false);
+  if (voiceOn) followVoice({ ...position, phase: 'ready' }, false);
   draw();
 }
 
 /** The A key and the outline's button both turn autoplay on or off. */
 function toggleAutoplay(): void {
   autoplaying = !autoplaying;
+  asked ||= autoplaying;
+  setPause(autoplayTurned(position, autoplaying));
+}
+
+/**
+ * Draw a position whose Pause may have started or ended. A Pause leaves what was turned by hand
+ * as it is; going on brings it back. Turning Autoplay off in a paused wait ends the Pause but
+ * goes on with nothing, so it leaves that too.
+ */
+function setPause(to: Position): void {
+  const before = position;
+  position = to;
+  // The voice stops as a Pause starts, and goes on as it ends.
+  if (!before.paused !== !to.paused) followVoice(before, false);
+  if (before.paused && !to.paused && (to.phase === 'playing' || autoplaying)) letGo();
   draw();
+}
+
+/** Pause or continue a playing Beat or Autoplay's wait. False where there is neither. */
+function pauseOrContinue(): boolean {
+  const to = playPause(timeline, position, autoplaying);
+  if (to !== undefined) setPause(to);
+  return to !== undefined;
+}
+
+/** The Space key: pause or continue, else step on. */
+function spacebar(): void {
+  if (!pauseOrContinue()) step(next(timeline, position));
 }
 
 document.addEventListener('keydown', (event) => {
@@ -373,12 +459,16 @@ document.addEventListener('keydown', (event) => {
   switch (event.key) {
     case 'ArrowRight':
     case 'PageDown':
-    case ' ':
       position = next(timeline, position);
       break;
+    case ' ':
+      event.preventDefault();
+      // Held down, it would go to and fro.
+      if (!event.repeat) spacebar();
+      return;
     case 'ArrowLeft':
     case 'PageUp':
-      position = back(timeline, position);
+      position = back(timeline, position, autoplaying);
       break;
     case 'Home':
       position = start();
@@ -416,24 +506,64 @@ document.addEventListener('keydown', (event) => {
   step(to);
 });
 
-// Touch: the control bar (shown on small screens), and taps and swipes on the stage.
+// The control bar (shown on small screens), and what fingers and the mouse do on the stage.
 const controls = document.getElementById('controls')!;
-onClick(controls.querySelector('.back')!, () => back(timeline, position));
-onClick(controls.querySelector('.next')!, () => next(timeline, position));
+/** Plays from the very start, whether Autoplay is on or not. */
+const restart = () => next(timeline, start());
+const restartButton = controls.querySelector<HTMLButtonElement>('.restart')!;
+onClick(restartButton, restart);
+/** Does what Space does, off the picture, where a tap can be mistaken for the start of a drag; at the end of the Script it starts over. */
+const playButton = controls.querySelector<HTMLButtonElement>('.play')!;
+playButton.addEventListener('click', () => {
+  if (atEnd()) step(restart());
+  else spacebar();
+  playButton.blur();
+});
+const atEnd = () => progress(timeline, position).step === 'end';
+/** The main button says what pressing it does now, and stands out while the Script waits for it. */
+function drawControls(): void {
+  const running = !position.paused && playPause(timeline, position, autoplaying) !== undefined;
+  const text = running ? '❚❚ Pause' : atEnd() ? '↺ Play again' : '▶ Play';
+  if (playButton.textContent !== text) playButton.textContent = text;
+  playButton.classList.toggle('due', !running);
+  restartButton.disabled = position.beat === 0 && position.phase === 'ready';
+}
 controls.querySelector('.beats')!.addEventListener('click', () => toggle('hide-outline'));
-// A phone held sideways has no room beside the stage, so its Beat outline starts closed.
-if (matchMedia('(max-height:500px) and (orientation:landscape)').matches) toggle('hide-outline');
+// Held sideways the Beat outline starts closed; upright there is room for it.
+if (sideways.matches) toggle('hide-outline');
+sideways.addEventListener('change', () => document.body.classList.toggle('hide-outline', sideways.matches));
 
-/** What can be turned by hand at a point of the window. The frame is as large as fits its layers' elements, in their middle. */
-function holdAt(x: number, y: number): Hold | undefined {
+/** Taking hold of a picture to turn or zoom it pauses a playing Beat, or Autoplay's wait, so that the camera is only moved by hand while the Script stands still. */
+function takeHold(): void {
+  if (!position.paused) pauseOrContinue();
+}
+
+/** What can be turned by hand at a point of the window; in a Pause, a drag or pinch takes hold from anywhere on the stage. The frame is as large as fits its layers' elements, in their middle. */
+function holdAt(x: number, y: number, dragging: boolean): Hold | undefined {
   const { width, height } = scene.output;
   const rect = stage.firstElementChild!.getBoundingClientRect();
   const scale = Math.min(rect.width / width, rect.height / height);
   if (!(scale > 0)) return undefined;
-  const hold = pictures.holdAt((x - rect.x - rect.width / 2) / scale + width / 2, (y - rect.y - rect.height / 2) / scale + height / 2);
-  return hold && { turn: (right, down) => hold.turn(right / scale, down / scale), zoom: hold.zoom };
+  const hold = pictures.holdAt((x - rect.x - rect.width / 2) / scale + width / 2, (y - rect.y - rect.height / 2) / scale + height / 2, dragging && position.paused === true);
+  // Not on pointer down: a press that does not move is a tap or click, which pauses or continues by itself.
+  return (
+    hold && {
+      turn: (right, down) => {
+        takeHold();
+        hold.turn(right / scale, down / scale);
+      },
+      zoom: (by) => {
+        takeHold();
+        hold.zoom(by);
+      },
+    }
+  );
 }
-const gestures = listen(stage, { holdAt, next: () => step(next(timeline, position)), back: () => step(back(timeline, position)) });
+/** A tap on the stage does what Space does. A click only pauses and continues, so that one never steps on by accident. */
+function pressStage(by: 'tap' | 'click'): void {
+  if (!pauseOrContinue() && by === 'tap') step(next(timeline, position));
+}
+const gestures = listen(stage, { holdAt, press: pressStage });
 
 draw();
 requestAnimationFrame(frameLoop);

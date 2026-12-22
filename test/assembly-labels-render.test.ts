@@ -100,7 +100,7 @@ describe('labels in the Presentation', () => {
     );
   const seen = async (page: Page) => (await labels(page)).filter((l) => l.seen).map((l) => l.text).sort();
 
-  it('shows them, hides them while the product is turned by hand, and brings them back with it', async () => {
+  it('shows them, shows them again once the product turned by hand rests, and after it is back', async () => {
     const page = await open();
     await next(page, 'whole', 'settled');
     await shown(page);
@@ -110,14 +110,14 @@ describe('labels in the Presentation', () => {
     await page.mouse.move(220, 60, { steps: 5 });
     await page.mouse.up();
     await page.waitForFunction(() => document.querySelector<HTMLElement>('[data-etoki-picture]')!.dataset.etokiByHand === 'turned');
-    expect((await labels(page)).length).toBe(3);
-    expect(await seen(page)).toEqual([]);
+    // Fading out, and in again where it came to rest (assembly-presentation.test.ts looks closer).
+    await expect.poll(() => seen(page)).toEqual(['left', 'middle', 'right']);
     // The next step glides back to the Script's camera; the labels come back once it is there.
     await next(page, 'open', 'playing');
     await shown(page);
     await next(page, 'open', 'settled');
     await shown(page);
-    expect(await seen(page)).toEqual(['left', 'middle', 'right']);
+    await expect.poll(() => seen(page)).toEqual(['left', 'middle', 'right']);
     await page.context().close();
   }, 60_000);
 
@@ -129,6 +129,12 @@ describe('labels in the Presentation', () => {
       await shown(page, 'still');
       expect(await seen(page)).toEqual(['left', 'middle', 'right']);
       await next(page, 'open', 'playing');
+      await shown(page, 'still');
+      expect(await seen(page)).toEqual([]);
+      // Also in a Pause, where the Beat stands still but is in the middle.
+      await page.keyboard.press(' ');
+      await page.waitForFunction(() => document.body.dataset.etokiPaused === 'true');
+      await page.waitForTimeout(500);
       await shown(page, 'still');
       expect(await seen(page)).toEqual([]);
       await next(page, 'open', 'settled');

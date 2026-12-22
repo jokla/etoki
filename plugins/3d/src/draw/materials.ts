@@ -38,6 +38,7 @@ const RECIPES: Record<MaterialName, Recipe> = {
       }),
   },
   screen: { surface: 'screen', make: () => new MeshPhysicalMaterial({ color: '#08090c', roughness: 0.07 }) },
+  'image-sensor': { surface: 'sensor', make: () => new MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.22, clearcoat: 0.6, clearcoatRoughness: 0.05 }) },
   glow: { surface: 'glow', make: () => new MeshStandardMaterial({ color: '#ff9d14', roughness: 1, metalness: 0 }) },
 };
 
