@@ -10,7 +10,10 @@
  * C captions; M Beat outline; A autoplay (steps on by itself at the video's pace);
  * V voice, in a voiced project (on by default).
  *
- * On a phone or tablet: tap the stage or swipe left for next, swipe right for back. On a small
+ * A click on the stage pauses a playing Beat and continues it, and does nothing before or after
+ * one. A tap on the stage does the same, and before and after a Beat steps on.
+ *
+ * On a phone or tablet: swipe left for next, which skips a playing Beat to its end, and swipe right for back. On a small
  * screen a bar of Back, Next and Beat outline buttons sits by the stage; on a phone held
  * sideways the stage fills the screen and the Beat outline opens over it from that bar.
  *
@@ -213,6 +216,7 @@ for (const chapter of timeline.chapters) {
 
 /** On a touch screen the hints say Tap, not →. */
 const press = matchMedia('(pointer:coarse)').matches ? 'Tap Next' : 'Press →';
+const resume = matchMedia('(pointer:coarse)').matches ? 'Tap' : 'Space';
 const ICONS = { play: '●', wait: '▶', next: '✓', end: '■' } as const;
 
 function hintFor(p: Progress): string {
@@ -248,7 +252,7 @@ function drawOutline(): void {
     else r.row.removeAttribute('aria-current');
     r.icon.textContent = isCurrent ? ICONS[p.step] : i < index ? '✓' : '○';
     r.dots.forEach((d, k) => d.classList.toggle('fired', i < index || (isCurrent && k < p.fired)));
-    r.hint.textContent = !isCurrent ? '' : position.paused ? 'Paused · Space to continue' : hintFor(p);
+    r.hint.textContent = !isCurrent ? '' : position.paused ? `Paused · ${resume} to continue` : hintFor(p);
   });
   const settleAt = playLength(timeline, position, pacing());
   const bar = rows[index]!.bar.firstElementChild as HTMLElement;
@@ -451,7 +455,11 @@ function holdAt(x: number, y: number): Hold | undefined {
   const hold = pictures.holdAt((x - rect.x - rect.width / 2) / scale + width / 2, (y - rect.y - rect.height / 2) / scale + height / 2);
   return hold && { turn: (right, down) => hold.turn(right / scale, down / scale), zoom: hold.zoom };
 }
-const gestures = listen(stage, { holdAt, next: () => step(next(timeline, position)), back: () => step(back(timeline, position)) });
+/** A tap on the stage does what Space does. A click only pauses and continues, so that one never steps on by accident. */
+function pressStage(by: 'tap' | 'click'): void {
+  if (by === 'tap' || position.phase === 'playing') spacebar();
+}
+const gestures = listen(stage, { holdAt, press: pressStage, next: () => step(next(timeline, position)), back: () => step(back(timeline, position)) });
 
 draw();
 requestAnimationFrame(frameLoop);

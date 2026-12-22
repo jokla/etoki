@@ -121,6 +121,15 @@ async function drag(page: Page, from: readonly [number, number], to: readonly [n
   await page.mouse.move(...to, { steps: 5 });
 }
 
+/** Fingers going from one place to another: a list of places for each. */
+async function swipe(page: Page, ...fingers: (readonly [from: readonly [number, number], to: readonly [number, number]])[]) {
+  const cdp = await page.context().newCDPSession(page);
+  const at = (share: number) => fingers.map(([a, b], id) => ({ id, x: a[0] + (b[0] - a[0]) * share, y: a[1] + (b[1] - a[1]) * share }));
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
+  for (let i = 1; i <= 5; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(i / 5) });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+}
+
 /** The middle of the product: the stage area is 320×153, above the caption band. */
 const PRODUCT = [160, 76] as const;
 
@@ -318,14 +327,6 @@ describe('an Assembly in the Presentation', () => {
   });
 
   describe('on a touch screen', () => {
-    /** Fingers going from one place to another: a list of places for each. */
-    async function swipe(page: Page, ...fingers: (readonly [from: readonly [number, number], to: readonly [number, number]])[]) {
-      const cdp = await page.context().newCDPSession(page);
-      const at = (share: number) => fingers.map(([a, b], id) => ({ id, x: a[0] + (b[0] - a[0]) * share, y: a[1] + (b[1] - a[1]) * share }));
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
-      for (let i = 1; i <= 5; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(i / 5) });
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    }
     const beat = (page: Page) => page.evaluate(() => document.body.dataset.etokiBeat);
 
     it('is turned by a swipe that starts on it, also up and down, while one elsewhere steps', async () => {
@@ -361,6 +362,47 @@ describe('an Assembly in the Presentation', () => {
       expect(await beat(page)).toBe('whole');
     }, 60_000);
   });
+});
+
+describe('pausing a Beat with an Assembly', () => {
+  let file: string;
+  beforeAll(() => {
+    // Narration long enough that the Beat still plays, with captions on, when the test has done its part.
+    file = presentation('long', { beats: [`{ id: long, say: "${'Look at this product. '.repeat(20)}" }`] });
+  }, 60_000);
+
+  const paused = (page: Page) => page.evaluate(() => `${document.body.dataset.etokiPhase} ${document.body.dataset.etokiPaused}`);
+  async function playing(options: BrowserContextOptions = {}): Promise<Page> {
+    const page = await open(file, options);
+    await page.keyboard.press('c');
+    await page.keyboard.press('ArrowRight');
+    await shown(page);
+    expect(await paused(page)).toBe('playing false');
+    return page;
+  }
+
+  it('pauses and continues with a click on the product, not at the end of a drag', async () => {
+    const page = await playing();
+    for (const state of ['playing false', 'playing true']) {
+      await drag(page, PRODUCT, [220, 60]);
+      await page.mouse.up();
+      expect(await paused(page)).toBe(state);
+      await page.mouse.click(...PRODUCT);
+      expect(await paused(page)).not.toBe(state);
+    }
+  }, 60_000);
+
+  it('pauses and continues with a tap on the product, not at the end of a swipe or pinch', async () => {
+    const page = await playing({ hasTouch: true });
+    for (const state of ['playing false', 'playing true']) {
+      await swipe(page, [PRODUCT, [90, 76]]);
+      await swipe(page, [[100, 76], [140, 76]], [[220, 76], [180, 76]]);
+      await swipe(page, [[100, 6], [100, 6]], [[220, 6], [220, 6]]);
+      expect(await paused(page)).toBe(state);
+      await page.touchscreen.tap(...PRODUCT);
+      expect(await paused(page)).not.toBe(state);
+    }
+  }, 60_000);
 });
 
 describe('several Assemblies in small areas, with focus', () => {
