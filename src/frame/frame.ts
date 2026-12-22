@@ -179,6 +179,26 @@ function framePreparer(scene: Scene, registry: ComponentRegistry) {
 }
 
 /**
+ * What an instance draws over its picture (`Component.picture`), drawn for data other than the
+ * Script's: what the picture shows in the Presentation once turned by hand (`DrawContext.shown`).
+ * Gives what goes inside each of its groups with the role `over-picture`, in their order, as SVG.
+ */
+export function overPictureRenderer(scene: Scene, registry: ComponentRegistry = sceneComponents(scene.plugins)): (time: number, instance: string, shown: unknown) => string[] {
+  const resolved = resolveStage(scene, registry);
+  if (!resolved.ok) throw new ProjectError(resolved.problems);
+  const { stage } = resolved;
+  return (time, instance, shown) => {
+    const inst = stage.instances.find((i) => i.id === instance);
+    if (inst === undefined) return [];
+    const over = (node: DisplayNode): string[] => {
+      if (node.role === 'over-picture') return [node.kind === 'group' ? node.children.map((child) => toSvg(child)).join('') : ''];
+      return node.kind === 'group' ? node.children.flatMap(over) : [];
+    };
+    return over(inst.component.draw({ ...drawContext(scene, stage, inst, time), shown }));
+  };
+}
+
+/**
  * When each Beat's last animation ends, by Beat id, in seconds on the Script's clock. The
  * Presentation settles a Beat there. Throws ProjectError if the stage does not resolve.
  */

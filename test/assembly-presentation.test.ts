@@ -402,3 +402,97 @@ describe('several Assemblies in small areas, with focus', () => {
   }, 120_000);
 });
 
+
+describe('labels of an Assembly in the Presentation', () => {
+  let file: string;
+  beforeAll(() => {
+    file = presentation('labelled', {
+      beats: ['{ id: named, say: "{device label} Here are its parts.", hold: 1s }', '{ id: more, say: Look at them., hold: 3s }'],
+    });
+  }, 120_000);
+
+  /** The labels on the stage: how much of them is seen, 0..1, and where their boxes are. */
+  const labels = (page: Page) =>
+    page.evaluate(() => {
+      const over = document.querySelector('#stage [data-etoki-role="over-picture"]')!;
+      const style = getComputedStyle(over);
+      return { seen: style.visibility === 'hidden' ? 0 : Number(style.opacity), at: [...over.querySelectorAll('rect')].map((r) => `${r.getAttribute('x')},${r.getAttribute('y')}`) };
+    });
+  const seen = (page: Page, share: 0 | 1) =>
+    page.waitForFunction((share) => {
+      const style = getComputedStyle(document.querySelector('#stage [data-etoki-role="over-picture"]')!);
+      return (style.visibility === 'hidden' ? 0 : Number(style.opacity)) === share;
+    }, share);
+  const svg = (page: Page) => page.evaluate(() => [...document.querySelectorAll('#stage > svg')].map((s) => s.outerHTML).join(''));
+  /** Counts the changes to the stage for half a second. */
+  const changes = (page: Page) =>
+    page.evaluate(async () => {
+      let count = 0;
+      const observer = new MutationObserver((records) => (count += records.length));
+      observer.observe(document.getElementById('stage')!, { subtree: true, childList: true, attributes: true, characterData: true });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      observer.disconnect();
+      return count;
+    });
+
+  it('hide while the product is turned, come back at new places once it rests, and are as before at the Script\'s camera', async () => {
+    const page = await open(file);
+    await step(page, 'named');
+    const before = { svg: await svg(page), picture: await picture(page), labels: await labels(page) };
+    expect(before.labels.seen).toBe(1);
+    expect(before.labels.at.length).toBe(3);
+
+    await drag(page, PRODUCT, [200, 70]);
+    await seen(page, 0);
+    // Still turning, for longer than it takes to rest.
+    for (let i = 0; i < 8; i++) {
+      await page.mouse.move(200 + 4 * i, 70);
+      await page.waitForTimeout(100);
+      expect((await labels(page)).seen).toBe(0);
+    }
+    // At rest, with the button still down.
+    await seen(page, 1);
+    const turned = await labels(page);
+    expect(turned.at.length).toBeGreaterThan(0);
+    expect(turned.at).not.toEqual(before.labels.at);
+    // Sharp again, too, where it was drawn with fewer pixels as it moved.
+    await shown(page);
+    expect(await changes(page)).toBe(0);
+    await page.mouse.up();
+
+    // The way back, to the same Beat.
+    await page.keyboard.press('Home');
+    expect((await labels(page).catch(() => ({ seen: 0 }))).seen).toBeLessThan(1);
+    await step(page, 'named');
+    await seen(page, 1);
+    expect(await picture(page)).toBe(before.picture);
+    await expect.poll(() => svg(page)).toBe(before.svg);
+  }, 60_000);
+
+  it('fade out on the way back, and return once the camera is back', async () => {
+    const page = await open(file);
+    await step(page, 'named');
+    await drag(page, PRODUCT, [280, 30]);
+    await page.mouse.up();
+    await seen(page, 1);
+    // Steps on to the next Beat, which plays while the camera goes back; sampled every frame.
+    const samples = await page.evaluate(async () => {
+      const samples: { back: boolean; seen: number }[] = [];
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+      const start = performance.now();
+      while (performance.now() - start < 3000) {
+        await new Promise(requestAnimationFrame);
+        const over = document.querySelector('#stage [data-etoki-role="over-picture"]')!;
+        const style = getComputedStyle(over);
+        samples.push({ back: document.querySelector<HTMLElement>('[data-etoki-picture]')!.dataset.etokiByHand === 'back', seen: style.visibility === 'hidden' ? 0 : Number(style.opacity) });
+        if (samples.at(-1)!.seen === 1 && !samples.at(-1)!.back) break;
+      }
+      return samples;
+    });
+    const back = samples.filter((s) => s.back);
+    expect(back.length).toBeGreaterThan(3);
+    expect(back.at(-1)!.seen).toBe(0);
+    expect(back.every((s, i) => i === 0 || s.seen <= back[i - 1]!.seen)).toBe(true);
+    expect(samples.at(-1)).toEqual({ back: false, seen: 1 });
+  }, 60_000);
+});

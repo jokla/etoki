@@ -21,10 +21,11 @@
  *
  * Pictures: a frame's layers are stacked in the stage, each picture on a canvas of its own
  * (pictures.ts). One that its painter lets a presenter turn is turned by dragging or swiping it
- * and zoomed with the wheel or a pinch (gestures.ts). The next step brings it back.
+ * and zoomed with the wheel or a pinch (gestures.ts). The next step brings it back. Labels on it
+ * are drawn anew where it comes to rest.
  */
 import { footage } from '../components/footage.ts';
-import { animationEnds, layerRenderer, type FrameLayer } from '../frame/frame.ts';
+import { animationEnds, layerRenderer, overPictureRenderer, type FrameLayer } from '../frame/frame.ts';
 import { settledTime, type Scene } from '../frame/scene.ts';
 import { UNDER_VOICE } from '../frame/sound.ts';
 import { liveFootage } from '../picture/live-footage.ts';
@@ -123,7 +124,10 @@ function openStill(index: number): Promise<ImageBitmap> {
   stills.set(index, opening);
   return opening;
 }
-const pictures = new StagePictures(scene, painters, async (name) => (await fetch(fileUrl(name))).blob(), openStill);
+const overPicture = overPictureRenderer(scene);
+/** The time of the frame on the stage, at which what lies over a turned picture is drawn anew. */
+let onStage = 0;
+const pictures = new StagePictures(scene, painters, async (name) => (await fetch(fileUrl(name))).blob(), openStill, (instance, shown) => overPicture(onStage, instance, shown));
 
 /**
  * Which still stands in for a picture that cannot be drawn: the current Beat's, and on a Beat's
@@ -139,7 +143,7 @@ function stillFor(instance: string): number | undefined {
 
 /** Stack a frame's layers in the stage, bottom first. */
 function showLayers(layers: FrameLayer[]): void {
-  const canvases = pictures.show(layers.filter((l) => l.kind === 'picture'), position.phase === 'playing', stillFor);
+  const canvases = pictures.show(layers.filter((l) => l.kind === 'picture'), position.phase === 'playing', position.phase === 'playing', stillFor);
   let next = 0;
   stage.replaceChildren(
     ...layers.map((layer) => {
@@ -314,6 +318,7 @@ function letGo(): void {
 
 function draw(): void {
   const view = current(timeline, position, scene.output.fps);
+  onStage = view.time;
   showLayers(frame(view.time, { captions }));
   document.body.dataset.etokiBeat = view.beatId;
   document.body.dataset.etokiChapter = view.chapterId;
