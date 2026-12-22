@@ -2,7 +2,7 @@
 import { closest, ease, transitionLength, type DrawContext, type ResolvedCue } from 'etoki';
 import { moved, sub, union } from './box.ts';
 import { cameraOf, DEFAULT_SIDE, FILL, frame, nearestTurn, plan, sideOf, type Camera, type Pose, type Side } from './camera.ts';
-import { isDuration, mixNumbers, valueAt } from './change.ts';
+import { isDuration, mixNumbers, type Change } from './change.ts';
 import { cueLengthOf, EXPLODE_ACTIONS } from './explode.ts';
 import type { Box3, PreparedAssembly, Vec3 } from './model.ts';
 import { inFront } from './sight.ts';
@@ -77,9 +77,46 @@ export function viewAt(context: DrawContext<unknown>, positionsAt: PositionsAt):
   // Those before the last that was finished in time make no difference any more.
   const settled = events.findLastIndex((event, i) => (events[i + 1]?.time ?? time) >= event.time + event.length);
   const changes = events.slice(Math.max(0, settled)).map(({ time, length }) => ({ time, length, to: clearAfter(time) }));
-  const clear = valueAt(parts.map(() => 1), changes, time, (a, b, p) => a.map((x, i) => mixNumbers(x, b[i]!, p)));
+  const camera = cameraOf(poseAt(moves.length, time));
+  const looked = moves.at(-1)?.aim.look ?? [];
+  const now = boxesAt(time, time);
+  const clear = parts.map(({ name, box, surface }, i) => {
+    const byLook = clearAt(changes.map(({ time, length, to }) => ({ time, length, to: to[i]! })), time);
+    // What the camera is told to look at stays whole, however near it is.
+    if (looked.includes(name)) return byLook;
+    const by = sub(now[i]!.min, box.min);
+    return byLook * nearness(camera, surface.map((b) => moved(b, by)));
+  });
 
-  return { camera: cameraOf(poseAt(moves.length, time)), clear: Object.fromEntries(parts.map(({ name }, i) => [name, clear[i]!])) };
+  return { camera, clear: Object.fromEntries(parts.map(({ name }, i) => [name, clear[i]!])) };
+}
+
+/** The share of a move in which Parts fade: out at its start, so that they are gone when the camera gets to them, and back in at its end. */
+const FADING = 0.65;
+
+/** How clear a Part is on its way through these changes, in order, each cut short by the next. */
+function clearAt(changes: readonly Change<number>[], time: number): number {
+  return changes.reduce((from, { time: start, length, to }, i) => {
+    const until = Math.min(time, changes[i + 1]?.time ?? Infinity);
+    const begin = to < from ? start : start + (1 - FADING) * length;
+    return mixNumbers(from, to, smooth((until - begin) / (FADING * length)));
+  }, 1);
+}
+
+/** From 0 to 1 without a jolt at either end, and gentler in the middle than the camera's own ease. */
+const smooth = (x: number): number => {
+  const p = Math.min(1, Math.max(0, x));
+  return p * p * (3 - 2 * p);
+};
+
+/** Nearer to the camera than the first a Part is gone, and further than the second it is whole: shares of how far the camera is from what it looks at. */
+const NEAR = [0.12, 0.4] as const;
+
+/** How much is left of a Part the camera flies close to, so that it never goes through one that is still there. */
+function nearness({ position, target }: Camera, surface: readonly Box3[]): number {
+  const reach = Math.hypot(...sub(target, position));
+  const distance = Math.min(...surface.map(({ min, max }) => Math.hypot(...position.map((x, i) => Math.max(min[i]! - x, 0, x - max[i]!)))));
+  return smooth((distance / reach - NEAR[0]) / (NEAR[1] - NEAR[0]));
 }
 
 /** The Cues with one of `actions` fired so far, on the Assembly or a Part, in order. */
