@@ -1,0 +1,16 @@
+# The video's first second sounds at 500 Hz, its second one at 1000 Hz.
+etoki: 1
+title: Sound
+stage:
+  - id: clip
+    component: footage
+    visible: true
+    params: { file: ../assets/frame-tones.mp4, sound: true, marks: { half: 1s } }
+chapters:
+  - id: first
+    beats:
+      - { id: still, duration: 1s }
+      - { id: low, say: "Now {clip play half} it sounds, then it stops.", hold: 1.5s }
+  - id: second
+    beats:
+      - { id: high, say: "And {clip play} it sounds again.", hold: 1.5s }

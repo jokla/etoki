@@ -1,0 +1,16 @@
+etoki: 1
+title: Footage
+stage:
+  - id: clip
+    component: footage
+    visible: true
+    params: { file: ../assets/frame-numbers.mp4 }
+  - id: note
+    component: callout
+    area: { y: 0.5, height: 0.5 }
+    params: { text: Hi }
+chapters:
+  - id: intro
+    beats:
+      - id: a
+        say: The video {clip play} runs with {note appear} a note over it.

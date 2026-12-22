@@ -1,0 +1,153 @@
+import type { Box } from '../display/list.ts';
+import type { PictureLayer, SurfaceLayer } from '../frame/frame.ts';
+import { preparedFile, type Scene } from '../frame/scene.ts';
+
+export type PictureCanvas = CanvasRenderingContext2D;
+
+/**
+ * Draws one instance's picture in the browser. Opened once, which is when it loads its files.
+ * The same data gives the same pixels, in whatever order the data comes.
+ */
+export interface Painter<D = any> {
+  /**
+   * Get what `data` shows ready to draw, e.g. decode that frame of a video. `running` says that
+   * the clock is moving, as it is while the Presentation plays a Beat: the data that follows
+   * carries on from this at normal speed. Without it, the picture must be exactly this data's.
+   * `surfaces` are the pictures of other instances to draw on its elements now (`Component.surface`),
+   * ready to draw; elements without one show as they are.
+   */
+  ready(data: D, running: boolean, surfaces: readonly SurfacePicture[]): Promise<void>;
+  /** Draw the data last made ready into `box`, in pixels of the canvas. Synchronous, so a frame is composited in one go. */
+  draw(ctx: PictureCanvas, box: Box): void;
+  /** The picture is not on screen for now: stop anything that runs by itself, and forget what was done by hand. */
+  rest?(): void;
+  /** Present when a presenter can turn the picture by hand, as the Presentation lets them. Exports never use it. */
+  byHand?: ByHand;
+  close(): void;
+}
+
+/** Another instance's picture, to be drawn on an element of this one, such as Footage on a Part. */
+export interface SurfacePicture {
+  element: string;
+  /** Draw it into `box` of a canvas, turned and faded as the Script says. The rest of the box is left as it is. Synchronous. */
+  draw(ctx: PictureCanvas, box: Box): void;
+}
+
+/**
+ * Turning a picture by hand. What is done here stays, also while the data changes, until `back`
+ * has brought it to its end; from then on, and before any of it, the picture is exactly its
+ * data's. Each takes effect with the next `draw`.
+ */
+export interface ByHand {
+  /** Whether there is something to take hold of at a point of the picture as last drawn, in shares (0..1) of its width and height. */
+  holds(x: number, y: number): boolean;
+  /** Turn it as a drag to the right and down does, in shares of the picture's shorter side. */
+  turn(right: number, down: number): void;
+  /** Make it look bigger: 2 is twice as big, 0.5 half. */
+  zoom(by: number): void;
+  /** How many seconds the way back is to take from where it is now. */
+  wayBack(): number;
+  /** Bring it back to what the data says. The caller lets `share` rise from 0, where it was left, to 1, where it is back. */
+  back(share: number): void;
+}
+
+/**
+ * Fetches a file by name: one a Plugin prepared for the instance's Model, or one the project names
+ * (`Component.files`), as the Script writes it. The Blob's type is not set.
+ */
+export type OpenFile = (name: string) => Promise<Blob>;
+
+/**
+ * Opens a painter for an instance, given the first data it has to show. It calls `changed` when
+ * the same data has to be got ready and drawn again, for example because the browser took away
+ * what it draws with. While it cannot draw, `ready` throws; the Presentation then shows the
+ * Beat's still, if the Component asks for stills (`Component.still`).
+ */
+export type OpenPainter<D = any> = (data: D, openFile: OpenFile, changed: () => void) => Promise<Painter<D>>;
+
+/** The painters by Component type. */
+export type Painters = ReadonlyMap<string, OpenPainter>;
+
+/** The pictures of one Scene: each instance's painter, opened when it is first seen. */
+export class Pictures {
+  private readonly open = new Map<string, Promise<Painter>>();
+  private readonly opened = new Map<string, Painter>();
+  private readonly painters: Painters;
+  private readonly openFile: OpenFile;
+  private readonly scene: Scene;
+  private readonly changed: (instance: string) => void;
+
+  /** `openFile` is given the name a file has in the project (`Project.files`); `changed` the instance whose picture has to be drawn again. */
+  constructor(scene: Scene, painters: Painters, openFile: OpenFile, changed: (instance: string) => void = () => undefined) {
+    this.scene = scene;
+    this.painters = painters;
+    this.openFile = openFile;
+    this.changed = changed;
+  }
+
+  /** Open an instance's painter ahead of time, with those of the pictures drawn on it, so its picture shows without delay. */
+  load(layer: PictureLayer | SurfaceLayer): Promise<Painter> {
+    if ('surfaces' in layer) for (const surface of layer.surfaces ?? []) this.load(surface).catch(() => undefined);
+    let opening = this.open.get(layer.instance);
+    if (opening === undefined) {
+      const openPainter = this.painters.get(layer.component);
+      if (openPainter === undefined) throw new Error(`Component "${layer.component}" declares a picture but has no painter${layer.component.includes('/') ? ' in its Plugin\'s "painters" module' : ''}`);
+      opening = openPainter(layer.data, (name) => this.openFile(preparedFile(this.scene, layer.instance, name)), () => this.changed(layer.instance));
+      opening.then((painter) => this.opened.set(layer.instance, painter), () => undefined);
+      this.open.set(layer.instance, opening);
+    }
+    return opening;
+  }
+
+  /** How to turn an instance's picture by hand, once it is open and if it can be. */
+  byHand(instance: string): ByHand | undefined {
+    return this.opened.get(instance)?.byHand;
+  }
+
+  /** Get a layer ready, and return what draws it onto the frame. */
+  async ready(layer: PictureLayer, running = false): Promise<(ctx: PictureCanvas) => void> {
+    const painter = await this.load(layer);
+    const surfaces = await Promise.all((layer.surfaces ?? []).map((surface) => this.surface(surface, running)));
+    await painter.ready(layer.data, running, surfaces);
+    return (ctx) => {
+      const { clip } = layer;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(clip.x, clip.y, clip.width, clip.height);
+      ctx.clip();
+      ctx.globalAlpha = layer.opacity;
+      painter.draw(ctx, layer.box);
+      ctx.restore();
+    };
+  }
+
+  /** Get a picture drawn on another one ready, and say how to draw it there. */
+  private async surface(layer: SurfaceLayer, running: boolean): Promise<SurfacePicture> {
+    const painter = await this.load(layer);
+    await painter.ready(layer.data, running, []);
+    const { element, turn, opacity } = layer;
+    return {
+      element,
+      draw(ctx, { x, y, width, height }) {
+        ctx.save();
+        ctx.globalAlpha *= opacity;
+        ctx.translate(x + width / 2, y + height / 2);
+        ctx.rotate((turn * Math.PI) / 180);
+        const [w, h] = turn % 180 === 0 ? [width, height] : [height, width];
+        painter.draw(ctx, { x: -w / 2, y: -h / 2, width: w, height: h });
+        ctx.restore();
+      },
+    };
+  }
+
+  /** Let every picture rest but those of these instances. */
+  restAllBut(shown: ReadonlySet<string>): void {
+    for (const [instance, painter] of this.open) if (!shown.has(instance)) painter.then((p) => p.rest?.(), () => undefined);
+  }
+
+  async close(): Promise<void> {
+    for (const painter of await Promise.allSettled(this.open.values())) if (painter.status === 'fulfilled') painter.value.close();
+    this.open.clear();
+    this.opened.clear();
+  }
+}

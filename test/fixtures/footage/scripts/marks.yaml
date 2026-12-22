@@ -1,0 +1,19 @@
+# Plays from one Mark to the next, then to the end; the video fills the stage.
+etoki: 1
+title: Marks
+stage:
+  - id: clip
+    component: footage
+    visible: true
+    params:
+      file: ../assets/frame-numbers.mp4
+      fit: cover
+      start: 0.5s
+      marks: { first: 1s, second: 1.5s }
+chapters:
+  - id: marks
+    beats:
+      - { id: one, say: "Play {clip play first} to one." }
+      - { id: talk, say: "It stands still." }
+      - { id: two, say: "On {clip play second} to two." }
+      - { id: rest, say: "And {clip play} the rest." }

@@ -1,0 +1,27 @@
+# The pinwheel from straight above, ../../assets/pinwheel.mp4. The explainer does not play it:
+# ../make.mjs takes one still of it, turns the wheel in that, and makes the Footage on the sensor
+# and on the monitor. It is made with Etoki itself, from the same wheel as the scene
+# (../../assets/pinwheel.ts) lying flat, while the camera orbits it. To make it again, from the
+# repo root:
+#
+#   node dist/etoki.mjs render examples/how-a-camera-sees/footage/scripts/pinwheel.yaml --no-captions --only video
+#   cp examples/how-a-camera-sees/footage/out/pinwheel/pinwheel.mp4 examples/how-a-camera-sees/assets/pinwheel.mp4
+#
+# The orbit stands back from the wheel during its first and last second (the Plugin keeps the
+# whole box in the picture while it turns), so the still is from the steady middle, at 4 s. The
+# same render gives the same bytes every time.
+etoki: 1
+title: A pinwheel spinning
+models:
+  wheel: ../models/wheel.yaml
+stage:
+  - id: wheel
+    component: 3d/assembly
+    model: wheel
+    visible: true
+chapters:
+  - id: wheel-turning
+    beats:
+      - id: spin
+        say: "{wheel view above 0s} {wheel orbit full 8s} spin"
+        duration: 8s

@@ -26,6 +26,8 @@ npx playwright install chromium
 npm run build
 ```
 
+This also installs what the Plugins in `plugins/` need: each is its own package, listed as an npm workspace. Run `npm install` at the root of the repo, not in a Plugin's folder.
+
 Then run the CLI with `node dist/etoki.mjs <command>`, or with `npm run etoki -- <command>`, which rebuilds first. `node dist/etoki.mjs --help` lists every command.
 
 ## Try the example
@@ -95,6 +97,46 @@ chapters:
 - **Timing:** a Beat lasts its narration plus its `hold` (default `1s`). A Beat with no narration needs a fixed `duration`, such as `duration: 2s`.
 - **Snapshots:** `snapshot: <name>` exports the Beat's settled frame as a Snapshot.
 
+### Footage
+
+`footage` shows a video, such as a screen recording, and plays it along with the narration:
+
+```yaml
+stage:
+  - id: teardown
+    component: footage
+    visible: true
+    params:
+      file: ../assets/teardown.mp4   # MP4 with H.264 video, relative to the Script
+      marks: { lid-off: 4.2s }       # moments a Cue can play up to
+      fit: cover                     # fill the area; the default, contain, shows the whole video
+```
+
+`{teardown play lid-off}` plays from where the video stands up to that Mark, then freezes while the narration carries on. `{teardown play}` plays to the end. Components listed after the video in `stage` can lie over it. Add `sound: true` to hear the video's own sound while it plays. It is silent by default and once the video freezes. In a voiced project it plays quietly under the narration.
+
+Snapshots hold the video's frame as an image: in the SVG and, under the editable shapes, in the `.excalidraw` file.
+
+The Presentation plays Footage as you step, with the video embedded in the HTML. Above 25 MB `render` warns and lists the largest items. For big videos, add this to `etoki.yaml`:
+
+```yaml
+presentation:
+  footage: files   # default: embedded
+```
+
+The videos are then written to `<script>-footage/` next to the HTML. Share the two together.
+
+Footage can also be drawn on an element of another instance that offers a surface, such as a Part of a 3D Assembly, instead of in an area. Give it `on: <instance>.<element>` and no `area`; `turn: 90` (or 180, 270) turns it clockwise on the surface. Its Cues stay the same:
+
+```yaml
+  - id: demo
+    component: footage
+    on: device.monitor
+    visible: true
+    params: { file: ../assets/demo.mp4 }
+```
+
+Such a video stays embedded in the Presentation even with `footage: files`, and `render` says so: browsers do not let a page opened from disk draw a video from a file next to it on a 3D surface.
+
 Run `etoki schema` for the full JSON Schema of a Script. Run `etoki notes <project>` for every Component, its params and elements, the Model types, and each Plugin's notes.
 
 ## Commands
@@ -103,16 +145,18 @@ Run `etoki schema` for the full JSON Schema of a Script. Run `etoki notes <proje
 | --- | --- |
 | `etoki check <script.yaml>` | Lists every problem (Script, Models, Cues, layout), each with how to fix it. Exits non-zero if there are any. |
 | `etoki render <script.yaml>` | Checks, then writes every output into `<project>/out/<script>/`. |
-| `etoki preview <script.yaml>` | Serves the Presentation at `http://127.0.0.1:<port>/` and reloads it when the Script, a Model or a Plugin is saved. |
+| `etoki preview <script.yaml>` | Serves the Presentation at `http://127.0.0.1:<port>/` and reloads it when the Script, a Model, a Plugin or a video is saved. |
 | `etoki snapshot <script.yaml> [name...]` | Exports only the Snapshots. `--every-beat` adds every Beat's settled frame. |
 | `etoki schema` | Prints the JSON Schema of a Script. |
 | `etoki notes <project>` | Prints what the project offers a Script author. |
+| `etoki parts <model.yaml>` | Writes a sheet of a Model, made by its Plugin (for a 3D Assembly, a Part sheet: a numbered picture of its Parts and a list with names, sizes, triangles and unclaimed shapes), into `out/parts/<model>/`. |
 
 `render` options:
 - `--out <folder>`: write somewhere else.
 - `--only video,clips,presentation,snapshots,vtt,timeline`: write only some outputs.
 - `--no-captions`: no captions burnt into the video.
-- `--no-voice`: no audio, same timing.
+- `--gpu`: draw on the graphics card (see [Software or graphics card](#software-or-graphics-card)).
+- `--no-voice`: no narration, same timing. Footage with `sound: true` is still heard.
 
 ## Voice
 
@@ -149,7 +193,9 @@ Narration text never leaves your machine. The only download is the model itself.
 | N | Show or hide the notes |
 | M | Show or hide the Beat outline |
 
-On a phone or tablet, tap the stage or swipe left for the next step and swipe right to go back. On a small screen, Back, Next and ☰ (Beat outline) buttons sit next to the stage. Held upright, the stage spans the full width with the notes and Beat outline below it. Held sideways, the stage fills the screen and ☰ opens the Beat outline over it.
+An Assembly in 3D turns when you drag it with the mouse or swipe it with a finger, and grows or shrinks with the wheel or a pinch. The next step (any key, tap or button) glides back to the Script's camera, and so does autoplay when it starts a Beat. Where a device cannot draw 3D, or loses it, the Presentation shows a still of each Beat's settled picture instead; they add a few kilobytes per Beat to the HTML.
+
+On a phone or tablet, tap the stage or swipe left for the next step and swipe right to go back. A swipe that starts on a 3D product turns it instead. On a small screen, Back, Next and ☰ (Beat outline) buttons sit next to the stage. Held upright, the stage spans the full width with the notes and Beat outline below it. Held sideways, the stage fills the screen and ☰ opens the Beat outline over it.
 
 ## Theme and output size
 
@@ -166,9 +212,16 @@ output:
   width: 1920
   height: 1080
   fps: 30
+  renderer: software     # or gpu
 ```
 
 Every field is optional, and the values above are the defaults.
+
+### Software or graphics card
+
+By default Etoki draws in software, on the processor, and says so explicitly to the browser. The same project then gives the same video bytes on every machine, whatever graphics card it has. A long 3D film can take many minutes this way.
+
+For drafts, `output: renderer: gpu` in `etoki.yaml`, or `--gpu` on `etoki render` and `etoki snapshot`, draws on the graphics card instead: several times faster for 3D, but the files are not the same bytes on another machine, so `render` warns, and `timeline.json` records `"renderer": "gpu"`. Etoki asks the browser what it really drew with. If that is software (SwiftShader, llvmpipe and the like) or WebGL is missing, it stops with an error and writes nothing: it never falls back silently. The option does not change any system or driver setting.
 
 ## Plugins
 
@@ -180,6 +233,59 @@ plugins:
 ```
 
 A Plugin is a folder with a `package.json` whose `etoki` field names its entry file and its Director notes. See [examples/pipeline-plugin](examples/pipeline-plugin) for one with a Model, three Components and a scheduler simulator.
+
+Three more modules are optional, for a Plugin that shows something made from a file, such as a CAD model. [test/fixtures/plugins/stencil](test/fixtures/plugins/stencil) is a small one that uses the first two; [plugins/3d](plugins/3d) uses all three.
+
+```json
+"etoki": { "plugin": "plugin.ts", "notes": "DIRECTOR.md", "prepare": "prepare.ts", "painters": "painters.ts", "sheet": "sheet.ts" }
+```
+
+- **`prepare`** runs in Node before `check`, `render`, `snapshot` and `preview`, and never goes into the page. It default-exports `definePrepare(async ({ type, model, source, openPage }) => ({ data, files }))`. `source(path)` gives a file named in the Model, and `openPage()` a blank page in Etoki's browser. Components receive `data` as their Model. An error it throws is reported as a problem with the Model.
+- **`painters`** runs only in the page. It default-exports `definePainters({ <component>: async (data, openFile) => painter })`, with a painter for each Component that has a `picture`. `openFile(name)` opens a prepared file.
+- **`sheet`** runs only for `etoki parts <model.yaml>`, in the same way as `prepare`. It also default-exports `definePrepare(...)`; its `files` are the pictures of the sheet, and its `data` is `{ text }`, the list in Markdown.
+
+What was prepared is kept in `.etoki/prepared/` until the Model, a file asked for with `source`, the Plugin's version or its prepare code changes. Import a large library with `import()` to make it optional: a missing one then fails only when it is used. Like all Plugin code, a prepare module runs with your own rights on your machine, so list only Plugins you trust.
+
+### The 3D Plugin
+
+[plugins/3d](plugins/3d) shows a physical product, an Assembly, in 3D. It is optional: a project that does not use it carries none of its code. List it in `etoki.yaml` by its path from your project:
+
+```yaml
+plugins:
+  - ../etoki/plugins/3d
+```
+
+A Model file names the product, a GLB or STEP file in any units (STEP, the exchange format of CAD tools, needs one more package: `npm install occt-wasm@5` where the Plugin is installed):
+
+```yaml
+# models/device.yaml
+type: 3d/assembly
+file: ../assets/device.glb
+```
+
+A product with no CAD file can be written as code: `file: ../assets/device.ts` is a TypeScript file that builds the Parts with replicad (`npm install replicad@1 replicad-opencascadejs@1 occt-wasm@5` where the Plugin is installed). **Such a file is code that runs on your machine whenever it is prepared, with your rights: read what you did not write before you prepare it.** `examples/camera-module` is a complete project. A mistake in the file names its file and line.
+
+A Script shows it, with `device: ../models/device.yaml` under its `models`:
+
+```yaml
+stage:
+  - { id: device, component: 3d/assembly, model: device, visible: true }
+```
+
+The outermost names in the file are the Assembly's Parts, unless the Model groups its shapes:
+
+```yaml
+parts:
+  drive: { from: ["Motor", "Gear*"], label: Drive unit }   # names in the file; * matches any text
+  packaging: { from: ["Crate*"], keep: none }              # left out of every output
+  housing: { from: ["Housing*"], keep: shell }             # only what can be seen from outside it
+```
+
+`keep: shell` removes what cannot be seen from outside a Part while preparing, so the HTML is smaller and those insides are in no output. It is not a protection scheme: what can be seen, through an opening too, stays, and the author decides whether the result may be shared.
+
+Cues then address a Part like any element: `{drive appear}`, `{drive highlight}`, `{drive dim}`, `{drive colour red}`, `{drive xray}`. `{drive view}` goes up to a Part and fades what is in front of it, `{device view front}` goes to a view that the Model names, and `{device orbit}` goes around. `{device explode}` takes the whole Assembly apart and `{device assemble}` puts it back together; Etoki works out where each Part goes, and `explode` in the Model corrects it. `material: brushed-aluminium` in the Model says what a Part is made of, and `{device light dark}` changes the light. The Plugin's [Director notes](plugins/3d/DIRECTOR.md) explain them.
+
+Etoki prepares the file once: it merges each Part's shapes by material and compresses them. Drawing is in software, so the same Script always gives the same video.
 
 ## Directing with AI
 

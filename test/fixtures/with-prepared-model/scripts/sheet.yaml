@@ -1,0 +1,15 @@
+etoki: 1
+title: A prepared sheet
+models:
+  sheet: ../models/sheet.yaml
+stage:
+  - id: sheet
+    component: stencil/sheet
+    model: sheet
+    visible: true
+chapters:
+  - id: only
+    beats:
+      - id: look
+        say: Look at this.
+        snapshot: true

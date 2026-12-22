@@ -18,21 +18,36 @@
  * step away (Next to its settled frame, another Beat, Back, Home) stops it. While it speaks,
  * the Beat's clock follows the audio, so the Beat settles, and autoplay moves on, only once
  * the narration has ended. `data-etoki-voice` on the body says whether the voice is on.
+ *
+ * Pictures: a frame's layers are stacked in the stage, each picture on a canvas of its own
+ * (pictures.ts). One that its painter lets a presenter turn is turned by dragging or swiping it
+ * and zoomed with the wheel or a pinch (gestures.ts). The next step brings it back.
  */
-import { animationEnds, frameRenderer } from '../frame/frame.ts';
-import type { Scene } from '../frame/scene.ts';
+import { footage } from '../components/footage.ts';
+import { animationEnds, layerRenderer, type FrameLayer } from '../frame/frame.ts';
+import { settledTime, type Scene } from '../frame/scene.ts';
+import { UNDER_VOICE } from '../frame/sound.ts';
+import { liveFootage } from '../picture/live-footage.ts';
+import type { OpenPainter } from '../picture/painter.ts';
+import { pluginPainters } from '../picture/plugins.ts';
+import { listen } from './gestures.ts';
+import { StagePictures, type Hold } from './pictures.ts';
 import { autoplay, back, current, currentCue, holdLeft, jumpToBeat, jumpToChapter, next, playLength, progress, start, tick, type Pacing, type Position, type Progress } from './player.ts';
 
 export interface PresentationData {
   scene: Scene;
   /** Each narrated Beat's speech, by Beat id: Opus in WebM, base64-encoded. Absent when unvoiced. */
   voice?: Record<string, string>;
+  /** The files the stage shows, by name (`Project.files`): embedded, or where they are next to this file. Absent when it shows none. */
+  files?: Record<string, { base64: string } | { url: string }>;
+  /** What stands in for pictures that a device cannot draw: WebP images, base64-encoded, and by Beat id and instance which of them. Absent when there are none. */
+  stills?: { images: string[]; beats: Record<string, Record<string, number>> };
 }
 
 const data = JSON.parse(document.getElementById('etoki-data')!.textContent!) as PresentationData;
 const { scene } = data;
 const timeline = scene.timeline;
-const frame = frameRenderer(scene);
+const frame = layerRenderer(scene);
 const ends = animationEnds(scene);
 const beats = timeline.chapters.flatMap((c) => c.beats);
 
@@ -81,10 +96,73 @@ const toggles = element('div', 'toggles');
 toggles.append(autoplayButton);
 outline.append(toggles);
 
+function decodeBase64(base64: string): Uint8Array<ArrayBuffer> {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+// The files the stage shows: each embedded one becomes a Blob URL when a picture first needs it.
+const fileUrls = new Map<string, string>();
+function fileUrl(name: string): string {
+  let url = fileUrls.get(name);
+  if (url === undefined) {
+    const file = data.files?.[name];
+    if (file === undefined) throw new Error(`"${name}" is not in this file`);
+    url = 'url' in file ? file.url : URL.createObjectURL(new Blob([decodeBase64(file.base64)], scene.media?.[name] === undefined ? {} : { type: 'video/mp4' }));
+    fileUrls.set(name, url);
+  }
+  return url;
+}
+const painters = new Map<string, OpenPainter>([[footage.type, liveFootage(fileUrl, data.voice === undefined ? 1 : UNDER_VOICE)], ...pluginPainters(scene.plugins)]);
+const stills = new Map<number, Promise<ImageBitmap>>();
+/** One of the stills the file carries, decoded when it is first needed. */
+function openStill(index: number): Promise<ImageBitmap> {
+  const opening = stills.get(index) ?? createImageBitmap(new Blob([decodeBase64(data.stills!.images[index]!)], { type: 'image/webp' }));
+  stills.set(index, opening);
+  return opening;
+}
+const pictures = new StagePictures(scene, painters, async (name) => (await fetch(fileUrl(name))).blob(), openStill);
+
+/**
+ * Which still stands in for a picture that cannot be drawn: the current Beat's, and on a Beat's
+ * first frame, which is the previous one's settled frame, that one's. A Beat that ends without
+ * the picture has none, so then it is the nearest before it, or else after it.
+ */
+function stillFor(instance: string): number | undefined {
+  const at = position.phase === 'ready' ? position.beat - 1 : position.beat;
+  const has = (beat: { id: string }) => data.stills?.beats[beat.id]?.[instance] !== undefined;
+  const beat = beats.slice(0, at + 1).findLast(has) ?? beats.find(has);
+  return beat === undefined ? undefined : data.stills!.beats[beat.id]![instance];
+}
+
+/** Stack a frame's layers in the stage, bottom first. */
+function showLayers(layers: FrameLayer[]): void {
+  const canvases = pictures.show(layers.filter((l) => l.kind === 'picture'), position.phase === 'playing', stillFor);
+  let next = 0;
+  stage.replaceChildren(
+    ...layers.map((layer) => {
+      if (layer.kind === 'picture') return canvases[next++]!;
+      const holder = document.createElement('template');
+      holder.innerHTML = layer.svg;
+      return holder.content.firstElementChild!;
+    }),
+  );
+  pictures.draw();
+}
+
+/** Open every picture of the Script, so that none is still loading when its Beat comes. */
+function loadPictures(): void {
+  for (const beat of beats) {
+    for (const layer of frame(settledTime(beat, scene.output.fps))) if (layer.kind === 'picture') pictures.load(layer);
+  }
+}
+
 // The voice: one audio element per narrated Beat, made from the embedded speech.
 const voices = new Map<string, HTMLAudioElement>();
 for (const [beatId, base64] of Object.entries(data.voice ?? {})) {
-  const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  const bytes = decodeBase64(base64);
   const audio = document.createElement('audio');
   audio.preload = 'auto';
   audio.dataset.etokiBeat = beatId;
@@ -195,6 +273,7 @@ function followVoice(before: Position, natural: boolean): void {
   if (audio === undefined || position.beat !== before.beat || (!natural && position.phase !== 'playing') || started) stopVoice();
   if (audio !== undefined && started) {
     speaking = audio;
+    heard = { at: -1, still: 0 };
     audio.currentTime = position.elapsed;
     audio.play().catch(() => {
       if (speaking === audio) speaking = undefined;
@@ -202,24 +281,40 @@ function followVoice(before: Position, natural: boolean): void {
   }
 }
 
+/** Seconds that speech may stand still, as while a phone opens its loudspeaker, before the Beat goes on without it. */
+const STALLED = 3;
+/** Where the speech was when it last moved, and for how many seconds it has stood still since. */
+let heard = { at: -1, still: 0 };
+
 /** Seconds the clock moves on: the audio's own time while the Beat is being spoken, so the two never drift. */
 function clockStep(seconds: number): number {
   const audio = speaking;
   if (audio === undefined || audio.paused || audio.ended || position.phase !== 'playing') return seconds;
+  heard = audio.currentTime === heard.at ? { at: heard.at, still: heard.still + seconds } : { at: audio.currentTime, still: 0 };
+  if (heard.still > STALLED) {
+    stopVoice();
+    return seconds;
+  }
   return Math.max(0, audio.currentTime - position.elapsed);
 }
 
-/** Apply a step by the presenter (a key or a click), then redraw. */
+/** Apply a step by the presenter (a key or a click), then redraw. What was turned by hand goes back, whatever is still held. */
 function step(to: Position): void {
   const before = position;
   position = to;
+  letGo();
   followVoice(before, false);
   draw();
 }
 
+function letGo(): void {
+  gestures.end();
+  pictures.letGo();
+}
+
 function draw(): void {
   const view = current(timeline, position, scene.output.fps);
-  stage.innerHTML = frame(view.time, { captions });
+  showLayers(frame(view.time, { captions }));
   document.body.dataset.etokiBeat = view.beatId;
   document.body.dataset.etokiChapter = view.chapterId;
   document.body.dataset.etokiPhase = view.phase;
@@ -234,16 +329,25 @@ function draw(): void {
 }
 
 function frameLoop(now: number): void {
-  const seconds = clockStep(lastTick === undefined ? 0 : Math.min((now - lastTick) / 1000, 0.25));
+  const passed = lastTick === undefined ? 0 : Math.min((now - lastTick) / 1000, 0.25);
+  lastTick = now;
+  // Asked for first: a frame that fails is reported and missed, and the next one still comes.
+  requestAnimationFrame(frameLoop);
+  const seconds = clockStep(passed);
   const before = position;
+  pictures.advance(passed);
   if (autoplaying) position = autoplay(timeline, position, seconds, pacing());
   else if (position.phase === 'playing') position = tick(timeline, position, seconds, pacing());
   if (position !== before) followVoice(before, true);
+  // Also where autoplay starts a Beat that was ready: what was turned meanwhile would else stand astray until its end.
+  if (position.beat !== before.beat || (position.phase === 'playing' && before.phase === 'ready')) letGo();
   // A new frame while playing or on a change of Beat or phase; a held frame only counts down.
   if (position.phase === 'playing' || position.phase !== before.phase || position.beat !== before.beat) draw();
-  else if (position !== before) drawOutline();
-  lastTick = now;
-  requestAnimationFrame(frameLoop);
+  else {
+    if (position !== before) drawOutline();
+    // Only pictures that were turned by hand, or that the browser lost.
+    pictures.draw();
+  }
 }
 
 const toggle = (id: string) => document.body.classList.toggle(id);
@@ -290,7 +394,9 @@ document.addEventListener('keydown', (event) => {
     case 'c':
     case 'C':
       captions = !captions;
-      break;
+      event.preventDefault();
+      draw();
+      return;
     case 'a':
     case 'A':
       toggleAutoplay();
@@ -318,22 +424,17 @@ controls.querySelector('.beats')!.addEventListener('click', () => toggle('hide-o
 // A phone held sideways has no room beside the stage, so its Beat outline starts closed.
 if (matchMedia('(max-height:500px) and (orientation:landscape)').matches) toggle('hide-outline');
 
-const SWIPE = 40;
-let touchStart: { x: number; y: number } | undefined;
-stage.addEventListener('pointerdown', (event) => {
-  touchStart = event.pointerType === 'mouse' ? undefined : { x: event.clientX, y: event.clientY };
-});
-stage.addEventListener('pointerup', (event) => {
-  if (touchStart === undefined) return;
-  const dx = event.clientX - touchStart.x;
-  const dy = event.clientY - touchStart.y;
-  touchStart = undefined;
-  if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > SWIPE) return; // a scroll, not a step
-  step(dx > SWIPE ? back(timeline, position) : next(timeline, position));
-});
-stage.addEventListener('pointercancel', () => {
-  touchStart = undefined;
-});
+/** What can be turned by hand at a point of the window. The frame is as large as fits its layers' elements, in their middle. */
+function holdAt(x: number, y: number): Hold | undefined {
+  const { width, height } = scene.output;
+  const rect = stage.firstElementChild!.getBoundingClientRect();
+  const scale = Math.min(rect.width / width, rect.height / height);
+  if (!(scale > 0)) return undefined;
+  const hold = pictures.holdAt((x - rect.x - rect.width / 2) / scale + width / 2, (y - rect.y - rect.height / 2) / scale + height / 2);
+  return hold && { turn: (right, down) => hold.turn(right / scale, down / scale), zoom: hold.zoom };
+}
+const gestures = listen(stage, { holdAt, next: () => step(next(timeline, position)), back: () => step(back(timeline, position)) });
 
 draw();
 requestAnimationFrame(frameLoop);
+setTimeout(loadPictures);

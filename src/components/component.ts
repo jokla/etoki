@@ -1,5 +1,7 @@
 import type { z } from 'zod';
 import type { Box, DisplayNode } from '../display/list.ts';
+import type { MediaInfo } from '../frame/scene.ts';
+import type { SoundRun } from '../frame/sound.ts';
 import type { Theme } from '../project/settings.ts';
 import type { ElementState, ResolvedCue } from '../stage/state.ts';
 
@@ -20,8 +22,8 @@ export interface DrawContext<P> {
   model: unknown;
   /** The area the Component lays out in, in frame pixels: the instance's `area` of the stage (the whole stage by default), always above the caption band. */
   area: Box;
-  /** State of the whole instance (`state()`) or of one of its elements (`state("detector")`). */
-  state(elementId?: string): ElementState;
+  /** State of the whole instance (`state()`) or of one of its elements (`state("detector")`), at `time` or as it was `at` another. */
+  state(elementId?: string, at?: number): ElementState;
   /**
    * The Cues aimed at the instance (`cues()`) or one of its elements (`cues("level")`)
    * that have fired by `time`, in order. How a Component carries out its own actions,
@@ -31,6 +33,35 @@ export interface DrawContext<P> {
   /** Seconds from the start of the video. */
   time: number;
   theme: Theme;
+  /** The files the stage shows, by name as the Script writes them. */
+  media: Media;
+  /** The instance's elements that another instance's picture is drawn on (`on`), in stage order. */
+  surfaces: readonly string[];
+}
+
+export type Media = Readonly<Record<string, MediaInfo>>;
+
+/** What `Component.check` found: a problem, or a suggestion. */
+export type CheckFinding = { beat?: string; problem: string } | { beat?: string; advice: string };
+
+/** One Beat as a Component checks it: the Cues aimed at the instance itself, and when the Beat must have settled. */
+export interface CheckedBeat {
+  id: string;
+  /** The time of the Beat's settled frame, by which its animations should be over. */
+  settled: number;
+  cues: readonly ResolvedCue[];
+}
+
+/**
+ * The picture an instance shows at one moment: where its pixels go and what they show, as
+ * plain data. The painter of the Component's type (src/picture) turns it into pixels in the
+ * browser, so the state of a picture can be computed and tested without drawing it.
+ */
+export interface Picture {
+  /** Where the picture goes, in stage coordinates. */
+  box: Box;
+  /** What to show, as plain JSON the Component's painter understands. */
+  data: unknown;
 }
 
 /**
@@ -53,17 +84,59 @@ export interface Component<P = unknown> {
   elements?(input: { params: P; model: unknown }): ElementDecl[];
   /**
    * Checks the arguments of a Cue aimed at the instance (`element` undefined) or one of its
-   * elements, once its action is known to be supported. Returns what is wrong, written for
+   * elements, once its action is known to be supported. `model` is the Model the instance draws,
+   * for arguments that name something in it, such as a view. Returns what is wrong, written for
    * the author, or undefined if the Cue is fine.
    */
-  checkCue?(cue: { element: string | undefined; action: string; args: readonly string[] }): string | undefined;
+  checkCue?(cue: { element: string | undefined; action: string; args: readonly string[]; params: P; model: unknown }): string | undefined;
   /**
    * Seconds of animation a Cue aimed at the instance (`element` undefined) or one of its elements
    * starts, for an action whose length is not a plain transition (e.g. a timeline's `play`).
    * Undefined uses the transition length (`transitionLength`). The Presentation settles a Beat
-   * once its last animation has ended.
+   * once its last animation has ended. `earlier` holds the Cues with the same target that
+   * fired before this one, for a length that depends on where they left off.
    */
-  cueLength?(cue: { element: string | undefined; action: string; args: readonly string[]; params: P; model: unknown }): number | undefined;
+  cueLength?(cue: { element: string | undefined; action: string; args: readonly string[]; params: P; model: unknown; media: Media; time: number; earlier: readonly ResolvedCue[] }): number | undefined;
+  /**
+   * Checks what needs the whole Script: params against the files, or Cues against the Cues
+   * before them and the time their Beat has. Beats come in order; `at` gives what the instance
+   * is drawn from at a time (its elements' Cues included), for checks of its state. Returns what
+   * is wrong, written for the author, with the Beat it is in, if any; an `advice` instead of a
+   * `problem` is a suggestion, which `etoki check` prints and nothing stops at.
+   */
+  check?(input: { params: P; model: unknown; media: Media; beats: readonly CheckedBeat[]; at(time: number): DrawContext<P> }): CheckFinding[];
+  /** Names of the params that hold a video file's path, relative to the Script. `loadProject` checks the files and serves them to the render page. */
+  files?: readonly (keyof P & string)[];
+  /**
+   * The pixels the instance shows at a time, for a Component that draws more than shapes. The
+   * engine places it in stage order under what `draw` returns, and applies appear, hide and the
+   * camera. An instance with a picture and no elements also fades itself on `dim`; `appear`
+   * brings it back. What `draw` returns lies over the picture; a group with the role
+   * `over-picture` is drawn to fit the picture exactly (labels on it), so the Presentation hides
+   * it while it shows another picture, one turned by hand or a still.
+   */
+  picture?(context: DrawContext<P>): Picture;
+  /**
+   * Whether an element offers a surface that another instance's picture can be drawn on, written
+   * `on: <instance>.<element>` in the stage: undefined if it does, else why not, for the author.
+   * Without it, no element does. The Component's painter gets the pictures to draw (`Painter.ready`).
+   */
+  surface?(input: { element: string; params: P; model: unknown }): string | undefined;
+  /**
+   * Whether some devices cannot draw the picture, as when it needs WebGL. A Presentation then
+   * carries a still of it for each Beat, taken from the settled frame, and shows that instead.
+   */
+  still?: boolean;
+  /**
+   * What the instance's files sound like: which stretch of which file is heard when, from all
+   * the Cues aimed at the instance itself. The engine silences it while the instance is hidden.
+   */
+  sound?(input: { params: P; media: Media; cues: readonly ResolvedCue[] }): SoundRun[];
+  /**
+   * What makes the instance slow to draw in software, if anything does, to follow "because": `"device" has
+   * refracting lenses`, and what to do about it. `etoki render` says so when it took longer than the video lasts.
+   */
+  slow?(input: { id: string; params: P; model: unknown }): string | undefined;
   draw(context: DrawContext<P>): DisplayNode;
 }
 

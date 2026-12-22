@@ -2,6 +2,7 @@ import type { Component, ComponentRegistry, ElementDecl } from '../components/co
 import type { Scene } from '../frame/scene.ts';
 import type { Box } from '../display/list.ts';
 import type { Area } from '../script/schema.ts';
+import { closest } from '../project/closest.ts';
 import { foldCamera, foldState, transitionLength, type ElementState, type ResolvedCue } from './state.ts';
 
 /** A stage instance bound to its Component, validated params and Model. */
@@ -15,6 +16,15 @@ export interface ResolvedInstance {
   area: Area;
   /** Addressable elements inside the instance (bare ids). */
   elements: ElementDecl[];
+  /** The element of another instance its picture is drawn on, instead of in its area, turned clockwise by `turn` degrees. */
+  on?: Surface;
+}
+
+/** Where an instance's picture is drawn on another instance (`on` in the stage). */
+export interface Surface {
+  instance: string;
+  element: string;
+  turn: 0 | 90 | 180 | 270;
 }
 
 /**
@@ -51,9 +61,11 @@ export type StageResult = { ok: true; stage: Stage } | { ok: false; problems: st
 
 /**
  * Bind the stage declaration to Components, index its ids and resolve every Cue
- * (target exists, is unambiguous, supports the action). Collects all problems.
+ * (target exists, is unambiguous, supports the action). Collects all problems. Instances whose
+ * Model could not be loaded (`unloaded`, by id) are left out, with the Cues that may be theirs:
+ * the Model's own problem is the one to fix.
  */
-export function resolveStage(scene: Scene, registry: ComponentRegistry): StageResult {
+export function resolveStage(scene: Scene, registry: ComponentRegistry, unloaded: ReadonlySet<string> = new Set()): StageResult {
   const problems: string[] = [];
   const instances: ResolvedInstance[] = [];
 
@@ -71,6 +83,7 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry): StageRe
       }
       return;
     }
+    if (unloaded.has(decl.id)) return;
     const model = decl.model !== undefined ? scene.models[decl.model] : undefined;
     let elements: ElementDecl[];
     try {
@@ -82,6 +95,7 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry): StageRe
     }
     instances.push({ id: decl.id, component, params: parsed.data, model, visible: decl.visible, area: decl.area ?? { x: 0, y: 0, width: 1, height: 1 }, elements });
   });
+  problems.push(...placeOnSurfaces(scene, instances, unloaded));
 
   // Every addressable key, and which keys a bare element id could mean.
   const actionsByKey = new Map<string, readonly string[]>();
@@ -102,19 +116,21 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry): StageRe
   const cameraCues: ResolvedCue[] = [];
   // Cues as written, each aimed at its own target, before expand() derives the rest.
   const direct: ResolvedCue[] = [];
+  const endAt = (beatId: string, end: number) => endByBeat.set(beatId, Math.max(endByBeat.get(beatId)!, end));
   const endByBeat = new Map<string, number>();
+  let written = 0;
+  const animations: { beatId: string; inst: ResolvedInstance; element: string | undefined; cue: ResolvedCue }[] = [];
   for (const chapter of scene.timeline.chapters) {
     for (const beat of chapter.beats) {
       endByBeat.set(beat.id, beat.start);
-      // A Cue's animation runs its Component's length for it, or a plain transition.
-      const animates = (cue: { time: number; args: readonly string[] }, length = transitionLength(cue.args)) =>
-        endByBeat.set(beat.id, Math.max(endByBeat.get(beat.id)!, cue.time + length));
       for (const cue of beat.cues) {
+        const { action, args, time } = cue;
+        const order = written++;
         const where = `beat "${beat.id}": Cue {${cue.target} ${cue.action}}`;
         if (cue.target === WHOLE_STAGE && !actionsByKey.has(WHOLE_STAGE) && !bare.has(WHOLE_STAGE)) {
           if (cue.action === 'focus') {
-            cameraCues.push({ key: WHOLE_STAGE, action: cue.action, args: cue.args, time: cue.time });
-            animates(cue);
+            cameraCues.push({ key: WHOLE_STAGE, action, args, time, order });
+            endAt(beat.id, cue.time + transitionLength(cue.args));
           } else problems.push(`${where}: "${WHOLE_STAGE}" (the whole stage) only supports "focus"`);
           continue;
         }
@@ -130,6 +146,8 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry): StageRe
           key = candidates[0];
         }
         if (key === undefined) {
+          const [owner, element] = cue.target.split('.');
+          if (unloaded.has(owner!) || (element === undefined && unloaded.size > 0)) continue;
           problems.push(`${where}: no element "${cue.target}" on the stage (ids: ${[...actionsByKey.keys()].join(', ') || 'none'})`);
           continue;
         }
@@ -140,22 +158,26 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry): StageRe
         }
         const inst = instances.find((x) => key === x.id || key.startsWith(`${x.id}.`))!;
         const element = key === inst.id ? undefined : key.slice(inst.id.length + 1);
-        const wrong = inst.component.checkCue?.({ element, action: cue.action, args: cue.args });
+        const wrong = inst.component.checkCue?.({ element, action: cue.action, args: cue.args, params: inst.params, model: inst.model });
         if (wrong !== undefined) {
           problems.push(`${where}: ${wrong}`);
           continue;
         }
-        animates(cue, inst.component.cueLength?.({ element, action: cue.action, args: cue.args, params: inst.params, model: inst.model }));
-        if (cue.action === 'focus') {
-          cameraCues.push({ key, action: cue.action, args: cue.args, time: cue.time });
-          continue;
-        }
-        direct.push({ key, action: cue.action, args: cue.args, time: cue.time });
+        const resolved: ResolvedCue = { key, action, args, time, order };
+        animations.push({ beatId: beat.id, inst, element, cue: resolved });
+        (action === 'focus' ? cameraCues : direct).push(resolved);
       }
     }
   }
 
   if (problems.length > 0) return { ok: false, problems };
+  // A Cue's animation runs its Component's length for it, or a plain transition.
+  animations.sort((a, b) => a.cue.time - b.cue.time);
+  animations.forEach(({ beatId, inst, element, cue }, i) => {
+    const earlier = animations.slice(0, i).filter((a) => a.cue.key === cue.key).map((a) => a.cue);
+    const length = inst.component.cueLength?.({ element, action: cue.action, args: cue.args, params: inst.params, model: inst.model, media: scene.media ?? {}, time: cue.time, earlier });
+    endAt(beatId, cue.time + (length ?? transitionLength(cue.args)));
+  });
   direct.forEach((cue, i) => {
     const earlier = direct.filter((c, j) => c.time < cue.time || (c.time === cue.time && j < i));
     for (const resolved of expand(cue, instances, earlier)) {
@@ -177,6 +199,31 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry): StageRe
   };
 }
 
+/** Bind each instance drawn `on` another one to its surface, if that offers one; what is wrong otherwise. */
+function placeOnSurfaces(scene: Scene, instances: ResolvedInstance[], unloaded: ReadonlySet<string>): string[] {
+  const problems: string[] = [];
+  scene.stage.forEach((decl, i) => {
+    const inst = instances.find((x) => x.id === decl.id);
+    if (decl.on === undefined || inst === undefined) return;
+    const where = `stage[${i}] ("${decl.id}"): on: "${decl.on}"`;
+    const [target, element] = decl.on.split('.') as [string, string];
+    if (unloaded.has(target)) return;
+    if (inst.component.picture === undefined) return void problems.push(`${where}: only a picture, such as Footage, can be drawn on another instance; "${inst.component.type}" draws shapes, so give it an "area" instead`);
+    const host = instances.find((x) => x.id === target);
+    if (host === undefined || host === inst) {
+      const others = instances.filter((x) => x !== inst && x.component.surface !== undefined).map((x) => x.id);
+      const near = closest(target, others);
+      return void problems.push(`${where}: there is no instance "${target}" to draw on${near !== undefined ? `; did you mean "${near}"?` : others.length > 0 ? ` (instances that offer surfaces: ${others.join(', ')})` : '; no instance on the stage offers a surface'}`);
+    }
+    if (host.component.surface === undefined) return void problems.push(`${where}: "${target}" (${host.component.type}) offers no surface to draw on; give "${decl.id}" an "area" instead`);
+    if (host.on !== undefined || scene.stage.some((d) => d.id === target && d.on !== undefined)) return void problems.push(`${where}: "${target}" is itself drawn on another instance`);
+    const wrong = host.component.surface({ element, params: host.params, model: host.model });
+    if (wrong !== undefined) return void problems.push(`${where}: ${wrong}`);
+    inst.on = { instance: target, element, turn: decl.turn ?? 0 };
+  });
+  return problems;
+}
+
 /** Why a Component type is not in the registry, naming what is. */
 function unknownComponent(type: string, registry: ComponentRegistry): string {
   const types = [...registry.keys()];
@@ -195,13 +242,19 @@ function unknownComponent(type: string, registry: ComponentRegistry): string {
  * own Cue (`earlier` holds the Cues that fire before this one); `hide` on a whole instance
  * leaves its elements' states alone, so it comes back as it was. `dim` on an element dims
  * every other element of its instance and keeps the target clear (`undim`); `dim` on a
- * whole instance brings all its elements back to normal (`restore`).
+ * whole instance brings all its elements back to normal (`restore`), or, when it is a picture
+ * without elements, fades the picture until it appears again.
  */
 function expand(cue: ResolvedCue, instances: readonly ResolvedInstance[], earlier: readonly ResolvedCue[]): ResolvedCue[] {
   const [instanceId, elementId] = cue.key.split('.') as [string, string | undefined];
   // An element can only be seen if its instance is: appearing brings the instance in too.
   if (cue.action === 'appear' && elementId !== undefined) return [cue, { ...cue, key: instanceId }];
   const inst = instances.find((i) => i.id === instanceId)!;
+  // A picture has no elements to dim, so `dim` fades the picture itself and `appear` clears it again.
+  if (inst.component.picture !== undefined && inst.elements.length === 0) {
+    if (cue.action === 'dim') return [cue];
+    if (cue.action === 'appear') return [cue, { ...cue, action: 'undim' }];
+  }
   // Appearing as a whole shows the instance and its elements, except those an own Cue hid
   // last (an element that only started hidden appears with it).
   if (cue.action === 'appear') {

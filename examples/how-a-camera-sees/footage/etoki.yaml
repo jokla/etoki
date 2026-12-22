@@ -1,0 +1,6 @@
+# The video of the pinwheel, of which make.mjs takes one still for the Footage on the sensor and the monitor.
+etoki: 1
+plugins:
+  - ../../../plugins/3d
+output: { width: 1024, height: 576 }
+theme: { background: "#bcdff2" }

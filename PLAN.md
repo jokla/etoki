@@ -42,8 +42,8 @@ Source material ──> Director (AI skill) ──> Script + Models
 ```
 
 - **Script** (YAML with a JSON Schema): Chapters of Beats; each Beat has narration with inline Cues, e.g. `Frame zero goes to the {detector|pulse} detector`. Cues fire on their word, with an optional offset such as `+0.3s`. Code never lives in Scripts.
-- **Models**: data about the subject (services, connections, rates, schedules), separate from Scripts so many Scripts can reuse them.
-- **Components**: pure functions of parameters and time that return SVG. Everything is SVG, including equations (MathJax) and code. See [ADR 0002](docs/adr/0002-in-browser-svg-rendering.md).
+- **Models**: data about the subject (services, connections, rates, schedules, or a product in 3D), separate from Scripts so many Scripts can reuse them.
+- **Components**: pure functions of parameters and time that return SVG. Everything is SVG, including equations (MathJax) and code, with one exception: a picture layer, which Footage and 3D fill with pixels. See [ADR 0002](docs/adr/0002-in-browser-svg-rendering.md) and [ADR 0006](docs/adr/0006-picture-layer-for-pixels.md).
 - **Layout**: Etoki's own scene model, laid out automatically (dagre, plus lane layouts for pipelines and timelines). Excalidraw and draw.io are export targets only. See [ADR 0001](docs/adr/0001-own-scene-model-excalidraw-export-only.md).
 - **Rendering**: in the browser; frames encoded in the page with Mediabunny. Playwright runs the same page headless for the CLI. No GSAP, no HyperFrames in the core.
 - **Runtime**: TypeScript only. Python tools (ManimCE, data crunching) are optional generators whose output Etoki imports. See [ADR 0003](docs/adr/0003-typescript-single-runtime.md).
@@ -51,8 +51,8 @@ Source material ──> Director (AI skill) ──> Script + Models
 
 ## What Etoki ships
 
-1. **CLI**: `etoki render`, `etoki snapshot`, `etoki preview`, `etoki check` (schema and reference errors explained clearly enough for the Director to fix them).
-2. **Core Components**: graph diagram, lanes/pipeline, timeline (Gantt with a moving "now" line), line and bar plot (d3-scale, d3-shape), equation, code block, callout. 2D math animation in the Manim spirit; 3D (three.js) after v1.
+1. **CLI**: `etoki render`, `etoki snapshot`, `etoki preview`, `etoki check` (schema and reference errors explained clearly enough for the Director to fix them), `etoki schema`, `etoki notes`, `etoki parts` (a sheet of what is in a Model).
+2. **Core Components**: graph diagram, lanes/pipeline, timeline (Gantt with a moving "now" line), line and bar plot (d3-scale, d3-shape), equation, code block, callout, Footage. 2D math animation in the Manim spirit. 3D (three.js) is a Plugin, `plugins/3d`.
 3. **Editor** (browser): previews Beat by Beat; in v1 you drag a Cue or change a Beat's hold time and the change is written back into the Script. Pinning node positions comes later.
 4. **Director**: a Claude Code skill in the repo. It reads any source material, drafts Scripts and Models, renders Snapshots of each Beat to inspect them itself, then reviews with the user.
 
@@ -60,7 +60,7 @@ Principle: every feature is judged first by "can the Director use it reliably?",
 
 ## Plugins
 
-Domain-specific Models, Components and simulators live in **Plugins**, outside this repo ([ADR 0004](docs/adr/0004-plugins-outside-core.md)). A Plugin is a folder with a manifest, referenced from a project's `etoki.yaml` by local path, git URL or npm name, so it can stay private. Every Plugin ships Director notes: a short Markdown guide telling the AI what it is for and how to use it. A community repo for sharing Plugins may come later.
+Domain-specific Models, Components and simulators live in **Plugins**, outside this repo ([ADR 0004](docs/adr/0004-plugins-outside-core.md)). Generic official ones may live in it under `plugins/`, outside the core; the first is `plugins/3d`, for Assemblies. A Plugin is a folder with a manifest, referenced from a project's `etoki.yaml` by local path, git URL or npm name, so it can stay private. Every Plugin ships Director notes: a short Markdown guide telling the AI what it is for and how to use it. A community repo for sharing Plugins may come later.
 
 ## A user's project
 

@@ -28,6 +28,8 @@ export const OutputSchema = z
     width: z.number().int().min(16).max(7680).default(1920),
     height: z.number().int().min(16).max(4320).default(1080),
     fps: z.number().int().min(1).max(120).default(30),
+    /** `software` gives the same bytes on every machine; `gpu` is faster but not reproducible elsewhere. */
+    renderer: z.enum(['software', 'gpu'], { error: 'must be "software" (the same bytes everywhere) or "gpu" (faster, uses the graphics card)' }).default('software'),
   })
   .strict();
 
@@ -67,6 +69,14 @@ export const VoiceSchema = z
   })
   .strict();
 
+/** The Presentation's file. */
+export const PresentationSchema = z
+  .object({
+    /** `embedded` keeps the Presentation one file; `files` writes its videos next to it, for videos too big to embed. */
+    footage: z.enum(['embedded', 'files'], { error: 'must be "embedded" (one HTML file) or "files" (videos in a folder next to it)' }).default('embedded'),
+  })
+  .strict();
+
 /** The project settings file, `etoki.yaml`, at the root of a user's project. */
 export const ProjectSettingsSchema = z
   .object({
@@ -76,6 +86,7 @@ export const ProjectSettingsSchema = z
     theme: ThemeSchema.default(ThemeSchema.parse({})),
     output: OutputSchema.default(OutputSchema.parse({})),
     voice: VoiceSchema.optional(),
+    presentation: PresentationSchema.default(PresentationSchema.parse({})),
   })
   .strict();
 

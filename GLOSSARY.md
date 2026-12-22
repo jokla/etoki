@@ -40,6 +40,26 @@ _Avoid_: canvas, scene, layout
 An addressable part of a Component instance that Cues can target, such as one node of a diagram, written instance.element.
 _Avoid_: item, node, object
 
+**Assembly**:
+A 3D product or object shown in an explainer, made of Parts that can be moved, lit and coloured separately.
+_Avoid_: 3D model, CAD model, mesh, scene
+
+**Part**:
+A piece of an Assembly that moves as one, however many shapes it is built from; Cues target it as an Element.
+_Avoid_: mesh, body, component, node
+
+**Shell**:
+What is left of a Part once everything that cannot be seen from outside it is removed; it can move as one piece but never be opened.
+_Avoid_: hull, skin, envelope, simplified part
+
+**Footage**:
+A finished video made outside Etoki, such as a recording or a cinematic render, shown as part of an explainer.
+_Avoid_: clip (a Chapter is delivered as a clip), movie, recording
+
+**Mark**:
+A named moment in Footage that a Cue plays up to, so the picture settles there while the narration carries on.
+_Avoid_: timestamp, bookmark, marker
+
 **Plugin**:
 A separately owned package that adds Model types, Components or behaviour to Etoki, which its author can keep private or share.
 _Avoid_: extension, add-on, module

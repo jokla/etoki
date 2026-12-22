@@ -1,37 +1,62 @@
-import { readFileSync } from 'node:fs';
+import { createReadStream, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { chromium, type Browser, type Page } from 'playwright';
+import type { SnapshotPicture } from '../frame/excalidraw.ts';
 import type { Scene } from '../frame/scene.ts';
-import type { StillsRequest, StillsResult, VideoRequest, VideoResult, VoiceClipsResult, VoiceTrackRequest } from './page.ts';
+import { FILES_PATH } from './files.ts';
+import { GraphicsError, isSoftwareRenderer, rendererArgs, webglRenderer, type Renderer } from './renderer.ts';
+import type { PictureStillsRequest, PictureStillsResult, StillsRequest, StillsResult, VideoRequest, VideoResult, VoiceClipsResult, VoiceTrackRequest } from './page.ts';
 
 /** One open render page in Etoki's pinned headless Chromium. Reuse it for every output of a render. */
 export interface RenderSession {
   /** Encode [from, to) seconds of the Scene as an MP4, with a voice track when `voice` is given. */
   video(scene: Scene, range: { from: number; to: number; captions: boolean; voice?: VoiceTrackRequest }): Promise<{ bytes: Uint8Array; frames: number; renderMs: number }>;
-  /** The frames at `times` as SVG (fonts embedded, no external references) and PNG. */
-  stills(scene: Scene, times: number[], options?: { captions?: boolean }): Promise<{ svg: string; png: Uint8Array }[]>;
+  /** The frames at `times` as SVG (fonts and pictures embedded, no external references) and PNG, and each picture by itself. */
+  stills(scene: Scene, times: number[], options?: { captions?: boolean }): Promise<{ svg: string; png: Uint8Array; pictures: SnapshotPicture[] }[]>;
+  /** The pictures of these stage instances in the frames at `times`, whole and at full strength: WebP images, each once, and per time which of them each instance shows. */
+  pictureStills(scene: Scene, times: number[], instances: string[]): Promise<{ images: Uint8Array[]; shown: Record<string, number>[] }>;
   /** Each Beat's speech as its own Opus-in-WebM clip, in the order given, for the Presentation. */
   voiceClips(voice: VoiceTrackRequest): Promise<Uint8Array[]>;
+  /** The browser's own name for what it draws with (WebGL's unmasked renderer), when it has WebGL. */
+  readonly graphics: string | undefined;
   close(): Promise<void>;
+}
+
+export interface SessionOptions {
+  /** What to draw with (default software). `gpu` checks that the browser really got a graphics card and throws if not. */
+  renderer?: Renderer;
+  /** Replaces the arguments that choose the renderer; for tests that need a machine without a card. */
+  chromiumArgs?: string[];
 }
 
 /**
  * Start the pinned browser on a page holding the bundled frame function and Mediabunny.
  * The page is served from 127.0.0.1 because WebCodecs needs a secure context.
  * `fontFaceCss` (the project's fonts, as data URIs) is embedded into every frame.
+ * `files` are the files pictures are drawn from (`Project.files`), served under their names.
+ * `renderer` software is chosen explicitly, never left to the browser. With gpu the session is refused unless
+ * the browser reports a graphics card: it never falls back to software silently.
  * `pageScript` is the bundled `dist/page.js`, which sits next to the bundled CLI.
  */
-export async function openRenderSession(fontFaceCss: string, pageScript = readFileSync(new URL('./page.js', import.meta.url), 'utf8')): Promise<RenderSession> {
+export async function openRenderSession(fontFaceCss: string, files: ReadonlyMap<string, string> = new Map(), pageScript = readFileSync(new URL('./page.js', import.meta.url), 'utf8'), { renderer = 'software', chromiumArgs }: SessionOptions = {}): Promise<RenderSession> {
   const html = `<!doctype html><meta charset="utf-8"><script>${pageScript.replace(/<\/script/gi, '<\\/script')}</script>`;
-  const server = createServer((_req, res) => {
+  const server = createServer((req, res) => {
+    if (req.url?.startsWith(FILES_PATH) === true) {
+      const file = files.get(decodeURIComponent(req.url.slice(FILES_PATH.length)));
+      if (file === undefined) return void res.writeHead(404).end();
+      const content = createReadStream(file);
+      // Unreadable since the project was loaded: the page reports it by name.
+      content.once('error', () => (res.headersSent ? res.destroy() : res.writeHead(404).end()));
+      return void content.pipe(res);
+    }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(html);
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   let browser: Browser | undefined;
   try {
-    browser = await chromium.launch();
+    browser = await chromium.launch({ args: chromiumArgs ?? rendererArgs(renderer) });
     const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     const context = await browser.newContext();
     // Everything a render needs is in the page; nothing is fetched from elsewhere (workers included).
@@ -43,17 +68,27 @@ export async function openRenderSession(fontFaceCss: string, pageScript = readFi
     await page.waitForFunction(() => typeof window.etoki?.renderStills === 'function').catch(() => {
       throw new Error(`the render page did not start${errors.length > 0 ? `: ${errors.join('; ')}` : ''}`);
     });
+    const graphics = await page.evaluate(webglRenderer);
+    if (renderer === 'gpu' && (graphics === undefined || isSoftwareRenderer(graphics))) {
+      throw new GraphicsError(graphics);
+    }
     const opened = browser;
     return {
+      graphics,
       async video(scene, range) {
-        const request: VideoRequest = { scene, ...range, fontFaceCss };
+        const request: VideoRequest = { scene, ...range, fontFaceCss, renderer };
         const result: VideoResult = await page.evaluate((r) => window.etoki.renderVideo(r), request);
         return { bytes: Buffer.from(result.base64, 'base64'), frames: result.frames, renderMs: result.renderMs };
       },
       async stills(scene, times, options = {}) {
         const request: StillsRequest = { scene, times, captions: options.captions ?? false, fontFaceCss };
         const result: StillsResult = await page.evaluate((r) => window.etoki.renderStills(r), request);
-        return result.stills.map((s) => ({ svg: s.svg, png: Buffer.from(s.png, 'base64') }));
+        return result.stills.map((s) => ({ svg: s.svg, png: Buffer.from(s.png, 'base64'), pictures: s.pictures.map((p) => ({ ...p, png: Buffer.from(p.png, 'base64') })) }));
+      },
+      async pictureStills(scene, times, instances) {
+        const request: PictureStillsRequest = { scene, times, instances };
+        const result: PictureStillsResult = await page.evaluate((r) => window.etoki.renderPictureStills(r), request);
+        return { ...result, images: result.images.map((image) => Buffer.from(image, 'base64')) };
       },
       async voiceClips(voice) {
         const result: VoiceClipsResult = await page.evaluate((r) => window.etoki.encodeVoiceClips(r), voice);

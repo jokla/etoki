@@ -168,4 +168,55 @@ describe.skipIf(!modelReady)('the Presentation of a voiced project', () => {
       await browser.close();
     }
   }, 60_000);
+
+  /** Plays by itself from the start, after `spoil` has run in the page, to the last Beat settled. Returns the errors on the page. */
+  async function playsThrough(spoil: () => void): Promise<string[]> {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      const problems: string[] = [];
+      page.on('pageerror', (e) => problems.push(e.message));
+      await page.addInitScript(spoil);
+      await page.goto(pathToFileURL(file).href);
+      await page.waitForFunction(() => document.body.dataset.etokiBeat === 'hello');
+      await page.keyboard.press('a');
+      await page.waitForFunction(() => document.body.dataset.etokiBeat === 'bye' && document.body.dataset.etokiPhase === 'settled', undefined, { timeout: 25_000 });
+      return problems;
+    } finally {
+      await browser.close();
+    }
+  }
+
+  it('goes on without the voice when the speech stands still without having ended, as a phone may do', async () => {
+    const problems = await playsThrough(() => {
+      const time = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime')!;
+      Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', {
+        ...time,
+        get(this: HTMLMediaElement) {
+          return Math.min(time.get!.call(this), this.dataset.etokiBeat === 'hello' ? 0.3 : Infinity);
+        },
+      });
+      // It never says that it has ended, either.
+      Object.defineProperty(HTMLMediaElement.prototype, 'ended', { get: () => false });
+      const paused = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'paused')!;
+      const told = new WeakSet<HTMLMediaElement>();
+      const { play, pause } = HTMLMediaElement.prototype;
+      HTMLMediaElement.prototype.play = function () { told.add(this); return play.call(this); };
+      HTMLMediaElement.prototype.pause = function () { told.delete(this); pause.call(this); };
+      Object.defineProperty(HTMLMediaElement.prototype, 'paused', { ...paused, get(this: HTMLMediaElement) { return !told.has(this); } });
+    });
+    expect(problems).toEqual([]);
+  }, 60_000);
+
+  it('plays on after a frame that could not be drawn', async () => {
+    const problems = await playsThrough(() => {
+      let draws = 0;
+      const { replaceChildren } = Element.prototype;
+      Element.prototype.replaceChildren = function (...nodes) {
+        if (this.id === 'stage' && ++draws === 20) throw new Error('one bad frame');
+        replaceChildren.apply(this, nodes);
+      };
+    });
+    expect(problems).toEqual(['one bad frame']);
+  }, 60_000);
 });

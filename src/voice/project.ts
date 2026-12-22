@@ -1,10 +1,11 @@
 /**
  * Load a project with its voice: when `etoki.yaml` names a voice, prepare it first and
- * load the project with the voice's word timings. Every command that needs the voiced
- * timeline goes through here.
+ * load the project with the voice's word timings. Models that a Plugin prepares are prepared
+ * here too, so every command loads its project through this.
  */
-import { relative, resolve } from 'node:path';
-import { loadProject, readSettingsAndScript, type Project } from '../project/load.ts';
+import { relative } from 'node:path';
+import { PrepareError, Preparer, type PreparedModel, type PrepareReport } from '../plugins/prepare.ts';
+import { finishProject, readProject, type PreparedModels, type Project, type ReadProject } from '../project/load.ts';
 import type { VoiceSettings } from '../project/settings.ts';
 import { speechCache, speechCacheDir } from './cache.ts';
 import type { VoiceEngine } from './engine.ts';
@@ -26,20 +27,47 @@ export interface VoicedProject {
   project: Project;
   /** The prepared voice, when the project is voiced. */
   voice?: PreparedVoice;
+  /** What Plugins prepared, when the project has Models they prepare. */
+  prepared?: PrepareReport;
 }
 
-/** Like loadProject, plus the voice. An unvoiced project loads exactly as before. */
+/** Like loadProject, plus the voice and prepared Models. A project with neither loads exactly as with loadProject. */
 export async function loadVoicedProject(scriptPath: string, options: VoicedLoadOptions): Promise<VoicedProject> {
-  const inputs = readSettingsAndScript(scriptPath);
-  const settings = inputs?.settings.voice;
-  // Without valid inputs loadProject throws with every problem; without a voice it is month one.
-  if (inputs === undefined || settings === undefined) return { project: loadProject(scriptPath) };
-  const voice = await prepareVoice(inputs.script, settings, {
-    openEngine: () => options.openEngine(settings),
-    source: relative(inputs.root, resolve(scriptPath)),
-    ...(options.engineName !== undefined ? { cache: speechCache(speechCacheDir(inputs.root), options.engineName) } : {}),
-  });
-  return { project: loadProject(scriptPath, { timer: voice.timer }), voice };
+  const read = readProject(scriptPath);
+  const { root, settings, script } = read;
+  // Without valid inputs there is nothing to speak: finishProject throws with every problem.
+  const voice =
+    root === undefined || settings?.voice === undefined || script === undefined
+      ? undefined
+      : await prepareVoice(script, settings.voice, {
+          openEngine: () => options.openEngine(settings.voice!),
+          source: relative(root, read.scriptPath),
+          ...(options.engineName !== undefined ? { cache: speechCache(speechCacheDir(root), options.engineName) } : {}),
+        });
+  const { report, ...prepared } = await prepareModels(read);
+  const project = finishProject(read, voice !== undefined ? { timer: voice.timer } : {}, prepared);
+  return { project, ...(voice !== undefined ? { voice } : {}), ...(report !== undefined ? { prepared: report } : {}) };
+}
+
+/** Have Plugins prepare the Models that need it, one after the other. Problems are returned with the others, never thrown. */
+async function prepareModels(read: ReadProject): Promise<PreparedModels & { report?: PrepareReport }> {
+  const models = new Map<string, PreparedModel | { problems: string[] }>();
+  const waiting = [...read.models].filter(([, model]) => model.preparedBy !== undefined);
+  if (waiting.length === 0 || read.root === undefined) return { models, sources: [] };
+  const preparer = new Preparer(read.root);
+  try {
+    for (const [name, { file, shown, data, preparedBy }] of waiting) {
+      try {
+        models.set(name, await preparer.prepare({ file, shown, data, ...preparedBy! }));
+      } catch (error) {
+        if (!(error instanceof PrepareError)) throw error;
+        models.set(name, { problems: error.plugin ? error.problems : error.problems.map((p) => `${shown}: ${p}`) });
+      }
+    }
+  } finally {
+    await preparer.close();
+  }
+  return { models, sources: [...preparer.sources], report: preparer.report };
 }
 
 /**

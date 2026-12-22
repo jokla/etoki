@@ -1,0 +1,25 @@
+# A camera module, from a file of code. All names are made up.
+etoki: 1
+title: Inside a camera module
+models:
+  camera: ../models/camera.yaml
+stage:
+  - id: camera
+    component: 3d/assembly
+    model: camera
+    visible: true
+chapters:
+  - id: module
+    title: The module
+    beats:
+      - id: whole
+        say: This is a small camera module, {camera view front} drawn from a file of code.
+        snapshot: true
+      - id: open
+        say: Opened up, {camera explode} it shows the lens stack in front, the sensor behind it and the circuit board at the back.
+        hold: 1s
+        snapshot: true
+      - id: sensor
+        say: The light ends on the {sensor view} image sensor.
+        hold: 1s
+        snapshot: true

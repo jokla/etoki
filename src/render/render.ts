@@ -1,15 +1,17 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, extname, join } from 'node:path';
 import { excalidrawSnapshot } from '../frame/excalidraw.ts';
 import { snapshotPoints } from '../frame/snapshots.ts';
 import { toVtt } from '../captions/vtt.ts';
-import { buildPresentation } from '../presentation/html.ts';
+import { buildPresentation, sizeWarning, type PresentationFile, type PresentationInput, type PresentationStills } from '../presentation/html.ts';
 import type { Project } from '../project/load.ts';
 import { projectFontFaceCss } from './fonts.ts';
 import { chapterClips } from './chapters.ts';
 import { ProjectError } from '../project/problems.ts';
 import { openRenderSession, type RenderSession } from './browser.ts';
+import type { Renderer } from './renderer.ts';
 import type { VoiceTrackRequest } from './page.ts';
+import { settledTime } from '../frame/scene.ts';
 import type { Timeline } from '../timing/compile.ts';
 import { VOICE_SAMPLE_RATE } from '../voice/engine.ts';
 import type { PreparedVoice } from '../voice/prepare.ts';
@@ -40,12 +42,16 @@ export interface RenderOptions {
   voice?: PreparedVoice;
   /** Lay the voice track (default true); false keeps the voiced timing but leaves every audio track, and the Presentation's voice, out. */
   voiceTrack?: boolean;
+  /** Draw with the graphics card or in software; defaults to the project's `output.renderer`. */
+  renderer?: Renderer;
 }
 
 export interface RenderReport {
   outDir: string;
   /** Paths of the files written. */
   files: string[];
+  /** Things the author should know about what was written. */
+  warnings: string[];
   /** Frames and seconds of the full video, when it was written, and the milliseconds it took. */
   video?: { frames: number; duration: number; renderMs: number };
   /** Milliseconds spent drawing and encoding in the browser (excludes starting it). */
@@ -65,9 +71,9 @@ export interface SnapshotReport {
  * With `names`, only those; an unknown name throws a ProjectError listing the valid ones.
  * Snapshots are drawn without captions.
  */
-export async function renderSnapshots(project: Project, options: { outDir?: string; names?: string[]; everyBeat?: boolean } = {}): Promise<SnapshotReport> {
+export async function renderSnapshots(project: Project, options: { outDir?: string; names?: string[]; everyBeat?: boolean; renderer?: Renderer } = {}): Promise<SnapshotReport> {
   const outDir = options.outDir ?? join(project.root, 'out', project.scriptName);
-  const session = await openRenderSession(projectFontFaceCss(project));
+  const session = await openRenderSession(projectFontFaceCss(project), project.files, undefined, { renderer: options.renderer ?? project.settings.output.renderer });
   try {
     return await writeSnapshots(session, project, outDir, options.names, options.everyBeat);
   } finally {
@@ -98,7 +104,7 @@ async function writeSnapshots(session: RenderSession, project: Project, outDir: 
       writeFileSync(pngFile, stills[i]!.png);
       // The Excalidraw file is built from the display list at the same settled time (ADR 0001).
       const excalidrawFile = join(dir, `${point.name}.excalidraw`);
-      writeFileSync(excalidrawFile, excalidrawSnapshot(project.scene, point.time, project.components));
+      writeFileSync(excalidrawFile, excalidrawSnapshot(project.scene, point.time, project.components, stills[i]!.pictures));
       files.push(svgFile, pngFile, excalidrawFile);
     });
   }
@@ -109,9 +115,11 @@ async function writeSnapshots(session: RenderSession, project: Project, outDir: 
 export async function renderProject(project: Project, options: RenderOptions = {}): Promise<RenderReport> {
   const outDir = options.outDir ?? join(project.root, 'out', project.scriptName);
   const captions = options.captions ?? true;
+  const renderer = options.renderer ?? project.settings.output.renderer;
   const wanted = new Set<Output>(options.only ?? OUTPUTS);
   mkdirSync(outDir, { recursive: true });
   const files: string[] = [];
+  const warnings: string[] = [];
   const write = (name: string, data: string | Uint8Array) => {
     const file = join(outDir, name);
     writeFileSync(file, data);
@@ -125,7 +133,11 @@ export async function renderProject(project: Project, options: RenderOptions = {
   // The browser is started only for outputs drawn in it.
   const spoken = options.voiceTrack !== false ? options.voice : undefined;
   const voicedPresentation = wanted.has('presentation') && spoken !== undefined;
-  const session = wanted.has('video') || wanted.has('clips') || wanted.has('snapshots') || voicedPresentation ? await openRenderSession(projectFontFaceCss(project)) : undefined;
+  const stillPictures = wanted.has('presentation') ? stillInstances(project) : [];
+  const session = wanted.has('video') || wanted.has('clips') || wanted.has('snapshots') || voicedPresentation || stillPictures.length > 0 ? await openRenderSession(projectFontFaceCss(project), project.files, undefined, { renderer }) : undefined;
+  if (session !== undefined && renderer === 'gpu') {
+    warnings.push(`rendered on the graphics card (${session.graphics}): these files are not reproducible on another machine; render without --gpu for files that are`);
+  }
   try {
     if (session !== undefined && wanted.has('video')) {
       const full = await session.video(project.scene, { from: 0, to: project.timeline.duration, captions, ...(voice !== undefined ? { voice } : {}) });
@@ -137,27 +149,110 @@ export async function renderProject(project: Project, options: RenderOptions = {
     if (wanted.has('presentation')) {
       const pageScript = readFileSync(new URL('./presentation.js', import.meta.url), 'utf8');
       const voice = session !== undefined && spoken !== undefined ? await presentationVoice(session, project.timeline, spoken) : undefined;
-      write(`${project.scriptName}.html`, buildPresentation({ scene: project.scene, pageScript, fontFaceCss: projectFontFaceCss(project), ...(voice !== undefined ? { voice } : {}) }));
+      const stills = session !== undefined && stillPictures.length > 0 ? await presentationStills(session, project, stillPictures) : undefined;
+      const beside = project.settings.presentation.footage === 'files';
+      const shown = presentationFiles(project, beside);
+      if (beside) {
+        for (const name of onSurfaces(project)) {
+          warnings.push(`"${name}" is embedded in ${project.scriptName}.html all the same, although presentation.footage is "files": it is drawn on another picture (on: …), and browsers do not let a page opened from disk draw a video from a file next to it there`);
+        }
+      }
+      const input: PresentationInput = { scene: project.scene, pageScript, fontFaceCss: projectFontFaceCss(project), files: shown, ...(voice !== undefined ? { voice } : {}), ...(stills !== undefined ? { stills } : {}) };
+      const html = buildPresentation(input);
+      write(`${project.scriptName}.html`, html);
+      for (const [name, file] of shown) {
+        if (!('path' in file)) continue;
+        mkdirSync(join(outDir, footageFolder(project)), { recursive: true });
+        copyFileSync(project.files.get(name)!, join(outDir, file.path));
+        files.push(join(outDir, file.path));
+      }
+      const warning = sizeWarning(`${project.scriptName}.html`, html, input);
+      if (warning !== undefined) warnings.push(warning);
     }
+    let drawn = video?.duration ?? 0;
     if (session !== undefined && wanted.has('clips')) {
       // Each Chapter clip is rendered on its own (own keyframe, own settled last frame), not cut from the full video.
       for (const chapter of chapterClips(project.timeline, project.settings.output.fps)) {
         const clip = await session.video(project.scene, { from: chapter.from, to: chapter.to, captions, ...(voice !== undefined ? { voice } : {}) });
         write(`${chapter.name}.mp4`, clip.bytes);
         renderMs += clip.renderMs;
+        drawn += clip.frames / project.settings.output.fps;
         write(`${chapter.name}.png`, (await session.stills(project.scene, [chapter.poster], { captions }))[0]!.png);
       }
     }
-    if (wanted.has('timeline')) write('timeline.json', `${JSON.stringify(project.timeline, null, 2)}\n`);
+    if (renderer === 'software') warnings.push(...slowWarnings(project, drawn, renderMs));
+    if (wanted.has('timeline')) write('timeline.json', `${JSON.stringify({ ...project.timeline, renderer }, null, 2)}\n`);
     if (session !== undefined && wanted.has('snapshots')) {
       const snapshots = await writeSnapshots(session, project, outDir);
       files.push(...snapshots.files);
       renderMs += snapshots.renderMs;
     }
-    return { outDir, files, ...(video !== undefined ? { video } : {}), renderMs };
+    return { outDir, files, warnings, ...(video !== undefined ? { video } : {}), renderMs };
   } finally {
     await session?.close();
   }
+}
+
+/** A speed relative to real time, with two figures when it is far below 1, so that 24 times slower does not read "0.0×". */
+export function realTime(speed: number): string {
+  return speed >= 0.1 ? speed.toFixed(1) : speed.toPrecision(2);
+}
+
+/** Why drawing `seconds` of video in software took longer than they last, for each instance whose Component knows a reason. */
+function slowWarnings({ scene, components }: Project, seconds: number, renderMs: number): string[] {
+  const speed = seconds / (renderMs / 1000);
+  if (seconds === 0 || speed >= 1) return [];
+  return scene.stage.flatMap(({ id, component: type, params, model }) => {
+    const component = components.get(type)!;
+    const reason = component.slow?.({ id, params: component.params.parse(params), model: model === undefined ? undefined : scene.models[model] });
+    return reason === undefined ? [] : [`drawing in software was slow (${realTime(speed)}× real time), because ${reason}`];
+  });
+}
+
+/** The folder, next to the HTML, of the videos a Presentation does not embed. */
+const footageFolder = (project: Project) => `${project.scriptName}-footage`;
+
+/**
+ * The files a Presentation shows: embedded, or with `beside` its videos (by the paths they get
+ * next to the HTML). Two videos of the same name from different folders get different names.
+ */
+export function presentationFiles(project: Project, beside = false): Map<string, PresentationFile> {
+  const taken = new Set<string>();
+  const embedded = onSurfaces(project);
+  return new Map([...project.files].map(([name, file]): [string, PresentationFile] => {
+    if (!beside || project.scene.media?.[name] === undefined || embedded.has(name)) return [name, { bytes: readFileSync(file) }];
+    const extension = extname(file);
+    const stem = basename(file, extension);
+    let copy = `${stem}${extension}`;
+    // Compared in lower case, for file systems that do.
+    for (let n = 2; taken.has(copy.toLowerCase()); n++) copy = `${stem}-${n}${extension}`;
+    taken.add(copy.toLowerCase());
+    return [name, { path: `${footageFolder(project)}/${copy}` }];
+  }));
+}
+
+/**
+ * The videos drawn on another instance's picture (`on`), such as Footage on a Part. A page opened
+ * from disk may show a video from a file next to it, but WebGL refuses to draw it, so these stay embedded.
+ */
+function onSurfaces({ scene, components }: Project): Set<string> {
+  return new Set(
+    scene.stage.flatMap(({ on, component: type, params }) => {
+      if (on === undefined) return [];
+      const { files = [] } = components.get(type)!;
+      return files.map((key) => (params as Record<string, unknown>)[key]).filter((name): name is string => typeof name === 'string' && scene.media?.[name] !== undefined);
+    }),
+  );
+}
+
+/** The stage instances whose pictures some devices cannot draw (`Component.still`). */
+const stillInstances = (project: Project) => project.scene.stage.filter((i) => project.components.get(i.component)?.still === true).map((i) => i.id);
+
+/** What stands in for the pictures of `instances` where a device cannot draw them: each Beat's settled frame. */
+async function presentationStills(session: RenderSession, project: Project, instances: string[]): Promise<PresentationStills> {
+  const beats = project.timeline.chapters.flatMap((c) => c.beats);
+  const { images, shown } = await session.pictureStills(project.scene, beats.map((beat) => settledTime(beat, project.settings.output.fps)), instances);
+  return { images, beats: Object.fromEntries(beats.map(({ id }, i) => [id, shown[i]!])) };
 }
 
 /** Every spoken Beat's speech placed at the Beat's time, for the render page to lay on one track. */

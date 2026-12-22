@@ -1,8 +1,10 @@
+import { createHash } from 'node:crypto';
 import type { ComponentRegistry } from '../components/component.ts';
 import { sceneComponents } from '../plugins/plugin.ts';
 import { bounds, type DisplayNode, type Group, type Text } from '../display/list.ts';
 import { ProjectError } from '../project/problems.ts';
 import { resolveStage } from '../stage/stage.ts';
+import { seenOpacity } from '../stage/state.ts';
 import { drawStage } from './frame.ts';
 import type { Scene } from './scene.ts';
 
@@ -10,6 +12,14 @@ import type { Scene } from './scene.ts';
 const BIND_DISTANCE = 12;
 /** Excalidraw font family 2: Helvetica, the plain (non-handwritten) face. */
 const FONT_FAMILY = 2;
+
+/** What an instance's picture shows in a Snapshot, whole and at full strength. */
+export interface SnapshotPicture {
+  instance: string;
+  /** In stage coordinates. */
+  box: { x: number; y: number; width: number; height: number };
+  png: Uint8Array;
+}
 
 type Json = Record<string, unknown>;
 type Affine = { x: number; y: number; scale: number };
@@ -29,14 +39,20 @@ interface Shape {
  * ids; rects and ellipses become shapes, text inside a shape becomes its bound label,
  * lines with an arrowhead become arrows bound to the shapes their ends touch, and addressable
  * groups become Excalidraw groups. Coordinates are stage coordinates (the camera is not applied).
+ * An instance's picture (`pictures`) becomes an image element under its shapes.
  * Output is deterministic: seeds are hashed from ids and there are no timestamps.
  */
-export function excalidrawSnapshot(scene: Scene, time: number, registry: ComponentRegistry = sceneComponents(scene.plugins)): string {
+export function excalidrawSnapshot(scene: Scene, time: number, registry: ComponentRegistry = sceneComponents(scene.plugins), pictures: readonly SnapshotPicture[] = []): string {
   const resolved = resolveStage(scene, registry);
   if (!resolved.ok) throw new ProjectError(resolved.problems);
   const nodes = drawStage(scene, resolved.stage, time, new Map());
   const out = new Exporter();
-  for (const node of nodes) out.walk(node, { x: 0, y: 0, scale: 1 }, 1, [], 'stage');
+  nodes.forEach((node, i) => {
+    const id = resolved.stage.instances[i]!.id;
+    const picture = pictures.find((p) => p.instance === id);
+    if (picture !== undefined) out.image(picture, seenOpacity(resolved.stage.stateAt(id, time)));
+    out.walk(node, { x: 0, y: 0, scale: 1 }, 1, [], 'stage');
+  });
   return JSON.stringify(
     {
       type: 'excalidraw',
@@ -44,7 +60,7 @@ export function excalidrawSnapshot(scene: Scene, time: number, registry: Compone
       source: 'etoki',
       elements: out.finish(),
       appState: { viewBackgroundColor: scene.theme.background, gridSize: null },
-      files: {},
+      files: out.files,
     },
     null,
     2,
@@ -52,6 +68,8 @@ export function excalidrawSnapshot(scene: Scene, time: number, registry: Compone
 }
 
 class Exporter {
+  /** Image contents by file id. */
+  readonly files: Record<string, Json> = {};
   private readonly elements: Json[] = [];
   private readonly shapes: Shape[] = [];
   private readonly arrows: { el: Json; start: [number, number]; end: [number, number] }[] = [];
@@ -62,6 +80,14 @@ class Exporter {
     for (let n = 2; this.used.has(id); n++) id = `${wanted}~${n}`;
     this.used.add(id);
     return id;
+  }
+
+  image({ instance, box, png }: SnapshotPicture, opacity: number): void {
+    // Excalidraw keeps images by file id across drawings, so the id comes from the content.
+    const fileId = createHash('sha1').update(png).digest('hex');
+    this.files[fileId] = { mimeType: 'image/png', id: fileId, dataURL: `data:image/png;base64,${Buffer.from(png).toString('base64')}`, created: 1, lastRetrieved: 1 };
+    const base = this.base({ kind: 'group', id: instance, children: [] }, opacity, [], { x: 0, y: 0, scale: 1 });
+    this.elements.push({ ...base, id: this.unique(instance), type: 'image', ...box, roundness: null, boundElements: null, fileId, status: 'saved', scale: [1, 1], crop: null });
   }
 
   walk(node: DisplayNode, at: Affine, opacity: number, groupIds: string[], owner: string): void {

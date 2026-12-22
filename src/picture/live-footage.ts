@@ -1,0 +1,104 @@
+import type { FootageFrame } from '../components/footage.ts';
+import type { OpenPainter } from './painter.ts';
+import { drawVideo, ROUNDING } from './video.ts';
+
+/** While playing, a video this far (seconds) from the clock is moved there; nearer, it catches up by itself. */
+const FAR = 1;
+/** Nearer than this to the clock, a video plays at normal speed. */
+const NEAR = 0.05;
+/** Longest wait (milliseconds) for a browser to say that it presents the frame it moved to. */
+const PRESENTED = 300;
+
+/**
+ * Footage in the Presentation: a `<video>` element that plays by itself while its Beat does, and
+ * stands on the exact frame otherwise. Unlike the decoder the renderer uses, it works in every
+ * browser (with its sound, if the Script wants it, at `volume`), and on a file next to a page opened from disk, which scripts may show but not read.
+ */
+export const liveFootage =
+  (urlOf: (file: string) => string, volume: number): OpenPainter<FootageFrame> =>
+  async ({ file, fit, sound }) => {
+    const video = document.createElement('video');
+    video.muted = !sound;
+    video.volume = volume;
+    video.playsInline = true;
+    video.preload = 'auto';
+    const url = urlOf(file);
+    await new Promise<void>((resolve, reject) => {
+      video.addEventListener('loadedmetadata', () => resolve(), { once: true });
+      video.addEventListener('error', () => reject(new Error(url.startsWith('blob:') ? `This browser cannot play "${file}"` : `Cannot play "${decodeURIComponent(url)}"; keep it next to this file`)), { once: true });
+      video.src = url;
+    });
+    /** Where the video was last told to stand still. */
+    let standing: number | undefined;
+
+    /** A newer move takes over an older one, whose event may still come, so this looks again after each. */
+    const seeked = async () => {
+      while (video.seeking || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+        await new Promise<void>((resolve) => {
+          for (const event of ['seeked', 'loadeddata', 'canplay']) video.addEventListener(event, () => resolve(), { once: true });
+        });
+      }
+    };
+    const refresh = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    /** Settles once the frame last moved to can be drawn. */
+    let presented: Promise<void> = Promise.resolve();
+
+    const moveTo = (time: number) => {
+      video.currentTime = Math.min(time + ROUNDING, video.duration);
+      // `seeked` may come before the new frame can be drawn: drawing then gives nothing, or the
+      // frame before. So wait for the browser to present a frame. One presented during the move is
+      // mostly the new one, but may be left over from playing, so two screen refreshes follow it.
+      presented = new Promise((resolve) => {
+        setTimeout(resolve, PRESENTED);
+        if (!('requestVideoFrameCallback' in video)) return;
+        video.requestVideoFrameCallback(async () => {
+          if (video.seeking) {
+            await seeked();
+            await refresh();
+            await refresh();
+          }
+          resolve();
+        });
+      });
+    };
+    const pause = () => {
+      if (!video.paused) video.pause();
+    };
+
+    return {
+      async ready({ time, playing }, running) {
+        if (running && playing) {
+          standing = undefined;
+          const behind = time - video.currentTime;
+          if (Math.abs(behind) > FAR && !video.seeking) moveTo(time);
+          video.playbackRate = Math.abs(behind) < NEAR ? 1 : 1 + Math.min(1, Math.max(-0.5, behind));
+          if (video.paused && !video.ended) {
+            // One cut short by a pause is no problem; one the browser refuses because of its sound plays without.
+            video.play().catch((error: unknown) => {
+              if (error instanceof DOMException && error.name === 'NotAllowedError') video.muted = true;
+            });
+          }
+        } else {
+          pause();
+          if (standing !== time) moveTo(time);
+          standing = time;
+        }
+        // While it plays, the frames keep coming, so none is worth waiting for.
+        const moved = running && playing ? undefined : presented;
+        await seeked();
+        await moved;
+      },
+      draw(ctx, box) {
+        drawVideo(ctx, box, video, { width: video.videoWidth, height: video.videoHeight }, fit);
+      },
+      rest() {
+        pause();
+        standing = undefined;
+      },
+      close() {
+        pause();
+        video.removeAttribute('src');
+        video.load();
+      },
+    };
+  };

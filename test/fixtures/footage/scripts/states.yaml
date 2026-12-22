@@ -1,0 +1,17 @@
+# The clip never plays, so it stays on its first frame, which is all black.
+etoki: 1
+title: Footage states
+stage:
+  - id: clip
+    component: footage
+    area: { x: 0.5, y: 0.5, width: 0.5, height: 0.5 }
+    params: { file: ../assets/frame-numbers.mp4 }
+chapters:
+  - id: states
+    beats:
+      - { id: before, duration: 1s }
+      - { id: shown, say: "It {clip appear} appears." }
+      - { id: dimmed, say: "It {clip dim} dims." }
+      - { id: cleared, say: "It {clip appear} clears." }
+      - { id: focused, say: "It {clip focus} grows." }
+      - { id: hidden, say: "It {clip hide} hides." }
