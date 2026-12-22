@@ -34,6 +34,8 @@ function presentation(name: string, project: AssemblyProject, edit: (script: str
   const result = spawnSync(process.execPath, ['--no-experimental-strip-types', cli, 'render', script, '--out', out, '--only', 'presentation'], { encoding: 'utf8' });
   expect(result.stderr).toBe('');
   expect(result.status).toBe(0);
+  // Drawing the stills takes time, which the command used to leave out ("in 0.00 s").
+  expect(Number(/ in ([\d.]+) s$/m.exec(result.stdout)?.[1])).toBeGreaterThan(0);
   return join(out, 'device.html');
 }
 

@@ -161,6 +161,8 @@ async function main(argv: string[]): Promise<number> {
   // An unknown output name is reported before any work, so nothing is written.
   const only = values.only === undefined ? undefined : parseOutputs(values.only);
   const { project, voice } = await loadWithVoice(positionals[0]!);
+  // What was drawn counts for the video's speed; the other outputs are timed as a whole, writing included.
+  const started = performance.now();
   const report = await renderProject(project, {
     ...(values.out !== undefined ? { outDir: values.out } : {}),
     captions: values.captions,
@@ -176,7 +178,7 @@ async function main(argv: string[]): Promise<number> {
       `Rendered "${project.script.title}": ${report.video.frames} frames, ${report.video.duration.toFixed(2)} s at ${width}×${height}, ${fps} fps, in ${(report.video.renderMs / 1000).toFixed(2)} s (${realTime(speed)}× real time)`,
     );
   } else {
-    console.log(`Rendered ${only?.join(', ') ?? 'outputs'} of "${project.script.title}" in ${(report.renderMs / 1000).toFixed(2)} s`);
+    console.log(`Rendered ${only?.join(', ') ?? 'outputs'} of "${project.script.title}" in ${((performance.now() - started) / 1000).toFixed(2)} s`);
   }
   for (const file of report.files) {
     const shown = relative(process.cwd(), file);
