@@ -74,6 +74,10 @@ _Avoid_: screenshot, frame grab, thumbnail
 The HTML version of a Script that a presenter steps through Beat by Beat while talking live.
 _Avoid_: deck, slideshow
 
+**Pause**:
+A stop at any moment of a Beat, made by the presenter or viewer of a Presentation, from which the Beat continues where it stopped; unlike the settled frame, which the Script ends every Beat on.
+_Avoid_: freeze, hold (a Beat's hold is its time after the narration), stop
+
 ### Tools
 
 **Director**:
