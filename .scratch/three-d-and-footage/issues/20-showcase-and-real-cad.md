@@ -73,3 +73,12 @@ The author: too little room around the opened camera, come closer to the pieces;
 - **Opening:** the housing lifts clear, the pieces stand further apart along the light's way, and the back cover draws cable and monitor along so that they stay joined. The camera comes closer to the row of pieces (`look` with a list of Parts, new in the Plugin).
 - **Colour and light:** painted housing with cooling slots and an orange band, grey cable, dark monitor frame. The `studio` setup now lights more from the left and less from the front and all around, for every Assembly.
 - **Plugin:** a picture fades out at edges inside the frame instead of being cut in a line above the captions (stills do not); in a close-up, labels go above and below a row of Parts instead of over its ends, and they keep to one side while the camera moves.
+
+### The story, fourth pass (22 December 2026, after the author played it on a phone)
+
+The author: it plays on the phone now; Parts fade out too abruptly while the camera moves; make the explanation short but technically more interesting; explain the infrared filter or drop it; show the sensor's RGB pattern.
+
+- **Plugin:** Parts in the way fade in the first 65% of a camera move and come back in the last 65%, and any Part but the viewed one is gone before the camera flies through it. Parts with the material `glow` (light) are never in the way. The first version made an Assembly vanish after a view of `0s` with another move at the same moment; `test/footage-on-part-render.test.ts` caught it, and `test/assembly-views.test.ts` now does too.
+- **Script:** eight Beats in four Chapters, 71 s. New: infrared stopped by the filter, the dive into the sensor down to its colour filters, a second Assembly of 40 pixels (`assets/pixels.ts`) with microlenses, Bayer filters and wells, charge, and the mosaic that turns into the picture on the monitor.
+- **Clips:** `clip/make.mjs` makes `sensor.mp4` and `develop.mp4` from the pinwheel clip with ffmpeg; twice the same bytes. The wipe on the monitor shows the finished picture, it does not run a real demosaicing.
+- Played through on an emulated phone, also with a stalled voice and with a failing frame.

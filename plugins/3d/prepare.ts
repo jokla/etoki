@@ -39,6 +39,7 @@ export default definePrepare<AssemblyFile>(async ({ model, source, openPage }) =
       label: part.label,
       box: boxes[i]!,
       surface: surfaceOf(part.shapes),
+      ...(model.parts[part.name]?.material === 'glow' ? { glows: true as const } : {}),
       ...(refracts(part, model) ? { refracts: true as const } : {}),
       ...(shells.has(part.name) ? { shell: true as const } : {}),
       ...(inside.has(part.name) ? { inside: inside.get(part.name)! } : {}),

@@ -66,7 +66,8 @@ export function viewAt(context: DrawContext<unknown>, positionsAt: PositionsAt):
     const aim = moves.findLast((move) => move.time <= told)?.aim ?? first;
     if (aim.look.length === 0) return parts.map(() => 1);
     const boxes = boxesAt(Infinity, told);
-    const surfaces = parts.map(({ name, box, surface }, i) => (aim.look.includes(name) ? [] : surface.map((b) => moved(b, sub(boxes[i]!.min, box.min)))));
+    // Light is not in the way.
+    const surfaces = parts.map(({ name, box, surface, glows }, i) => (aim.look.includes(name) || glows ? [] : surface.map((b) => moved(b, sub(boxes[i]!.min, box.min)))));
     const eye = cameraOf(show(aim, boxes)).position;
     const hiding = boxes.filter((_, i) => aim.look.includes(parts[i]!.name)).map((box) => inFront(eye, box, surfaces));
     return parts.map((_, i) => (hiding.some((those) => those.has(i)) ? IN_FRONT : 1));
@@ -98,6 +99,7 @@ const FADING = 0.65;
 function clearAt(changes: readonly Change<number>[], time: number): number {
   return changes.reduce((from, { time: start, length, to }, i) => {
     const until = Math.min(time, changes[i + 1]?.time ?? Infinity);
+    if (length === 0) return to;
     const begin = to < from ? start : start + (1 - FADING) * length;
     return mixNumbers(from, to, smooth((until - begin) / (FADING * length)));
   }, 1);
