@@ -97,3 +97,7 @@ The author: it plays on the phone now; Parts fade out too abruptly while the cam
   - The software slow warning only names refracting lenses; a 530k-triangle render at 0.1× real time gets no reason.
   - `etoki check` suggests `keep: shell` for the boards, which the Script moves out; whether their Shell would save anything was not measured (the showcase saw the same advice on Parts whose Shell keeps everything).
 - **By hand, for the author:** look at `out/reference/elrobot/` of the main checkout (`/home/jokla/repos/etoki/out/`, not the worktree) (does the Shell version look right, is the servo Beat's fading acceptable), and try the Presentations (`out/cad/runs2/*-html-1/*.html`) on a real phone.
+
+### The author on Shell (22 December 2026)
+
+Keeping everything is fine; a smooth and fast experience matters more than the size of the file. So `keep: all` stays the default, and `keep: shell` is a choice for fewer triangles on weak graphics, not for a smaller file.
