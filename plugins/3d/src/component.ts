@@ -37,16 +37,6 @@ const PART_ACTIONS = [
   ...LABEL_ACTIONS,
 ];
 
-/** What is wrong with the words of a Cue on a Part, by its action. */
-const PART_CHECKS: Record<string, (part: string, args: readonly string[]) => string | undefined> = {
-  ...LOOK_CHECKS,
-};
-
-/** What is wrong with the words of a Cue on the whole Assembly, by its action. */
-const ASSEMBLY_CHECKS: Record<string, (args: readonly string[]) => string | undefined> = {
-  ...LIGHT_CHECKS,
-};
-
 /** A 3D product, drawn by the painter in src/draw from the state src/state.ts works out. Its elements are the Parts. */
 export const assembly = defineComponent<AssemblyParams>({
   type: 'assembly',
@@ -65,7 +55,7 @@ export const assembly = defineComponent<AssemblyParams>({
     if (EXPLODE_ACTIONS.includes(action)) return checkExplode(model, element, action, args);
     if (VIEW_ACTIONS.includes(action)) return checkView(cue, model);
     if (LABEL_ACTIONS.includes(action)) return checkLabel(element, args);
-    return element === undefined ? ASSEMBLY_CHECKS[action]?.(args) : PART_CHECKS[action]?.(element, args);
+    return element === undefined ? LIGHT_CHECKS[action]?.(args) : LOOK_CHECKS[action]?.(element, args);
   },
   check: ({ model, beats, at }) => checkShells(model as PreparedAssembly, beats, at),
   cueLength: (cue) => (VIEW_ACTIONS.includes(cue.action) ? viewLength(cue) : cueLengthOf(cue.model as PreparedAssembly, cue.element, cue.action, cue.args)),

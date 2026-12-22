@@ -305,6 +305,13 @@ async function pictureAlone(pictures: Pictures, layer: PictureLayer, region: Box
   return toImage(canvas, type, quality);
 }
 
+/** A picture's layer by itself, whole and at full strength; at least a pixel large. */
+function wholeOf(layer: PictureLayer): PictureLayer {
+  const { width, height } = layer.stageBox;
+  const whole = { x: 0, y: 0, width: Math.max(1, Math.round(width)), height: Math.max(1, Math.round(height)) };
+  return { ...layer, box: whole, clip: whole, opacity: 1 };
+}
+
 /**
  * A frame as one SVG. Pictures become images of exactly the pixels the frame has there,
  * between the shapes under and over them.
@@ -347,9 +354,8 @@ async function renderStills(request: StillsRequest): Promise<StillsResult> {
     const alone: StillsResult['stills'][number]['pictures'] = [];
     for (const layer of shown) {
       if (layer.kind !== 'picture') continue;
-      const { instance, stageBox } = layer;
-      const whole = { x: 0, y: 0, width: Math.round(stageBox.width), height: Math.round(stageBox.height) };
-      alone.push({ instance, box: stageBox, png: await pictureAlone(pictures, { ...layer, box: whole, clip: whole, opacity: 1 }, whole) });
+      const whole = wholeOf(layer);
+      alone.push({ instance: layer.instance, box: layer.stageBox, png: await pictureAlone(pictures, whole, whole.box) });
     }
     stills.push({ svg: await stillSvg(layers, time, request, pictures), png, pictures: alone });
   }
@@ -386,11 +392,11 @@ async function renderPictureStills({ scene, times, instances }: PictureStillsReq
     const stills: Record<string, number> = {};
     for (const layer of layers(time)) {
       if (layer.kind !== 'picture' || !instances.includes(layer.instance)) continue;
-      const { instance, stageBox } = layer;
-      const whole = { x: 0, y: 0, width: Math.max(1, Math.round(stageBox.width)), height: Math.max(1, Math.round(stageBox.height)) };
-      const key = JSON.stringify([instance, layer.data, layer.surfaces, whole]);
+      const { instance } = layer;
+      const whole = wholeOf(layer);
+      const key = JSON.stringify([instance, layer.data, layer.surfaces, whole.box]);
       if (!drawn.has(key)) {
-        const image = await pictureAlone(pictures, { ...layer, box: whole, clip: whole, opacity: 1 }, whole, 'image/webp', STILL_QUALITY);
+        const image = await pictureAlone(pictures, whole, whole.box, 'image/webp', STILL_QUALITY);
         // The same picture can come from other data, e.g. after going there and back.
         const same = images.indexOf(image);
         drawn.set(key, same >= 0 ? same : images.push(image) - 1);

@@ -7,6 +7,8 @@
  * a frame) are stored each time, because sharing them would mean a piece, and a call to draw it, for each.
  */
 import type { mat4 } from '@gltf-transform/core';
+import { cross, sub, unit } from '../box.ts';
+import type { Vec3 } from '../model.ts';
 import type { Piece } from './merge.ts';
 
 export interface PlacedPart {
@@ -38,14 +40,7 @@ export function shareRepeats(parts: readonly { name: string; pieces: readonly Pi
   });
 }
 
-type Vec = [number, number, number];
-const at = (values: Float64Array, vertex: number): Vec => [values[3 * vertex]!, values[3 * vertex + 1]!, values[3 * vertex + 2]!];
-const sub = (a: Vec, b: Vec): Vec => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const cross = (a: Vec, b: Vec): Vec => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit = (a: Vec): Vec => {
-  const length = Math.hypot(...a);
-  return [a[0] / length, a[1] / length, a[2] / length];
-};
+const at = (values: Float64Array, vertex: number): Vec3 => [values[3 * vertex]!, values[3 * vertex + 1]!, values[3 * vertex + 2]!];
 
 /** The turn and move that make `first` into `other`, vertex for vertex, if there is one. Mirrored or resized is not alike. */
 function placeOf(first: readonly Piece[], other: readonly Piece[]): mat4 | undefined {
@@ -59,14 +54,14 @@ function placeOf(first: readonly Piece[], other: readonly Piece[]): mat4 | undef
   const [from, to] = [first, other].map((pieces) => pieces.map(({ attributes }) => attributes.get('POSITION')!.values)) as [Float64Array[], Float64Array[]];
   const corners = threeApart(from);
   if (corners === undefined) return undefined;
-  const [a, b] = [from, to].map((positions) => frame(corners.map(([piece, vertex]) => at(positions[piece]!, vertex)) as [Vec, Vec, Vec])) as [Vec[], Vec[]];
+  const [a, b] = [from, to].map((positions) => frame(corners.map(([piece, vertex]) => at(positions[piece]!, vertex)) as [Vec3, Vec3, Vec3])) as [Vec3[], Vec3[]];
   // Column by column: what the turn makes of each axis.
   const turn = [0, 1, 2].flatMap((axis) => [0, 1, 2].map((i) => b.reduce((sum, direction, k) => sum + direction[i]! * a[k]![axis]!, 0)));
-  const turned = (v: Vec): Vec => [0, 1, 2].map((i) => turn[i]! * v[0] + turn[3 + i]! * v[1] + turn[6 + i]! * v[2]) as Vec;
+  const turned = (v: Vec3): Vec3 => [0, 1, 2].map((i) => turn[i]! * v[0] + turn[3 + i]! * v[1] + turn[6 + i]! * v[2]) as Vec3;
   const [piece, vertex] = corners[0];
   const move = sub(at(to[piece]!, vertex), turned(at(from[piece]!, vertex)));
 
-  const agrees = (one: Float64Array, two: Float64Array, [x, y, z]: Vec, tolerance: number) => {
+  const agrees = (one: Float64Array, two: Float64Array, [x, y, z]: Vec3, tolerance: number) => {
     for (let i = 0; i < one.length / 3; i++) {
       const [u, v, w] = turned(at(one, i));
       const [p, q, r] = at(two, i);
@@ -86,7 +81,7 @@ type Corner = [piece: number, vertex: number];
 
 /** A vertex, the one furthest from it, and the one furthest from the line through both. Nothing if all are on one line. */
 function threeApart(positions: readonly Float64Array[]): [Corner, Corner, Corner] | undefined {
-  const furthest = (distance: (v: Vec) => number): { corner: Corner; far: number } => {
+  const furthest = (distance: (v: Vec3) => number): { corner: Corner; far: number } => {
     let corner: Corner = [0, 0];
     let far = 0;
     positions.forEach((values, piece) => {
@@ -106,7 +101,7 @@ function threeApart(positions: readonly Float64Array[]): [Corner, Corner, Corner
 }
 
 /** Three directions at right angles, fixed by three points. */
-function frame([a, b, c]: [Vec, Vec, Vec]): Vec[] {
+function frame([a, b, c]: [Vec3, Vec3, Vec3]): Vec3[] {
   const x = unit(sub(b, a));
   const z = unit(cross(x, sub(c, a)));
   return [x, cross(z, x), z];

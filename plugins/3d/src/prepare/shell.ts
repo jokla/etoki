@@ -95,7 +95,7 @@ export interface Limits {
 }
 const LIMITS: Limits = { size: 384, batch: 16, almostNothing: 0.002, most: 256, checks: 24 };
 
-/** Works out the Shell of one Part from its pieces; `seeThrough[i]` says whether piece i hides what is behind it. */
+/** Works out the Shell of one Part from its pieces; `seeThrough[i]` says whether what is behind piece i can be seen through it. */
 async function shellOf(page: Page, pieces: readonly Piece[], seeThrough: readonly boolean[], { size, batch, almostNothing, most, checks }: Limits): Promise<ShellResult> {
   const counts = pieces.map(({ indices }) => indices.length / 3);
   const total = counts.reduce((a, b) => a + b, 0);

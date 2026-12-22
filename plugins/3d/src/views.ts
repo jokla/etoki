@@ -2,7 +2,7 @@
 import { closest, ease, transitionLength, type DrawContext, type ResolvedCue } from 'etoki';
 import { moved, sub, union } from './box.ts';
 import { cameraOf, DEFAULT_SIDE, FILL, frame, nearestTurn, plan, sideOf, type Camera, type Pose, type Side } from './camera.ts';
-import { cuesOn, isDuration, mixNumbers, valueAt, type Change } from './change.ts';
+import { cuesOn, extraWord, isDuration, mixNumbers, valueAt, type Change } from './change.ts';
 import { cueLengthOf, EXPLODE_ACTIONS } from './explode.ts';
 import type { Box3, PreparedAssembly, Vec3 } from './model.ts';
 import { inFront } from './sight.ts';
@@ -201,7 +201,7 @@ export function checkView({ element: part, action, args }: { element: string | u
     const near = closest(name, known);
     return `unknown view "${name}"${near !== undefined ? `; did you mean "${near}"?` : ` (views: ${known.join(', ')})`}`;
   }
-  const extra = (name === undefined ? args : args.slice(1)).find((arg, i) => i > 0 || !isDuration(arg));
+  const extra = extraWord(name === undefined ? args : args.slice(1));
   if (extra === undefined) return undefined;
   return `"${extra}" is one word too many; ${part === undefined ? 'after the view' : `after "view" on a Part`} comes only how long it takes, e.g. {${part ?? '...'} view${name === undefined ? '' : ` ${name}`} 2s}`;
 }

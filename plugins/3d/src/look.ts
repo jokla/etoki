@@ -1,6 +1,6 @@
 /** What Cues do to how a Part looks: the core's appear, hide, highlight and dim, and the Plugin's `colour` and `xray`. */
 import { closest, seenOpacity, type DrawContext, type Theme } from 'etoki';
-import { changeTo, isDuration, mixNumbers, valueAt } from './change.ts';
+import { changeTo, extraWord, isDuration, mixNumbers, valueAt } from './change.ts';
 
 export interface Look {
   /** 0..1, from appear, hide and dim. */
@@ -70,12 +70,12 @@ export const LOOK_CHECKS: Record<string, (part: string, args: readonly string[])
       const near = closest(name, COLOUR_NAMES);
       return `unknown colour "${name}"${near !== undefined ? `; did you mean "${near}"?` : ` ${known}`}`;
     }
-    const extra = rest.find((arg, i) => i > 0 || !isDuration(arg));
+    const extra = extraWord(rest);
     return extra === undefined ? undefined : `"${extra}" is one word too many; after the colour comes only how long it takes, e.g. {${part} colour ${name} 1s}`;
   },
   xray(part, args) {
     const words = args[0] === 'on' || args[0] === 'off' ? args.slice(1) : args;
-    const extra = words.find((arg, i) => i > 0 || !isDuration(arg));
+    const extra = extraWord(words);
     return extra === undefined ? undefined : `"${extra}" is not something xray takes; write {${part} xray}, or {${part} xray off}, and after it how long it takes, if you like (1s)`;
   },
 };

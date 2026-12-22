@@ -1,7 +1,7 @@
 /** What Cues do to where a Part is: `explode` and `assemble`, on the whole Assembly or on one Part. */
 import { transitionLength, type DrawContext, type ResolvedCue } from 'etoki';
 import { longestAxis, moved, union } from './box.ts';
-import { cuesOn, isDuration, mixNumbers, valueAt, type Change } from './change.ts';
+import { cuesOn, extraWord, isDuration, mixNumbers, valueAt, type Change } from './change.ts';
 import type { Box3, PreparedAssembly, PreparedPart, Vec3 } from './model.ts';
 
 export const EXPLODE_ACTIONS = ['explode', 'assemble'];
@@ -51,14 +51,16 @@ const explodeLength = (args: readonly string[], turns: number): number =>
 export const cueLengthOf = ({ steps }: PreparedAssembly, part: string | undefined, action: string, args: readonly string[]): number | undefined =>
   EXPLODE_ACTIONS.includes(action) ? explodeLength(args, part === undefined ? steps : 1) : undefined;
 
+/** An axis to suggest for a Part that has none: across the one the Assembly opens along. */
+export const sideways = ({ parts }: PreparedAssembly): 'x' | 'y' => (longestAxis(union(parts.map(({ box }) => box))) === 1 ? 'x' : 'y');
+
 /** What is wrong with an `explode` or `assemble` Cue, written for the author. */
 export function checkExplode(assembly: PreparedAssembly, part: string | undefined, action: string, args: readonly string[]): string | undefined {
-  const extra = args.find((arg, i) => i > 0 || !isDuration(arg));
+  const extra = extraWord(args);
   if (extra !== undefined) return `"${extra}" is not something ${action} takes; after it comes only how long it takes, e.g. "${action} 2s"`;
   if (part === undefined) return undefined;
   const { open } = assembly.parts.find(({ name }) => name === part)!;
   if (open === null) return `"${part}" is kept in place by "explode: false" in the Model; take that out if it should move`;
   if (open.offset.some((x) => x !== 0)) return undefined;
-  const axis = longestAxis(union(assembly.parts.map(({ box }) => box))) === 1 ? 'x' : 'y';
-  return `"${part}" is the Part in the middle, which stays while the others move away from it; to move it, give it an axis in the Model, e.g. "explode: { axis: ${axis} }"`;
+  return `"${part}" is the Part in the middle, which stays while the others move away from it; to move it, give it an axis in the Model, e.g. "explode: { axis: ${sideways(assembly)} }"`;
 }

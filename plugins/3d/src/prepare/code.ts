@@ -31,7 +31,7 @@ interface CodePart {
   colour?: string;
 }
 
-/** Whether it ran as code: `source` is Etoki's, and gives the path of a file the Model depends on. */
+/** Runs the file and reads the Parts it lists, as a document like that of a STEP file: `source` is Etoki's, and gives the path of a file the Model depends on. */
 export async function readCode(path: string, name: string, source: (path: string) => string, detail: Detail): Promise<Document> {
   const replicad = await openReplicad(name);
   const show = (file: string) => (file === path ? name : relative(dirname(path), file).split(sep).join('/'));

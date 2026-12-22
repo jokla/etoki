@@ -1,4 +1,5 @@
 /** The largest flat face of each Part, where a picture can be drawn on it (Footage `on` a Part). */
+import { cross, dot, sub, unit } from '../box.ts';
 import type { Face, Vec3 } from '../model.ts';
 import type { Shape } from './shapes.ts';
 
@@ -36,12 +37,12 @@ export function largestFlatFace(shapes: readonly Shape[]): Face | null {
       const [a, b, c] = [indices[t]! * 3, indices[t + 1]! * 3, indices[t + 2]! * 3];
       const u: Vec3 = [p[b]! - p[a]!, p[b + 1]! - p[a + 1]!, p[b + 2]! - p[a + 2]!];
       const v: Vec3 = [p[c]! - p[a]!, p[c + 1]! - p[a + 1]!, p[c + 2]! - p[a + 2]!];
-      const cross = crossOf(u, v);
-      const twice = Math.hypot(...cross);
+      const normal = cross(u, v);
+      const twice = Math.hypot(...normal);
       if (twice < 1e-12) continue;
       const area = twice / 2;
       total += area;
-      const n = cross.map((x) => x / twice) as Vec3;
+      const n = normal.map((x) => x / twice) as Vec3;
       const offset = n[0] * p[a]! + n[1] * p[a + 1]! + n[2] * p[a + 2]!;
       const key = [...n.map((x) => Math.round(x / NORMAL_STEP)), Math.round(offset / OFFSET_STEP)].map((x) => x || 0).join(' ');
       let plane = planes.get(key);
@@ -69,17 +70,17 @@ function rectangle(plane: Plane, shapes: readonly Shape[]): Face {
   // Upright: the picture's top as near to up as the face allows; on a face that lies flat, to the back.
   const toward: Vec3 = Math.abs(normal[1]) < 0.99 ? [0, 1, 0] : [0, 0, -1];
   const up = unit(toward.map((x, i) => x - dot(toward, normal) * normal[i]!) as Vec3);
-  const right = crossOf(up, normal);
+  const right = cross(up, normal);
   let [left, rightmost, bottom, top, depth, count] = [Infinity, -Infinity, Infinity, -Infinity, 0, 0];
   for (const { attributes, indices } of shapes) {
     const p = attributes.get('POSITION')!.values;
     for (let t = 0; t < indices.length; t += 3) {
       const corners = [indices[t]! * 3, indices[t + 1]! * 3, indices[t + 2]! * 3];
       const [a, b, c] = corners.map((i) => [p[i]!, p[i + 1]!, p[i + 2]!] as Vec3) as [Vec3, Vec3, Vec3];
-      const cross = crossOf(sub(b, a), sub(c, a));
-      const twice = Math.hypot(...cross);
+      const across = cross(sub(b, a), sub(c, a));
+      const twice = Math.hypot(...across);
       if (twice < 1e-12) continue;
-      const n = cross.map((x) => x / twice) as Vec3;
+      const n = across.map((x) => x / twice) as Vec3;
       if (dot(n, normal) < 1 - NORMAL_STEP || Math.abs(dot(a, n) - dot(plane.middle, normal) / plane.area) > OFFSET_STEP) continue;
       for (const point of [a, b, c]) {
         const [x, y] = [dot(point, right), dot(point, up)];
@@ -94,10 +95,6 @@ function rectangle(plane: Plane, shapes: readonly Shape[]): Face {
   return { centre: round(centre), normal: round(normal), right: round(right), size: [rounded(rightmost - left), rounded(top - bottom)] };
 }
 
-const crossOf = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const unit = (a: Vec3): Vec3 => a.map((x) => x / Math.hypot(...a)) as Vec3;
 /** To a hundred-thousandth of the Assembly, which keeps the page data short. */
 const rounded = (x: number) => Math.round(x * 1e5) / 1e5 || 0;
 const round = (a: Vec3): Vec3 => a.map(rounded) as Vec3;

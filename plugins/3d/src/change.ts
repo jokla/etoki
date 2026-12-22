@@ -38,5 +38,8 @@ export function valueAt<T>(initial: T, changes: readonly Change<T>[], time: numb
 
 export const mixNumbers = (a: number, b: number, p: number): number => a + (b - a) * p;
 
+/** The first of these words that has no place at the end of a Cue, where only how long it takes may stand. */
+export const extraWord = (args: readonly string[]): string | undefined => args.find((arg, i) => i > 0 || !isDuration(arg));
+
 /** Whether a word of a Cue says how long it takes. */
 export const isDuration = (arg: string) => /^\d+(\.\d+)?(ms|s)$/.test(arg);

@@ -1,6 +1,6 @@
 /** Which lighting setup an Assembly is seen in, and the `light` action that changes it. What each looks like is in src/draw/lighting.ts. */
 import { closest, type DrawContext } from 'etoki';
-import { changeTo, isDuration, mixNumbers, valueAt } from './change.ts';
+import { changeTo, extraWord, isDuration, mixNumbers, valueAt } from './change.ts';
 
 export const LIGHTS = ['studio', 'soft', 'dark'] as const;
 export type LightName = (typeof LIGHTS)[number];
@@ -28,7 +28,7 @@ export const LIGHT_CHECKS: Record<string, (args: readonly string[]) => string | 
       const near = closest(name, LIGHTS);
       return `unknown lighting setup "${name}"${near !== undefined ? `; did you mean "${near}"?` : ` ${known}`}`;
     }
-    const extra = rest.find((arg, i) => i > 0 || !isDuration(arg));
+    const extra = extraWord(rest);
     return extra === undefined ? undefined : `"${extra}" is one word too many; after the setup comes only how long the change takes, e.g. {device light ${name} 1s}`;
   },
 };

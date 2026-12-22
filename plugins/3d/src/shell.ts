@@ -1,7 +1,8 @@
 /** What a Script may not do to a Shell, which cannot be opened or seen into. */
 import type { CheckedBeat, CheckFinding, DrawContext, ResolvedCue } from 'etoki';
-import { holds, longestAxis, moved, overlap, union } from './box.ts';
+import { holds, moved, overlap } from './box.ts';
 import { cuesOn } from './change.ts';
+import { EXPLODE_ACTIONS, sideways } from './explode.ts';
 import type { PreparedAssembly, PreparedPart } from './model.ts';
 import { assemblyAt } from './state.ts';
 import { VIEW_ACTIONS } from './views.ts';
@@ -10,9 +11,8 @@ import { VIEW_ACTIONS } from './views.ts';
 export function checkShellCue(assembly: PreparedAssembly, part: string | undefined, action: string): string | undefined {
   const shell = assembly.parts.find(({ name, shell }) => name === part && shell === true);
   if (shell === undefined) return undefined;
-  if ((action === 'explode' || action === 'assemble') && shell.open === null) {
-    const axis = longestAxis(union(assembly.parts.map(({ box }) => box))) === 1 ? 'x' : 'y';
-    return `"${shell.name}" is a Shell (keep: shell), which stays whole and in place; to open it, give it "keep: all" in the Model, or "explode: { axis: ${axis} }" to move it as one piece`;
+  if (EXPLODE_ACTIONS.includes(action) && shell.open === null) {
+    return `"${shell.name}" is a Shell (keep: shell), which stays whole and in place; to open it, give it "keep: all" in the Model, or "explode: { axis: ${sideways(assembly)} }" to move it as one piece`;
   }
   if (action === 'xray') return `"${shell.name}" is a Shell (keep: shell), whose insides are gone, so there is nothing to see through it; give it "keep: all" in the Model`;
   return undefined;
@@ -59,7 +59,7 @@ export function checkShells(assembly: PreparedAssembly, beats: readonly CheckedB
       for (const cue of inBeat(part.name)) {
         if (cue.action === 'xray') seenInto.add(part.name);
         const shell = hiding(part);
-        if (shell === undefined || ['explode', 'assemble', 'hide'].includes(cue.action) || (cue === view?.cue && around !== undefined)) continue;
+        if (shell === undefined || [...EXPLODE_ACTIONS, 'hide'].includes(cue.action) || (cue === view?.cue && around !== undefined)) continue;
         findings.push({ beat: beat.id, problem: `${written(part.name, cue)} is aimed at "${part.name}", which is inside the Shell "${shell}", so nobody can see it; give "${shell}" "keep: all" in the Model and open it, or take "${part.name}" out first (e.g. {${part.name} explode})` });
       }
     }

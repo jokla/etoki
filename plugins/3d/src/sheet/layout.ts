@@ -36,7 +36,7 @@ function colourOf(number: number): [number, number, number] {
 
 const BACKDROP: [number, number, number] = [0xf3, 0xf3, 0xf0];
 
-/** Pixels of a raster: each entry in its colour, shaded, with a dark line where one thing ends and another begins. `only` greys out everything else. */
+/** Pixels of a raster: each entry in its colour, shaded, with a dark line where one thing ends and another begins. */
 function colour(raster: Raster): Uint8ClampedArray {
   const { width, height, id, light } = raster;
   const rgba = new Uint8ClampedArray(width * height * 4);
@@ -80,7 +80,6 @@ function wrap(text: string, chars: number): string[] {
   return [first, rest.length <= chars ? rest : `…${rest.slice(rest.length - chars + 1)}`];
 }
 
-/** The pages of a sheet. `unit` is how the file's lengths are called, `title` what the sheet is of. */
 /** About as many characters as fit after "Not visible from this side" across the page, at 16 pixels. */
 const HIDDEN_CHARACTERS = 140;
 
@@ -103,6 +102,7 @@ export function numbers(list: readonly number[], room: number): string {
   return text(shown);
 }
 
+/** The pages of a sheet. `unit` is how the file's lengths are called, `title` what the sheet is of. */
 export function layoutSheet(entries: readonly SheetEntry[], title: string, unit: string): Page[] {
   const items = entries.map((entry) => ({ id: entry.number - 1, shapes: entry.shapes }));
   const overviewHeight = OVERVIEW.height;

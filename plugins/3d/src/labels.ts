@@ -7,7 +7,7 @@
 import { textWidth, type Box, type DisplayNode, type DrawContext, type Theme } from 'etoki';
 import { add, corners, middle, moved, sub } from './box.ts';
 import { project, type Camera } from './camera.ts';
-import { changeTo, cuesOn, isDuration, mixNumbers, valueAt } from './change.ts';
+import { changeTo, cuesOn, extraWord, mixNumbers, valueAt } from './change.ts';
 import type { Box3, PreparedAssembly, Vec3 } from './model.ts';
 import { isBefore } from './sight.ts';
 import type { AssemblyState } from './state.ts';
@@ -27,7 +27,7 @@ export function labelsShown(context: DrawContext<unknown>): Record<string, numbe
 /** What is wrong with the words of a `label` Cue, on the Assembly (`part` undefined) or a Part. */
 export function checkLabel(part: string | undefined, args: readonly string[]): string | undefined {
   const words = args[0] === 'on' || args[0] === 'off' ? args.slice(1) : args;
-  const extra = words.find((arg, i) => i > 0 || !isDuration(arg));
+  const extra = extraWord(words);
   const target = part ?? '...';
   return extra === undefined ? undefined : `"${extra}" is not something label takes; write {${target} label}, or {${target} label off}, and after it how long it takes, if you like (1s)`;
 }
@@ -50,7 +50,7 @@ export interface PlacedLabel {
   fontSize: number;
 }
 
-/** Of the picture's height, the size of the words, and the least they shrink to when many labels must fit. */
+/** Of the picture's height, the size of the words, which shrink where many labels must fit. */
 const FONT = 0.042;
 /** What hides less than this is seen through: a Part faded in front of the viewed one, or xrayed. */
 const SOLID = 0.5;
