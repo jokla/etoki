@@ -162,6 +162,21 @@ describe('an Assembly in the Presentation', () => {
     expect(await picture(page)).toBe(script['whole']);
   }, 60_000);
 
+  it('glides back as soon as autoplay plays the Beat, not at its end', async () => {
+    const page = await open(file);
+    await drag(page, PRODUCT, [220, 60]);
+    await page.mouse.up();
+    await shown(page);
+    expect(await page.evaluate(() => document.body.dataset.etokiPhase)).toBe('ready');
+    // In one go: the Beat is short.
+    const [beat, hand] = await page.evaluate(async () => {
+      document.getElementById('autoplay')!.click();
+      while (document.body.dataset.etokiPhase !== 'playing') await new Promise(requestAnimationFrame);
+      return [document.body.dataset.etokiBeat, document.querySelector<HTMLElement>('[data-etoki-picture]')!.dataset.etokiByHand];
+    });
+    expect([beat, hand]).toEqual(['whole', 'back']);
+  }, 60_000);
+
   it('lets go when a key steps on in the middle of a drag, whatever the mouse still does', async () => {
     const page = await open(file);
     await step(page, 'whole');

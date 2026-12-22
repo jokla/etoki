@@ -54,3 +54,7 @@ For the author: open `speaker.html` from `live-3d-4k` on the 4K monitor, full sc
 - The first try on a phone (Chrome) got stuck; the cause was a frame that failed when no label was left to lay out, and one failing frame ended the player. Fixed; the author confirmed that it plays.
 - Then the work for each frame during camera moves was cut from 8 to 1 ms (desktop figure). The author: "it feels smooth on my phone".
 - Still by hand: Chrome and Firefox on the 4K desktop, and turning the product by finger on the phone.
+
+### The way back from the hand (22 December 2026)
+
+The author turned and zoomed far away in the first Beat, played it, and saw the camera snap at the end. Autoplay did not let go when it started a ready Beat, only at the next one, and every way back took 0.8 s. Now any Beat that starts lets go at once, and the way back takes 0.8 to 2.2 s by how far it is, at an even pace (`test/assembly-hand.test.ts`, `test/assembly-presentation.test.ts`).

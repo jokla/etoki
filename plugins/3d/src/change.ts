@@ -38,6 +38,12 @@ export function valueAt<T>(initial: T, changes: readonly Change<T>[], time: numb
 
 export const mixNumbers = (a: number, b: number, p: number): number => a + (b - a) * p;
 
+/** From 0 to 1 without a jolt at either end, and gentler in the middle than the camera's own ease. */
+export const smooth = (x: number): number => {
+  const p = Math.min(1, Math.max(0, x));
+  return p * p * (3 - 2 * p);
+};
+
 /** The first of these words that has no place at the end of a Cue, where only how long it takes may stand. */
 export const extraWord = (args: readonly string[]): string | undefined => args.find((arg, i) => i > 0 || !isDuration(arg));
 

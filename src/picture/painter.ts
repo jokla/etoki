@@ -45,6 +45,8 @@ export interface ByHand {
   turn(right: number, down: number): void;
   /** Make it look bigger: 2 is twice as big, 0.5 half. */
   zoom(by: number): void;
+  /** How many seconds the way back is to take from where it is now. */
+  wayBack(): number;
   /** Bring it back to what the data says. The caller lets `share` rise from 0, where it was left, to 1, where it is back. */
   back(share: number): void;
 }

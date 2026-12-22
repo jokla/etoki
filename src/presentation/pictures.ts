@@ -23,9 +23,6 @@ import type { PictureLayer } from '../frame/frame.ts';
 import type { Scene } from '../frame/scene.ts';
 import { Pictures, type ByHand, type OpenFile, type Painters } from '../picture/painter.ts';
 
-/** Seconds a picture turned by hand takes to go back. */
-const WAY_BACK = 0.8;
-
 interface Shown {
   canvas: HTMLCanvasElement;
   layer: PictureLayer;
@@ -37,8 +34,8 @@ interface Shown {
   changed: boolean;
   /** Counts what the canvas was asked to show, so that a picture that is late does not replace a newer one. */
   asked: number;
-  /** Turned by hand, or, as the share of the way, on its way back. */
-  hand?: 'turned' | number;
+  /** Turned by hand, or on its way back: the share of the way it has gone, and the seconds all of it takes. */
+  hand?: 'turned' | { share: number; seconds: number };
   /** The canvas's size in pixels that it is drawn at when sharp. */
   pixels: Pixels;
   /** When it was last drawn: in milliseconds of `performance.now()`, and which call of `draw` it was. */
@@ -163,19 +160,19 @@ export class StagePictures {
 
   /** Let pictures turned by hand go back to the Script's. `advance` brings them there. */
   letGo(): void {
-    for (const shown of this.shown.values()) if (shown.hand === 'turned') this.goBack(shown, 0);
+    for (const shown of this.shown.values()) if (shown.hand === 'turned') this.goBack(shown, 0, this.pictures.byHand(shown.layer.instance)?.wayBack() ?? 0);
   }
 
-  /** Move those on their way back on by `seconds`. */
-  advance(seconds: number): void {
-    for (const shown of this.shown.values()) if (typeof shown.hand === 'number') this.goBack(shown, Math.min(1, shown.hand + seconds / WAY_BACK));
+  /** Move those on their way back on by the seconds that `passed`. */
+  advance(passed: number): void {
+    for (const shown of this.shown.values()) if (typeof shown.hand === 'object') this.goBack(shown, Math.min(1, shown.hand.share + passed / shown.hand.seconds), shown.hand.seconds);
   }
 
-  private goBack(shown: Shown, share: number): void {
+  private goBack(shown: Shown, share: number, seconds: number): void {
     this.pictures.byHand(shown.layer.instance)?.back(share);
     shown.changed = true;
     if (share < 1) {
-      shown.hand = share;
+      shown.hand = { share, seconds };
       shown.canvas.dataset.etokiByHand = 'back';
     } else {
       delete shown.hand;

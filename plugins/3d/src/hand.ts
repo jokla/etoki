@@ -2,6 +2,7 @@
 import { ease } from 'etoki';
 import { add, holds, middle, sub, through, union } from './box.ts';
 import { axesOf, cameraOf, FILL, frame, nearestTurn, plan, sideOf, STEEPEST, type Camera, type Pose } from './camera.ts';
+import { smooth } from './change.ts';
 import type { Box3, Vec3 } from './model.ts';
 
 /** What the camera is told by the Script, in a picture this much wider than high. */
@@ -33,6 +34,9 @@ const FAR_TURN = Math.PI / 4;
 /** How far from a Part still counts as on it, for fingers. */
 const REACH = 0.03;
 
+/** Seconds the way back takes at least and at most, and how many more for each radian turned, or for looking 2.7 times bigger or smaller. */
+const WAY_BACK = { least: 0.8, more: 0.6, most: 2.2 };
+
 export class Hand {
   private told: Told | undefined;
   private offset: Offset | undefined;
@@ -54,8 +58,8 @@ export class Hand {
       const { from, share, to = from } = this.back;
       // From where it was a moment ago, for the Script's camera may turn past the point where its angle starts over.
       this.back.to = { ...script, ...nearestTurn(to, script) };
-      this.back.way ??= plan(from, this.back.to, told.parts);
-      return this.back.way(this.back.to, ease(share));
+      this.back.way ??= plan(from, this.back.to, told.parts, true);
+      return this.back.way(this.back.to, smooth(share));
     }
     return this.offset === undefined ? undefined : offsetPose(script, this.offset, told);
   }
@@ -75,6 +79,16 @@ export class Hand {
     if (offset === undefined) return;
     const { base, nearest } = distances(poseOf(this.told!.camera), offset, this.told!);
     offset.zoom = clamp(offset.zoom * by, ZOOM.least, Math.max(ZOOM.least, Math.min(ZOOM.most, base / nearest)));
+  }
+
+  /** How many seconds the way back is to take from here: longer from further away, so that it never rushes. */
+  wayBack(): number {
+    if (this.told === undefined || this.pose === undefined) return WAY_BACK.least;
+    const script = poseOf(this.told.camera);
+    const { yaw, pitch } = nearestTurn(this.pose, script);
+    const turned = Math.hypot(yaw - this.pose.yaw, pitch - this.pose.pitch);
+    const zoomed = Math.abs(Math.log(this.pose.distance / script.distance));
+    return Math.min(WAY_BACK.most, WAY_BACK.least + WAY_BACK.more * Math.hypot(turned, zoomed));
   }
 
   /** Go back to what the Script says: `share` 0 is where it was left, 1 is there. */

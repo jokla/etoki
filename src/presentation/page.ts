@@ -339,7 +339,8 @@ function frameLoop(now: number): void {
   if (autoplaying) position = autoplay(timeline, position, seconds, pacing());
   else if (position.phase === 'playing') position = tick(timeline, position, seconds, pacing());
   if (position !== before) followVoice(before, true);
-  if (position.beat !== before.beat) letGo();
+  // Also where autoplay starts a Beat that was ready: what was turned meanwhile would else stand astray until its end.
+  if (position.beat !== before.beat || (position.phase === 'playing' && before.phase === 'ready')) letGo();
   // A new frame while playing or on a change of Beat or phase; a held frame only counts down.
   if (position.phase === 'playing' || position.phase !== before.phase || position.beat !== before.beat) draw();
   else {

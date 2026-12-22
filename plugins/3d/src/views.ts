@@ -2,7 +2,7 @@
 import { closest, ease, transitionLength, type DrawContext, type ResolvedCue } from 'etoki';
 import { moved, sub, union } from './box.ts';
 import { cameraOf, DEFAULT_SIDE, FILL, frame, nearestTurn, plan, sideOf, type Camera, type Pose, type Side } from './camera.ts';
-import { cuesOn, extraWord, isDuration, mixNumbers, valueAt, type Change } from './change.ts';
+import { cuesOn, extraWord, isDuration, mixNumbers, smooth, valueAt, type Change } from './change.ts';
 import { cueLengthOf, EXPLODE_ACTIONS } from './explode.ts';
 import type { Box3, PreparedAssembly, Vec3 } from './model.ts';
 import { inFront } from './sight.ts';
@@ -130,12 +130,6 @@ function clearAt(changes: readonly Change<number>[], time: number): number {
     return mixNumbers(from, to, smooth((until - begin) / (FADING * length)));
   }, 1);
 }
-
-/** From 0 to 1 without a jolt at either end, and gentler in the middle than the camera's own ease. */
-const smooth = (x: number): number => {
-  const p = Math.min(1, Math.max(0, x));
-  return p * p * (3 - 2 * p);
-};
 
 /**
  * Nearer to the camera than the first a Part is gone, and further than the second it is whole, so

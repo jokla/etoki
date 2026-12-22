@@ -80,6 +80,7 @@ interface Detour {
   back: number;
   ramp: number;
   around: Box3;
+  even: boolean;
 }
 
 const RADIANS = Math.PI / 180;
@@ -93,17 +94,18 @@ const MARGIN = 0.15;
  * The way from one pose to another without flying through any of `obstacles` (Parts that the camera
  * is in at either end cannot be avoided). When it turns far it stands back meanwhile, which also
  * keeps what it goes around in the picture. The result gives the pose at the share `p` of the way;
- * its `to` may differ a little from the planned one, for what is viewed can be moving.
+ * its `to` may differ a little from the planned one, for what is viewed can be moving. With `even`,
+ * the product grows or shrinks at an even pace; without, faster the nearer the camera is.
  */
-export function plan(from: Pose, to: Pose, obstacles: readonly Box3[]): (to: Pose, p: number) => Pose {
+export function plan(from: Pose, to: Pose, obstacles: readonly Box3[], even = false): (to: Pose, p: number) => Pose {
   const turn = Math.hypot(to.yaw - from.yaw, to.pitch - from.pitch);
   const around = union(obstacles);
   const ends = [positionOf(from), positionOf(to)];
   const inTheWay = obstacles.filter((box) => !ends.some((end) => holds(box, end)));
   const free = (detour: Detour) => STEPS.every((p) => !inTheWay.some((box) => holds(box, positionOf(between(from, to, p, detour)))));
-  const plain: Detour = { back: Math.min(1, turn / FAR_TURN), ramp: Math.min(0.5, Math.max(0.05, RAMP_TURN / Math.max(turn, RAMP_TURN))), around };
+  const plain: Detour = { even, back: Math.min(1, turn / FAR_TURN), ramp: Math.min(0.5, Math.max(0.05, RAMP_TURN / Math.max(turn, RAMP_TURN))), around };
   // Standing back sooner helps where the way leads past a corner close to either end.
-  const wider = RAMPS.filter((ramp) => ramp <= plain.ramp).map((ramp): Detour => ({ back: 1, ramp, around }));
+  const wider = RAMPS.filter((ramp) => ramp <= plain.ramp).map((ramp): Detour => ({ even, back: 1, ramp, around }));
   const detour = [plain, ...wider].find(free) ?? wider.at(-1)!;
   return (to, p) => between(from, to, p, detour);
 }
@@ -112,14 +114,15 @@ export function plan(from: Pose, to: Pose, obstacles: readonly Box3[]): (to: Pos
 const STEPS = Array.from({ length: 65 }, (_, i) => (1 - Math.cos((Math.PI * i) / 64)) / 2);
 const RAMPS = [0.5, 0.3, 0.2, 0.1, 0.05, 0.02];
 
-function between(from: Pose, to: Pose, p: number, { back, ramp, around }: Detour): Pose {
+function between(from: Pose, to: Pose, p: number, { back, ramp, around, even }: Detour): Pose {
   const mix = (a: number, b: number) => a + (b - a) * p;
+  const mixDistance = even ? (a: number, b: number) => a * (b / a) ** p : mix;
   const pose: Pose = {
     yaw: mix(from.yaw, to.yaw),
     pitch: mix(from.pitch, to.pitch),
     target: from.target.map((x, i) => mix(x, to.target[i]!)) as Vec3,
-    distance: mix(from.distance, to.distance),
-    round: mix(from.round, to.round),
+    distance: mixDistance(from.distance, to.distance),
+    round: mixDistance(from.round, to.round),
   };
   const reached = Math.min(1, Math.min(p, 1 - p) / ramp);
   const share = back * reached * reached * (3 - 2 * reached);

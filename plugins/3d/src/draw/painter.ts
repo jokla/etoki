@@ -66,6 +66,7 @@ export async function openAssembly(first: AssemblyState, openFile: OpenFile, cha
       holds: (x, y) => built !== undefined && hand.holds(x, y),
       turn: (right, down) => hand.turn(right, down),
       zoom: (by) => hand.zoom(by),
+      wayBack: () => hand.wayBack(),
       back: (share) => hand.release(share),
     },
     rest() {
