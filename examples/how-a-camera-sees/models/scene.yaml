@@ -6,17 +6,23 @@ up: y
 parts:
   # The camera opens with room around each piece: its housing and barrel lift off, the lenses come
   # forward, and the back cover draws the cable and the monitor along, so that they stay joined.
-  # The sensor and filter stay where the light lands.
+  # The sensor, on its circuit board, stays where the light lands.
   housing: { from: ["camera/body", "camera/band", "camera/button"], label: Housing, explode: { axis: +y, distance: 0.23, order: 1 } }
   led: { from: ["camera/led"], label: Recording light, material: glow, explode: { axis: +y, distance: 0.23, order: 1 } }
   barrel: { from: ["camera/barrel", "camera/ring"], label: Lens barrel, material: brushed-aluminium, explode: { axis: +y, distance: 0.23, order: 1 } }
   grip: { from: ["camera/grip"], label: Focus ring, material: rubber, explode: { axis: +y, distance: 0.23, order: 1 } }
   back: { from: ["camera/back"], label: Back cover, explode: { axis: -x, distance: 0.2, order: 2 } }
-  board: { from: ["camera/board", "camera/chip-*", "camera/sensor-package"], label: Circuit board, material: circuit-board, explode: { axis: -x, distance: 0.09, order: 3 } }
+  # The sensor stays on its circuit board, with all that is soldered to it.
+  board: { from: ["camera/board"], label: Circuit board, material: circuit-board, explode: false }
+  frame: { from: ["camera/sensor-frame"], label: Sensor frame, explode: false }
+  contacts: { from: ["camera/contacts"], label: Contacts, material: brass, explode: false }
+  legs: { from: ["camera/legs", "camera/solder", "camera/screws"], material: steel, explode: false }
+  chips: { from: ["camera/chips"], label: Chips, material: black-plastic, explode: false }
+  capacitors: { from: ["camera/capacitors"], label: Capacitors, explode: false }
   lenses: { from: ["camera/lens-*"], label: Lens glass, material: lens, explode: { axis: +x, distance: 0.06, order: 2 } }
   rims: { from: ["camera/rim-*"], label: Lenses, material: brass, explode: { axis: +x, distance: 0.06, order: 2 } }
   filter: { from: ["camera/filter"], label: Infrared filter, material: glass, explode: { axis: +x, distance: 0.05, order: 3 } }
-  sensor: { from: ["camera/sensor-die"], label: Image sensor, explode: false }
+  sensor: { from: ["camera/sensor-die"], label: Image sensor, material: image-sensor, explode: false }
   stand: { from: ["stand"], material: black-plastic, explode: false }
   light: { from: ["light/rays"], label: Light, material: glow, explode: false }
   infrared: { from: ["light/infrared"], label: Infrared, material: glow, explode: false }
@@ -32,10 +38,10 @@ parts:
 views:
   scene: { from: [-0.3, 0.45, 1] }
   # Closer to the row of pieces, once the housing is out of the way.
-  pieces: { from: [0.5, 0.3, 1], look: [back, board, sensor, filter, lenses, rims] }
+  pieces: { from: [0.5, 0.3, 1], look: [back, board, sensor, frame, contacts, legs, chips, capacitors, filter, lenses, rims] }
   light: { from: [0.3, 0.2, 1], look: [light, pinwheel, housing, barrel, grip] }
   # Where the infrared ends, on the filter in front of the sensor.
-  filter: { from: [0.7, 0.35, 1], look: [board, sensor, filter] }
-  sensor: { from: [1, 0.12, 0.25], look: sensor }
-  cable: { from: [-0.35, 0.4, 1], look: [monitor, screen, cable-1, cable-3, back, board, sensor, filter, housing, barrel, lenses, rims] }
+  filter: { from: [0.7, 0.35, 1], look: [board, sensor, frame, contacts, legs, chips, capacitors, filter] }
+  sensor: { from: [1, 0.12, 0.25], look: [sensor, frame, contacts] }
+  cable: { from: [-0.35, 0.4, 1], look: [monitor, screen, cable-1, cable-3, back, board, sensor, frame, contacts, legs, chips, capacitors, filter, housing, barrel, lenses, rims] }
   monitor: { from: [-0.3, 0.1, 1], look: screen }

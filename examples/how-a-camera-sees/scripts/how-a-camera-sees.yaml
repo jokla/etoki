@@ -31,10 +31,10 @@ chapters:
     title: Inside the camera
     beats:
       - id: the-scene
-        say: "{light hide 0s} {infrared hide 0s} {led colour red 0s} {rig view scene 0s} How does a camera turn a spinning {pinwheel label} pinwheel into numbers? Let's open one."
+        say: "{light hide 0s} {infrared hide 0s} {led colour red 0s} {rig view scene 0s} This camera is filming a {pinwheel label} pinwheel. But how does light become a picture on a screen? Let's look inside the camera."
         snapshot: true
       - id: open-it
-        say: "{rig label off} {rig explode} {rig view pieces 2.4s} Behind the {rims label} lenses: an {filter label} infrared filter, the {sensor label} image sensor, and the {board label} board that reads it."
+        say: "{rig label off} {rig explode} {rig view pieces 2.4s} Behind the {rims label} lenses: an {filter label} infrared filter, and the {sensor label} image sensor, mounted on the {board label} circuit board that reads it."
         hold: 1s
         snapshot: true
   - id: light
@@ -67,6 +67,6 @@ chapters:
         hold: 1s
         snapshot: true
       - id: the-picture
-        say: "{rig view monitor 2s} {on-monitor appear 0.6s +1.2s} {on-monitor play mosaic +1.2s} What arrives is a mosaic of red, green and blue. {on-monitor play} Software works out the missing colours from the neighbouring pixels. And there it is."
-        hold: 4.2s
+        say: "{rig view monitor 2s} {on-monitor appear 0.6s +1.2s} {on-monitor play mosaic +1.2s} What arrives is a mosaic of red, green and blue. {on-monitor play} Software works out each pixel's two missing colours from its neighbours, and the pinwheel appears in full colour."
+        hold: 3s
         snapshot: true

@@ -130,6 +130,7 @@ parts:
 | `glass` | windows and covers: see-through, but bends nothing |
 | `lens` | lenses: bends what is behind it. In software a frame can take more than twice as long, so use it only where that shows |
 | `screen` | a display that is on; its large faces glow blue |
+| `image-sensor` | the chip of a camera: bare silicon that shimmers in rainbow colours, which wander as the camera moves. The chip only; make its frame and contacts Parts of their own |
 | `glow` | lamps, light beams, signals: gives off its own light and casts no shadow. Amber; `{beam colour red}` changes it |
 
 ## Component `3d/assembly`

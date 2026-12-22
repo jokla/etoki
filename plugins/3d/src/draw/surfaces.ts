@@ -108,6 +108,36 @@ const SURFACES = {
         totalEmissiveRadiance += frame * mix(shine, partTint.rgb, partTint.a);`,
     },
   },
+  /**
+   * The chip of a camera. Its rows of pixels split light into colours as a CD does: which one a point sends
+   * to the viewer depends on where it is and where it is seen from. Around the pixels runs a plain, light edge.
+   */
+  sensor: {
+    texture: undefined,
+    after: {
+      color_fragment: `
+        vec3 thin = vec3(lessThanEqual(partHalf, min(partHalf.yzx, partHalf.zxy)));
+        vec3 rest = partPlace / partHalf;
+        vec2 on = thin.y > 0.5 ? rest.xz : thin.x > 0.5 ? rest.zy : rest.xy;
+        vec2 size = thin.y > 0.5 ? partHalf.xz : thin.x > 0.5 ? partHalf.zy : partHalf.xy;
+        vec3 right = thin.x > 0.5 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+        vec3 up = thin.y > 0.5 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+        vec3 seenFrom = normalize(vViewPosition);
+        vec2 slant = vec2(dot(seenFrom, (viewMatrix * vec4(right, 0.0)).xyz), dot(seenFrom, (viewMatrix * vec4(up, 0.0)).xyz));
+        float order = 0.5 + 0.36 * on.x + 0.13 * on.y + 0.9 * slant.x + 0.5 * slant.y;
+        vec3 split = 0.5 + 0.5 * cos(6.2832 * (order - vec3(0.08, 0.45, 0.8)));
+        split = mix(vec3(0.05, 0.055, 0.07), vec3(0.95, 0.9, 1.0), split * split);
+        // Silver silicon shows through the colours.
+        split = mix(split, vec3(0.36, 0.36, 0.4), 0.3);
+        // How far in from the edge, in shares of the shorter side.
+        vec2 fromEdge = (1.0 - abs(on)) * size / min(size.x, size.y);
+        float in_ = min(fromEdge.x, fromEdge.y);
+        split *= mix(0.72, 1.0, smoothstep(0.1, 0.11, in_));
+        split = mix(vec3(0.75, 0.74, 0.76), split, smoothstep(0.018, 0.028, in_));
+        float face_ = step(0.7, dot(abs(normalize(partNormal)), thin));
+        diffuseColor.rgb = mix(vec3(0.2, 0.21, 0.24), split, face_);`,
+    },
+  },
   /** Gives off its own light, whitest where it faces the viewer. */
   glow: {
     texture: undefined,

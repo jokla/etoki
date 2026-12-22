@@ -3,7 +3,7 @@
  * monitor. Written as code with replicad (OpenCascade); the 3D Plugin runs this file while
  * preparing. Millimetres, Y up (the Model says `up: y`); the camera looks along +X.
  */
-import { assembleWire, drawRoundedRectangle, genericSweep, makeBox, makeBSplineApproximation, makeCircle, makeCylinder, makeSphere, type Shape3D } from 'replicad';
+import { assembleWire, drawRoundedRectangle, genericSweep, makeBox, makeBSplineApproximation, makeCircle, makeCompound, makeCylinder, makeSphere, type Shape3D } from 'replicad';
 import { defineParts, type CodePart } from 'etoki-3d';
 import { wheel } from './pinwheel.ts';
 
@@ -53,13 +53,58 @@ export default defineParts(() => {
   // Each lens in its metal rim.
   [[48, 5], [38, 4.4], [28, 4]].forEach(([z, th], i) => cam(`camera/rim-${i + 1}`, '#c9a24a', tube(12.5, 11.4, 2.6, z! + th! / 2 - 1.3)));
   cam('camera/filter', '#d46a8c', plate(20, 14, 0.6, -6, 0.8));
-  cam('camera/sensor-package', '#33373d', plate(22, 16, 0.8, -14, 2));
+  // The image sensor on its circuit board. The bare chip lies in a ceramic frame with a step all round, on
+  // which gold contacts are joined to the chip by fine wires; outside, legs are soldered to the board.
+  const [chipW, chipH] = [16, 9];
+  const [stepW, stepH] = [21, 14];
+  const [frameW, frameH] = [25, 18];
+  const box = (x: number, y: number, z: number, w: number, h: number, d: number) => makeBox([x - w / 2, y - h / 2, z], [x + w / 2, y + h / 2, z + d]) as Shape3D;
+  cam('camera/board', '#1f7a4d', plate(38, 36, 2.6, -15.6, 1.4));
+  cam('camera/sensor-frame', '#57485f', plate(frameW, frameH, 0.8, -14.2, 3.4).cut(plate(stepW, stepH, 0.5, -11.7, 3)).cut(plate(17.6, 10.6, 0.3, -12, 3)).chamfer(0.25, (e) => e.inPlane('XY', -10.8)));
   // 16:9, like the Footage; the back edges are bevelled so the face towards the lens is the largest flat one.
-  cam('camera/sensor-die', '#5a7fb8', makeBox([-8, -4.5, -12], [8, 4.5, -11.2]).chamfer(0.3, (e) => e.inPlane('XY', -12)));
-  cam('camera/board', '#1f7a4d', plate(38, 36, 2.6, -18, 1.4));
-  [[11, 6, 6, 8], [-11, -5, 5, 6], [-11, 8, 4, 4]].forEach(([x, y, w, h], i) =>
-    cam(`camera/chip-${i + 1}`, '#24272c', makeBox([x! - w! / 2, y! - h! / 2, -19.2], [x! + w! / 2, y! + h! / 2, -18])),
-  );
+  cam('camera/sensor-die', '#5a7fb8', (makeBox([-chipW / 2, -chipH / 2, -12], [chipW / 2, chipH / 2, -11.2]) as Shape3D).chamfer(0.3, (e) => e.inPlane('XY', -12)));
+  /** Places along the four sides of a rectangle, `apart` from each other, with `turned` true on its left and right. */
+  const around = (w: number, h: number, apart: number, inset: number) => {
+    const line = (length: number) => { const n = Math.floor((length - 2 * inset) / apart); return Array.from({ length: n + 1 }, (_, i) => (i - n / 2) * apart); };
+    return [1, -1].flatMap((side) => [
+      ...line(w).map((at) => ({ x: at, y: (side * h) / 2, out: [0, side] as const, turned: false })),
+      ...line(h).map((at) => ({ x: (side * w) / 2, y: at, out: [side, 0] as const, turned: true })),
+    ]);
+  };
+  cam('camera/contacts', '#e0b04c', makeCompound(around(18.9, 11.9, 0.62, 1.2).flatMap(({ x, y, out: [ox, oy], turned }) => {
+    // From the contact on the step, over the gap, to just inside the chip's edge.
+    const [from, to] = [0.2, -1.75];
+    const [mid, long] = [(from + to) / 2, from - to];
+    return [
+      box(x + ox * 0.35, y + oy * 0.35, -11.7, turned ? 1.1 : 0.34, turned ? 0.34 : 1.1, 0.12),
+      box(x + ox * mid, y + oy * mid, -11.2, turned ? long : 0.09, turned ? 0.09 : long, 0.09),
+      box(x + ox * from, y + oy * from, -11.6, 0.09, 0.09, 0.45),
+    ];
+  })) as Shape3D);
+  cam('camera/legs', '#c3c8cf', makeCompound(around(frameW, frameH, 1, 1.2).flatMap(({ x, y, out: [ox, oy], turned }) => [
+    box(x + ox * 0.55, y + oy * 0.55, -14.2, turned ? 1.1 : 0.45, turned ? 0.45 : 1.1, 0.25),
+    box(x + ox * 0.12, y + oy * 0.12, -14.2, turned ? 0.24 : 0.45, turned ? 0.45 : 0.24, 1.3),
+  ])) as Shape3D);
+  // What stands around it on the board: chips, on both sides, and small capacitors and resistors.
+  const chips = [[-9.5, 14, 5.5, 3.6], [11.5, -14.2, 4.6, 3.4]].map(([x, y, w, h]) => box(x!, y!, -14.2, w!, h!, 1.1));
+  const behindIt = [[11, 6, 6, 8], [-11, -5, 5, 6], [-11, 8, 4, 4]].map(([x, y, w, h]) => box(x!, y!, -16.8, w!, h!, 1.2));
+  cam('camera/chips', '#24272c', makeCompound([...chips, ...behindIt]) as Shape3D);
+  const small = [
+    ...[-3.6, -1.6, 0.4, 2.4, 4.4, 8.4, 10.4].map((x) => [x, 12.6, true] as const),
+    ...[-2.6, 0.4, 3.4].map((x) => [x, 15.4, false] as const),
+    ...[-12, -10, -8, -4, -2, 0, 2, 4].map((x) => [x, -12.6, true] as const),
+    ...[-9, -5, -1, 3].map((x) => [x, -15.4, false] as const),
+    ...[-6, -4, -2, 0, 3, 5].map((y) => [-16, y, false] as const),
+    ...[-5, -3, 1, 3, 5, 7].map((y) => [16, y, false] as const),
+  ];
+  // Each is a body between two soldered ends; `upright` ones stand along the board's height.
+  const pieces = (ends: boolean) => makeCompound(small.flatMap(([x, y, upright]) => (ends ? [-0.8, 0.8] : [0]).map((at) => {
+    const [long, wide, high] = ends ? [0.45, 1.05, 0.85] : [1.2, 1, 0.8];
+    return box(x + (upright ? 0 : at), y + (upright ? at : 0), -14.2, upright ? wide : long, upright ? long : wide, high);
+  }))) as Shape3D;
+  cam('camera/capacitors', '#a98f6d', pieces(false));
+  cam('camera/solder', '#d3d7dc', pieces(true));
+  cam('camera/screws', '#b9bec6', makeCompound([-1, 1].flatMap((x) => [-1, 1].map((y) => (cyl(1.7, 0.9, -14.2).translate(x * 16.2, y * 15.2, 0) as Shape3D).cut(box(x * 16.2, y * 15.2, -13.7, 2.2, 0.45, 1))))) as Shape3D);
 
   // The camera's stand, below it on the table (y = 0).
   add('stand/post', '#3a3d42', makeCylinder(5, HEIGHT - 22 * S, [0, 0, 0], [0, 1, 0]));

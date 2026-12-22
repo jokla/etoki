@@ -14,6 +14,8 @@ Eight Beats in four Chapters, 71 s, and two Assemblies written as code: the scen
 
 Both are made by `footage/make.mjs` with ffmpeg from a third, which Etoki renders from a second, small project in `footage/`. Made again, they are the same bytes.
 
+Later on 22 December the image sensor got its ceramic frame, contacts and legs, on a fuller circuit board, and the `image-sensor` material: the scene now has 31,165 triangles, and the narration is a few seconds longer. The costs below were measured before that.
+
 ## Cost
 
 | | |
