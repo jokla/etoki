@@ -51,7 +51,7 @@ Source material ──> Director (AI skill) ──> Script + Models
 
 ## What Etoki ships
 
-1. **CLI**: `etoki render`, `etoki snapshot`, `etoki preview`, `etoki check` (schema and reference errors explained clearly enough for the Director to fix them), `etoki schema`, `etoki notes`, `etoki parts` (a sheet of what is in a Model).
+1. **CLI**: `etoki render`, `etoki snapshot`, `etoki preview`, `etoki check` (schema and reference errors explained clearly enough for the Director to fix them), `etoki schema`, `etoki notes`, `etoki parts` (a sheet of what is in a Model), `etoki init`, `etoki setup` and `etoki skill` (a new project, its downloads, and the Director).
 2. **Core Components**: graph diagram, lanes/pipeline, timeline (Gantt with a moving "now" line), line and bar plot (d3-scale, d3-shape), equation, code block, callout, Footage. 2D math animation in the Manim spirit. 3D (three.js) is a Plugin, `plugins/3d`.
 3. **Editor** (browser): previews Beat by Beat; in v1 you drag a Cue or change a Beat's hold time and the change is written back into the Script. Pinning node positions comes later.
 4. **Director**: a Claude Code skill in the repo. It reads any source material, drafts Scripts and Models, renders Snapshots of each Beat to inspect them itself, then reviews with the user.
@@ -66,12 +66,15 @@ Domain-specific Models, Components and simulators live in **Plugins**, outside t
 
 ```
 etoki.yaml        # plugins, theme, output settings
-models/*.yaml
 scripts/*.yaml    # each Script names the Models it uses
+models/*.yaml
+assets/           # videos and CAD files that Scripts show
+SOURCES.md        # what the explainers were made from
+package.json      # Etoki at a fixed version, and Plugins
 out/              # everything rendered, one folder per Script
 ```
 
-It can live in a docs repo or its own repo. Etoki doesn't assume MkDocs, Docusaurus or any docs site. CI is optional: the same CLI in a pipeline can re-render videos when a doc changes in a pull request (one example workflow in the README).
+`etoki init` creates it, and it works wherever it is moved. It can live in a docs repo or its own repo. Etoki doesn't assume MkDocs, Docusaurus or any docs site. CI is optional: the same CLI in a pipeline can re-render videos when a doc changes in a pull request (one example workflow in the README).
 
 ## Milestones
 

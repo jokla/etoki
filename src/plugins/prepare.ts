@@ -15,7 +15,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build, type Message, type Plugin as EsbuildPlugin } from 'esbuild';
-import { chromium, type Browser, type Page } from 'playwright';
+import type { Browser, Page } from 'playwright';
+import { BrowserError, launchBrowser } from '../browser.ts';
 import { rendererArgs } from '../render/renderer.ts';
 import * as api from './api.ts';
 import type { LoadedPlugin } from './load.ts';
@@ -193,12 +194,13 @@ export class Preparer {
         },
         openPage: async () => {
           // In software, as renders are by default, so that what a page measures is the same on every machine.
-          const page = await blankPage(await (this.browser ??= chromium.launch({ args: rendererArgs('software') })));
+          const page = await blankPage(await (this.browser ??= launchBrowser({ args: rendererArgs('software') })));
           pages.push(page);
           return page;
         },
       });
     } catch (error) {
+      if (error instanceof BrowserError) throw error;
       throw new PrepareError((error instanceof AggregateError ? error.errors : [error]).map((e: unknown) => (e instanceof Error ? `${e.name === 'Error' ? '' : `${e.name}: `}${e.message}` : String(e))));
     } finally {
       await Promise.all(pages.map((page) => page.context().close()));

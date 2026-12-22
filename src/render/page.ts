@@ -82,7 +82,7 @@ async function renderVideo(request: VideoRequest): Promise<VideoResult> {
   const ctx = canvas.getContext('2d')!;
 
   if (!(await canEncodeVideo('avc', { width, height, fullCodecString: H264_CODEC }))) {
-    throw new Error(`this browser cannot encode H.264 at ${width}×${height}; render with Etoki's pinned Chromium (npx playwright install chromium)`);
+    throw new Error(`this browser cannot encode H.264 at ${width}×${height}; render with Etoki's pinned Chromium (npx etoki setup)`);
   }
   const output = new Output({ format: new Mp4OutputFormat(), target: new BufferTarget() });
   const source = new CanvasSource(canvas, {
@@ -134,7 +134,7 @@ const CLIP_BITRATE = 32_000;
 async function encodeVoiceClips(request: VoiceTrackRequest): Promise<VoiceClipsResult> {
   const { sampleRate } = request;
   if (!(await canEncodeAudio('opus', { numberOfChannels: 1, sampleRate }))) {
-    throw new Error(`this browser cannot encode Opus at ${sampleRate} Hz; render with Etoki's pinned Chromium (npx playwright install chromium)`);
+    throw new Error(`this browser cannot encode Opus at ${sampleRate} Hz; render with Etoki's pinned Chromium (npx etoki setup)`);
   }
   const clips: string[] = [];
   for (const beat of request.beats) {

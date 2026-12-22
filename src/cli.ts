@@ -4,20 +4,29 @@
  * exits non-zero.
  */
 import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { relative } from 'node:path';
 import { parseArgs } from 'node:util';
+import { BrowserError } from './browser.ts';
 import { preparedLine } from './plugins/prepare.ts';
+import { InitError, initProject } from './project/init.ts';
+import { projectSettings } from './project/load.ts';
 import { directorNotes } from './project/notes.ts';
 import { ProjectError } from './project/problems.ts';
 import { modelSheet } from './project/sheet.ts';
+import { directorFiles, installDirector } from './project/skill.ts';
 import { scriptJsonSchema } from './script/schema.ts';
 import { startPreview } from './preview/server.ts';
 import { parseOutputs, realTime, renderProject, renderSnapshots } from './render/render.ts';
 import { GraphicsError } from './render/renderer.ts';
+import { setUp } from './setup.ts';
 import { VoiceModelError } from './voice/model.ts';
 import { loadVoicedProject, localVoice, spokeLine } from './voice/project.ts';
 
 const USAGE = `Usage:
+  etoki init <folder> [--3d] [--no-voice] [--no-setup] [--packages <folder>]
+  etoki setup
+  etoki skill [--user]
   etoki check <script.yaml>
   etoki render <script.yaml> [--out <folder>] [--no-captions] [--no-voice] [--only <outputs>] [--gpu]
   etoki snapshot <script.yaml> [name...] [--every-beat] [--out <folder>]
@@ -27,6 +36,10 @@ const USAGE = `Usage:
   etoki parts <model.yaml> [--out <folder>]
 
 Commands:
+  init     Create a project in a new folder: settings, a sample Script, Etoki at a fixed version and the Director for AI assistants. Then install it and do "setup".
+           --3d adds the 3D Plugin; --no-voice leaves the voice out; --no-setup downloads neither Chromium nor the voice; --packages installs from a folder with Etoki's package files instead of npm.
+  setup    Download what is missing: Chromium (about 130 MB) and, in a project with a voice, the voice model (about 330 MB). Once per user; run again, it says that all is there.
+  skill    Write the Director, the AI skill, into this project, or with --user into your home folder for every project. Run it again after updating Etoki.
   check    List every problem in the project (Script, Models, Cues, layout); exit non-zero if any.
   render   Check the project, then write the video, Chapter clips and posters, Presentation, Snapshots, subtitles and timeline.json into one folder per Script (default <project>/out/<script>). --only writes just the outputs named, comma-separated, from: video, clips, presentation, snapshots, vtt, timeline.
   --gpu    (render, snapshot) Draw on the graphics card, as "output: renderer: gpu" does. Faster, but the files are not the same bytes on another machine, and timeline.json records it. If no graphics card can be used it stops; it never falls back to software.
@@ -63,6 +76,47 @@ async function main(argv: string[]): Promise<number> {
   if (command === undefined || command === '--help' || command === '-h') {
     console.log(USAGE);
     return command === undefined ? 1 : 0;
+  }
+  if (command === 'init') {
+    const { values, positionals } = parseArgs({
+      args: rest,
+      allowPositionals: true,
+      allowNegative: true,
+      options: { '3d': { type: 'boolean', default: false }, voice: { type: 'boolean', default: true }, setup: { type: 'boolean', default: true }, packages: { type: 'string' } },
+    });
+    if (positionals.length !== 1) {
+      console.error(`etoki init needs the name of one new folder.\n\n${USAGE}`);
+      return 1;
+    }
+    const folder = positionals[0]!;
+    initProject(folder, { threeD: values['3d'], voice: values.voice, setup: values.setup, ...(values.packages !== undefined ? { packages: values.packages } : {}), log: (line) => console.log(line) });
+    console.log(`
+Your project is ready. Next:
+  cd ${/^[\w./-]+$/.test(folder) ? folder : JSON.stringify(folder)}
+  ${values.setup ? '' : 'npx etoki setup\n  '}npx etoki render scripts/hello.yaml
+Then open the folder in your AI assistant and ask, for example: "Make an explainer from docs/design.md".`);
+    return 0;
+  }
+  if (command === 'setup') {
+    if (rest.length > 0) {
+      console.error(`etoki setup takes nothing else; run it in the project's folder.\n\n${USAGE}`);
+      return 1;
+    }
+    const project = projectSettings(process.cwd());
+    await setUp({ voice: project?.settings.voice?.name, log: (line) => console.log(line) });
+    if (project === undefined) console.log('No Etoki project here, so no voice model was looked for; run this in a project with a voice for that.');
+    return 0;
+  }
+  if (command === 'skill') {
+    const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { user: { type: 'boolean', default: false } } });
+    if (positionals.length > 0) {
+      console.error(`etoki skill takes only --user.\n\n${USAGE}`);
+      return 1;
+    }
+    const base = values.user ? homedir() : projectSettings(process.cwd())?.root;
+    if (base === undefined) throw new InitError('No Etoki project here (no etoki.yaml in this folder or above). Run this in a project, or add --user to have the Director in all of yours.');
+    for (const file of installDirector(base, directorFiles())) console.log(`  wrote ${file}`);
+    return 0;
   }
   if (command === 'check') {
     if (rest.length !== 1 || rest[0]!.startsWith('-')) {
@@ -192,7 +246,7 @@ main(process.argv.slice(2)).then(
     process.exitCode = code;
   },
   (error: unknown) => {
-    if (error instanceof ProjectError || error instanceof VoiceModelError || error instanceof GraphicsError) {
+    if (error instanceof ProjectError || error instanceof InitError || error instanceof BrowserError || error instanceof VoiceModelError || error instanceof GraphicsError) {
       console.error(error.message);
     } else if (error instanceof Error && error.name === 'TypeError' && 'code' in error && String(error.code).startsWith('ERR_PARSE_ARGS')) {
       console.error(`${error.message}\n\n${USAGE}`);

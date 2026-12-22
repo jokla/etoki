@@ -14,7 +14,9 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "etoki": "node scripts/build.mjs && node dist/etoki.mjs",
+    "pack": "node scripts/pack.mjs",
     "test": "vitest run",
+    "test:install": "node scripts/test-install.mjs",
     "typecheck": "tsc --noEmit",
     "spike:svg-video": "esbuild spike/svg-video/run.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=out/spike/run.mjs && node out/spike/run.mjs",
     "spike:voice-engine": "esbuild spike/voice-engine/run.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=out/spike/voice-run.mjs && node out/spike/voice-run.mjs",
@@ -24,18 +26,18 @@
   "dependencies": {
     "@dagrejs/dagre": "^3.1.4",
     "@fontsource/inter": "^5.2.0",
-    "@huggingface/transformers": "4.3.2",
-    "@mediabunny/aac-encoder": "1.66.5",
-    "@met4citizen/headtts": "1.4.0",
     "esbuild": "^0.28.2",
-    "mediabunny": "^1.0.0",
-    "playwright": "^1.55.0",
+    "playwright": "1.65.1",
     "yaml": "^2.8.0",
     "zod": "^4.1.0"
   },
   "devDependencies": {
+    "@huggingface/transformers": "4.3.2",
+    "@mediabunny/aac-encoder": "1.66.5",
+    "@met4citizen/headtts": "1.4.0",
     "@types/node": "^22.15.0",
     "linkedom": "^0.18.15",
+    "mediabunny": "^1.0.0",
     "occt-wasm": "^5.28.0",
     "replicad": "^1.2.2",
     "replicad-opencascadejs": "^1.2.1",
@@ -44,5 +46,8 @@
   },
   "bin": {
     "etoki": "dist/etoki.mjs"
-  }
+  },
+  "files": [
+    "dist"
+  ]
 }

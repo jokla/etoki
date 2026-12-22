@@ -48,6 +48,9 @@ const GREEN: Vec3 = [0, 1, 0];
 const BLUE: Vec3 = [0, 0, 1];
 const box = (name: string, min: Vec3, max: Vec3, colour: Vec3, more: Partial<BoxNode> = {}): BoxNode => ({ name, box: [min, max], colour, ...more });
 
+/** Without the one about these projects' Plugin, which they name by its path in this repo. */
+const own = (advice: string[]) => advice.filter((a) => !a.startsWith('etoki.yaml: plugins[0]'));
+
 describe('keep: shell', () => {
   it('keeps only the outer one of a closed box holding another box', async () => {
     const shapes = [{ name: 'Case', children: [box('Outer', [-10, -10, -10], [10, 10, 10], RED), box('Inner', [-4, -4, -4], [4, 4, 4], GREEN)] }];
@@ -134,7 +137,7 @@ describe('a named Part inside a Shell', () => {
   const model = 'parts:\n  case: { from: [Case], keep: shell }\n  core: { from: [Core] }\n';
   const told = async (...says: string[]) => {
     const script = assemblyProject(join(work, String(made++)), { shapes, model, beats: says.map((say, i) => `{ id: b${i + 1}, say: ${JSON.stringify(say)} }`) });
-    return load(script).then(({ project }) => ({ problems: [], advice: project.advice }), (error: { problems?: string[] }) => ({ problems: error.problems ?? [String(error)], advice: [] }));
+    return load(script).then(({ project }) => ({ problems: [], advice: own(project.advice) }), (error: { problems?: string[] }) => ({ problems: error.problems ?? [String(error)], advice: [] }));
   };
 
   it('is kept, and if no Beat shows it, check suggests leaving it out', async () => {
@@ -177,7 +180,7 @@ describe('a heavy Part that the Script never opens', () => {
   // A hundred small boxes inside a large one: 1212 triangles.
   const crowd = Array.from({ length: 100 }, (_, i) => box(`Bit ${i}`, [-8 + (i % 10) * 1.6, -8 + Math.floor(i / 10) * 1.6, -1], [-7 + (i % 10) * 1.6, -7 + Math.floor(i / 10) * 1.6, 1], GREEN));
   const shapes = [{ name: 'Body', children: [box('Shell', [-10, -10, -10], [10, 10, 10], RED), ...crowd] }, box('Stand', [-10, -14, -10], [10, -10, 10], BLUE)];
-  const advice = (say: string) => load(assemblyProject(join(work, String(made++)), { shapes, beats: [`{ id: b, say: ${JSON.stringify(say)} }`] })).then(({ project }) => project.advice);
+  const advice = (say: string) => load(assemblyProject(join(work, String(made++)), { shapes, beats: [`{ id: b, say: ${JSON.stringify(say)} }`] })).then(({ project }) => own(project.advice));
 
   it('gets a suggestion to keep only its Shell', async () => {
     expect(await advice('A body.')).toEqual(['scripts/device.yaml: stage "device": "body" has 1212 triangles and is never opened or seen into; "keep: shell" would keep only what can be seen of it']);

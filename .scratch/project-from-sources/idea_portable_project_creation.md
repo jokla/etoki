@@ -1,8 +1,8 @@
 # Idea: from source material to an Etoki project
 
-Status: needs-triage
+Status: resolved
 
-An idea to explore, not a spec and not scheduled. Saved 22 December 2026.
+Now a [spec](spec.md); kept for where it came from. It was: an idea to explore, not a spec and not scheduled. Saved 22 December 2026.
 
 ## The idea
 

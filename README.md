@@ -16,47 +16,74 @@ Narration can be spoken by a local voice (Kokoro), never a cloud service. Every 
 
 Terms such as Script, Beat, Cue and Model are defined in [GLOSSARY.md](GLOSSARY.md).
 
-## Install
+## Start
 
-Etoki is not on npm yet. Run it from a checkout. You need Node 22 or later.
+You need Node 22 or later. Etoki is tested on Linux only so far; macOS and Windows may work.
 
-```bash
-npm install
-npx playwright install chromium
-npm run build
-```
-
-This also installs what the Plugins in `plugins/` need: each is its own package, listed as an npm workspace. Run `npm install` at the root of the repo, not in a Plugin's folder.
-
-Then run the CLI with `node dist/etoki.mjs <command>`, or with `npm run etoki -- <command>`, which rebuilds first. `node dist/etoki.mjs --help` lists every command.
-
-## Try the example
-
-The repo includes a narrated explainer of a frame router sharing one GPU between three AI models:
+**Etoki is not on npm yet.** Get its package files, `etoki-<version>.tgz` and, for 3D, `etoki-plugin-3d-<version>.tgz`, from someone who has them, or make them in a checkout with `npm install && npm run pack` (they land in `out/packages/`). With them in a folder `packages`:
 
 ```bash
-npm run etoki -- check examples/frame-scheduling/scripts/frame-scheduling.yaml
-npm run etoki -- render examples/frame-scheduling/scripts/frame-scheduling.yaml
+npx -y --package=./packages/etoki-0.0.0.tgz etoki init my-video --packages ./packages
 ```
 
-The outputs land in `examples/frame-scheduling/out/frame-scheduling/`. The first voiced run downloads the voice model once (about 330 MB).
+This creates the folder `my-video` with a small sample, and downloads what Etoki needs: npm packages (90 MB on disk), Chromium (130 MB, once) and the voice (330 MB, once). Then:
+
+```bash
+cd my-video
+```
+
+```bash
+npx etoki render scripts/hello.yaml
+```
+
+The video, the Presentation and the rest are in `out/hello/`.
+
+### Your own explainer
+
+Open the folder in an AI assistant and ask for it:
+
+> Make an explainer from ~/work/design.md, for people who are new to the team.
+
+The **Director**, a skill that `init` puts in the project, does the rest: it proposes Chapters and Beats, writes the Script, looks at every Beat itself and changes what you ask for. It cannot hear the voice, so listen to the video before you share it. It is made and tried with Claude Code. GitHub Copilot, Codex, Cursor, Gemini CLI and others read the same kind of skill and should work.
+
+To have it in every folder, not only in projects made with `init`, run this once in a project; the Director then creates projects itself:
+
+```bash
+npx etoki skill --user
+```
+
+### `init` options
+
+- `--3d`: add the [3D Plugin](#the-3d-plugin), for products from CAD files or written as code (250 MB of packages instead of 90).
+- `--no-voice`: a silent project, without the voice's download.
+- `--no-setup`: download neither Chromium nor the voice; `npx etoki setup` does it later.
 
 ## A project
 
-A project is a folder with an `etoki.yaml` at its root:
+A project is one folder:
 
 ```
 etoki.yaml        # Plugins, theme, output size, voice
-models/*.yaml     # data about the subject, reused by many Scripts
 scripts/*.yaml    # one explainer each
+models/*.yaml     # data about the subject, reused by many Scripts
+assets/           # videos, CAD files and fonts that Scripts show
+SOURCES.md        # what the explainers were made from
+package.json      # Etoki at a fixed version, and Plugins
+vendor/           # Etoki's package files, while it is not on npm
 out/              # everything rendered, one folder per Script
 ```
 
-It can live in a docs repo or in its own repo. The smallest `etoki.yaml` is:
+It can be moved, zipped or committed, and still works: whoever gets it runs `npm install` and `npx etoki setup`. Git ignores `node_modules/`, `out/` and `.etoki/`, a cache. `etoki check` says when something is named that lies outside the folder. Before you share a project, look through `SOURCES.md` and `assets/`: what an explainer shows was copied there.
+
+**Read a project from someone else before you run it.** Plugins, and Parts written as code in `assets/*.ts`, are programs that run on your machine with your rights.
+
+The smallest `etoki.yaml` is:
 
 ```yaml
 etoki: 1
 ```
+
+This repo has bigger [examples](examples); [CONTRIBUTING.md](CONTRIBUTING.md) says how to run them.
 
 ## Writing a Script
 
@@ -143,6 +170,9 @@ Run `etoki schema` for the full JSON Schema of a Script. Run `etoki notes <proje
 
 | Command | What it does |
 | --- | --- |
+| `etoki init <folder>` | Creates a project, installs it and does `setup`. See [Start](#start). |
+| `etoki setup` | Downloads what is missing: Chromium and, with a voice, the voice model. |
+| `etoki skill` | Writes the Director into the project, or with `--user` for all of yours. Run it again after updating Etoki. |
 | `etoki check <script.yaml>` | Lists every problem (Script, Models, Cues, layout), each with how to fix it. Exits non-zero if there are any. |
 | `etoki render <script.yaml>` | Checks, then writes every output into `<project>/out/<script>/`. |
 | `etoki preview <script.yaml>` | Serves the Presentation at `http://127.0.0.1:<port>/` and reloads it when the Script, a Model, a Plugin or a video is saved. |
@@ -249,11 +279,15 @@ What was prepared is kept in `.etoki/prepared/` until the Model, a file asked fo
 
 ### The 3D Plugin
 
-[plugins/3d](plugins/3d) shows a physical product, an Assembly, in 3D. It is optional: a project that does not use it carries none of its code. List it in `etoki.yaml` by its path from your project:
+[plugins/3d](plugins/3d) shows a physical product, an Assembly, in 3D. It is optional: a project that does not use it carries none of its code. `etoki init --3d` adds it. To add it to a project you have, copy its package file into `vendor/`, install it there, and list it in `etoki.yaml`:
+
+```bash
+npm install ./vendor/etoki-plugin-3d-0.0.0.tgz occt-wasm@5 replicad@1 replicad-opencascadejs@1
+```
 
 ```yaml
 plugins:
-  - ../etoki/plugins/3d
+  - etoki-plugin-3d
 ```
 
 A Model file names the product, a GLB or STEP file in any units (STEP, the exchange format of CAD tools, needs one more package: `npm install occt-wasm@5` where the Plugin is installed):
@@ -288,23 +322,14 @@ Cues then address a Part like any element: `{drive appear}`, `{drive highlight}`
 
 Etoki prepares the file once: it merges each Part's shapes by material and compresses them. Drawing is in software, so the same Script always gives the same video.
 
-## Directing with AI
-
-The **Director** is a Claude Code skill in this repo ([.claude/skills/director](.claude/skills/director/SKILL.md)). Point it at source material and it:
-
-1. proposes Chapters and Beats;
-2. writes the Script and Models;
-3. renders Snapshots and checks them itself;
-4. revises them with you.
-
-It cannot hear the voice, so it asks you to listen to a narrated video before calling it done.
-
 ## Further reading
 
+- [CONTRIBUTING.md](CONTRIBUTING.md): working on Etoki itself, and its examples
+- [The Director](.claude/skills/director/SKILL.md): what the AI skill does
 - [PLAN.md](PLAN.md): goals and milestones
 - [docs/adr](docs/adr): decisions and their reasons
 - [docs/research](docs/research): spikes and library research
 
 ## Licence
 
-Apache-2.0.
+[Apache-2.0](LICENSE). The package carries others' code; their licences are in its `dist/THIRD-PARTY-NOTICES.md`.
