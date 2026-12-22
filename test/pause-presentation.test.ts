@@ -361,3 +361,36 @@ describe('pausing Autoplay in its wait', () => {
     }
   });
 });
+
+describe('the Pause button beside the stage of a small screen', () => {
+  const button = (page: Page) => page.locator('#controls .play');
+  const press = async (page: Page) => {
+    const box = (await button(page).boundingBox())!;
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  };
+
+  it.each([
+    ['upright', PHONE],
+    ['sideways', { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true }],
+  ])('plays, pauses and continues a Beat, and does not cover the stage, held %s', async (_, options) => {
+    const page = await open(options);
+    const onStage = (await page.locator('#stage').boundingBox())!;
+    const own = (await button(page).boundingBox())!;
+    expect(own.x >= onStage.x + onStage.width || own.y >= onStage.y + onStage.height).toBe(true);
+    expect(own.x + own.width).toBeLessThanOrEqual(options.viewport.width);
+
+    expect(await button(page).textContent()).toBe('▶ Play');
+    await press(page);
+    await page.clock.runFor(MOVING);
+    expect(await state(page)).toEqual({ beat: 'first', phase: 'playing', paused: 'false' });
+    expect(await button(page).textContent()).toBe('❚❚ Pause');
+    await press(page);
+    await page.clock.runFor(10_000);
+    expect(await state(page)).toEqual({ beat: 'first', phase: 'playing', paused: 'true' });
+    expect(await button(page).textContent()).toBe('▶ Play');
+    await press(page);
+    await page.clock.runFor(10_000);
+    expect(await state(page)).toEqual({ beat: 'first', phase: 'settled', paused: 'false' });
+    expect(await button(page).textContent()).toBe('▶ Play');
+  });
+});

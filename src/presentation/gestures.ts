@@ -1,13 +1,14 @@
 /**
  * Mouse and touch on the stage. What starts on something that can be turned by hand turns it
- * (drag or swipe), or makes it bigger or smaller (wheel or pinch). Elsewhere a swipe steps. A tap or
+ * (drag or swipe), or makes it bigger or smaller (wheel or pinch); in a Pause, a drag or pinch
+ * starting anywhere does. Elsewhere a swipe steps. A tap or
  * click anywhere is a press; the end of a drag, swipe or pinch is none.
  */
 import type { Hold } from './pictures.ts';
 
 export interface Gestures {
-  /** What can be taken hold of at a point of the window. Its distances are in pixels of the window. */
-  holdAt(x: number, y: number): Hold | undefined;
+  /** What can be taken hold of at a point of the window, by a pointer (`dragging`) or the wheel. Its distances are in pixels of the window. */
+  holdAt(x: number, y: number, dragging: boolean): Hold | undefined;
   next(): void;
   back(): void;
   /** A tap with a finger or a click with the mouse, on the stage. */
@@ -59,11 +60,11 @@ export function listen(stage: HTMLElement, { holdAt, next, back, press }: Gestur
     const { clientX: x, clientY: y } = event;
     pointers.set(event.pointerId, { x, y, start: { x, y } });
     fingers = Math.max(fingers, pointers.size);
-    hold ??= holdAt(x, y);
+    hold ??= holdAt(x, y, true);
     if (pointers.size === 2) {
       moved = true;
       const between = middle();
-      hold ??= holdAt(between.x, between.y);
+      hold ??= holdAt(between.x, between.y, true);
     }
     if (hold === undefined) return;
     stage.style.cursor = 'grabbing';
@@ -75,7 +76,7 @@ export function listen(stage: HTMLElement, { holdAt, next, back, press }: Gestur
     const { clientX: x, clientY: y } = event;
     const pointer = pointers.get(event.pointerId);
     if (pointer === undefined) {
-      if (event.pointerType === 'mouse' && event.buttons === 0) stage.style.cursor = holdAt(x, y) === undefined ? '' : 'grab';
+      if (event.pointerType === 'mouse' && event.buttons === 0) stage.style.cursor = holdAt(x, y, true) === undefined ? '' : 'grab';
       return;
     }
     if (!moved) {
@@ -121,7 +122,7 @@ export function listen(stage: HTMLElement, { holdAt, next, back, press }: Gestur
   stage.addEventListener(
     'wheel',
     (event) => {
-      const held = holdAt(event.clientX, event.clientY);
+      const held = holdAt(event.clientX, event.clientY, false);
       if (held === undefined) return;
       event.preventDefault();
       const pixels = event.deltaY * WHEEL_UNITS[event.deltaMode]!;

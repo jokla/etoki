@@ -68,6 +68,7 @@ body.hide-outline{grid-template-columns:1fr;grid-template-areas:"stage" "notes" 
 #controls{grid-area:controls;display:none;gap:6px;padding:6px 8px;background:#1b1b1b}
 #controls button{flex:1;min-height:44px;padding:0 12px;border:1px solid #333;border-radius:6px;text-align:center;font-size:16px;color:#ddd}
 #controls button:active{background:#262c3a}
+#controls .play{white-space:nowrap;min-width:6.5em}
 #controls .next{flex:2;border-color:#5b8cff;background:#1e2a4a;color:#fff}
 @media (max-width:800px) and (orientation:portrait){
 body,body.hide-outline{grid-template-columns:1fr;grid-template-rows:auto auto auto auto minmax(0,1fr);grid-template-areas:"stage" "controls" "notes" "status" "outline"}
@@ -107,7 +108,7 @@ export function buildPresentation({ scene, pageScript, fontFaceCss, voice, files
     `<title>${scene.timeline.title.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</title>` +
     `<style>${fontFaceCss}${STYLE}</style></head><body>` +
     `<nav id="outline" aria-label="Beats"></nav><main id="stage"></main><div id="paused" role="status">❚❚ Paused</div>` +
-    `<div id="controls"><button class="back" aria-label="Back">◀</button><button class="next" aria-label="Next">Next ▶</button><button class="beats" aria-label="Beat outline">☰</button></div>` +
+    `<div id="controls"><button class="back" aria-label="Back">◀</button><button class="play">▶ Play</button><button class="next" aria-label="Next">Next ▶</button><button class="beats" aria-label="Beat outline">☰</button></div>` +
     `<div id="notes" aria-label="Speaker notes"></div><div id="status"></div>` +
     `<script type="application/json" id="etoki-data">${safeJson(data)}</script>` +
     `<script>${safeScript(pageScript)}</script></body></html>`

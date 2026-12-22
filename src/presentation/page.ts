@@ -348,6 +348,7 @@ function draw(): void {
   status.textContent = `Beat ${index + 1} of ${beats.length} · ${view.beatId}${cueText === '' ? '' : ` · Cue: ${cueText}`}${autoplaying ? ' · Autoplay' : ''}`;
   notes.textContent = beats[index]!.caption;
   drawSign();
+  drawPlayButton();
   drawOutline();
 }
 
@@ -481,6 +482,17 @@ document.addEventListener('keydown', (event) => {
 const controls = document.getElementById('controls')!;
 onClick(controls.querySelector('.back')!, () => back(timeline, position));
 onClick(controls.querySelector('.next')!, () => next(timeline, position));
+/** Does what Space does, off the picture, where a tap can be mistaken for the start of a drag. */
+const playButton = controls.querySelector<HTMLButtonElement>('.play')!;
+playButton.addEventListener('click', () => {
+  spacebar();
+  playButton.blur();
+});
+/** It says what pressing it does now. */
+function drawPlayButton(): void {
+  const text = !position.paused && playPause(timeline, position, autoplaying) !== undefined ? '❚❚ Pause' : '▶ Play';
+  if (playButton.textContent !== text) playButton.textContent = text;
+}
 controls.querySelector('.beats')!.addEventListener('click', () => toggle('hide-outline'));
 // A phone held sideways has no room beside the stage, so its Beat outline starts closed.
 if (matchMedia('(max-height:500px) and (orientation:landscape)').matches) toggle('hide-outline');
@@ -490,13 +502,13 @@ function takeHold(): void {
   if (!position.paused) pauseOrContinue();
 }
 
-/** What can be turned by hand at a point of the window. The frame is as large as fits its layers' elements, in their middle. */
-function holdAt(x: number, y: number): Hold | undefined {
+/** What can be turned by hand at a point of the window; in a Pause, a drag or pinch takes hold from anywhere on the stage. The frame is as large as fits its layers' elements, in their middle. */
+function holdAt(x: number, y: number, dragging: boolean): Hold | undefined {
   const { width, height } = scene.output;
   const rect = stage.firstElementChild!.getBoundingClientRect();
   const scale = Math.min(rect.width / width, rect.height / height);
   if (!(scale > 0)) return undefined;
-  const hold = pictures.holdAt((x - rect.x - rect.width / 2) / scale + width / 2, (y - rect.y - rect.height / 2) / scale + height / 2);
+  const hold = pictures.holdAt((x - rect.x - rect.width / 2) / scale + width / 2, (y - rect.y - rect.height / 2) / scale + height / 2, dragging && position.paused === true);
   // Not on pointer down: a press that does not move is a tap or click, which pauses or continues by itself.
   return (
     hold && {

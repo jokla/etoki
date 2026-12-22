@@ -149,14 +149,26 @@ export class StagePictures {
     return [...this.shown.values()].some((shown) => shown.turnable);
   }
 
-  /** What can be taken hold of at a point of the frame: only the topmost picture there counts. */
-  holdAt(x: number, y: number): Hold | undefined {
+  /**
+   * What can be taken hold of at a point of the frame: only the topmost picture there counts.
+   * With `anywhere`, a point with nothing to hold gets the turnable picture nearest to it.
+   */
+  holdAt(x: number, y: number, anywhere = false): Hold | undefined {
     const inside = (box: PictureLayer['box']) => x >= box.x && y >= box.y && x < box.x + box.width && y < box.y + box.height;
-    const shown = [...this.shown.values()].findLast(({ layer }) => inside(layer.box) && inside(layer.clip));
-    if (shown === undefined) return undefined;
+    const top = [...this.shown.values()].findLast(({ layer }) => inside(layer.box) && inside(layer.clip));
+    if (top !== undefined) {
+      const { box } = top.layer;
+      if (this.pictures.byHand(top.layer.instance)?.holds((x - box.x) / box.width, (y - box.y) / box.height) === true) return this.hold(top);
+    }
+    if (!anywhere) return undefined;
+    const away = ({ layer: { box } }: Shown) => Math.hypot(box.x + box.width / 2 - x, box.y + box.height / 2 - y);
+    const [nearest] = [...this.shown.values()].filter((shown) => shown.turnable).sort((a, b) => away(a) - away(b));
+    return nearest && this.hold(nearest);
+  }
+
+  private hold(shown: Shown): Hold | undefined {
     const hand = this.pictures.byHand(shown.layer.instance);
-    const { box } = shown.layer;
-    if (hand?.holds((x - box.x) / box.width, (y - box.y) / box.height) !== true) return undefined;
+    if (hand === undefined) return undefined;
     const act = (change: (hand: ByHand) => void) => {
       change(hand);
       shown.over.handMoved();

@@ -417,6 +417,24 @@ describe('pausing a Beat with an Assembly', () => {
     }, 60_000);
   });
 
+  it.each([
+    ['drag', {}, async (page: Page) => {
+      await drag(page, BESIDE, [66, 16]);
+      await page.mouse.up();
+    }],
+    ['swipe', { hasTouch: true }, (page: Page) => swipe(page, [[100, 6], [40, 6]])],
+  ] as const)('is turned in a Pause by a %s anywhere on the stage, which does not step', async (_, options, hand) => {
+    const page = await playing(options);
+    await page.keyboard.press(' ');
+    await shown(page);
+    const before = await picture(page);
+    await hand(page);
+    await shown(page);
+    expect(await paused(page)).toBe('playing true');
+    expect(await page.evaluate(() => document.body.dataset.etokiBeat)).toBe('long');
+    expect(await picture(page)).not.toBe(before);
+  }, 60_000);
+
   it('is turned without a Pause or a sign before a Beat and after it', async () => {
     const page = await open(file);
     for (const phase of ['ready', 'settled']) {
