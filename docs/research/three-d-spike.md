@@ -74,6 +74,6 @@ A 720p H.264 clip with B-frames and a keyframe every 3 s, its frame number writt
 - `view` on a Part must fade the Parts in front of it, or it shows the housing instead.
 - Loading is asynchronous but drawing is not, so a Component needs a prepare step before its first frame.
 
-The showcase that uses all of it, with its render time, sizes and Shell, is measured in [three-d-showcase.md](three-d-showcase.md).
+The showcase that uses all of it, with its render time, sizes and Shell, is measured in [three-d-showcase.md](three-d-showcase.md). Large real CAD (a robot arm of half a million triangles), with and without Shell and on an emulated phone, is in [real-cad.md](real-cad.md).
 
-Not covered: large real CAD, phones, other browsers, audio in Footage, other video codecs, and GPUs other than this one.
+Not covered: real phones, other browsers, audio in Footage, other video codecs, and GPUs other than this one.
