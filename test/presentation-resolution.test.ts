@@ -163,9 +163,9 @@ describe('a picture in the Presentation', () => {
 });
 
 describe('a video', () => {
-  // Recorded at the tip of three-d-and-footage before pictures were drawn at the size they are shown.
-  it('is the same bytes as before the Presentation drew in device pixels', () => {
+  // Recorded again when the studio light and the soft edges changed; it must not change with how the Presentation draws.
+  it('is the same bytes whatever the Presentation draws in', () => {
     const out = render('video', 'video');
-    expect(createHash('sha256').update(readFileSync(join(out, 'device.mp4'))).digest('hex')).toBe('34905cf5d82539fb304505dd79600e66d4d4876b304183341f9cd1d522110489');
+    expect(createHash('sha256').update(readFileSync(join(out, 'device.mp4'))).digest('hex')).toBe('6e01c658e254791ca8e5ec1c84c309f60733c09ed1b764fb61cbc0f9c36dc0ed');
   }, 60_000);
 });

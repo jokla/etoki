@@ -26,18 +26,18 @@ interface Setup {
 }
 
 const SETUPS: Record<LightName, Setup> = {
-  /** Product photo: a large lamp above, a long one at each side, and darkness between them for edges to stand out. */
+  /** Product photo: a large lamp above, a long one at each side, and darkness between them for edges to stand out. The light comes from the left, and little from the front, so that a light-coloured product shows its shape and is not one white patch. */
   studio: {
-    room: { top: 0.5, middle: 0.2, bottom: 0.3 },
+    room: { top: 0.32, middle: 0.13, bottom: 0.14 },
     lamps: [
-      { at: [0.1, 1, 0.25], size: [0.85, 0.6], soft: 0.12, colour: '#ffffff', power: 1.7 },
+      { at: [0.1, 1, 0.25], size: [0.85, 0.6], soft: 0.12, colour: '#ffffff', power: 1.35 },
       { at: [-1, 0.35, 0.45], size: [0.32, 0.9], soft: 0.08, colour: '#f7faff', power: 2.4 },
       { at: [1, 0.3, 0.15], size: [0.22, 0.9], soft: 0.06, colour: '#fffaf2', power: 1.5 },
       { at: [0.2, 0.25, -1], size: [1.1, 0.25], soft: 0.15, colour: '#ffffff', power: 1.6 },
       // Low in front and faint, so that flat faces towards the viewer are not blank.
-      { at: [0.2, -0.3, 1], size: [0.9, 0.3], soft: 0.45, colour: '#ffffff', power: 0.75 },
+      { at: [0.2, -0.3, 1], size: [0.9, 0.3], soft: 0.45, colour: '#ffffff', power: 0.3 },
     ],
-    key: { from: [-0.7, 1.7, 1], colour: '#fffdf8', power: 1.15 },
+    key: { from: [-1.1, 1.6, 0.8], colour: '#fff6e8', power: 1.7 },
     shadow: { near: 0.42, wide: 0.3 },
   },
   /** An overcast day: the same light from every side, so faces differ little, metal mirrors no lamps and shadows are faint. */

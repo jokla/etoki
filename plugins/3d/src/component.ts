@@ -88,5 +88,5 @@ export const assembly = defineComponent<AssemblyParams>({
     const lenses = (model as PreparedAssembly).parts.filter((part) => part.refracts).map((part) => part.name);
     return lenses.length === 0 ? undefined : `"${id}" has refracting lenses (${lenses.join(', ')}), which can more than double the time a frame takes; for drafts add --gpu, or give them the material glass, which does not refract`;
   },
-  draw: (context) => labelsOf(context, () => assemblyAt(context)),
+  draw: (context) => labelsOf(context, (time) => assemblyAt({ ...context, time, cues: (id) => context.cues(id).filter((cue) => cue.time <= context.time) })),
 });
