@@ -47,7 +47,7 @@ const ViewModel = z
       .tuple([z.number(), z.number(), z.number()])
       .refine((from) => from.some((x) => x !== 0), 'give a direction to look from, e.g. [0, 0.2, 1] for the front, a little from above')
       .describe('Where the camera stands, seen from what it looks at: x to the right, y up, z to the front. Only the direction counts; the distance follows from the size'),
-    look: z.string().optional().describe('The Part it shows, by its id; the whole Assembly by default'),
+    look: z.union([z.string(), z.array(z.string()).min(1)]).optional().describe('What it shows: a Part, by its id, or a list of Parts together; the whole Assembly by default'),
   })
   .strict();
 

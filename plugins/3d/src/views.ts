@@ -13,9 +13,9 @@ export type PositionsAt = (context: DrawContext<unknown>) => readonly Vec3[];
 /** The opacity left to a Part in front of the viewed one. */
 const IN_FRONT = 0.12;
 
-/** What the camera is told to show: a Part, or the whole Assembly, from a side. */
+/** What the camera is told to show, from a side: one Part or several, or the whole Assembly when it names none. */
 interface Aim extends Side {
-  look: string | undefined;
+  look: readonly string[];
 }
 
 /** A camera Cue, with what the camera shows once it is there. */
@@ -44,8 +44,8 @@ export function viewAt(context: DrawContext<unknown>, positionsAt: PositionsAt):
     return parts.map(({ box }, i) => moved(box, positions[i]!));
   };
   const show = ({ look, yaw, pitch }: Aim, boxes: readonly Box3[]): Pose => {
-    const viewed = parts.findIndex(({ name }) => name === look);
-    return frame(viewed < 0 ? union(boxes) : boxes[viewed]!, { yaw, pitch }, aspect, viewed < 0 ? FILL.whole : FILL.part);
+    const viewed = boxes.filter((_, i) => look.includes(parts[i]!.name));
+    return frame(union(viewed.length === 0 ? boxes : viewed), { yaw, pitch }, aspect, viewed.length === 1 ? FILL.part : FILL.whole);
   };
 
   /** The camera after the first `count` moves, at a time when no other has begun. */
@@ -64,12 +64,12 @@ export function viewAt(context: DrawContext<unknown>, positionsAt: PositionsAt):
   /** How clear the Parts are to be once all that was told by `told` has come to rest. */
   const clearAfter = (told: number): number[] => {
     const aim = moves.findLast((move) => move.time <= told)?.aim ?? first;
-    const viewed = parts.findIndex(({ name }) => name === aim.look);
-    if (viewed < 0) return parts.map(() => 1);
+    if (aim.look.length === 0) return parts.map(() => 1);
     const boxes = boxesAt(Infinity, told);
-    const surfaces = parts.map(({ box, surface }, i) => (i === viewed ? [] : surface.map((b) => moved(b, sub(boxes[i]!.min, box.min)))));
-    const hiding = inFront(cameraOf(show(aim, boxes)).position, boxes[viewed]!, surfaces);
-    return parts.map((_, i) => (hiding.has(i) ? IN_FRONT : 1));
+    const surfaces = parts.map(({ name, box, surface }, i) => (aim.look.includes(name) ? [] : surface.map((b) => moved(b, sub(boxes[i]!.min, box.min)))));
+    const eye = cameraOf(show(aim, boxes)).position;
+    const hiding = boxes.filter((_, i) => aim.look.includes(parts[i]!.name)).map((box) => inFront(eye, box, surfaces));
+    return parts.map((_, i) => (hiding.some((those) => those.has(i)) ? IN_FRONT : 1));
   };
   // A Part can come to stand in front by moving, too.
   const shifts = aimedAt(context, EXPLODE_ACTIONS).map(({ part, cue }) => ({ time: cue.time, length: cueLengthOf(context.model as PreparedAssembly, part, cue.action, cue.args)! }));
@@ -93,7 +93,7 @@ function aimedAt(context: DrawContext<unknown>, actions: readonly string[]): { p
 /** The camera Cues fired so far, in order, each going on from what the camera was told before (not from how far it got, so where it ends up does not depend on how fast the words are spoken). */
 function movesOf(context: DrawContext<unknown>): { first: Aim; moves: Move[] } {
   const { views } = context.model as PreparedAssembly;
-  const first: Aim = { ...DEFAULT_SIDE, look: undefined };
+  const first: Aim = { ...DEFAULT_SIDE, look: [] };
   const moves: Move[] = [];
   for (const { part, cue } of aimedAt(context, VIEW_ACTIONS)) {
     const before = moves.at(-1)?.aim ?? first;
@@ -104,10 +104,10 @@ function movesOf(context: DrawContext<unknown>): { first: Aim; moves: Move[] } {
 
 function aimOf({ action, args }: ResolvedCue, part: string | undefined, before: Aim, first: Aim, views: PreparedAssembly['views']): Aim {
   if (action === 'orbit') return { ...before, yaw: before.yaw + (args.includes('left') ? -1 : 1) * turnOf(args) * 2 * Math.PI };
-  if (part !== undefined) return { ...before, look: part };
+  if (part !== undefined) return { ...before, look: [part] };
   const name = args.find((arg) => !isDuration(arg));
-  const { from, look } = name === undefined ? { from: undefined, look: undefined } : views[name]!;
-  return { ...nearestTurn(before, from === undefined ? first : sideOf(from)), look };
+  const { from, look = [] } = name === undefined ? {} : views[name]!;
+  return { ...nearestTurn(before, from === undefined ? first : sideOf(from)), look: [look].flat() };
 }
 
 /** The actions carried out here: `view` on the Assembly and on a Part, `orbit` on the Assembly. */
