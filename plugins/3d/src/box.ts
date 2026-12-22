@@ -35,15 +35,23 @@ export const holds = ({ min, max }: Box3, point: Vec3): boolean => point.every((
  * `along`; undefined if the line misses the box or only touches it.
  */
 export function through({ min, max }: Box3, start: Vec3, along: Vec3): [enters: number, leaves: number] | undefined {
-  let [enters, leaves] = [-Infinity, Infinity];
+  // Asked thousands of times for one view, so it makes no arrays on the way and stops at the first miss.
+  let enters = -Infinity;
+  let leaves = Infinity;
   for (let i = 0; i < 3; i++) {
-    if (along[i] === 0) {
-      if (start[i]! <= min[i]! || start[i]! >= max[i]!) return undefined;
+    const from = start[i]!;
+    const by = along[i]!;
+    const low = min[i]!;
+    const high = max[i]!;
+    if (by === 0) {
+      if (from <= low || from >= high) return undefined;
       continue;
     }
-    const [a, b] = [(min[i]! - start[i]!) / along[i]!, (max[i]! - start[i]!) / along[i]!];
-    enters = Math.max(enters, Math.min(a, b));
-    leaves = Math.min(leaves, Math.max(a, b));
+    const a = (low - from) / by;
+    const b = (high - from) / by;
+    enters = Math.max(enters, a < b ? a : b);
+    leaves = Math.min(leaves, a < b ? b : a);
+    if (enters >= leaves) return undefined;
   }
   return enters < leaves ? [enters, leaves] : undefined;
 }

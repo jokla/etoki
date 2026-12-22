@@ -22,6 +22,8 @@ interface Aim extends Side {
 interface Move {
   time: number;
   length: number;
+  /** The Cue that told it. */
+  cue: ResolvedCue;
   aim: Aim;
 }
 
@@ -29,6 +31,18 @@ export interface View {
   camera: Camera;
   /** How much each Part is left to be seen, 0..1: less than 1 in front of the viewed one. */
   clear: Record<string, number>;
+}
+
+/**
+ * What a Cue leads to is the same in every frame after it, and slow to work out, so it is kept by
+ * the Cue: a Script that is read again has other Cues. The way of the camera, and how clear the Parts are to be.
+ */
+const ways = new WeakMap<ResolvedCue, ReturnType<typeof plan>>();
+const clears = new WeakMap<ResolvedCue, number[]>();
+
+function once<T>(kept: WeakMap<ResolvedCue, T>, cue: ResolvedCue, make: () => T): T {
+  if (!kept.has(cue)) kept.set(cue, make());
+  return kept.get(cue)!;
 }
 
 export function viewAt(context: DrawContext<unknown>, positionsAt: PositionsAt): View {
@@ -54,10 +68,11 @@ export function viewAt(context: DrawContext<unknown>, positionsAt: PositionsAt):
     if (move === undefined) return show(first, boxesAt(time, time));
     const to = show(move.aim, boxesAt(time, time));
     if (time >= move.time + move.length) return to;
-    const from = poseAt(count - 1, move.time);
     // Planned once for the whole move, around where the Parts are and where they are going, so that it does not change on the way.
-    const [now, then] = [boxesAt(move.time, move.time), boxesAt(Infinity, move.time)];
-    const way = plan(from, show(move.aim, then), now.map((box, i) => union([box, then[i]!])));
+    const way = once(ways, move.cue, () => {
+      const [now, then] = [boxesAt(move.time, move.time), boxesAt(Infinity, move.time)];
+      return plan(poseAt(count - 1, move.time), show(move.aim, then), now.map((box, i) => union([box, then[i]!])));
+    });
     return way(to, ease((time - move.time) / move.length));
   };
 
@@ -77,17 +92,12 @@ export function viewAt(context: DrawContext<unknown>, positionsAt: PositionsAt):
   };
   // A Part can come to stand in front by moving or appearing, too.
   const names = parts.map(({ name }) => name);
-  const shifts = cuesOn(context, names, EXPLODE_ACTIONS).map(({ part, cue }) => ({ time: cue.time, length: cueLengthOf(context.model as PreparedAssembly, part, cue.action, cue.args)! }));
-  const comings = cuesOn(context, names, ['appear', 'hide']).map(({ cue }) => ({ time: cue.time, length: transitionLength(cue.args) }));
+  const shifts = cuesOn(context, names, EXPLODE_ACTIONS).map(({ part, cue }) => ({ cue, time: cue.time, length: cueLengthOf(context.model as PreparedAssembly, part, cue.action, cue.args)! }));
+  const comings = cuesOn(context, names, ['appear', 'hide']).map(({ cue }) => ({ cue, time: cue.time, length: transitionLength(cue.args) }));
   const events = [...moves, ...shifts, ...comings].sort((a, b) => a.time - b.time);
   // Those before the last by which all were finished in time make no difference any more.
   const settled = events.findLastIndex((_, i) => events.slice(0, i + 1).every((event) => event.time + event.length <= (events[i + 1]?.time ?? time)));
-  // What fires at the same moment comes to the same.
-  const after = new Map<number, number[]>();
-  const changes = events.slice(Math.max(0, settled)).map(({ time, length }) => {
-    if (!after.has(time)) after.set(time, clearAfter(time));
-    return { time, length, to: after.get(time)! };
-  });
+  const changes = events.slice(Math.max(0, settled)).map(({ cue, time, length }) => ({ time, length, to: once(clears, cue, () => clearAfter(time)) }));
   const camera = cameraOf(poseAt(moves.length, time));
   const now = boxesAt(time, time);
   // Where the camera is told to stand, from the last move that was not cut short on.
@@ -159,7 +169,7 @@ function movesOf(context: DrawContext<unknown>): { first: Aim; moves: Move[] } {
   const moves: Move[] = [];
   for (const { part, cue } of cuesOn(context, parts.map(({ name }) => name), VIEW_ACTIONS)) {
     const before = moves.at(-1)?.aim ?? first;
-    moves.push({ time: cue.time, length: viewLength(cue), aim: aimOf(cue, part, before, first, views) });
+    moves.push({ cue, time: cue.time, length: viewLength(cue), aim: aimOf(cue, part, before, first, views) });
   }
   return { first, moves };
 }

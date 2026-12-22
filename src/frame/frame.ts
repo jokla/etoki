@@ -103,9 +103,9 @@ export function layerRenderer(scene: Scene, registry: ComponentRegistry = sceneC
     stage.instances.forEach((inst, i) => {
       // Drawn on another instance's picture, so not by itself.
       if (inst.on !== undefined) return;
-      const picture = pictureOf(scene, stage, inst, time);
       const opacity = seenOpacity(stage.stateAt(inst.id, time));
-      if (picture !== undefined && opacity > 0) {
+      const picture = opacity > 0 ? pictureOf(scene, stage, inst, time) : undefined;
+      if (picture !== undefined) {
         const surfaces = surfacesOf(scene, stage, inst, time);
         if (pending.length > 0 || layers.length === 0) layers.push({ kind: 'svg', svg: svg(pending, { background: layers.length === 0, band: false }) });
         pending = [];
@@ -201,8 +201,8 @@ function surfacesOf(scene: Scene, stage: Stage, host: ResolvedInstance, time: nu
   return stage.instances.flatMap((inst): SurfaceLayer[] => {
     if (inst.on?.instance !== host.id) return [];
     const opacity = seenOpacity(stage.stateAt(inst.id, time));
-    const picture = pictureOf(scene, stage, inst, time);
-    if (picture === undefined || opacity === 0) return [];
+    const picture = opacity > 0 ? pictureOf(scene, stage, inst, time) : undefined;
+    if (picture === undefined) return [];
     const { element, turn } = inst.on;
     return [{ element, instance: inst.id, component: inst.component.type, data: picture.data, turn, opacity }];
   });
