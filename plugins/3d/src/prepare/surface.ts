@@ -54,8 +54,8 @@ export function surfaceOf(shapes: readonly Shape[]): Box3[] {
   return joined([...cells].sort(([a], [b]) => a - b).map(([, box]) => box)).map(rounded);
 }
 
-/** So many points are kept of each Part, of so many tried. */
-const POINTS = 48;
+/** So many points are kept, for each Assembly unit of a Part's longest side and in all, of so many tried. */
+const POINTS = { each: 160, least: 6, most: 48 };
 const TRIED = 1024;
 
 /** Points on the shapes' surface, as far apart from each other as they can be, the one nearest to the middle first. */
@@ -75,11 +75,13 @@ export function pointsOn(shapes: readonly Shape[]): Vec3[] {
       tried.push(a.map((x, i) => x + u * (b[i]! - x) + v * (c[i]! - x)) as Vec3);
     }
   }
-  const centre = middle(boxOf(shapes));
+  const { min, max } = boxOf(shapes);
+  const longest = Math.max(...sub(max, min));
+  const count = Math.min(POINTS.most, Math.max(POINTS.least, Math.ceil(POINTS.each * longest)), tried.length);
   const away = (from: Vec3) => tried.map((point) => Math.hypot(...sub(point, from)));
-  const nearest = away(centre).map((distance) => -distance);
+  const nearest = away(middle({ min, max })).map((distance) => -distance);
   const kept: Vec3[] = [];
-  for (let next = nearest; kept.length < Math.min(POINTS, tried.length); ) {
+  for (let next = nearest; kept.length < count; ) {
     const point = tried[next.reduce((best, distance, i) => (distance > next[best]! ? i : best), 0)]!;
     const distances = away(point);
     next = kept.length === 0 ? distances : next.map((distance, i) => Math.min(distance, distances[i]!));
