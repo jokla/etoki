@@ -324,7 +324,7 @@ describe('an Assembly in the Presentation', () => {
   describe('on a touch screen', () => {
     const beat = (page: Page) => page.evaluate(() => document.body.dataset.etokiBeat);
 
-    it('is turned by a swipe that starts on it, also up and down, while one elsewhere steps', async () => {
+    it('is turned by a swipe that starts on it, also up and down, while one elsewhere does nothing', async () => {
       const page = await open(file, { hasTouch: true });
       await step(page, 'whole');
       for (const to of [[90, 76], [160, 150]] as const) {
@@ -334,12 +334,10 @@ describe('an Assembly in the Presentation', () => {
         expect(await beat(page)).toBe('whole');
         expect(await picture(page)).not.toBe(before);
       }
-      await swipe(page, [[100, 6], [40, 6]]);
-      await page.waitForFunction(() => document.body.dataset.etokiBeat === 'open');
-      await swipe(page, [[40, 6], [100, 6]]);
-      await page.waitForFunction(() => document.body.dataset.etokiBeat === 'whole');
-      await shown(page);
-      expect(await picture(page)).toBe(script['whole']);
+      const turned = await picture(page);
+      for (const [from, to] of [[100, 40], [40, 100]] as const) await swipe(page, [[from, 6], [to, 6]]);
+      expect(await beat(page)).toBe('whole');
+      expect(await picture(page)).toBe(turned);
       // A tap is no swipe: it steps on the product too.
       await page.touchscreen.tap(...PRODUCT);
       await page.waitForFunction(() => document.body.dataset.etokiBeat === 'open');
@@ -390,6 +388,8 @@ describe('pausing a Beat with an Assembly', () => {
   /** With Autoplay on, in its wait at the end of the first Beat. */
   async function waiting(options: BrowserContextOptions = {}): Promise<Page> {
     const page = await open(file, options);
+    // On already on a touch screen, waiting to be asked: turned off and on again, it plays.
+    if ((await page.evaluate(() => document.body.dataset.etokiAutoplay)) === 'true') await page.keyboard.press('a');
     await page.keyboard.press('a');
     await page.waitForFunction(() => document.body.dataset.etokiPhase === 'settled');
     await shown(page);
@@ -689,12 +689,23 @@ describe('labels of an Assembly in the Presentation', () => {
 
     await drag(page, PRODUCT, [200, 70]);
     await seen(page, 0);
-    // Still turning, for longer than it takes to rest.
-    for (let i = 0; i < 8; i++) {
-      await page.mouse.move(200 + 4 * i, 70);
-      await page.waitForTimeout(100);
-      expect((await labels(page)).seen).toBe(0);
-    }
+    // Still turning, for longer than it takes to rest. Moved and looked at within the page, as on a busy
+    // machine the way there and back can take so long that it does rest.
+    const turning = await page.evaluate(async () => {
+      const stage = document.getElementById('stage')!;
+      const over = document.querySelector('#stage [data-etoki-role="over-picture"]')!;
+      const looks: { sinceMove: number; hidden: boolean }[] = [];
+      for (let i = 0; i < 8; i++) {
+        stage.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, pointerType: 'mouse', buttons: 1, clientX: 204 + 4 * i, clientY: 70, bubbles: true }));
+        const moved = performance.now();
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        looks.push({ sinceMove: performance.now() - moved, hidden: getComputedStyle(over).visibility === 'hidden' });
+      }
+      return looks;
+    });
+    const soon = turning.filter(({ sinceMove }) => sinceMove < 300);
+    expect(soon.length).toBeGreaterThan(4);
+    expect(soon.every(({ hidden }) => hidden)).toBe(true);
     // At rest, with the button still down.
     await seen(page, 1);
     const turned = await labels(page);

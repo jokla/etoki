@@ -15,8 +15,8 @@
  * nothing before or after one. A tap on the stage does the same, and before and after a Beat
  * steps on.
  *
- * On a phone or tablet: swipe left for next, which skips a playing Beat to its end, and swipe right for back. On a small
- * screen a bar of Back, Next and Beat outline buttons sits by the stage; on a phone held
+ * On a touch screen Autoplay is on from the start, but waits for the first tap or button. On a small
+ * screen a bar of Restart, Play/Pause and Beat outline buttons sits by the stage; on a phone held
  * sideways the stage fills the screen and the Beat outline opens over it from that bar.
  *
  * The voice: each narrated Beat's speech has an `<audio data-etoki-beat>` element. While the
@@ -68,7 +68,11 @@ const status = document.getElementById('status')!;
 
 let position: Position = start();
 let captions = true;
-let autoplaying = false;
+/** On a touch screen, whose hints say Tap. There a Presentation plays through as any video does, unless told not to. */
+const touch = matchMedia('(pointer:coarse)').matches;
+let autoplaying = touch;
+/** Autoplay plays nothing before the presenter has asked for something to play. */
+let asked = false;
 let voiceOn = false;
 const pacing = (): Pacing => ({ ends, captions, voice: voiceOn });
 let lastTick: number | undefined;
@@ -219,9 +223,8 @@ for (const chapter of timeline.chapters) {
   }
 }
 
-/** On a touch screen the hints say Tap, not →. */
-const press = matchMedia('(pointer:coarse)').matches ? 'Tap Next' : 'Press →';
-const resume = matchMedia('(pointer:coarse)').matches ? 'Tap' : 'Space';
+const press = touch ? 'Tap' : 'Press →';
+const resume = touch ? 'Tap' : 'Space';
 const ICONS = { play: '●', wait: '▶', next: '✓', end: '■' } as const;
 
 function hintFor(p: Progress): string {
@@ -322,6 +325,7 @@ function clockStep(seconds: number): number {
 function step(to: Position): void {
   const before = position;
   position = to;
+  asked = true;
   letGo();
   followVoice(before, false);
   draw();
@@ -348,7 +352,7 @@ function draw(): void {
   status.textContent = `Beat ${index + 1} of ${beats.length} · ${view.beatId}${cueText === '' ? '' : ` · Cue: ${cueText}`}${autoplaying ? ' · Autoplay' : ''}`;
   notes.textContent = beats[index]!.caption;
   drawSign();
-  drawPlayButton();
+  drawControls();
   drawOutline();
 }
 
@@ -367,7 +371,7 @@ function frameLoop(now: number): void {
   const before = position;
   // A Pause stops the camera on its way back too.
   if (!position.paused) pictures.advance(passed);
-  if (autoplaying) position = autoplay(timeline, position, seconds, pacing());
+  if (autoplaying && asked) position = autoplay(timeline, position, seconds, pacing());
   else if (position.phase === 'playing') position = tick(timeline, position, seconds, pacing());
   if (position !== before) followVoice(before, true);
   // Also where autoplay starts a Beat that was ready: what was turned meanwhile would else stand astray until its end.
@@ -397,6 +401,7 @@ function toggleVoice(): void {
 /** The A key and the outline's button both turn autoplay on or off. */
 function toggleAutoplay(): void {
   autoplaying = !autoplaying;
+  asked ||= autoplaying;
   setPause(autoplayTurned(position, autoplaying));
 }
 
@@ -440,7 +445,7 @@ document.addEventListener('keydown', (event) => {
       return;
     case 'ArrowLeft':
     case 'PageUp':
-      position = back(timeline, position);
+      position = back(timeline, position, autoplaying);
       break;
     case 'Home':
       position = start();
@@ -478,20 +483,27 @@ document.addEventListener('keydown', (event) => {
   step(to);
 });
 
-// Touch: the control bar (shown on small screens), and taps and swipes on the stage.
+// The control bar (shown on small screens), and what fingers and the mouse do on the stage.
 const controls = document.getElementById('controls')!;
-onClick(controls.querySelector('.back')!, () => back(timeline, position));
-onClick(controls.querySelector('.next')!, () => next(timeline, position));
-/** Does what Space does, off the picture, where a tap can be mistaken for the start of a drag. */
+/** Plays from the very start, whether Autoplay is on or not. */
+const restart = () => next(timeline, start());
+const restartButton = controls.querySelector<HTMLButtonElement>('.restart')!;
+onClick(restartButton, restart);
+/** Does what Space does, off the picture, where a tap can be mistaken for the start of a drag; at the end of the Script it starts over. */
 const playButton = controls.querySelector<HTMLButtonElement>('.play')!;
 playButton.addEventListener('click', () => {
-  spacebar();
+  if (atEnd()) step(restart());
+  else spacebar();
   playButton.blur();
 });
-/** It says what pressing it does now. */
-function drawPlayButton(): void {
-  const text = !position.paused && playPause(timeline, position, autoplaying) !== undefined ? '❚❚ Pause' : '▶ Play';
+const atEnd = () => progress(timeline, position).step === 'end';
+/** The main button says what pressing it does now, and stands out while the Script waits for it. */
+function drawControls(): void {
+  const running = !position.paused && playPause(timeline, position, autoplaying) !== undefined;
+  const text = running ? '❚❚ Pause' : atEnd() ? '↺ Play again' : '▶ Play';
   if (playButton.textContent !== text) playButton.textContent = text;
+  playButton.classList.toggle('due', !running);
+  restartButton.disabled = position.beat === 0 && position.phase === 'ready';
 }
 controls.querySelector('.beats')!.addEventListener('click', () => toggle('hide-outline'));
 // A phone held sideways has no room beside the stage, so its Beat outline starts closed.
@@ -527,7 +539,7 @@ function holdAt(x: number, y: number, dragging: boolean): Hold | undefined {
 function pressStage(by: 'tap' | 'click'): void {
   if (!pauseOrContinue() && by === 'tap') step(next(timeline, position));
 }
-const gestures = listen(stage, { holdAt, press: pressStage, next: () => step(next(timeline, position)), back: () => step(back(timeline, position)) });
+const gestures = listen(stage, { holdAt, press: pressStage });
 
 draw();
 requestAnimationFrame(frameLoop);

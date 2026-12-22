@@ -77,10 +77,14 @@ export function autoplayTurned(position: Position, on: boolean): Position {
   return running;
 }
 
-/** The Back key: the previous Beat's settled frame, or the very start from the first Beat. */
-export function back(_timeline: Timeline, position: Position): Position {
+/**
+ * The Back key: the previous Beat's settled frame, or the very start from the first Beat. With
+ * Autoplay on, the previous Beat ready to play again: its settled frame would stand there, silent,
+ * for as long as the Beat is.
+ */
+export function back(_timeline: Timeline, position: Position, autoplaying = false): Position {
   if (position.beat === 0) return start();
-  return { beat: position.beat - 1, phase: 'settled', elapsed: 0 };
+  return { beat: position.beat - 1, phase: autoplaying ? 'ready' : 'settled', elapsed: 0 };
 }
 
 /** Jump to a Beat, ready to play it. An unknown id leaves the position as it is. */

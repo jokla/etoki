@@ -133,6 +133,7 @@ describe('pausing a Beat of the Presentation', () => {
 
   it('steps on with a tap before and after a Beat, and pauses and continues it with one while it plays', async () => {
     const page = await open(PHONE);
+    await page.keyboard.press('a'); // Autoplay off
     await tap(page);
     await page.clock.runFor(MOVING);
     await tap(page);
@@ -158,8 +159,7 @@ describe('pausing a Beat of the Presentation', () => {
       await page.mouse.move(x + 100, y, { steps: 5 });
       await page.mouse.up();
       expect(await state(page)).toEqual({ beat: 'first', phase: 'playing', paused });
-      // Too short and too far up or down to be a swipe or a tap.
-      for (const [dx, dy] of [[20, 0], [0, -100]] as const) {
+      for (const [dx, dy] of [[20, 0], [0, -100], [-100, 0], [100, 0]] as const) {
         await swipe(page, dx, dy);
         expect(await state(page)).toEqual({ beat: 'first', phase: 'playing', paused });
       }
@@ -178,23 +178,6 @@ describe('pausing a Beat of the Presentation', () => {
     await page.mouse.up();
     await click(page);
     expect(await state(page)).toEqual({ beat: 'first', phase: 'playing', paused: 'true' });
-  });
-
-  it('skips a playing Beat to its end with the Next button and a swipe left, also from a Pause', async () => {
-    const page = await open(PHONE);
-    const nextButton = async () => {
-      const box = (await page.locator('#controls .next').boundingBox())!;
-      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
-    };
-    for (const skip of [nextButton, () => swipe(page, -100, 0)]) {
-      for (const paused of [false, true]) {
-        await page.keyboard.press('Home');
-        await halfway(page);
-        if (paused) await tap(page);
-        await skip();
-        expect(await state(page)).toEqual({ beat: 'first', phase: 'settled', paused: 'false' });
-      }
-    }
   });
 
   it('keeps → and Page Down as they were, which skip to the settled frame also from a Pause', async () => {
@@ -285,6 +268,8 @@ describe('pausing a Beat of the Presentation', () => {
 
 /** With Autoplay on, plays the first Beat to its end and most of the way through the wait that follows. */
 async function inTheWait(page: Page): Promise<void> {
+  // A touch screen has it on already, waiting to be asked: turned off and on again, it plays.
+  if ((await page.locator('#autoplay').getAttribute('aria-pressed')) === 'true') await page.keyboard.press('a');
   await page.keyboard.press('a');
   while ((await state(page)).phase !== 'settled') await page.clock.runFor(100);
   // The wait is the Script's hold of 1 s; this leaves less than 0.4 s of it.
@@ -362,35 +347,96 @@ describe('pausing Autoplay in its wait', () => {
   });
 });
 
-describe('the Pause button beside the stage of a small screen', () => {
-  const button = (page: Page) => page.locator('#controls .play');
-  const press = async (page: Page) => {
-    const box = (await button(page).boundingBox())!;
+describe('the buttons beside the stage of a phone', () => {
+  const SIDEWAYS = { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true };
+  const button = (page: Page, name: 'restart' | 'play') => page.locator(`#controls .${name}`);
+  const press = async (page: Page, name: 'restart' | 'play') => {
+    const box = (await button(page, name).boundingBox())!;
     await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
   };
+  /** What the main button says, and whether it is highlighted as the thing to press. */
+  const main = (page: Page) => button(page, 'play').evaluate((el) => `${el.textContent}${el.classList.contains('due') ? ' (due)' : ''}`);
+  const until = async (page: Page, beat: string, phase: string) => {
+    for (let i = 0; i < 200; i++) {
+      const now = await state(page);
+      if (now.beat === beat && now.phase === phase) return;
+      await page.clock.runFor(100);
+    }
+    expect(await state(page)).toMatchObject({ beat, phase });
+  };
 
-  it.each([
-    ['upright', PHONE],
-    ['sideways', { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true }],
-  ])('plays, pauses and continues a Beat, and does not cover the stage, held %s', async (_, options) => {
+  it.each([['upright', PHONE], ['sideways', SIDEWAYS]])('play, pause and continue through to the end, and play again, held %s', async (_, options) => {
     const page = await open(options);
+    // On by default, but nothing plays before it is asked to.
+    expect(await page.locator('#autoplay').getAttribute('aria-pressed')).toBe('true');
+    await page.clock.runFor(10_000);
+    expect(await state(page)).toEqual({ beat: 'first', phase: 'ready', paused: 'false' });
+    expect(await main(page)).toBe('▶ Play (due)');
+    expect(await button(page, 'restart').isDisabled()).toBe(true);
+    expect(await page.locator('#controls button').count()).toBe(3);
+    const place = await button(page, 'play').boundingBox();
     const onStage = (await page.locator('#stage').boundingBox())!;
-    const own = (await button(page).boundingBox())!;
-    expect(own.x >= onStage.x + onStage.width || own.y >= onStage.y + onStage.height).toBe(true);
-    expect(own.x + own.width).toBeLessThanOrEqual(options.viewport.width);
+    expect(place!.x >= onStage.x + onStage.width || place!.y >= onStage.y + onStage.height).toBe(true);
+    expect(place!.x + place!.width).toBeLessThanOrEqual(options.viewport.width);
 
-    expect(await button(page).textContent()).toBe('▶ Play');
-    await press(page);
+    await press(page, 'play');
     await page.clock.runFor(MOVING);
-    expect(await state(page)).toEqual({ beat: 'first', phase: 'playing', paused: 'false' });
-    expect(await button(page).textContent()).toBe('❚❚ Pause');
-    await press(page);
+    expect(await main(page)).toBe('❚❚ Pause');
+    expect(await button(page, 'restart').isDisabled()).toBe(false);
+    await press(page, 'play');
     await page.clock.runFor(10_000);
     expect(await state(page)).toEqual({ beat: 'first', phase: 'playing', paused: 'true' });
-    expect(await button(page).textContent()).toBe('▶ Play');
-    await press(page);
+    expect(await main(page)).toBe('▶ Play (due)');
+    await press(page, 'play');
+    await until(page, 'first', 'settled');
+    expect(await main(page)).toBe('❚❚ Pause');
+    await until(page, 'second', 'settled');
+    expect(await main(page)).toBe('↺ Play again (due)');
+    expect(await button(page, 'play').boundingBox()).toEqual(place);
+
+    await press(page, 'play');
+    expect(await state(page)).toEqual({ beat: 'first', phase: 'playing', paused: 'false' });
+  });
+
+  it('starts over from anywhere, also from a Pause', async () => {
+    const page = await open(PHONE);
+    await press(page, 'play');
+    await until(page, 'second', 'playing');
+    await press(page, 'play');
+    expect((await state(page)).paused).toBe('true');
+    await press(page, 'restart');
+    expect(await state(page)).toEqual({ beat: 'first', phase: 'playing', paused: 'false' });
+  });
+
+  it('plays one Beat at a time with Autoplay turned off, also before the first', async () => {
+    const page = await open(PHONE);
+    await page.locator('#autoplay').click();
+    expect(await page.locator('#autoplay').getAttribute('aria-pressed')).toBe('false');
+    await press(page, 'play');
+    await until(page, 'first', 'settled');
     await page.clock.runFor(10_000);
     expect(await state(page)).toEqual({ beat: 'first', phase: 'settled', paused: 'false' });
-    expect(await button(page).textContent()).toBe('▶ Play');
+    expect(await main(page)).toBe('▶ Play (due)');
+    await press(page, 'play');
+    expect(await state(page)).toMatchObject({ beat: 'second' });
+  });
+
+  it('plays a Beat picked in the outline', async () => {
+    const page = await open(PHONE);
+    await page.locator('#outline [data-etoki-beat="second"]').click();
+    await until(page, 'second', 'settled');
+  });
+});
+
+describe('Back with Autoplay on', () => {
+  it('plays the Beat before again, from its start', async () => {
+    const page = await open();
+    await inTheWait(page);
+    await page.clock.runFor(600);
+    expect((await state(page)).beat).toBe('second');
+    await page.keyboard.press('Space');
+    await page.keyboard.press('ArrowLeft');
+    await page.clock.runFor(100);
+    expect(await state(page)).toEqual({ beat: 'first', phase: 'playing', paused: 'false' });
   });
 });

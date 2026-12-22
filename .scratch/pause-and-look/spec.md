@@ -44,7 +44,12 @@ These are the author's, each agreed one by one.
 | Drag, swipe, wheel or pinch on the product | turns or zooms it | **pauses**, and turns or zooms it | turns or zooms it | turns or zooms it |
 
 - Back, Home and a click in the Beat outline do what they did, and end a Pause.
-- **Added after trying it on a phone:** where something can be turned, a drag or pinch in a Pause turns or zooms it from anywhere on the stage, so a swipe there no longer steps (the Next and Back buttons do). The wheel still counts only on the product. A Play/Pause button among the buttons of a small screen does what Space does.
+- **Changed after trying it on a phone** (this overrules the table above):
+  - A swipe no longer steps. Beats are picked in the Beat outline.
+  - Where something can be turned, a drag or pinch in a Pause turns or zooms it from anywhere on the stage. The wheel still counts only on the product.
+  - A small screen's buttons are Restart, Play/Pause and Beat outline; Back and Next are gone. Play/Pause does what Space does, is highlighted while the Script waits for it, and at the end becomes Play again.
+  - On a touch screen Autoplay is on from the start, but waits for the first tap or button.
+  - With Autoplay on, on any screen, Back plays the previous Beat again from its start, instead of waiting that Beat's whole length on its settled frame.
 - **Autoplay:** its wait at the end of a Beat counts as playing in this table, so it can be paused in the same ways. Autoplay stays on, and continuing goes on with what was left of the wait. The last Beat has no wait.
 
 ### Moving the camera by hand

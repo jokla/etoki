@@ -1,7 +1,7 @@
 /**
  * Mouse and touch on the stage. What starts on something that can be turned by hand turns it
  * (drag or swipe), or makes it bigger or smaller (wheel or pinch); in a Pause, a drag or pinch
- * starting anywhere does. Elsewhere a swipe steps. A tap or
+ * starting anywhere does. Elsewhere they do nothing. A tap or
  * click anywhere is a press; the end of a drag, swipe or pinch is none.
  */
 import type { Hold } from './pictures.ts';
@@ -9,14 +9,10 @@ import type { Hold } from './pictures.ts';
 export interface Gestures {
   /** What can be taken hold of at a point of the window, by a pointer (`dragging`) or the wheel. Its distances are in pixels of the window. */
   holdAt(x: number, y: number, dragging: boolean): Hold | undefined;
-  next(): void;
-  back(): void;
   /** A tap with a finger or a click with the mouse, on the stage. */
   press(by: 'tap' | 'click'): void;
 }
 
-/** Pixels a finger has to move sideways for a swipe back. */
-const SWIPE = 40;
 /** Pixels a finger or mouse may move and still be a tap or click. */
 const STILL = { touch: 10, mouse: 3 };
 /** How much one pixel of the wheel zooms, and one of a pinch on a trackpad, which browsers report as the wheel with Ctrl. */
@@ -32,7 +28,7 @@ interface Pointer {
 }
 
 /** Listen on the stage. `end` drops what is going on, so that a step is not undone by a drag that is still held. */
-export function listen(stage: HTMLElement, { holdAt, next, back, press }: Gestures): { end(): void } {
+export function listen(stage: HTMLElement, { holdAt, press }: Gestures): { end(): void } {
   const pointers = new Map<number, Pointer>();
   let hold: Hold | undefined;
   /** It has moved or has a second finger, so it is no tap. */
@@ -98,15 +94,8 @@ export function listen(stage: HTMLElement, { holdAt, next, back, press }: Gestur
     // The finger that is left goes on turning.
     if (pointers.size > 0) return;
     const tapped = fingers === 1 && !moved;
-    const swiped = event.pointerType !== 'mouse' && fingers === 1 && moved && hold === undefined;
     end();
-    if (tapped) return press(event.pointerType === 'mouse' ? 'click' : 'tap');
-    if (!swiped) return;
-    const dx = event.clientX - pointer.start.x;
-    const dy = event.clientY - pointer.start.y;
-    if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > SWIPE) return; // a scroll, not a step
-    if (dx > SWIPE) back();
-    else if (dx < -SWIPE) next();
+    if (tapped) press(event.pointerType === 'mouse' ? 'click' : 'tap');
   });
   stage.addEventListener('pointercancel', (event) => {
     if (pointers.delete(event.pointerId) && pointers.size === 0) end();

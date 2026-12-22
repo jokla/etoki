@@ -169,9 +169,15 @@ describe('Presentation autoplay', () => {
     expect(current(twoBeats, autoplay(twoBeats, holding, 0.01, pacing))).toMatchObject({ beatId: 'second', phase: 'playing' });
   });
 
-  it('holds a whole Beat length on a settled frame reached with Back, and stays on the last Beat', () => {
-    const backed = back(twoBeats, next(twoBeats, next(twoBeats, next(twoBeats, start()))));
-    expect(holdLeft(twoBeats, backed)).toBeCloseTo(first!.end - first!.start, 6);
+  it('plays the Beat before again with Back, and stays on the last Beat', () => {
+    const inSecond = next(twoBeats, next(twoBeats, next(twoBeats, start())));
+    // Back plays the Beat before again: its settled frame would stand still and silent for as long as the Beat is.
+    for (const from of [inSecond, playPause(twoBeats, inSecond, true)!]) {
+      const again = back(twoBeats, from, true);
+      expect(again).toEqual({ beat: 0, phase: 'ready', elapsed: 0 });
+      expect(autoplay(twoBeats, again, 0.1, pacing)).toEqual({ beat: 0, phase: 'playing', elapsed: 0 });
+    }
+    const backed = back(twoBeats, inSecond);
     const last = next(twoBeats, next(twoBeats, backed));
     expect(current(twoBeats, last)).toMatchObject({ beatId: 'second', phase: 'settled' });
     expect(current(twoBeats, autoplay(twoBeats, last, 100, pacing))).toMatchObject({ beatId: 'second', phase: 'settled' });
