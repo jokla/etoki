@@ -69,6 +69,6 @@ Contact sheets of the settled frames, draft and final, are with the rendered out
   - The Presentation's "fewer pixels while slow" never goes below the frame's size, so on a phone (canvas already smaller than 1920) it never acts.
   - A Part close-up runs into the caption band: the picture is cut by a straight line above it.
   - The software slow warning only names refracting lenses; a 530k-triangle render at 0.1× real time gets no reason.
-  - `etoki check` suggests `keep: shell` for Parts that move (the boards), whose Shell keeps everything.
+  - `etoki check` suggests `keep: shell` for the boards, which the Script moves out; whether their Shell would save anything was not measured (the showcase saw the same advice on Parts whose Shell keeps everything).
 - **By hand, for the author:** look at `out/reference/elrobot/` (does the Shell version look right, is the servo Beat's fading acceptable), and try the Presentations (`out/cad/runs/*-html-1/*.html`) on a real phone.
 
