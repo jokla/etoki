@@ -11,10 +11,10 @@
 - [x] It copies only what is shown, asks above 25 MB, and keeps `SOURCES.md` with names, not paths
 - [x] It may write Parts as code in `assets/`, says that they run with the user's rights, and reads code from others first
 - [x] `etoki skill` updates old copies; `--user` lists what it writes
-- [ ] Tried in Claude Code in a new project outside the repo, from a short document to Snapshots
+- [x] Tried in Claude Code in a new project outside the repo, from a short document to Snapshots
 
 ## Answer
 
-`src/project/skill.ts` writes the copies, and leaves a skill named "director" that is not Etoki's alone. **Not done:** trying it in Claude Code outside the repo. The `claude` command on the author's machine is not logged in. The steps of the skill were followed by hand instead, in a project outside the repo, up to Snapshots of a new Script; whether an assistant follows them well is left to 07.
+`src/project/skill.ts` writes the copies, and leaves a skill named "director" that is not Etoki's alone. Trying it in Claude Code was left to the author, who did so on 22 December 2026 (07). The `claude` command on the author's machine is not logged in. The steps of the skill were followed by hand instead, in a project outside the repo, up to Snapshots of a new Script.
 
 ## Comments
