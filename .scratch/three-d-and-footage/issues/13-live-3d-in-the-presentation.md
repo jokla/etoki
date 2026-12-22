@@ -48,3 +48,9 @@ For the author: open `speaker.html` from `live-3d-4k` on the 4K monitor, full sc
 - **It stopped for good in Beat 2 of the showcase**, at 28%. Found again in headless Chromium with a phone's settings: `layOut` failed when the only labelled Part was hidden at that moment, and one failing frame ended the page's frame loop. The video missed that moment because it only looks at whole frames.
 - **Fixed:** the label failure itself, and the page now goes on after a frame that fails. A voice that stands still without ending no longer holds the Beat for more than 3 seconds. Tests in `test/voice-presentation.test.ts` and `test/assembly-labels.test.ts`.
 - To be tried again on the real phone by the author.
+
+### The author's phone (22 December 2026)
+
+- The first try on a phone (Chrome) got stuck; the cause was a frame that failed when no label was left to lay out, and one failing frame ended the player. Fixed; the author confirmed that it plays.
+- Then the work for each frame during camera moves was cut from 8 to 1 ms (desktop figure). The author: "it feels smooth on my phone".
+- Still by hand: Chrome and Firefox on the 4K desktop, and turning the product by finger on the phone.

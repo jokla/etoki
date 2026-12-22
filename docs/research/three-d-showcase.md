@@ -1,45 +1,42 @@
 # The showcase: "How a camera sees"
 
-21 December 2026. Example: [examples/how-a-camera-sees](../../examples/how-a-camera-sees). Follows the [3D spike](three-d-spike.md); issue 20, first part.
+21 and 22 December 2026. Example: [examples/how-a-camera-sees](../../examples/how-a-camera-sees). Follows the [3D spike](three-d-spike.md); issue 20, first part.
 
 **Question:** what does a real explainer with every 3D feature cost to render and to ship, and does it repeat exactly?
 
-**Answer:** 48.5 s of 1080p video took 9 to 11 minutes to draw in software (0.1× real time), all outputs 19 to 24 minutes, and every output came out byte-identical twice. The Presentation is 3.2 MB. Shell removes nothing here: Parts written as code have no hidden insides.
+**Answer:** 71 s of 1080p video take 8 minutes to draw in software (0.1× real time) and 26 s with `--gpu`; all outputs together take 16.5 minutes in software, and every one comes out byte-identical twice. The Presentation is 7.0 MB and plays smoothly on the author's phone. Shell removes nothing here: Parts written as code have no hidden insides.
 
-The figures are those of the first version of the example; it has changed since, and they will be measured again.
-
-Measured on the 8-thread desktop of the spike, in Playwright's pinned headless Chromium, software rendering, voiced (Kokoro `af_heart`, from the cache). The machine was shared with another agent's work the whole time (load average 14 to 20), so the times are upper bounds.
+Measured on 22 December 2026 on the 8-thread desktop of the spike (RTX 5080), in Playwright's pinned headless Chromium, voiced (Kokoro `af_heart`, from the cache).
 
 ## What it is
 
-It now has eight Beats in four Chapters and two Assemblies: the scene (camera, pinwheel and monitor) and a few pixels of the sensor, enlarged. As measured, it had six Beats in three Chapters, 48.5 s, and one Assembly of 19 Parts written as code (12,480 triangles, a 119 KB GLB), with `white-plastic`, `black-plastic`, `brushed-aluminium`, `circuit-board`, `glass`, refracting `lens` and `glow`; the `studio` and `dark` lights; an explosion with its own directions; labels; six views; `colour` on six lengths of cable; and one video shown as Footage on two Parts (the sensor, turned 180°, and the monitor's screen).
+Eight Beats in four Chapters, 71 s, and two Assemblies written as code: the scene (camera, pinwheel and monitor; 23,573 triangles) and 40 pixels of the sensor, enlarged (32,664 triangles). They use painted, metal, `circuit-board`, `glass`, refracting `lens` and `glow` materials, the `studio` and `dark` lights, explosions with their own directions, labels, views of one and of several Parts, and `colour` on six lengths of cable. Two videos are shown as Footage on Parts: `sensor.mp4` on the sensor, turned 180°, and `develop.mp4` on the monitor's screen.
 
-That video (640×360, 8 s, 613 KB) was rendered by Etoki from a second, small project (now `footage/`) that orbits the same wheel from above. It took 27 s and repeats byte for byte.
+Both are made by `footage/make.mjs` with ffmpeg from a third, which Etoki renders from a second, small project in `footage/`. Made again, they are the same bytes.
 
 ## Cost
 
-| | Shell off (`keep: all`) | Shell on (`keep: shell` for every Part) |
-| --- | --- | --- |
-| Triangles | 12,480 | 12,480 (nothing removed) |
-| GLB | 119,236 B | the same bytes |
-| Prepare | 1.1 s | 5.1 to 6.4 s |
-| Presentation HTML | 3,200,148 B | 3,200,407 B (259 B more: each Part is marked a Shell) |
-| Video, 1455 frames at 1920×1080 | 513 to 668 s (0.35 to 0.46 s a frame) | not rendered: same geometry |
-| All outputs (video, clips, Presentation with stills, Snapshots, subtitles) | 18 min 49 s to 24 min 28 s | |
+| | |
+| --- | --- |
+| Video in software, 2129 frames at 1920×1080 | 483 s (0.23 s a frame) |
+| Video with `--gpu` | 26 s (2.7× faster than real time) |
+| All outputs in software (video, Chapter clips, Presentation with stills, Snapshots, subtitles) | 16 min 29 s |
+| Presentation HTML | 7,013,030 B |
+| Video | 25,379,407 B |
 
-In the HTML: the Footage 817 KB as base64 (embedded once, though it plays on two Parts), the GLB 159 KB, the stills of six Beats, the voice, and the page code.
+The render warns that the refracting lenses can more than double a frame. The Chapter clips are drawn again rather than cut from the video, so "all outputs" is about twice the video.
 
-Where the time goes: the render warns that the refracting lenses can more than double a frame. The Chapter clips are drawn again rather than cut from the video, so "all outputs" is about twice the video.
+**What a frame costs before it is drawn** (camera, positions, fading, labels), which the Presentation pays on the phone: during camera moves 8 ms on the desktop for this example, and 18 ms for the robot arm of [the real CAD note](real-cad.md) with all Parts kept. The way of a move and what stands in front of the viewed Part were worked out again in every frame. They are now kept by the Cue that asks for them: 1 ms and 2 ms, with every frame the same as before. One frame of about 20 ms is left, at the cut back to the whole scene, where nothing moves yet.
 
-With `--gpu` (RTX 5080) the same video took 15.9 s, 3.1× faster than real time: about 40× the software speed. It first failed: the card's decoder refused the video Etoki had made (`EncodingError: Decoding error`). Footage is now always decoded in software (`src/picture/footage.ts`, test `test/footage-gpu.test.ts`).
+The first version, one Assembly and one video (48.5 s, 12,480 triangles, 3.2 MB), took 9 to 11 minutes for the video while other work ran on the machine. Its first `--gpu` render failed: the card's decoder refused the video Etoki had made (`EncodingError: Decoding error`). Footage is now always decoded in software (`src/picture/footage.ts`, test `test/footage-gpu.test.ts`).
 
 ## Repeats exactly
 
-Two full renders (all outputs), the second after preparing the Model again from scratch: all 28 files (video, three Chapter clips and posters, Presentation, subtitles, timeline, six Snapshots in SVG, PNG and Excalidraw) were the same bytes. The Footage, rendered again, was the same bytes as the one in the example.
+Two full software renders, one after the other: all 36 files (video, four Chapter clips and posters, Presentation, subtitles, timeline, eight Snapshots in SVG, PNG and Excalidraw) are the same bytes.
 
 ## Shell
 
-`etoki check` suggests `keep: shell` for the housing and the monitor, as the heaviest Parts never opened. With it, every Part keeps every triangle: code Parts are a few solids each, and everything of them can be seen from outside (the housing is open at the front and back). Preparing takes longer and the output is the same. Shell earns its keep only on CAD with real insides; the second part of issue 20 measures that on an open STEP assembly.
+Measured on the first version. `etoki check` suggests `keep: shell` for the housing and the monitor, as the heaviest Parts never opened. With it, every Part keeps every triangle: code Parts are a few solids each, and everything of them can be seen from outside (the housing is open at the front and back). Preparing takes longer and the output is the same. Shell earns its keep only on CAD with real insides; [the real CAD note](real-cad.md) measures that on an open STEP assembly.
 
 ## What limits the look (for the Plugin)
 
@@ -50,4 +47,3 @@ Two full renders (all outputs), the second after preparing the Model again from 
 - **`dark` turns white plastic tan** on its warm side, which looks like a different material.
 - **`etoki check` suggests `keep: shell`** for the housing and monitor, whose Shells keep every triangle: the suggestion goes by weight, not by what a Shell would save.
 - **One material per Part:** a recording light and a button on the housing had to be Parts of their own.
-- The Plugin's resolution and look on 4K screens are being reworked in another branch; nothing here touched them.

@@ -20,7 +20,7 @@ It can be built up as issues land: the first live version once 09 is done, the s
 **Status:** ready-for-human
 
 - [x] The Director drafts the showcase from a short prompt
-- [ ] The showcase renders to every output, byte-identical twice
+- [x] The showcase renders to every output, byte-identical twice
 - [x] Triangles, HTML size and render time with and without Shell are added to the research note
 - [ ] By hand: phone, Chrome and Firefox (recorded in Comments)
 - [ ] The author approves the look
@@ -101,3 +101,11 @@ The author: it plays on the phone now; Parts fade out too abruptly while the cam
 ### The author on Shell (22 December 2026)
 
 Keeping everything is fine; a smooth and fast experience matters more than the size of the file. So `keep: all` stays the default, and `keep: shell` is a choice for fewer triangles on weak graphics, not for a smaller file.
+
+### Review of the whole branch, and the end of the work (22 December 2026)
+
+- **Reviewed** against the repo's standards and against the spec. Five bugs, all fixed with tests: a long product seen from its end faded in a view of the whole; a Part the camera left jumped in opacity; Cues at the same moment ignored the written order; a hidden Part still counted as in the way; a Footage `play` at the very end of a Beat passed `check` and never played. Also fixed: labels end on a point of their Part (the robot arm's "Wrist camera" pointed beside it), stale docs, copied helpers. Left alone, as style only: the name `loadVoicedProject` and the parameters of the Component hooks.
+- **Faster frames:** see [the research note](../../../docs/research/three-d-showcase.md); every frame is the same as before.
+- **Rendered twice in software:** all 36 files are the same bytes.
+- **By hand:** smooth on the author's phone. Chrome and Firefox on the desktop, and the approval of the look, are open.
+- **Known and left:** no action spins a Part; stills lack the soft picture edge; `lens` reads dark on a dark theme; `dark` tans white plastic; the `keep: shell` advice goes by weight; the Part sheet has no view from behind; an `explode` with its own `distance` may overlap other Parts unreported; Safari is untested; a tiny Part inside another tiny one may get a label though it is hidden.
