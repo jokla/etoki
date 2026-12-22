@@ -113,6 +113,8 @@ export interface PreparedPart {
   surface: Box3[];
   /** Whether it bends what is seen through it, which is slow to draw. */
   refracts?: true;
+  /** It has the material glow: a lamp, or a beam of light. */
+  glows?: true;
   /** Whether only its Shell is kept: it cannot be opened or seen into. */
   shell?: true;
   /** The Shell it is inside, unseen while the Assembly is closed. */

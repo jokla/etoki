@@ -158,7 +158,7 @@ Shows the whole Assembly from the front, slightly above and to the right, as lar
 - The Part in the middle does not move, so `explode` on it is an error until the Model gives it an `axis`.
 - Each takes an optional duration at the end: `{drive xray 1s}`.
 - A view takes 1 s and a full orbit 8 s (a quarter 2 s), unless the Cue gives a time: `{device orbit full 12s}`. Leave the Beat as long, or give it a `hold`.
-- Parts in front of the viewed one fade while it is in view, and come back with the next view of something else. What is around it counts as in front; `xray` it first to keep it visible.
+- Parts in front of the viewed one fade while it is in view, and come back with the next view of something else. What is around it counts as in front; `xray` it first to keep it visible. A Part with the material `glow`, such as a beam of light, does not fade.
 - To show a Part from its best side, give it a view in the Model with `look`. To show it from another side afterwards, `orbit`.
 - `focus` zooms the flat picture. Use `view` to go up to a Part.
 - `{device light dark}` changes the light on the whole Assembly; `{device light dark 2s}` takes its time. Setups: `studio` (as it starts: a product photo with clear highlights), `soft` (even, hardly any contrast; for reading details) and `dark` (cool and warm outlines; for things that glow). To start in another setup, change it at the first word with `0s`. The background stays the theme's: `dark` looks best on a dark one.

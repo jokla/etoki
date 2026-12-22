@@ -1,11 +1,14 @@
-# How a camera sees: a camera films a pinwheel and shows it on a monitor. Everything is generated
-# and made up: the Parts are code (../assets/scene.ts), and the clip of the spinning pinwheel that
-# plays on the sensor (upside down) and on the monitor was rendered once with Etoki itself and
-# saved as ../assets/pinwheel.mp4; ../clip/scripts/pinwheel.yaml says how to make it again.
+# How a camera sees: from the light of a spinning pinwheel to the picture on a monitor, by way of a
+# single pixel. Everything is generated and made up: the camera (../assets/scene.ts), the pixels
+# (../assets/pixels.ts), and the clips on the sensor and the monitor, made from the same pinwheel
+# (../clip/scripts/pinwheel.yaml, then ../clip/make.mjs). The facts: silicon sees near infrared,
+# which the eye does not; half of a Bayer pattern is green; full HD at 30 pictures a second is
+# 1920 x 1080 x 30 = 62 million pixels read every second.
 etoki: 1
 title: How a camera sees
 models:
   scene: ../models/scene.yaml
+  pixels: ../models/pixels.yaml
 stage:
   - id: rig
     component: 3d/assembly
@@ -15,41 +18,55 @@ stage:
     component: footage
     on: rig.sensor
     turn: 180
-    params: { file: ../assets/pinwheel.mp4, start: 1.4s, marks: { spun: 6.6s } }
+    params: { file: ../assets/sensor.mp4, marks: { pixels: 6s } }
   - id: on-monitor
     component: footage
     on: rig.screen
-    params: { file: ../assets/pinwheel.mp4, start: 1.4s, marks: { spun: 6.6s } }
+    params: { file: ../assets/develop.mp4, marks: { mosaic: 2.8s } }
+  - id: chip
+    component: 3d/assembly
+    model: pixels
 chapters:
-  - id: scene
-    title: The scene
+  - id: camera
+    title: Inside the camera
     beats:
       - id: the-scene
-        say: "{light hide 0s} {led colour red 0s} {rig view scene 0s} A camera is filming a {pinwheel label} pinwheel. A {cable-1 label} cable joins it to a {monitor label} monitor, still dark."
+        say: "{light hide 0s} {infrared hide 0s} {led colour red 0s} {rig view scene 0s} How does a camera turn a spinning {pinwheel label} pinwheel into numbers? Let's open one."
         snapshot: true
       - id: open-it
-        say: "{rig label off} Let's open the camera. {rig explode} {rig view pieces 2s} Its {rims label} lenses gather the light, a {filter label} filter takes out what we cannot see, and the {sensor label} image sensor turns it into a picture."
+        say: "{rig label off} {rig explode} {rig view pieces 2.4s} Behind the {rims label} lenses: an {filter label} infrared filter, the {sensor label} image sensor, and the {board label} board that reads it."
         hold: 1s
         snapshot: true
   - id: light
-    title: Follow the light
+    title: The light
     beats:
-      - id: follow-the-light
-        say: "{rig label off} {rig light dark 1.5s} {lenses assemble} {rims assemble} {filter assemble} In the dark, we can follow the {light appear} light. {rig view light} Rays from the pinwheel pass through the lenses, and cross before they reach the sensor."
+      - id: infrared
+        say: "{rig label off} {rig light dark 1.5s} {rig view light 2s} {light appear 1s} The lenses focus the light on the sensor. But silicon also sees {infrared colour red 0s} {infrared appear 0.8s} {infrared label} infrared, which our eyes cannot. {rig view filter 2s} A {filter label} filter stops it, or the colours would come out wrong."
         hold: 1s
         snapshot: true
-      - id: upside-down
-        say: "{light hide} {rig view sensor} Up close, the sensor shows {on-sensor appear} {on-sensor play spun} the pinwheel, but upside down: the lenses turn every picture over."
-        hold: 1.5s
+  - id: pixels
+    title: The pixels
+    beats:
+      - id: colour-blind
+        say: "{rig label off} {infrared hide} {light hide 0.8s} {rig view sensor 2.5s} {on-sensor appear 1s} {on-sensor play pixels} The sensor itself is colour-blind. Its two million pixels only count light."
+        hold: 1.2s
+        snapshot: true
+      - id: colour-filters
+        say: "{rig hide 0.6s} {chip view above 0s} {light-red hide 0s} {light-green hide 0s} {light-blue hide 0s} {charge hide 0s} {chip appear 0.6s} So each one wears a filter: {chip view tilted 2.2s} {chip explode 2.2s} red, green or blue. {light-red colour red 0s} {light-green colour green 0s} {light-blue colour blue 0s} {light-red appear} {light-green appear} {light-blue appear} A {green label} green one lets only green light through. And half are green, because our eyes see green best."
+        hold: 1s
+        snapshot: true
+      - id: charge
+        say: "{chip label off} {chip view wells 2s} Below, {silicon label} silicon turns that light into {charge colour accent 0s} {charge appear 1.2s} electric charge: the more light, the more charge."
+        hold: 1s
         snapshot: true
   - id: picture
     title: The picture
     beats:
       - id: the-signal
-        say: "{on-sensor hide} {rig light studio 1.5s} {rig view cable} The board reads the sensor, and sends the picture {cable-1 colour accent 0.3s +0.00s} {cable-2 colour accent 0.3s +0.25s} {cable-3 colour accent 0.3s +0.50s} {cable-4 colour accent 0.3s +0.75s} {cable-5 colour accent 0.3s +1.00s} {cable-6 colour accent 0.3s +1.25s} along the cable."
-        hold: 2s
+        say: "{chip hide 0.6s} {on-sensor hide 0s} {rig appear 0.6s} {rig light studio 0s} {rig view cable 0s} Row by row, the charge is read as numbers: {cable-1 colour accent 0.3s +0.00s} {cable-2 colour accent 0.3s +0.25s} {cable-3 colour accent 0.3s +0.50s} {cable-4 colour accent 0.3s +0.75s} {cable-5 colour accent 0.3s +1.00s} {cable-6 colour accent 0.3s +1.25s} sixty-two million a second, down one cable."
+        hold: 1s
         snapshot: true
       - id: the-picture
-        say: "{rig assemble} The camera closes, and {rig view monitor} the monitor shows {on-monitor appear} {on-monitor play spun} the pinwheel the right way up."
-        hold: 3.5s
+        say: "{rig view monitor 2s} {on-monitor appear 0.6s +1.2s} {on-monitor play mosaic +1.2s} What arrives is a mosaic of red, green and blue. {on-monitor play} Software works out the missing colours from the neighbouring pixels. And there it is."
+        hold: 4.2s
         snapshot: true

@@ -27,13 +27,13 @@ Measured on the spike's 8-thread desktop (RTX 5080), pinned headless Chromium, 1
 | Triangles kept | 530,296 | 313,963 (41% fewer) | 399,573 (25% fewer) |
 | Prepare (cold) | 6.3 to 6.8 s | 17.1 to 23.4 s | 18.8 to 21.7 s |
 | Prepared GLB | 1,636,612 B | 2,261,020 B | 2,050,884 B |
-| Presentation HTML | 4,205,948 B | 4,946,610 B | 4,687,246 B |
+| Presentation HTML | 4,215,301 B | 4,955,747 B | 4,695,899 B |
 | Video, software (548 frames) | 192 to 439 s (0.35 to 0.80 s a frame) | 150 to 356 s | 168 to 186 s |
 | Video, `--gpu` | 5.3 to 6.0 s | 3.8 to 4.2 s | 4.1 s |
 | Same bytes again | video, HTML | video, HTML, GLB | video, HTML |
 | Shell warning | | none (`rest` differs in 0.022%) | none (`rest` 0.014%) |
 
-At similar load (9 to 15) the three took 192 to 198 s, 150 to 152 s and 168 to 186 s: the Shell draws about 20% faster. Every output was made twice at the final code and came out the same bytes; before the Plugin's last change (surface boxes for fading and labels) the videos had also come out the same across a restart of the machine.
+At similar load (9 to 15) the three took 192 to 198 s, 150 to 152 s and 168 to 186 s: the Shell draws about 20% faster. Every output was made twice at the final code and came out the same bytes (the servos variant's video at the code before the last change of light); renders made while showcase renders ran beside them (keep all 199 to 202 s, Shell 219 s) are left out of the ranges as disturbed; before the Plugin's last change (surface boxes for fading and labels) the videos had also come out the same across a restart of the machine.
 
 **Triangles per Part** (Shell, before → after): `rest` 400,508 → 192,530; servo 26,991 → 18,664 (each of the seven when named); gripper 16,970 → 16,954; camera 5,956 → 5,944; enclosures 7,454 → 7,454. Shields (18,522), lids (2,702) and boards (51,193) keep everything. Most of what goes is inside the servos and the screws in their holes.
 
@@ -45,8 +45,8 @@ At similar load (9 to 15) the three took 192 to 198 s, 150 to 152 s and 168 to 1
 
 ## Does the Shell look the same?
 
-- **Geometry:** the 3D picture of the settled frames, without labels, differs in 0.011% (whole arm) and 0.006% (opened) of its pixels: single edge pixels. A separate check drew both prepared files (normals as colours, no light) from 26 directions at two distances around the whole arm and at two close distances around the servo, gripper, enclosures, base and elbow, closed, without shields, and without shields, lids and boards (936 views): 0.001% to 0.077% of drawn pixels differ, scattered single pixels along edges, nothing in a hole, through a gap between shields or behind a removed lid. Two close views differ widely (69% and 28%): their cameras stood inside a servo and inside a joint, where the Shell has rightly nothing to show; `check` refuses a camera inside a Shell.
-- **What changes:** the servo Beat. `{servo view}` fades what stands around the servo, and with `rest` as one Part that is the whole frame of the arm and every screw (48% of the picture's pixels differ). With the servos named, the other servos stay solid (42%). The Director notes say so. Labels land where they do without Shell (0.44% of the whole frame differs, from one label's line); before the Plugin gave Parts surface boxes, `rest`'s single box moved every label's anchor (4%).
+- **Geometry:** the 3D picture of the settled frames, without labels, differs in 0.010% (whole arm) and 0.006% (opened) of its pixels: single edge pixels. A separate check drew both prepared files (normals as colours, no light) from 26 directions at two distances around the whole arm and at two close distances around the servo, gripper, enclosures, base and elbow, closed, without shields, and without shields, lids and boards (936 views): 0.001% to 0.077% of drawn pixels differ, scattered single pixels along edges, nothing in a hole, through a gap between shields or behind a removed lid. Two close views differ widely (69% and 28%): their cameras stood inside a servo and inside a joint, where the Shell has rightly nothing to show; `check` refuses a camera inside a Shell.
+- **What changes:** the servo Beat. `{servo view}` fades what stands around the servo, and with `rest` as one Part that is the whole frame of the arm and every screw (46% of the picture's pixels differ). With the servos named, the other servos stay solid (41%). The Director notes say so. Labels land where they do without Shell (0.40% of the whole frame differs, from one label's line); before the Plugin gave Parts surface boxes, `rest`'s single box moved every label's anchor (4%).
 
 ## Phones (emulated)
 

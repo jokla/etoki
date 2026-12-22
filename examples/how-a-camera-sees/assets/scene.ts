@@ -73,10 +73,10 @@ export default defineParts(() => {
   add('pinwheel/foot', '#3a3d42', makeCylinder(14, 4, [behind[0], 0, behind[1]], [0, 1, 0]).chamfer(1, (e) => e.inBox([-1e3, 3.9, -1e3], [1e3, 4.1, 1e3])));
 
   // The light: rays from the top, bottom and sides of the wheel, crossing in the middle lens, so the top lands at the bottom of the sensor.
-  const ray = (from: Vec, to: Vec) => {
+  const ray = (from: Vec, to: Vec, radius = 0.7) => {
     const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
     const length = Math.hypot(d[0]!, d[1]!, d[2]!);
-    return makeCylinder(0.7, length, from, [d[0]! / length, d[1]! / length, d[2]! / length]);
+    return makeCylinder(radius, length, from, [d[0]! / length, d[1]! / length, d[2]! / length]);
   };
   const crossing: Vec = [40.2 * S, HEIGHT, 0];
   const sensor = -11.2 * S;
@@ -91,6 +91,12 @@ export default defineParts(() => {
     light = light === undefined ? both : (light.fuse(both) as Shape3D);
   }
   add('light/rays', '#ff9d14', light!);
+  // Infrared goes the same way, but no further than the filter, where that stands in the open camera.
+  const warm: Vec = [WHEEL_X - 12, HEIGHT + reach * 0.45, reach * 0.35];
+  const stop = -5.6 * S + 0.05 * 483;
+  // To the viewer's side of the other rays, so that one sees it end.
+  const end: Vec = [stop, HEIGHT - 3.5 * S, 7 * S];
+  add('light/infrared', '#ff2d2d', ray(warm, crossing, 1.1).fuse(ray(crossing, end, 1.1)) as Shape3D);
 
   // The monitor, behind the camera to the left, turned a little to the left.
   const monitor = (shape: Shape3D) => shape.rotate(-20, [0, 0, 0], [0, 1, 0]).translate(MONITOR[0], 0, MONITOR[1]);

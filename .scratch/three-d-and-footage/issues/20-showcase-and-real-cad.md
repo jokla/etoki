@@ -74,6 +74,15 @@ The author: too little room around the opened camera, come closer to the pieces;
 - **Colour and light:** painted housing with cooling slots and an orange band, grey cable, dark monitor frame. The `studio` setup now lights more from the left and less from the front and all around, for every Assembly.
 - **Plugin:** a picture fades out at edges inside the frame instead of being cut in a line above the captions (stills do not); in a close-up, labels go above and below a row of Parts instead of over its ends, and they keep to one side while the camera moves.
 
+### The story, fourth pass (22 December 2026, after the author played it on a phone)
+
+The author: it plays on the phone now; Parts fade out too abruptly while the camera moves; make the explanation short but technically more interesting; explain the infrared filter or drop it; show the sensor's RGB pattern.
+
+- **Plugin:** Parts in the way fade in the first 65% of a camera move and come back in the last 65%, and any Part but the viewed one is gone before the camera flies through it. Parts with the material `glow` (light) are never in the way. The first version made an Assembly vanish after a view of `0s` with another move at the same moment; `test/footage-on-part-render.test.ts` caught it, and `test/assembly-views.test.ts` now does too.
+- **Script:** eight Beats in four Chapters, 71 s. New: infrared stopped by the filter, the dive into the sensor down to its colour filters, a second Assembly of 40 pixels (`assets/pixels.ts`) with microlenses, Bayer filters and wells, charge, and the mosaic that turns into the picture on the monitor.
+- **Clips:** `clip/make.mjs` makes `sensor.mp4` and `develop.mp4` from the pinwheel clip with ffmpeg; twice the same bytes. The wipe on the monitor shows the finished picture, it does not run a real demosaicing.
+- Played through on an emulated phone, also with a stalled voice and with a failing frame.
+
 ### Real CAD (second part): ElRobot, with and without Shell
 
 - **File:** ElRobot, a robot arm by NormaCore, Apache-2.0: https://github.com/norma-core/norma-core/tree/main/hardware/elrobot (`STEP/ElRobot.stp`, 13,222,806 bytes, 530,296 triangles at medium detail). Not in the repository. The project (Models with attribution, a three-Beat Script: the whole arm with labels, shields, lids and boards off, a `view` of a servo) is in `out/cad/elrobot-project/` of the main checkout, ready to move under `examples/` if the author wants it (change the Plugin path in `etoki.yaml`; the STEP file has to be fetched, its licence allows redistribution with the notice). Settled frames of each Beat for keep all, Shell, and Shell with the servos named, and the Part sheet: `out/reference/elrobot/`.
@@ -87,4 +96,4 @@ The author: too little room around the opened camera, come closer to the pieces;
   - The Presentation's "fewer pixels while slow" never goes below the frame's size, so on a phone (canvas already smaller than 1920) it never acts.
   - The software slow warning only names refracting lenses; a 530k-triangle render at 0.1× real time gets no reason.
   - `etoki check` suggests `keep: shell` for the boards, which the Script moves out; whether their Shell would save anything was not measured (the showcase saw the same advice on Parts whose Shell keeps everything).
-- **By hand, for the author:** look at `out/reference/elrobot/` (does the Shell version look right, is the servo Beat's fading acceptable), and try the Presentations (`out/cad/runs2/*-html-1/*.html`) on a real phone.
+- **By hand, for the author:** look at `out/reference/elrobot/` of the main checkout (`/home/jokla/repos/etoki/out/`, not the worktree) (does the Shell version look right, is the servo Beat's fading acceptable), and try the Presentations (`out/cad/runs2/*-html-1/*.html`) on a real phone.

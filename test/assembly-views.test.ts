@@ -243,6 +243,12 @@ describe('the line of sight', () => {
     for (const cue of [1, 2]) for (let t = 0; t < 2; t += 0.05) expect(Math.abs(lid(t + 0.05, cue) - lid(t, cue)), `${t} after Cue ${cue}`).toBeLessThan(0.07);
   });
 
+  it('is whole or cleared at once by a view that takes no time, also with another move at the same moment', async () => {
+    const { cues, state } = await told('{device view front 0s} {device explode 2s} It opens for a good while and {board view 0s} there.', { shapes });
+    for (const after of [0, 0.5, 1, 2.5]) for (const part of Object.values(state(cues[0]! + after).parts)) expect(part.clear, `${after}`).toBe(1);
+    for (const part of Object.values(state(cues[2]!).parts)) expect(part.clear).toBeGreaterThanOrEqual(0);
+  });
+
   it('never lets the camera go through a Part that is still there', async () => {
     // On the way from the front to the back of the far block, past the near one.
     const near: BoxNode[] = [{ name: 'gate', box: [[-6, -6, 8], [6, 6, 9]], colour: [1, 0, 0] }, { name: 'block', box: [[-1, -1, -30], [1, 1, -28]], colour: [0, 1, 0] }];
@@ -272,6 +278,12 @@ describe('the line of sight', () => {
     const { cues, state } = await told('Now {motor view} look at it for a good while and then {case view} there.', { shapes: nested });
     expect(clear(state(cues[0]! + 1)).case).toBeLessThan(0.2);
     expect(clear(state(cues[1]! + 1))).toEqual({ case: 1, motor: 1 });
+  });
+
+  it('leaves light alone: a Part that glows is not in the way', async () => {
+    const lit = `parts:\n  lid: { from: [lid], material: glow }\n${VIEWS}`;
+    const { cues, state } = await told('Now {device view front} and {board view} look at it.', { shapes, model: lit });
+    expect(clear(state(cues[1]! + 1)).lid).toBe(1);
   });
 
   it('leaves alone a Part that xray lets one see through already', async () => {
