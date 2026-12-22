@@ -185,7 +185,7 @@ Narration text never leaves your machine. The only download is the model itself.
 | Key | Action |
 | --- | --- |
 | → / Page Down | Next step |
-| Space | While a Beat plays, pause it, or continue it from the same moment; else next step |
+| Space | While a Beat plays, pause it (picture, voice and Footage), or continue it from the same moment; else next step |
 | ← / Page Up | Back |
 | Home | Back to the start |
 | A | Autoplay on or off |

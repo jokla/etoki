@@ -142,6 +142,43 @@ describe('Footage in the Presentation, embedded', () => {
     expect(requests.filter((url) => !url.startsWith('blob:') && !url.startsWith('data:'))).toEqual([pathToFileURL(file).href]);
   }, 60_000);
 
+  it('stands on the exact frame of the moment it was paused at, and plays on from it', async () => {
+    const context = await browser.newContext({ viewport: { width: 640, height: 700 } });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.clock.install({ time: 0 });
+    await page.goto(pathToFileURL(file).href);
+    await page.clock.pauseAt(1000);
+    await page.addStyleTag({ content: 'body{display:block!important}#outline,#controls{display:none!important}#stage{width:640px!important;height:360px!important}' });
+    /** A picture moved while the page's clock stands needs its timers and screen refreshes. */
+    const shown = () =>
+      expect.poll(async () => {
+        await page.clock.runFor(20);
+        return page.evaluate(() => document.querySelector<HTMLElement>('[data-etoki-picture]')?.dataset.etokiReady);
+      }).toBe('true');
+    await shown();
+
+    // The video stands at 0.5 s and plays from the Cue on: a quarter of a second later it is at 0.75 s, frame 22 of 30 a second.
+    const beat = loadProject(join(fixture, 'scripts/marks.yaml')).timeline.chapters[0]!.beats[0]!;
+    await page.keyboard.press('Space');
+    await page.clock.runFor(Math.round((beat.cues[0]!.time - beat.start + 0.25) * 1000));
+    await page.keyboard.press('Space');
+    // Paused, the page's clock runs as it likes.
+    await shown();
+    const paused = await frameShown(page);
+    expect(Math.abs(paused - 22), `frame ${paused}`).toBeLessThanOrEqual(1);
+    await page.clock.runFor(10_000);
+    await page.waitForTimeout(500);
+    expect(await frameShown(page)).toBe(paused);
+
+    await page.keyboard.press('Space');
+    await page.clock.runFor(10_000);
+    await shown();
+    expect(await frameShown(page)).toBe(30);
+    expect(errors).toEqual([]);
+  }, 60_000);
+
   it('puts shapes where the video has them, over the picture', async () => {
     const dir = join(work, 'over');
     expect(render(join(fixture, 'scripts/footage.yaml'), dir).status).toBe(0);

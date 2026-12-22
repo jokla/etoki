@@ -8,7 +8,7 @@
  *
  * What an instance draws over its picture with the role `over-picture`, such as labels that
  * point at Parts of it, fits the picture of the frame only. It is hidden while the canvas shows
- * another: turned by hand, or a still of where the Beat ends while it plays.
+ * another: turned by hand, or a still of where the Beat ends while it is in the middle.
  *
  * A canvas has as many pixels as the screen shows it with: the frame's shape fitted into the
  * canvas element, times the device pixel ratio. When that changes, as on resizing the window or
@@ -26,7 +26,7 @@ import { Pictures, type ByHand, type OpenFile, type Painters } from '../picture/
 interface Shown {
   canvas: HTMLCanvasElement;
   layer: PictureLayer;
-  running: boolean;
+  clock: Clock;
   still: number | undefined;
   /** All that decides what is on the canvas, but for the presenter's hand. */
   key: string;
@@ -43,6 +43,14 @@ interface Shown {
   drawnIn: number;
   /** It was last drawn with fewer pixels, as it moved. */
   blurred: boolean;
+}
+
+/** Where the Beat's clock is. */
+export interface Clock {
+  /** It moves, so pictures may play by themselves. */
+  running: boolean;
+  /** The Beat is in the middle, running or paused, so a still, which shows where it ends, does not fit what lies over it. */
+  midway: boolean;
 }
 
 interface Pixels {
@@ -92,15 +100,15 @@ export class StagePictures {
     this.pictures.load(layer).catch(() => undefined);
   }
 
-  /** The canvases for these pictures, bottom first. `draw` fills them. `running` says that the Beat plays, and `still` which image stands in for a picture that cannot be drawn. */
-  show(layers: readonly PictureLayer[], running: boolean, still: (instance: string) => number | undefined): HTMLCanvasElement[] {
+  /** The canvases for these pictures, bottom first. `draw` fills them. `still` which image stands in for a picture that cannot be drawn. */
+  show(layers: readonly PictureLayer[], clock: Clock, still: (instance: string) => number | undefined): HTMLCanvasElement[] {
     const before = this.shown;
     this.shown = new Map(
       layers.map((layer) => {
         const standIn = still(layer.instance);
-        const key = JSON.stringify([layer.data, layer.surfaces, layer.box, layer.clip, layer.opacity, running, standIn]);
-        const shown = before.get(layer.instance) ?? { canvas: this.canvasFor(layer.instance), layer, running, still: standIn, key: '', changed: true, asked: 0, pixels: { ...this.scene.output }, drawnAt: -Infinity, drawnIn: -Infinity, blurred: false };
-        if (shown.key !== key) Object.assign(shown, { layer, running, still: standIn, key, changed: true });
+        const key = JSON.stringify([layer.data, layer.surfaces, layer.box, layer.clip, layer.opacity, clock, standIn]);
+        const shown = before.get(layer.instance) ?? { canvas: this.canvasFor(layer.instance), layer, clock, still: standIn, key: '', changed: true, asked: 0, pixels: { ...this.scene.output }, drawnAt: -Infinity, drawnIn: -Infinity, blurred: false };
+        if (shown.key !== key) Object.assign(shown, { layer, clock, still: standIn, key, changed: true });
         return [layer.instance, shown];
       }),
     );
@@ -181,9 +189,9 @@ export class StagePictures {
   }
 
   /** Show what lies over a picture only while the picture is the frame's. */
-  private follow({ canvas, layer, hand, running }: Shown): void {
+  private follow({ canvas, layer, hand, clock }: Shown): void {
     const ready = canvas.dataset.etokiReady;
-    const astray = hand !== undefined || ready === 'error' || (ready === 'still' && running);
+    const astray = hand !== undefined || ready === 'error' || (ready === 'still' && clock.midway);
     for (const node of canvas.parentElement?.querySelectorAll<SVGElement>(`[data-etoki-id="${CSS.escape(layer.instance)}"] [data-etoki-role="over-picture"]`) ?? []) {
       node.style.visibility = astray ? 'hidden' : '';
     }
@@ -230,7 +238,7 @@ export class StagePictures {
       this.follow(shown);
     };
     this.pictures
-      .ready(layer, shown.running)
+      .ready(layer, shown.clock.running)
       .then((draw) => show('true', draw))
       .catch(async (error: unknown) => {
         const message = error instanceof Error ? error.message : String(error);

@@ -15,7 +15,8 @@
  * sideways the stage fills the screen and the Beat outline opens over it from that bar.
  *
  * The voice: each narrated Beat's speech has an `<audio data-etoki-beat>` element. While the
- * voice is on, a Beat plays its speech from the start whenever it starts playing, and any
+ * voice is on, a Beat plays its speech from the start whenever it starts playing, a Pause stops
+ * it until the Beat is continued from the same moment, and any
  * step away (Next to its settled frame, another Beat, Back, Home) stops it. While it speaks,
  * the Beat's clock follows the audio, so the Beat settles, and autoplay moves on, only once
  * the narration has ended. `data-etoki-voice` on the body says whether the voice is on.
@@ -140,7 +141,7 @@ function stillFor(instance: string): number | undefined {
 
 /** Stack a frame's layers in the stage, bottom first. */
 function showLayers(layers: FrameLayer[]): void {
-  const canvases = pictures.show(layers.filter((l) => l.kind === 'picture'), position.phase === 'playing', stillFor);
+  const canvases = pictures.show(layers.filter((l) => l.kind === 'picture'), { running: running(position), midway: position.phase === 'playing' }, stillFor);
   let next = 0;
   stage.replaceChildren(
     ...layers.map((layer) => {
@@ -263,16 +264,20 @@ function stopVoice(): void {
   speaking = undefined;
 }
 
+/** Whether the Beat is running: in the middle of being played, and not paused. */
+const running = (at: Position) => at.phase === 'playing' && !at.paused;
+
 /**
- * Keep the audio in step with the position: start the current Beat's speech from its start
- * when the Beat starts playing, and stop it on any step away. A Beat that settles by itself
- * has finished its narration, so its speech is left to end.
+ * Keep the audio in step with the position: start the current Beat's speech from where the Beat
+ * is when it starts running, at its start or after a Pause, and stop it in a Pause and on any step
+ * away. A Beat that settles by itself has finished its narration, so its speech is left to end.
  */
 function followVoice(before: Position, natural: boolean): void {
   const audio = voiceOn ? voices.get(beats[position.beat]!.id) : undefined;
-  const started = position.phase === 'playing' && (before.phase !== 'playing' || before.beat !== position.beat);
-  if (audio === undefined || position.beat !== before.beat || (!natural && position.phase !== 'playing') || started) stopVoice();
-  if (audio !== undefined && started) {
+  const started = running(position) && (!running(before) || before.beat !== position.beat);
+  if (audio === undefined || position.beat !== before.beat || (!natural && !running(position)) || started) stopVoice();
+  // A Beat can play on after its speech has ended, and audio told to play at its end starts over.
+  if (audio !== undefined && started && !(position.elapsed >= audio.duration)) {
     speaking = audio;
     heard = { at: -1, still: 0 };
     audio.currentTime = position.elapsed;
@@ -354,12 +359,12 @@ function frameLoop(now: number): void {
 
 const toggle = (id: string) => document.body.classList.toggle(id);
 
-/** The V key and the outline's button both turn the voice on or off; turned on, a playing Beat speaks from where it is. */
+/** The V key and the outline's button both turn the voice on or off; turned on, a running Beat speaks from where it is, and a paused one once it is continued. */
 function toggleVoice(): void {
   if (!voiced) return;
   voiceOn = !voiceOn;
   stopVoice();
-  if (voiceOn && position.phase === 'playing') followVoice({ ...position, phase: 'ready' }, false);
+  if (voiceOn) followVoice({ ...position, phase: 'ready' }, false);
   draw();
 }
 
@@ -372,7 +377,9 @@ function toggleAutoplay(): void {
 /** The Space key: pause or continue a playing Beat, else step on. A Pause leaves what was turned by hand as it is; going on brings it back. */
 function spacebar(): void {
   if (position.phase !== 'playing') return step(playPause(timeline, position));
+  const before = position;
   position = playPause(timeline, position);
+  followVoice(before, false);
   if (!position.paused) letGo();
   draw();
 }

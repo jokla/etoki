@@ -157,6 +157,28 @@ describe('Footage on a Part in the Presentation', () => {
     expect(await bits(page, places['still']!)).toEqual(BITS.still);
   }, 120_000);
 
+  it('stands still on the Part in a Pause, on a frame on its way, and plays on from it', async () => {
+    const { file, places } = await presentation('paused', PROJECT);
+    const page = await open(file);
+    await step(page, 'still');
+    /** The number of the frame on the Part. */
+    const frame = async () => (await bits(page, places['played']!)).reduce((n: number, bit, k) => n + (bit === 1 ? 2 ** k : 0), 0);
+    await page.keyboard.press('Space');
+    // Past the start, frame 11, so the video is on its way to frame 38.
+    await expect.poll(frame, { interval: 20 }).toBeGreaterThan(14);
+    await page.keyboard.press('Space');
+    await shown(page);
+    const paused = await frame();
+    expect(paused).toBeLessThan(38);
+    expect(await page.evaluate(() => (window as unknown as { seen: { videos: HTMLVideoElement[] } }).seen.videos[0]!.paused)).toBe(true);
+    await page.waitForTimeout(1500);
+    expect(await frame()).toBe(paused);
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => document.body.dataset.etokiPhase === 'settled');
+    await shown(page);
+    expect(await bits(page, places['played']!)).toEqual(BITS.played);
+  }, 120_000);
+
   it('plays its sound while it plays on the Part', async () => {
     const { file } = await presentation('sound', { clip: TONES, params: '{ file: ../assets/clip.mp4, sound: true }', beats: ['{ id: still, say: Look. }', '{ id: plays, say: "It {clip play} plays.", hold: 2s }'] });
     const page = await open(file);
@@ -165,6 +187,20 @@ describe('Footage on a Part in the Presentation', () => {
     await page.waitForFunction(() => (window as unknown as { seen: { videos: HTMLVideoElement[] } }).seen.videos[0]?.paused === false);
     const video = () => page.evaluate(() => (({ paused, muted }) => ({ paused, muted }))((window as unknown as { seen: { videos: HTMLVideoElement[] } }).seen.videos[0]!));
     expect(await video()).toEqual({ paused: false, muted: false });
+    await page.keyboard.press('Space');
+    await expect.poll(async () => (await video()).paused).toBe(true);
+    await page.waitForTimeout(500);
+    expect((await video()).paused).toBe(true);
+    await page.keyboard.press('Space');
+    await expect.poll(video).toEqual({ paused: false, muted: false });
+    // Skipping from a Pause leaves it silent.
+    await page.keyboard.press('Space');
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(async () => (await video()).paused).toBe(true);
+    await page.keyboard.press('Home');
+    await step(page, 'still');
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(async () => (await video()).paused).toBe(false);
     await page.waitForFunction(() => document.body.dataset.etokiPhase === 'settled');
     expect((await video()).paused).toBe(true);
   }, 120_000);

@@ -5,7 +5,7 @@
  * Needs the Kokoro model in the per-user cache; without it these tests are skipped.
  */
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -152,6 +152,105 @@ describe.skipIf(!modelReady)('the Presentation of a voiced project', () => {
       await browser.close();
     }
   }, 60_000);
+
+  /** Opens the Presentation and plays the first Beat until a second of it has been spoken. */
+  async function speakingHello(run: (page: Page) => Promise<void>): Promise<void> {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      const problems: string[] = [];
+      page.on('pageerror', (e) => problems.push(e.message));
+      await page.goto(pathToFileURL(file).href);
+      await page.waitForFunction(() => document.body.dataset.etokiBeat === 'hello');
+      await page.keyboard.press('Space');
+      await page.waitForFunction(() => document.querySelector<HTMLAudioElement>('audio[data-etoki-beat="hello"]')!.currentTime > 1);
+      await run(page);
+      expect(problems).toEqual([]);
+    } finally {
+      await browser.close();
+    }
+  }
+
+  it('stops the voice in a Pause, and continues it from the same time, however long the Pause was', async () => {
+    await speakingHello(async (page) => {
+      await page.keyboard.press('Space');
+      const stopped = (await audioOf(page, 'hello'))!;
+      expect(stopped.paused).toBe(true);
+      // Longer than speech may stand still before the Beat goes on without it.
+      await page.waitForTimeout(4000);
+      expect(await audioOf(page, 'hello')).toEqual(stopped);
+
+      await page.keyboard.press('Space');
+      const resumed = (await audioOf(page, 'hello'))!;
+      expect(resumed.paused).toBe(false);
+      expect(resumed.time).toBeGreaterThan(stopped.time - 0.1);
+      expect(resumed.time).toBeLessThan(stopped.time + 0.4);
+      // It still speaks, and the Beat waits for it.
+      await page.waitForTimeout(500);
+      expect((await audioOf(page, 'hello'))!.paused).toBe(false);
+      await page.waitForFunction(() => document.body.dataset.etokiPhase === 'settled');
+      expect((await audioOf(page, 'hello'))!.time).toBeGreaterThan(spoken('hello') - 0.1);
+    });
+  }, 60_000);
+
+  it('stays silent when V is turned on in a Pause, and speaks from where the Beat is on continuing', async () => {
+    await speakingHello(async (page) => {
+      await page.keyboard.press('Space');
+      const at = (await audioOf(page, 'hello'))!.time;
+      for (const voice of ['false', 'true']) {
+        await page.keyboard.press('v');
+        expect(await page.evaluate(() => [document.body.dataset.etokiVoice, document.body.dataset.etokiPaused])).toEqual([voice, 'true']);
+        await page.waitForTimeout(300);
+        expect((await audioOf(page, 'hello'))!.paused).toBe(true);
+      }
+      await page.keyboard.press('Space');
+      const resumed = (await audioOf(page, 'hello'))!;
+      expect(resumed.paused).toBe(false);
+      expect(resumed.time).toBeGreaterThan(at - 0.1);
+      expect(resumed.time).toBeLessThan(at + 0.4);
+    });
+  }, 60_000);
+
+  it('leaves no voice speaking after skipping, or stepping away, from a Pause', async () => {
+    await speakingHello(async (page) => {
+      for (const key of ['ArrowRight', 'ArrowLeft', 'Home']) {
+        await page.keyboard.press('Home');
+        await page.keyboard.press('Space');
+        await page.keyboard.press('Space');
+        await page.keyboard.press(key);
+        await page.waitForTimeout(200);
+        expect(await page.evaluate(() => [...document.querySelectorAll('audio')].filter((a) => !a.paused).length), key).toBe(0);
+      }
+    });
+  }, 60_000);
+
+  it('does not say the narration again when a Beat that has spoken it is continued', async () => {
+    const late = join(work, 'late');
+    cpSync(project, late, { recursive: true });
+    const lateScript = join(late, 'scripts/voiced-presentation.yaml');
+    // The note appears well after the narration has ended, so the Beat plays on in silence.
+    writeFileSync(lateScript, readFileSync(lateScript, 'utf8').replace('{note appear}', '{note appear +6s}').replace('- id: hello\n', '- id: hello\n        hold: 10s\n'));
+    expect(etoki('render', lateScript, '--out', join(late, 'out'), '--only', 'presentation').status).toBe(0);
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      await page.goto(pathToFileURL(join(late, 'out/voiced-presentation.html')).href);
+      await page.waitForFunction(() => document.body.dataset.etokiBeat === 'hello');
+      await page.keyboard.press('Space');
+      await page.waitForFunction(() => document.querySelector<HTMLAudioElement>('audio[data-etoki-beat="hello"]')!.ended);
+      // Audio that has ended starts over when told to play, so it must not be.
+      await page.evaluate(() => {
+        const audio = document.querySelector<HTMLAudioElement>('audio[data-etoki-beat="hello"]')!;
+        audio.addEventListener('play', () => (audio.dataset.again = 'true'));
+      });
+      for (const key of ['Space', 'Space', 'v', 'v']) await page.keyboard.press(key);
+      expect(await page.evaluate(() => [document.body.dataset.etokiPhase, document.body.dataset.etokiPaused])).toEqual(['playing', 'false']);
+      await page.waitForTimeout(200);
+      expect(await page.locator('audio[data-etoki-beat="hello"]').getAttribute('data-again')).toBeNull();
+    } finally {
+      await browser.close();
+    }
+  }, 180_000);
 
   it('waits for the narration with autoplay and the voice on', async () => {
     const browser = await chromium.launch();
