@@ -34,6 +34,8 @@ export interface ResolvedCue {
   action: string;
   args: string[];
   time: number;
+  /** Its place in the Script, from 0: of two Cues at the same moment, the one written later has the last word. */
+  order: number;
 }
 
 /** How far a fully dimmed element fades back (its opacity drops by this share). */

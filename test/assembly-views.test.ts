@@ -121,6 +121,17 @@ describe('a view', () => {
   });
 });
 
+describe('Cues at the same moment', () => {
+  it('leave the camera with the one written last', async () => {
+    const { cues, camera } = await told('{left view 0s} {device view side 0s} Look at it.');
+    expect(cues[0]).toBe(cues[1]);
+    near(direction(camera(cues[1]! + 1)), [1, 0, 0]);
+    near(camera(cues[1]! + 1).target, [0, 0, 0]);
+    const part = await told('{device view side 0s} {left view 0s} Look at it.');
+    near(part.camera(part.cues[1]! + 1).target, [-0.35, 0, 0]);
+  });
+});
+
 describe('a viewed Part', () => {
   const areas: Record<string, string[]> = { 'the whole stage': [], 'a narrow area': ['area: { x: 0.7, y: 0, width: 0.2, height: 1 }'], 'a small, wide area': ['area: { x: 0, y: 0.8, width: 1, height: 0.2 }'] };
   it.each(Object.entries(areas))('fills a good share of %s', async (_, stage) => {
@@ -263,6 +274,62 @@ describe('the line of sight', () => {
       if (share < 0.12) expect(parts['gate']!.clear, `at ${t}`).toBe(0);
     }
     expect(closest).toBeLessThan(0.12);
+  });
+
+  /** A bar with a knob on its side, `length` deep and 10 wide and high, seen from its end. */
+  const bar = (length: number): BoxNode[] => [
+    { name: 'bar', box: [[-5, -5, -length], [5, 5, 0]], colour: [1, 1, 1] },
+    { name: 'knob', box: [[5, -1, -20], [6, 1, -18]], colour: [1, 0, 0] },
+  ];
+  /** How clear a Part is from one Cue to a while later, failing if it ever jumps. */
+  const smoothly = ({ state }: { state: (time: number) => State }, name: string, from: number, to: number) => {
+    const all: number[] = [];
+    for (let time = from - 0.01; time <= to; time += 0.01) all.push(state(time).parts[name]!.clear);
+    all.slice(1).forEach((now, i) => expect(Math.abs(now - all[i]!), `${name} at ${(from + i * 0.01).toFixed(2)}`).toBeLessThan(0.15));
+    return all;
+  };
+
+  it('keeps a long product whole that is seen from its end', async () => {
+    for (const length of [100, 160, 320]) {
+      const { cues, state } = await told('Now {device view front} look at it.', { shapes: bar(length) });
+      for (const time of [0, cues[0]! + 0.5, cues[0]! + 1, cues[0]! + 5]) expect(clear(state(time)).bar, `${length} long, at ${time}`).toBe(1);
+    }
+  });
+
+  it('closes and opens without a jump around what the camera leaves and what it goes to, also when cut short', async () => {
+    const there = await told('Now {device view front 0s} and {knob view 2s} look at it for a good long while {device view front 2s} there.', { shapes: bar(320) });
+    expect(smoothly(there, 'bar', there.cues[1]!, there.cues[1]! + 2.1).at(-1)).toBeLessThan(0.5);
+    expect(smoothly(there, 'bar', there.cues[2]!, there.cues[2]! + 2.1).at(-1)).toBe(1);
+    const hurried = await told('Now {device view front 0s} and {knob view 2s} look {device view front 2s} again {knob view 2s} there.', { shapes: bar(320) });
+    expect(hurried.cues[3]! - hurried.cues[1]!).toBeLessThan(2);
+    smoothly(hurried, 'bar', hurried.cues[1]!, hurried.cues[3]! + 2.1);
+  });
+
+  it('never lets the camera go through a Part on the way back to all of them', async () => {
+    const shapes: BoxNode[] = [{ name: 'gate', box: [[-6, -6, 8], [6, 6, 9]], colour: [1, 0, 0] }, { name: 'block', box: [[-1, -1, -30], [1, 1, -28]], colour: [0, 1, 0] }];
+    const { cues, state, boxAt } = await told('Now {device view front 0s} {block view 0s} and {device view front 2s} there.', { shapes });
+    let closest = Infinity;
+    for (let t = 0; t <= 2; t += 0.02) {
+      const { camera, parts } = state(cues[2]! + t);
+      const { min, max } = boxAt('gate', 0);
+      const share = length(camera.position.map((x, i) => Math.max(min[i]! - x, 0, x - max[i]!)) as Vec3) / length(sub(camera.target, camera.position));
+      closest = Math.min(closest, share);
+      if (share < 0.12) expect(parts['gate']!.clear, `at ${t}`).toBe(0);
+    }
+    expect(closest).toBeLessThan(0.12);
+    expect(state(cues[2]! + 2).parts['gate']!.clear).toBe(1);
+  });
+
+  it('is not blocked by a hidden Part, until that appears', async () => {
+    // The strip alone hides too little of the board to matter; with the lid it is among what is in the way.
+    const strip: BoxNode = { name: 'strip', box: [[-5, -0.5, 8], [5, 0.5, 9]], colour: [1, 1, 0] };
+    const { cues, state } = await told('{lid hide 0s} {device view front 0s} Now {board view} look at it for a good while and {lid appear} there it is for a good while and {lid hide} gone.', { shapes: [...shapes, strip] });
+    for (const time of [cues[2]! + 0.3, cues[2]! + 1, cues[3]!]) expect(clear(state(time)), `at ${time}`).toEqual({ lid: 1, board: 1, base: 1, foot: 1, strip: 1 });
+    const shown = clear(state(cues[3]! + 1));
+    expect(shown.lid).toBeLessThan(0.2);
+    expect(shown.strip).toBeLessThan(0.2);
+    expect(clear(state(cues[4]! + 1))).toEqual({ lid: 1, board: 1, base: 1, foot: 1, strip: 1 });
+    smoothly({ state }, 'strip', cues[3]!, cues[3]! + 1);
   });
 
   it('is another from another side', async () => {

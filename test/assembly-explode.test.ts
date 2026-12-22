@@ -74,6 +74,16 @@ async function turns(say: string, parts?: Record<string, string>, shapes = ROW) 
   return { cues, positions, spans };
 }
 
+describe('explode and assemble at the same moment', () => {
+  it('leave the Parts as the one written last says', async () => {
+    const closed = await told(ROW, '{a explode} {device assemble} Look at this.');
+    expect(closed.cues[0]).toBe(closed.cues[1]);
+    for (const time of [1, SETTLED]) expect(closed.positions(time)['a']).toEqual([0, 0, 0]);
+    const open = await told(ROW, '{device assemble} {a explode} Look at this.');
+    expect(open.positions(SETTLED)['a']![0]).toBeLessThan(0);
+  });
+});
+
 describe('an open Assembly', () => {
   it('has its Parts apart along its longest side, in the order they were stacked, around the one in the middle', async () => {
     const { positions, boxes } = await opened(ROW);
@@ -308,7 +318,7 @@ describe('the box an Assembly takes up', () => {
     expect(open.max[0]).toBeGreaterThan(0.6);
     expect(open.min[0]).toBeCloseTo(-open.max[0], 4);
 
-    const cues = [{ key: 'device', action: 'explode', args: ['2s'], time: 1 }];
+    const cues = [{ key: 'device', action: 'explode', args: ['2s'], time: 1, order: 0 }];
     const at = (time: number) => boxAt({ model: assembly, cues: (part) => (part === undefined ? cues : []), time });
     const height = (time: number) => at(time).max[1];
     expect(height(1)).toBeCloseTo(0.1, 4);

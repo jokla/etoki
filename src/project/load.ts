@@ -292,13 +292,16 @@ function readFiles(script: Script | undefined, components: ComponentRegistry, sc
 
 /** What the Components themselves find wrong with an instance and its Cues (`Component.check`). */
 function componentProblems(scene: Scene, stage: Stage, advise: (advice: string) => void): string[] {
+  const timed = scene.timeline.chapters.flatMap((c) => c.beats);
+  // By where they are written, not by when they fire: a Beat's last Cue may fire at the moment the next Beat starts.
+  const beatOf = timed.flatMap((beat) => beat.cues.map(() => beat));
   return stage.instances.flatMap((inst) => {
     if (inst.component.check === undefined) return [];
     const cues = stage.cuesAt(inst.id, Infinity);
-    const beats: CheckedBeat[] = scene.timeline.chapters.flatMap((c) => c.beats).map((beat) => ({
+    const beats: CheckedBeat[] = timed.map((beat) => ({
       id: beat.id,
       settled: settledTime(beat, scene.output.fps),
-      cues: cues.filter((cue) => cue.time >= beat.start && cue.time < beat.end),
+      cues: cues.filter((cue) => beatOf[cue.order] === beat),
     }));
     const found = inst.component.check({ params: inst.params, model: inst.model, media: scene.media ?? {}, beats, at: (time) => drawContext(scene, stage, inst, time) });
     const where = (beat: string | undefined) => (beat === undefined ? `stage "${inst.id}"` : `beat "${beat}": "${inst.id}"`);

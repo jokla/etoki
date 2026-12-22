@@ -2,7 +2,7 @@
 import { closest, ease, transitionLength, type DrawContext, type ResolvedCue } from 'etoki';
 import { moved, sub, union } from './box.ts';
 import { cameraOf, DEFAULT_SIDE, FILL, frame, nearestTurn, plan, sideOf, type Camera, type Pose, type Side } from './camera.ts';
-import { isDuration, mixNumbers, type Change } from './change.ts';
+import { cuesOn, isDuration, mixNumbers, valueAt, type Change } from './change.ts';
 import { cueLengthOf, EXPLODE_ACTIONS } from './explode.ts';
 import type { Box3, PreparedAssembly, Vec3 } from './model.ts';
 import { inFront } from './sight.ts';
@@ -66,27 +66,41 @@ export function viewAt(context: DrawContext<unknown>, positionsAt: PositionsAt):
     const aim = moves.findLast((move) => move.time <= told)?.aim ?? first;
     if (aim.look.length === 0) return parts.map(() => 1);
     const boxes = boxesAt(Infinity, told);
-    // Light is not in the way.
-    const surfaces = parts.map(({ name, box, surface, glows }, i) => (aim.look.includes(name) || glows ? [] : surface.map((b) => moved(b, sub(boxes[i]!.min, box.min)))));
+    const surfaces = parts.map(({ name, box, surface, glows }, i) => {
+      // Light is not in the way, and neither is what is hidden or about to be.
+      const absent = glows || ['hidden', 'hiding'].includes(context.state(name, told).visibility);
+      return absent || aim.look.includes(name) ? [] : surface.map((b) => moved(b, sub(boxes[i]!.min, box.min)));
+    });
     const eye = cameraOf(show(aim, boxes)).position;
     const hiding = boxes.filter((_, i) => aim.look.includes(parts[i]!.name)).map((box) => inFront(eye, box, surfaces));
     return parts.map((_, i) => (hiding.some((those) => those.has(i)) ? IN_FRONT : 1));
   };
-  // A Part can come to stand in front by moving, too.
-  const shifts = aimedAt(context, EXPLODE_ACTIONS).map(({ part, cue }) => ({ time: cue.time, length: cueLengthOf(context.model as PreparedAssembly, part, cue.action, cue.args)! }));
-  const events = [...moves, ...shifts].sort((a, b) => a.time - b.time);
-  // Those before the last that was finished in time make no difference any more.
-  const settled = events.findLastIndex((event, i) => (events[i + 1]?.time ?? time) >= event.time + event.length);
-  const changes = events.slice(Math.max(0, settled)).map(({ time, length }) => ({ time, length, to: clearAfter(time) }));
+  // A Part can come to stand in front by moving or appearing, too.
+  const names = parts.map(({ name }) => name);
+  const shifts = cuesOn(context, names, EXPLODE_ACTIONS).map(({ part, cue }) => ({ time: cue.time, length: cueLengthOf(context.model as PreparedAssembly, part, cue.action, cue.args)! }));
+  const comings = cuesOn(context, names, ['appear', 'hide']).map(({ cue }) => ({ time: cue.time, length: transitionLength(cue.args) }));
+  const events = [...moves, ...shifts, ...comings].sort((a, b) => a.time - b.time);
+  // Those before the last by which all were finished in time make no difference any more.
+  const settled = events.findLastIndex((_, i) => events.slice(0, i + 1).every((event) => event.time + event.length <= (events[i + 1]?.time ?? time)));
+  // What fires at the same moment comes to the same.
+  const after = new Map<number, number[]>();
+  const changes = events.slice(Math.max(0, settled)).map(({ time, length }) => {
+    if (!after.has(time)) after.set(time, clearAfter(time));
+    return { time, length, to: after.get(time)! };
+  });
   const camera = cameraOf(poseAt(moves.length, time));
-  const looked = moves.at(-1)?.aim.look ?? [];
   const now = boxesAt(time, time);
+  // Where the camera is told to stand, from the last move that was not cut short on.
+  const stands = [{ time: 0, length: 0, aim: first }, ...moves];
+  const there = stands.findLastIndex((move, i) => (stands[i + 1]?.time ?? time) >= move.time + move.length);
+  const seen = stands.slice(there).map(({ time, length, aim }) => ({ time, length, look: aim.look, camera: cameraOf(show(aim, now)) }));
   const clear = parts.map(({ name, box, surface }, i) => {
     const byLook = clearAt(changes.map(({ time, length, to }) => ({ time, length, to: to[i]! })), time);
-    // What the camera is told to look at stays whole, however near it is.
-    if (looked.includes(name)) return byLook;
     const by = sub(now[i]!.min, box.min);
-    return byLook * nearness(camera, surface.map((b) => moved(b, by)));
+    const around = surface.map((b) => moved(b, by));
+    const leaves = seen.map(({ time, length, look, camera }) => ({ time, length, to: look.length === 0 || look.includes(name) ? 1 / distanceTo(camera, around) : 0 }));
+    const [distance, leave] = [distanceTo(camera, around), valueAt(leaves[0]!.to, leaves.slice(1), time, mixNumbers)];
+    return byLook * mixNumbers(between(NEAR, distance / reachOf(camera)), 1, between(LEAVE, distance * leave));
   });
 
   return { camera, clear: Object.fromEntries(parts.map(({ name }, i) => [name, clear[i]!])) };
@@ -97,8 +111,10 @@ const FADING = 0.65;
 
 /** How clear a Part is on its way through these changes, in order, each cut short by the next. */
 function clearAt(changes: readonly Change<number>[], time: number): number {
-  return changes.reduce((from, { time: start, length, to }, i) => {
-    const until = Math.min(time, changes[i + 1]?.time ?? Infinity);
+  // One that asks for what the Part is on its way to already does not hold it up.
+  const turns = changes.filter(({ to }, i) => i === 0 || to !== changes[i - 1]!.to);
+  return turns.reduce((from, { time: start, length, to }, i) => {
+    const until = Math.min(time, turns[i + 1]?.time ?? Infinity);
     if (length === 0) return to;
     const begin = to < from ? start : start + (1 - FADING) * length;
     return mixNumbers(from, to, smooth((until - begin) / (FADING * length)));
@@ -111,30 +127,37 @@ const smooth = (x: number): number => {
   return p * p * (3 - 2 * p);
 };
 
-/** Nearer to the camera than the first a Part is gone, and further than the second it is whole: shares of how far the camera is from what it looks at. */
+/**
+ * Nearer to the camera than the first a Part is gone, and further than the second it is whole, so
+ * that the camera never goes through one that is still there: shares of how far the camera is from
+ * what it looks at.
+ */
 const NEAR = [0.12, 0.4] as const;
+/**
+ * What the camera looks at stays whole, however near that is: it has leave to be as near as it is
+ * once the camera stands still. This is the same in shares of that distance, for the way there and
+ * away: the leave comes and goes with the move, but coming nearer than that is going through.
+ */
+const LEAVE = [0.25, 0.75] as const;
+/** What is nearer than this counts as this near, as a Part that the camera stands in: a share as above. */
+const TOUCHING = 0.05;
 
-/** How much is left of a Part the camera flies close to, so that it never goes through one that is still there. */
-function nearness({ position, target }: Camera, surface: readonly Box3[]): number {
-  const reach = Math.hypot(...sub(target, position));
-  const distance = Math.min(...surface.map(({ min, max }) => Math.hypot(...position.map((x, i) => Math.max(min[i]! - x, 0, x - max[i]!)))));
-  return smooth((distance / reach - NEAR[0]) / (NEAR[1] - NEAR[0]));
-}
+const between = ([low, high]: readonly [number, number], x: number): number => smooth((x - low) / (high - low));
 
-/** The Cues with one of `actions` fired so far, on the Assembly or a Part, in order. */
-function aimedAt(context: DrawContext<unknown>, actions: readonly string[]): { part: string | undefined; cue: ResolvedCue }[] {
-  const { parts } = context.model as PreparedAssembly;
-  return [undefined, ...parts.map(({ name }) => name)]
-    .flatMap((part) => context.cues(part).filter((cue) => actions.includes(cue.action)).map((cue) => ({ part, cue })))
-    .sort((a, b) => a.cue.time - b.cue.time);
+const reachOf = ({ position, target }: Camera): number => Math.hypot(...sub(target, position));
+
+/** How far a surface is from the camera. */
+function distanceTo(camera: Camera, surface: readonly Box3[]): number {
+  const distance = Math.min(...surface.map(({ min, max }) => Math.hypot(...camera.position.map((x, i) => Math.max(min[i]! - x, 0, x - max[i]!)))));
+  return Math.max(distance, TOUCHING * reachOf(camera));
 }
 
 /** The camera Cues fired so far, in order, each going on from what the camera was told before (not from how far it got, so where it ends up does not depend on how fast the words are spoken). */
 function movesOf(context: DrawContext<unknown>): { first: Aim; moves: Move[] } {
-  const { views } = context.model as PreparedAssembly;
+  const { parts, views } = context.model as PreparedAssembly;
   const first: Aim = { ...DEFAULT_SIDE, look: [] };
   const moves: Move[] = [];
-  for (const { part, cue } of aimedAt(context, VIEW_ACTIONS)) {
+  for (const { part, cue } of cuesOn(context, parts.map(({ name }) => name), VIEW_ACTIONS)) {
     const before = moves.at(-1)?.aim ?? first;
     moves.push({ time: cue.time, length: viewLength(cue), aim: aimOf(cue, part, before, first, views) });
   }

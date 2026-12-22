@@ -7,7 +7,7 @@
 import { textWidth, type Box, type DisplayNode, type DrawContext, type Theme } from 'etoki';
 import { corners, middle, moved, sub, through } from './box.ts';
 import { project, type Camera } from './camera.ts';
-import { changeTo, isDuration, mixNumbers, valueAt } from './change.ts';
+import { changeTo, cuesOn, isDuration, mixNumbers, valueAt } from './change.ts';
 import type { Box3, PreparedAssembly, Vec3 } from './model.ts';
 import { isBefore } from './sight.ts';
 import type { AssemblyState } from './state.ts';
@@ -15,12 +15,11 @@ import type { AssemblyState } from './state.ts';
 export const LABEL_ACTIONS = ['label'];
 
 /** How far each Part's label is shown, 0..1, by the Parts' ids: `{drive label}` for one, `{device label}` for all, `off` to hide. */
-export function labelsShown({ model, cues, time }: DrawContext<unknown>): Record<string, number> {
-  const all = cues().filter((cue) => cue.action === 'label');
+export function labelsShown(context: DrawContext<unknown>): Record<string, number> {
   return Object.fromEntries(
-    (model as PreparedAssembly).parts.map(({ name }) => {
-      const told = [...all, ...cues(name).filter((cue) => cue.action === 'label')].sort((a, b) => a.time - b.time);
-      return [name, valueAt(0, told.map((cue) => changeTo(cue, cue.args.includes('off') ? 0 : 1)), time, mixNumbers)];
+    (context.model as PreparedAssembly).parts.map(({ name }) => {
+      const told = cuesOn(context, [name], LABEL_ACTIONS).map(({ cue }) => changeTo(cue, cue.args.includes('off') ? 0 : 1));
+      return [name, valueAt(0, told, context.time, mixNumbers)];
     }),
   );
 }

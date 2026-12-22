@@ -1,7 +1,7 @@
 /** What Cues do to where a Part is: `explode` and `assemble`, on the whole Assembly or on one Part. */
 import { transitionLength, type DrawContext, type ResolvedCue } from 'etoki';
 import { longestAxis, moved, union } from './box.ts';
-import { isDuration, mixNumbers, valueAt, type Change } from './change.ts';
+import { cuesOn, isDuration, mixNumbers, valueAt, type Change } from './change.ts';
 import type { Box3, PreparedAssembly, PreparedPart, Vec3 } from './model.ts';
 
 export const EXPLODE_ACTIONS = ['explode', 'assemble'];
@@ -25,12 +25,9 @@ export const openBox = ({ parts }: PreparedAssembly): Box3 => union(parts.map(({
 export function positionOf(moment: Moment, { name, open }: PreparedPart): Vec3 {
   if (open === null) return [0, 0, 0];
   const { steps } = moment.model as PreparedAssembly;
-  const together = moment.cues().map((cue) => ({ cue, turns: steps }));
-  const alone = moment.cues(name).map((cue) => ({ cue, turns: 1 }));
-  const changes = [...together, ...alone]
-    .filter(({ cue }) => EXPLODE_ACTIONS.includes(cue.action) && cue.time <= moment.time)
-    .sort((a, b) => a.cue.time - b.cue.time)
-    .map(({ cue, turns }) => ({ fired: cue.time, change: turnOf(cue, open.order, turns) }));
+  const changes = cuesOn(moment, [name], EXPLODE_ACTIONS)
+    .filter(({ cue }) => cue.time <= moment.time)
+    .map(({ part, cue }) => ({ fired: cue.time, change: turnOf(cue, open.order, part === undefined ? steps : 1) }));
   // A Part whose turn had not come when the next Cue fires does not take it any more.
   const taken = changes.filter(({ change }, i) => change.time <= moment.time && change.time < (changes[i + 1]?.fired ?? Infinity));
   const share = valueAt(0, taken.map(({ change }) => change), moment.time, mixNumbers);

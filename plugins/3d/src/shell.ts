@@ -1,6 +1,7 @@
 /** What a Script may not do to a Shell, which cannot be opened or seen into. */
 import type { CheckedBeat, CheckFinding, DrawContext, ResolvedCue } from 'etoki';
 import { holds, longestAxis, moved, overlap, union } from './box.ts';
+import { cuesOn } from './change.ts';
 import type { PreparedAssembly, PreparedPart } from './model.ts';
 import { assemblyAt } from './state.ts';
 import { VIEW_ACTIONS } from './views.ts';
@@ -47,8 +48,7 @@ export function checkShells(assembly: PreparedAssembly, beats: readonly CheckedB
     const camera = state.camera.position;
     for (const part of assembly.parts) if (holds(boxOf(part), camera)) seenInto.add(part.name);
     const around = shells.find((shell) => seen(shell.name) && holds(boxOf(shell), camera));
-    const views = [undefined, ...assembly.parts.map(({ name }) => name)].flatMap((part) => inBeat(part).filter((cue) => VIEW_ACTIONS.includes(cue.action)).map((cue) => ({ part, cue })));
-    const view = views.sort((a, b) => a.cue.time - b.cue.time).at(-1);
+    const view = cuesOn({ cues: inBeat }, assembly.parts.map(({ name }) => name), VIEW_ACTIONS).at(-1);
     if (around !== undefined && view !== undefined) {
       const subject = view.part ?? 'the Assembly';
       findings.push({ beat: beat.id, problem: `${written(view.part ?? context.id, view.cue)} puts the camera inside the Shell "${around.name}"; give "${around.name}" "keep: all" in the Model, or show ${view.part === undefined ? subject : `"${subject}"`} from outside` });

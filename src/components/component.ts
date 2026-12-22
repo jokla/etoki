@@ -22,8 +22,8 @@ export interface DrawContext<P> {
   model: unknown;
   /** The area the Component lays out in, in frame pixels: the instance's `area` of the stage (the whole stage by default), always above the caption band. */
   area: Box;
-  /** State of the whole instance (`state()`) or of one of its elements (`state("detector")`). */
-  state(elementId?: string): ElementState;
+  /** State of the whole instance (`state()`) or of one of its elements (`state("detector")`), at `time` or as it was `at` another. */
+  state(elementId?: string, at?: number): ElementState;
   /**
    * The Cues aimed at the instance (`cues()`) or one of its elements (`cues("level")`)
    * that have fired by `time`, in order. How a Component carries out its own actions,

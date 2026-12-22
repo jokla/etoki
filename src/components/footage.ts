@@ -45,7 +45,7 @@ const standsAt = (run: Run, time: number): number => Math.min(run.to, run.from +
  * What each `play` does, in order. A play carries on from where the video stands, even mid-run.
  * One to an earlier Mark (a check error) leaves the video where it stands.
  */
-function runs(cues: readonly ResolvedCue[], params: FootageParams, media: Media): Run[] {
+function runs(cues: readonly Pick<ResolvedCue, 'action' | 'args' | 'time'>[], params: FootageParams, media: Media): Run[] {
   const out: Run[] = [];
   let stood: Run = { time: 0, from: parseDuration(params.start), to: parseDuration(params.start) };
   for (const cue of cues) {
@@ -88,7 +88,7 @@ export const footage = defineComponent<FootageParams>({
   },
   cueLength({ action, args, params, media, time, earlier }) {
     if (action !== 'play') return undefined;
-    const run = runs([...earlier, { key: '', action, args: [...args], time }], params, media).at(-1)!;
+    const run = runs([...earlier, { action, args: [...args], time }], params, media).at(-1)!;
     return Number.isFinite(run.to) ? run.to - run.from : undefined;
   },
   check({ params, media, beats }) {

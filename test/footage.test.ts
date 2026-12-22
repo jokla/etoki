@@ -170,6 +170,14 @@ describe('checking Footage', () => {
     expect(changed('long-fixed', ['first: 1s', 'first: 0.6s'], ['second: 1.5s', 'second: 0.7s'], ['title: Marks', 'title: Marks\ntiming: { hold: 0s }'], ['the rest."', `the rest.", hold: ${more}`])).toEqual([]);
   });
 
+  it('checks a play at the very end of a Beat against that Beat', () => {
+    const hold: [string, string] = ['title: Marks', 'title: Marks\ntiming: { hold: 0s }'];
+    const last = changed('at-the-end', hold, ['first: 1s', 'first: 0.6s'], ['second: 1.5s', 'second: 0.7s'], ['And {clip play} the rest.', 'And the rest. {clip play}']);
+    expect(last).toEqual([expect.stringMatching(/^beat "rest": "clip": the video still plays when the Beat ends, for 1\.3\d*s more/)]);
+    const between = changed('between', hold, ['Play {clip play first} to one.', 'Play to one. {clip play first}'], ['And {clip play} the rest.', 'And the rest.']);
+    expect(between[0]).toMatch(/^beat "one": "clip": the video still plays when the Beat ends, for 0\.5\d*s more/);
+  });
+
   it('refuses to go back to an earlier Mark', () => {
     expect(changed('back', ['play second', 'play first'], ['play first', 'play second'])).toEqual(['beat "two": "clip": {play first} goes back: the Mark is at 1s and the video already stands at 1.5s; Footage only plays forwards, so play to a later Mark, or show the earlier moment with a second Footage instance']);
   });

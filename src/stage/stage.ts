@@ -118,15 +118,18 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry, unloaded
   const direct: ResolvedCue[] = [];
   const endAt = (beatId: string, end: number) => endByBeat.set(beatId, Math.max(endByBeat.get(beatId)!, end));
   const endByBeat = new Map<string, number>();
+  let written = 0;
   const animations: { beatId: string; inst: ResolvedInstance; element: string | undefined; cue: ResolvedCue }[] = [];
   for (const chapter of scene.timeline.chapters) {
     for (const beat of chapter.beats) {
       endByBeat.set(beat.id, beat.start);
       for (const cue of beat.cues) {
+        const { action, args, time } = cue;
+        const order = written++;
         const where = `beat "${beat.id}": Cue {${cue.target} ${cue.action}}`;
         if (cue.target === WHOLE_STAGE && !actionsByKey.has(WHOLE_STAGE) && !bare.has(WHOLE_STAGE)) {
           if (cue.action === 'focus') {
-            cameraCues.push({ key: WHOLE_STAGE, action: cue.action, args: cue.args, time: cue.time });
+            cameraCues.push({ key: WHOLE_STAGE, action, args, time, order });
             endAt(beat.id, cue.time + transitionLength(cue.args));
           } else problems.push(`${where}: "${WHOLE_STAGE}" (the whole stage) only supports "focus"`);
           continue;
@@ -160,12 +163,9 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry, unloaded
           problems.push(`${where}: ${wrong}`);
           continue;
         }
-        animations.push({ beatId: beat.id, inst, element, cue: { key, action: cue.action, args: cue.args, time: cue.time } });
-        if (cue.action === 'focus') {
-          cameraCues.push({ key, action: cue.action, args: cue.args, time: cue.time });
-          continue;
-        }
-        direct.push({ key, action: cue.action, args: cue.args, time: cue.time });
+        const resolved: ResolvedCue = { key, action, args, time, order };
+        animations.push({ beatId: beat.id, inst, element, cue: resolved });
+        (action === 'focus' ? cameraCues : direct).push(resolved);
       }
     }
   }

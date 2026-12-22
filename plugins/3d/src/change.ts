@@ -1,5 +1,18 @@
 /** Values that Cues change over time. */
-import { ease, transitionLength, type ResolvedCue } from 'etoki';
+import { ease, transitionLength, type DrawContext, type ResolvedCue } from 'etoki';
+
+/** A Cue with the Part it is aimed at; undefined for the whole Assembly. */
+export interface AimedCue {
+  part: string | undefined;
+  cue: ResolvedCue;
+}
+
+/** The Cues with one of `actions` fired so far on the whole Assembly and on `parts`, in order; those at the same moment in the order they are written in the Script. */
+export function cuesOn({ cues }: Pick<DrawContext<unknown>, 'cues'>, parts: readonly string[], actions: readonly string[]): AimedCue[] {
+  return [undefined, ...parts]
+    .flatMap((part) => cues(part).filter((cue) => actions.includes(cue.action)).map((cue) => ({ part, cue })))
+    .sort((a, b) => a.cue.time - b.cue.time || a.cue.order - b.cue.order);
+}
 
 /** A value on its way to `to`, from when a Cue fires. */
 export interface Change<T> {

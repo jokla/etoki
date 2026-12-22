@@ -159,6 +159,12 @@ describe('a named Part inside a Shell', () => {
     ]);
   }, 60_000);
 
+  it('names the view written last, of several at the same moment', async () => {
+    const small = [shapes[0]!, box('Core', [-1, -1, -1], [1, 1, 1], GREEN), shapes[2]!];
+    const views = `${model}views:\n  inner: { from: [0, 0, 1], look: core }\n`;
+    expect(await problems({ shapes: small, model: views, beats: ['{ id: b1, say: "{case view 0s} {device view inner 0s} A case and its core." }'] })).toEqual([expect.stringContaining('{device view inner 0s} puts the camera inside the Shell "case"')]);
+  }, 60_000);
+
   it('is an error to view from inside a Shell', async () => {
     // A small core, which a camera sees from close by.
     const small = [shapes[0]!, box('Core', [-1, -1, -1], [1, 1, 1], GREEN), shapes[2]!];

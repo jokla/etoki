@@ -162,6 +162,14 @@ describe('labels of Parts', () => {
     expect([at(0), at(1), at(2), at(3)]).toEqual([['left'], ['left', 'middle', 'right'], [], ['right']]);
   });
 
+  it('of Cues at the same moment, carries out the one written last', async () => {
+    const shown = await told('{left label off} {device label} These are its parts.');
+    expect(shown.cues[0]).toBe(shown.cues[1]);
+    expect(shown.labels(shown.end).map((l) => l.text).sort()).toEqual(['left', 'middle', 'right']);
+    const hidden = await told('{device label} {left label off} These are its parts.');
+    expect(hidden.labels(hidden.end).map((l) => l.text).sort()).toEqual(['middle', 'right']);
+  });
+
   it('draws no label, and does not fail, when the only labelled Part cannot be seen', async () => {
     // Found on a robot arm: a label still fading out while the camera went up to another Part stopped the render.
     // Seen along the row from the right, the left block is wholly behind the others.
