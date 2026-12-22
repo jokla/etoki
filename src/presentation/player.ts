@@ -56,24 +56,20 @@ export function next(timeline: Timeline, position: Position): Position {
 }
 
 /**
- * Whether Space pauses or continues here, not steps on: in a playing Beat, and with Autoplay
- * on in its wait at the end of one. The last Beat has no wait.
+ * The position paused, or continued, as Space, a tap or a click asks: in a playing Beat, and
+ * with Autoplay on in its wait at the end of one. The last Beat has no wait. Undefined where
+ * there is nothing to pause, so that the caller may step on instead.
  */
-export function canPause(timeline: Timeline, position: Position, autoplaying = false): boolean {
-  if (position.phase === 'playing') return true;
-  return autoplaying && position.phase === 'settled' && position.beat < beatsOf(timeline).length - 1;
-}
-
-/** Space: pause a playing Beat or Autoplay's wait, or continue it. Else it steps on as Next does. */
-export function playPause(timeline: Timeline, position: Position, autoplaying = false): Position {
-  if (!canPause(timeline, position, autoplaying)) return next(timeline, position);
+export function playPause(timeline: Timeline, position: Position, autoplaying = false): Position | undefined {
+  const waiting = autoplaying && position.phase === 'settled' && position.beat < beatsOf(timeline).length - 1;
+  if (position.phase !== 'playing' && !waiting) return undefined;
   const { paused, ...running } = position;
   return paused ? running : { ...running, paused: true };
 }
 
 /**
  * The position once Autoplay is turned on or off. Turned on, it asks to play, which ends a
- * Pause. Turned off, there is no wait left to hold, so a paused one is an ordinary settled Beat.
+ * Pause. Turned off, there is no wait left to pause, so a paused one is an ordinary settled Beat.
  */
 export function autoplayTurned(position: Position, on: boolean): Position {
   if (!position.paused || (!on && position.phase === 'playing')) return position;

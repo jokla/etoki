@@ -479,6 +479,55 @@ describe('pausing a Beat with an Assembly', () => {
     expect(await picture(page)).toBe(held);
   }, 60_000);
 
+  it('stops the camera on its way back, and goes on with it once continued', async () => {
+    const page = await playing();
+    const script = await picture(page);
+    await drag(page, PRODUCT, [280, 30]);
+    await page.mouse.up();
+    await shown(page);
+    // In one go, so that the way back has not ended before it is paused.
+    await page.evaluate(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+      for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+      for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+    });
+    expect(await paused(page)).toBe('playing true');
+    const stopped = await picture(page);
+    expect(await difference(page, stopped, script)).toBeGreaterThan(2);
+    // Longer than the whole way back takes.
+    await page.waitForTimeout(2500);
+    expect(await picture(page)).toBe(stopped);
+    await page.keyboard.press(' ');
+    await shown(page);
+    expect(await picture(page)).toBe(script);
+  }, 60_000);
+
+  it("keeps a turned product where it is when Autoplay is turned off in a paused wait", async () => {
+    const page = await waiting();
+    await drag(page, PRODUCT, [280, 30]);
+    await page.mouse.up();
+    await shown(page);
+    const turned = await picture(page);
+    await page.keyboard.press('a');
+    expect(await paused(page)).toBe('settled false');
+    await page.waitForTimeout(1000);
+    expect(await picture(page)).toBe(turned);
+    expect(await page.evaluate(() => document.querySelector<HTMLElement>('[data-etoki-picture]')!.dataset.etokiByHand)).toBe('turned');
+  }, 60_000);
+
+  it('does not say that the product can be turned while none of its Parts is there yet', async () => {
+    const all = (action: string) => ['left', 'middle', 'right'].map((part) => `{device.${part} ${action}}`).join(' ');
+    const page = await open(presentation('appearing', { beats: [`{ id: gone, say: "${all('hide')} Gone." }`, `{ id: late, say: "${'Wait for it. '.repeat(20)}${all('appear')} Here." }`] }));
+    await step(page, 'gone');
+    await page.keyboard.press('c');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press(' ');
+    await shown(page);
+    expect(await paused(page)).toBe('playing true');
+    await expect.poll(() => page.locator('#paused').textContent()).toBe('❚❚ Paused');
+  }, 60_000);
+
   it('says that the product can be turned, but not over a still', async () => {
     const sign = (page: Page) => page.locator('#paused').textContent();
     const live = await playing();

@@ -41,6 +41,8 @@ export interface SurfacePicture {
 export interface ByHand<D = any> {
   /** Whether there is something to take hold of at a point of the picture as last drawn, in shares (0..1) of its width and height. */
   holds(x: number, y: number): boolean;
+  /** Whether there is something to take hold of anywhere in the picture as last drawn: not while all of it is still to appear, or has gone. */
+  holdsAny(): boolean;
   /** Turn it as a drag to the right and down does, in shares of the picture's shorter side. */
   turn(right: number, down: number): void;
   /** Make it look bigger: 2 is twice as big, 0.5 half. */

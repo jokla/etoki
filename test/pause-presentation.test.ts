@@ -297,7 +297,7 @@ describe('pausing Autoplay in its wait', () => {
     ['Space', {}, (page: Page) => page.keyboard.press('Space'), 'Space'],
     ['a click', {}, click, 'Space'],
     ['a tap', PHONE, tap, 'Tap'],
-  ])('holds it with %s, and continues with what was left of it', async (_, options, press, how) => {
+  ])('pauses it with %s, and continues with what was left of it', async (_, options, press, how) => {
     const page = await open(options);
     await inTheWait(page);
     await press(page);

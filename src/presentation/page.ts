@@ -40,8 +40,8 @@ import { liveFootage } from '../picture/live-footage.ts';
 import type { OpenPainter } from '../picture/painter.ts';
 import { pluginPainters } from '../picture/plugins.ts';
 import { listen } from './gestures.ts';
-import { StagePictures, type Hold } from './pictures.ts';
-import { autoplay, autoplayTurned, back, canPause, current, currentCue, holdLeft, jumpToBeat, jumpToChapter, next, playLength, playPause, progress, start, tick, type Pacing, type Position, type Progress } from './player.ts';
+import { StagePictures, type BeatClock, type Hold } from './pictures.ts';
+import { autoplay, autoplayTurned, back, current, currentCue, holdLeft, jumpToBeat, jumpToChapter, next, playLength, playPause, progress, start, tick, type Pacing, type Position, type Progress } from './player.ts';
 
 export interface PresentationData {
   scene: Scene;
@@ -152,7 +152,7 @@ function stillFor(instance: string): number | undefined {
 
 /** Stack a frame's layers in the stage, bottom first. */
 function showLayers(layers: FrameLayer[]): void {
-  const canvases = pictures.show(layers.filter((l) => l.kind === 'picture'), running(position), position.phase === 'playing', stillFor);
+  const canvases = pictures.show(layers.filter((l) => l.kind === 'picture'), beatClock(position), stillFor);
   let next = 0;
   stage.replaceChildren(
     ...layers.map((layer) => {
@@ -279,6 +279,8 @@ function stopVoice(): void {
 /** Whether the Beat is running: in the middle of being played, and not paused. */
 const running = (at: Position) => at.phase === 'playing' && !at.paused;
 
+const beatClock = (at: Position): BeatClock => (running(at) ? 'running' : at.phase === 'playing' ? 'paused' : 'between');
+
 /**
  * Keep the audio in step with the position: start the current Beat's speech from where the Beat
  * is when it starts running, at its start or after a Pause, and stop it in a Pause and on any step
@@ -362,14 +364,15 @@ function frameLoop(now: number): void {
   requestAnimationFrame(frameLoop);
   const seconds = clockStep(passed);
   const before = position;
-  pictures.advance(passed);
+  // A Pause stops the camera on its way back too.
+  if (!position.paused) pictures.advance(passed);
   if (autoplaying) position = autoplay(timeline, position, seconds, pacing());
   else if (position.phase === 'playing') position = tick(timeline, position, seconds, pacing());
   if (position !== before) followVoice(before, true);
   // Also where autoplay starts a Beat that was ready: what was turned meanwhile would else stand astray until its end.
   if (position.beat !== before.beat || (position.phase === 'playing' && before.phase === 'ready')) letGo();
   // A new frame while playing or on a change of Beat or phase; a held frame only counts down, and a paused one stays.
-  if ((position.phase === 'playing' && !position.paused) || position.phase !== before.phase || position.beat !== before.beat) draw();
+  if (running(position) || position.phase !== before.phase || position.beat !== before.beat) draw();
   else {
     if (position !== before) drawOutline();
     // Only pictures that were turned by hand, or that the browser lost.
@@ -396,21 +399,30 @@ function toggleAutoplay(): void {
   setPause(autoplayTurned(position, autoplaying));
 }
 
-/** Draw a position whose Pause may have started or ended. A Pause leaves what was turned by hand as it is; going on brings it back. */
+/**
+ * Draw a position whose Pause may have started or ended. A Pause leaves what was turned by hand
+ * as it is; going on brings it back. Turning Autoplay off in a paused wait ends the Pause but
+ * goes on with nothing, so it leaves that too.
+ */
 function setPause(to: Position): void {
   const before = position;
   position = to;
   // The voice stops as a Pause starts, and goes on as it ends.
   if (!before.paused !== !to.paused) followVoice(before, false);
-  if (before.paused && !to.paused) letGo();
+  if (before.paused && !to.paused && (to.phase === 'playing' || autoplaying)) letGo();
   draw();
 }
 
-/** The Space key: pause or continue a playing Beat or Autoplay's wait, else step on. */
-function spacebar(): void {
+/** Pause or continue a playing Beat or Autoplay's wait. False where there is neither. */
+function pauseOrContinue(): boolean {
   const to = playPause(timeline, position, autoplaying);
-  if (canPause(timeline, position, autoplaying)) setPause(to);
-  else step(to);
+  if (to !== undefined) setPause(to);
+  return to !== undefined;
+}
+
+/** The Space key: pause or continue, else step on. */
+function spacebar(): void {
+  if (!pauseOrContinue()) step(next(timeline, position));
 }
 
 document.addEventListener('keydown', (event) => {
@@ -475,7 +487,7 @@ if (matchMedia('(max-height:500px) and (orientation:landscape)').matches) toggle
 
 /** Taking hold of a picture to turn or zoom it pauses a playing Beat, or Autoplay's wait, so that the camera is only moved by hand while the Script stands still. */
 function takeHold(): void {
-  if (!position.paused && canPause(timeline, position, autoplaying)) setPause(playPause(timeline, position, autoplaying));
+  if (!position.paused) pauseOrContinue();
 }
 
 /** What can be turned by hand at a point of the window. The frame is as large as fits its layers' elements, in their middle. */
@@ -501,7 +513,7 @@ function holdAt(x: number, y: number): Hold | undefined {
 }
 /** A tap on the stage does what Space does. A click only pauses and continues, so that one never steps on by accident. */
 function pressStage(by: 'tap' | 'click'): void {
-  if (by === 'tap' || canPause(timeline, position, autoplaying)) spacebar();
+  if (!pauseOrContinue() && by === 'tap') step(next(timeline, position));
 }
 const gestures = listen(stage, { holdAt, press: pressStage, next: () => step(next(timeline, position)), back: () => step(back(timeline, position)) });
 

@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] Seam B: tap and click follow the spec's table, on the product and beside it
 - [x] Seam B: the end of a drag, swipe or pinch neither pauses nor continues

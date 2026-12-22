@@ -110,36 +110,34 @@ describe('Presentation stepping', () => {
 
 describe('Presentation Pause', () => {
   const playing = tick(twoBeats, next(twoBeats, start()), 0.1, pacing);
-  const paused = playPause(twoBeats, playing);
+  const paused = playPause(twoBeats, playing)!;
 
   it('stops the clock in the middle of a Beat, and continues from the same moment', () => {
     expect(paused).toMatchObject({ beat: 0, phase: 'playing', paused: true, elapsed: playing.elapsed });
     expect(tick(twoBeats, paused, 100, pacing)).toEqual(paused);
     expect(autoplay(twoBeats, paused, 100, pacing)).toEqual(paused);
     expect(current(twoBeats, paused)).toEqual(current(twoBeats, playing));
-    const continued = playPause(twoBeats, paused);
+    const continued = playPause(twoBeats, paused)!;
     expect(continued).toEqual(playing);
     expect(tick(twoBeats, continued, 0.1, pacing).elapsed).toBeCloseTo(0.2, 6);
   });
 
-  it('plays the next Beat, as Next does, before and after a Beat', () => {
-    expect(playPause(twoBeats, start())).toEqual(next(twoBeats, start()));
-    const settled = next(twoBeats, playing);
-    expect(playPause(twoBeats, settled)).toEqual(next(twoBeats, settled));
+  it('has nothing to pause before and after a Beat, so that Space or a tap steps on', () => {
+    expect(playPause(twoBeats, start())).toBeUndefined();
+    expect(playPause(twoBeats, next(twoBeats, playing))).toBeUndefined();
   });
 
-  it('cannot hold the end of the last Beat, which has no wait, nor of any Beat with Autoplay off', () => {
+  it('cannot pause at the end of the last Beat, which has no wait, nor of any Beat with Autoplay off', () => {
     const last = next(twoBeats, next(twoBeats, next(twoBeats, next(twoBeats, start()))));
-    expect(playPause(twoBeats, last, true)).toEqual(last);
-    const settled = next(twoBeats, playing);
-    expect(playPause(twoBeats, settled)).toEqual(next(twoBeats, settled));
+    expect(playPause(twoBeats, last, true)).toBeUndefined();
+    expect(playPause(twoBeats, next(twoBeats, playing))).toBeUndefined();
   });
 
   it('is ended by turning Autoplay on; turning it off ends only the Pause of a wait', () => {
-    const held = playPause(twoBeats, next(twoBeats, playing), true);
+    const waited = playPause(twoBeats, next(twoBeats, playing), true)!;
     expect(autoplayTurned(paused, true)).toEqual(playing);
     expect(autoplayTurned(paused, false)).toEqual(paused);
-    expect(autoplayTurned(held, false)).toEqual(next(twoBeats, playing));
+    expect(autoplayTurned(waited, false)).toEqual(next(twoBeats, playing));
   });
 
   it('is ended by Next, which settles the Beat, by Back, Home and by the jumps', () => {
@@ -147,12 +145,12 @@ describe('Presentation Pause', () => {
     expect(next(twoBeats, paused).phase).toBe('settled');
   });
 
-  it('holds Autoplay\u2019s wait, and continues it with the same seconds left', () => {
+  it('pauses Autoplay\u2019s wait, and continues it with the same seconds left', () => {
     const waiting = autoplay(twoBeats, next(twoBeats, playing), 0.5, pacing);
-    const held = playPause(twoBeats, waiting, true);
-    expect(held).toMatchObject({ beat: 0, phase: 'settled', paused: true });
-    expect(autoplay(twoBeats, held, 100, pacing)).toEqual(held);
-    const continued = playPause(twoBeats, held, true);
+    const waited = playPause(twoBeats, waiting, true)!;
+    expect(waited).toMatchObject({ beat: 0, phase: 'settled', paused: true });
+    expect(autoplay(twoBeats, waited, 100, pacing)).toEqual(waited);
+    const continued = playPause(twoBeats, waited, true)!;
     expect(continued).toEqual(waiting);
     expect(holdLeft(twoBeats, continued)).toBeCloseTo(first!.end - first!.start - 0.6, 6);
   });
