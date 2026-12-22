@@ -10,6 +10,9 @@ import type { TimedBeat, TimedCue, Timeline } from '../timing/compile.ts';
  * - settled: holding on the Beat's settled frame (the one the video and Snapshots show);
  *   `elapsed` counts on from the Beat's start, so autoplay knows when to move on
  *
+ * A playing Beat can be paused: its clock stands still until it is continued, or until the
+ * presenter steps elsewhere. A Pause is not a phase of its own, but a flag on the position.
+ *
  * A Beat settles as soon as its last animation ends, or, while captions are shown or the voice
  * is on, once its narration has also ended (see `playLength`). The hold after the narration is skipped.
  */
@@ -20,6 +23,8 @@ export interface Position {
   beat: number;
   phase: Phase;
   elapsed: number;
+  /** The clock stands still until continued. */
+  paused?: boolean;
 }
 
 /** What to draw for a Position. */
@@ -45,9 +50,16 @@ export function current(timeline: Timeline, position: Position, fps: number): Vi
 /** The Next key: play the Beat, a second press skips to its settled frame, then on to the next Beat. */
 export function next(timeline: Timeline, position: Position): Position {
   if (position.phase === 'ready') return { ...position, phase: 'playing', elapsed: 0 };
-  if (position.phase === 'playing') return { ...position, phase: 'settled' };
+  if (position.phase === 'playing') return { beat: position.beat, phase: 'settled', elapsed: position.elapsed };
   if (position.beat >= beatsOf(timeline).length - 1) return position;
   return { beat: position.beat + 1, phase: 'playing', elapsed: 0 };
+}
+
+/** Space: pause a playing Beat, or continue it. Before and after a Beat it steps on as Next does. */
+export function playPause(timeline: Timeline, position: Position): Position {
+  if (position.phase !== 'playing') return next(timeline, position);
+  const { paused, ...running } = position;
+  return paused ? running : { ...running, paused: true };
 }
 
 /** The Back key: the previous Beat's settled frame, or the very start from the first Beat. */
@@ -100,7 +112,7 @@ export function playLength(timeline: Timeline, position: Position, { ends, capti
 
 /** Advance the clock by `seconds` while playing; the Beat settles once it has played its `playLength`. */
 export function tick(timeline: Timeline, position: Position, seconds: number, pacing: Pacing): Position {
-  if (position.phase !== 'playing') return position;
+  if (position.phase !== 'playing' || position.paused) return position;
   const elapsed = position.elapsed + seconds;
   return elapsed >= playLength(timeline, position, pacing) ? { ...position, phase: 'settled', elapsed } : { ...position, elapsed };
 }
@@ -113,10 +125,11 @@ export function holdLeft(timeline: Timeline, position: Position): number {
 
 /**
  * Advance the clock by `seconds` with autoplay on: a ready Beat starts playing, a playing one
- * settles as with `tick`, and a settled one holds for the rest of its length in the video
+ * settles as with `tick`, a paused one stays, and a settled one holds for the rest of its length in the video
  * (its narration and hold) before the next Beat plays. The last Beat stays settled.
  */
 export function autoplay(timeline: Timeline, position: Position, seconds: number, pacing: Pacing): Position {
+  if (position.paused) return position;
   if (position.phase === 'ready') return { ...position, phase: 'playing', elapsed: 0 };
   if (position.phase === 'playing') return tick(timeline, position, seconds, pacing);
   const held = { ...position, elapsed: position.elapsed + seconds };

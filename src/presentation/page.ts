@@ -2,10 +2,11 @@
  * Runs inside the Presentation file. Draws frames live as SVG with the frame function (no
  * video), and steps Beat by Beat with the arrow keys. The Beat outline beside the stage lists
  * every Chapter and Beat and shows whether the current Beat is still animating or done. The
- * state is also written to `data-etoki-beat`, `data-etoki-phase` and `data-etoki-step` on the
- * body, which tests and the preview read.
+ * state is also written to `data-etoki-beat`, `data-etoki-phase`, `data-etoki-step` and
+ * `data-etoki-paused` on the body, which tests and the preview read.
  *
- * Keys: Right / Space / PageDown next; Left / PageUp back; Home first Beat; N notes;
+ * Keys: Right / PageDown next; Space next too, but while a Beat plays it pauses it at once and
+ * then continues it from the same moment (a sign on the stage says so); Left / PageUp back; Home first Beat; N notes;
  * C captions; M Beat outline; A autoplay (steps on by itself at the video's pace);
  * V voice, in a voiced project (on by default).
  *
@@ -32,7 +33,7 @@ import type { OpenPainter } from '../picture/painter.ts';
 import { pluginPainters } from '../picture/plugins.ts';
 import { listen } from './gestures.ts';
 import { StagePictures, type Hold } from './pictures.ts';
-import { autoplay, back, current, currentCue, holdLeft, jumpToBeat, jumpToChapter, next, playLength, progress, start, tick, type Pacing, type Position, type Progress } from './player.ts';
+import { autoplay, back, current, currentCue, holdLeft, jumpToBeat, jumpToChapter, next, playLength, playPause, progress, start, tick, type Pacing, type Position, type Progress } from './player.ts';
 
 export interface PresentationData {
   scene: Scene;
@@ -229,7 +230,7 @@ function drawOutline(): void {
   const chapterId = beats[index]!.chapterId;
   const p = progress(timeline, position);
   document.body.dataset.etokiAutoplay = String(autoplaying);
-  autoplayButton.textContent = autoplaying ? '❚❚ Autoplay on' : '▶ Autoplay off';
+  autoplayButton.textContent = autoplaying ? '↻ Autoplay on' : '▶ Autoplay off';
   autoplayButton.setAttribute('aria-pressed', String(autoplaying));
   document.body.dataset.etokiVoice = String(voiceOn);
   voiceButton.textContent = voiceOn ? '🔊 Voice on' : '🔇 Voice off';
@@ -243,7 +244,7 @@ function drawOutline(): void {
     else r.row.removeAttribute('aria-current');
     r.icon.textContent = isCurrent ? ICONS[p.step] : i < index ? '✓' : '○';
     r.dots.forEach((d, k) => d.classList.toggle('fired', i < index || (isCurrent && k < p.fired)));
-    r.hint.textContent = isCurrent ? hintFor(p) : '';
+    r.hint.textContent = !isCurrent ? '' : position.paused ? 'Paused · Space to continue' : hintFor(p);
   });
   const settleAt = playLength(timeline, position, pacing());
   const bar = rows[index]!.bar.firstElementChild as HTMLElement;
@@ -318,6 +319,7 @@ function draw(): void {
   document.body.dataset.etokiBeat = view.beatId;
   document.body.dataset.etokiChapter = view.chapterId;
   document.body.dataset.etokiPhase = view.phase;
+  document.body.dataset.etokiPaused = String(position.paused === true);
   document.body.dataset.etokiCaptions = String(captions);
   const index = beats.findIndex((b) => b.id === view.beatId);
   const cue = currentCue(timeline, view);
@@ -341,8 +343,8 @@ function frameLoop(now: number): void {
   if (position !== before) followVoice(before, true);
   // Also where autoplay starts a Beat that was ready: what was turned meanwhile would else stand astray until its end.
   if (position.beat !== before.beat || (position.phase === 'playing' && before.phase === 'ready')) letGo();
-  // A new frame while playing or on a change of Beat or phase; a held frame only counts down.
-  if (position.phase === 'playing' || position.phase !== before.phase || position.beat !== before.beat) draw();
+  // A new frame while playing or on a change of Beat or phase; a held frame only counts down, and a paused one stays.
+  if ((position.phase === 'playing' && !position.paused) || position.phase !== before.phase || position.beat !== before.beat) draw();
   else {
     if (position !== before) drawOutline();
     // Only pictures that were turned by hand, or that the browser lost.
@@ -367,15 +369,26 @@ function toggleAutoplay(): void {
   draw();
 }
 
+/** The Space key: pause or continue a playing Beat, else step on. A Pause leaves what was turned by hand as it is; going on brings it back. */
+function spacebar(): void {
+  if (position.phase !== 'playing') return step(playPause(timeline, position));
+  position = playPause(timeline, position);
+  if (!position.paused) letGo();
+  draw();
+}
+
 document.addEventListener('keydown', (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   const before = position;
   switch (event.key) {
     case 'ArrowRight':
     case 'PageDown':
-    case ' ':
       position = next(timeline, position);
       break;
+    case ' ':
+      event.preventDefault();
+      spacebar();
+      return;
     case 'ArrowLeft':
     case 'PageUp':
       position = back(timeline, position);
