@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { layerRenderer, type PictureLayer } from '../src/frame/frame.ts';
+import { frameRenderer, layerRenderer, type PictureLayer } from '../src/frame/frame.ts';
 import { loadVoicedProject } from '../src/voice/project.ts';
 import type { DrawContext } from '../src/components/component.ts';
 import { project as toArea, type Camera } from '../plugins/3d/src/camera.ts';
@@ -72,6 +72,40 @@ describe('a label', () => {
     const monitor = model.parts.find(({ name }) => name === 'monitor')!;
     const under = monitor.surface.some((box) => inPicture(box, state.camera, area, label!.anchor));
     expect(under).toBe(true);
+  });
+
+  it('covers none of the labelled Parts in a close-up of a row of them', async () => {
+    const row: BoxNode[] = ['one', 'two', 'three', 'four'].map((name, i) => ({ name, box: [[12 * i, -4, -1], [12 * i + 3, 4, 1]], colour: WHITE }));
+    // What fills the picture above and below them, as an opened housing does.
+    const around: BoxNode[] = [{ name: 'over', box: [[-6, 12, -1], [45, 30, 1]], colour: WHITE }, { name: 'under', box: [[-6, -30, -1], [45, -12, 1]], colour: WHITE }];
+    const { state, area, model, theme } = await settled('Look at {device view row} them.', { shapes: [...row, ...around], model: 'views:\n  row: { from: [0, 0, 1], look: [one, two, three, four] }\n' });
+    const shown = Object.fromEntries(model.parts.map(({ name }) => [name, row.some((part) => part.name === name) ? 1 : 0]));
+    const labels = placeLabels({ area, model, theme, cues: () => [] } as unknown as DrawContext<unknown>, state, shown);
+    expect(labels).toHaveLength(4);
+    for (const { box, text } of labels) {
+      for (const [x, y] of [[0, 0], [0.5, 0], [1, 0], [0, 0.5], [0.5, 0.5], [1, 0.5], [0, 1], [0.5, 1], [1, 1]] as const) {
+        const point: [number, number] = [box.x + x * box.width, box.y + y * box.height];
+        const covered = model.parts.filter(({ name, box }) => shown[name] === 1 && inPicture(box, state.camera, area, point));
+        expect(covered.map(({ name }) => name), `under "${text}"`).toEqual([]);
+      }
+    }
+  });
+
+  it('stays on one side of the product while the camera moves', async () => {
+    const row: BoxNode[] = ['one', 'two', 'three'].map((name, i) => ({ name, box: [[12 * i, -4, -1], [12 * i + 3, 4, 1]], colour: WHITE }));
+    const tall: BoxNode = { name: 'tall', box: [[-30, -30, -1], [-20, 30, 1]], colour: WHITE };
+    const { project } = await loadVoicedProject(
+      assemblyProject(join(work, String(made++)), { shapes: [...row, tall], model: 'views:\n  row: { from: [0.6, 0, 1], look: [one, two, three] }\n', beats: ['{ id: beat, say: "Look at {device view row 2s} {two label 0s} them.", hold: 4s }'] }),
+      { openEngine: async () => expect.fail('opened a voice engine') },
+    );
+    const frame = frameRenderer(project.scene);
+    const { cues } = project.timeline.chapters[0]!.beats[0]!;
+    // The label's words are over or under its Part all the time, never beside it.
+    for (let time = cues[1]!.time + 0.01; time < cues[1]!.time + 3; time += 0.05) {
+      const svg = /data-etoki-role="part-label"[^]*?<\/text>/.exec(frame(time))![0];
+      const [, x1, y1, x2, y2] = /points="([-\d.]+),([-\d.]+) ([-\d.]+),([-\d.]+)"/.exec(svg)!.map(Number);
+      expect(Math.abs(y2! - y1!), `at ${time}`).toBeGreaterThan(Math.abs(x2! - x1!));
+    }
   });
 });
 

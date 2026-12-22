@@ -56,15 +56,25 @@ const FONT = 0.042;
 /** What hides less than this is seen through: a Part faded in front of the viewed one, or xrayed. */
 const SOLID = 0.5;
 
-/** The labels of an Assembly, laid out over its picture in `area`; an empty group when none is shown. The state of the picture is only worked out then. */
-export function labelsOf(context: DrawContext<unknown>, stateOf: () => AssemblyState): DisplayNode {
+/** The labels of an Assembly, laid out over its picture in `area`; an empty group when none is shown. `stateOf` gives the state of the picture at a time, or, at Infinity, once all that was told so far has come to rest; it is only asked then. */
+export function labelsOf(context: DrawContext<unknown>, stateOf: (time: number) => AssemblyState): DisplayNode {
   const shown = labelsShown(context);
   if (Object.values(shown).every((share) => share === 0)) return { kind: 'group', children: [] };
-  return { kind: 'group', role: 'over-picture', children: placeLabels(context, stateOf(), shown).map((label) => labelNode(label, context.theme)) };
+  return { kind: 'group', role: 'over-picture', children: placeLabels(context, stateOf(context.time), shown, stateOf(Infinity)).map((label) => labelNode(label, context.theme)) };
 }
 
-/** Where each shown label goes. */
-export function placeLabels(context: DrawContext<unknown>, state: AssemblyState, shown = labelsShown(context)): PlacedLabel[] {
+/** Where each shown label goes. `rest` is the state the picture is on its way to: it decides on which sides labels are, so that they do not change over and back while the camera moves. */
+export function placeLabels(context: DrawContext<unknown>, state: AssemblyState, shown = labelsShown(context), rest = state): PlacedLabel[] {
+  const { columns, anchored, product } = anchorsOf(context, rest, shown);
+  const now = rest === state ? { anchored, product } : anchorsOf(context, state, shown);
+  // Every labelled Part may be out of the picture or behind others.
+  if (now.anchored.length === 0) return [];
+  // None may be left to be seen in the end, as when the camera goes elsewhere.
+  return layOut(now.anchored, now.product, context.area, anchored.length === 0 ? inColumns(now.anchored, now.product, context.area) : columns);
+}
+
+/** The labels that can be shown in a state of the picture, where they point, and whether they fit in columns better than in rows. */
+function anchorsOf(context: DrawContext<unknown>, state: AssemblyState, shown: Record<string, number>): { anchored: Anchored[]; product: Box; columns: boolean } {
   const { area } = context;
   const { parts } = context.model as PreparedAssembly;
   const boxes = parts.map(({ name, box }) => moved(box, state.parts[name]!.position));
@@ -80,7 +90,6 @@ export function placeLabels(context: DrawContext<unknown>, state: AssemblyState,
     const share = shown[name]! * look.opacity * clear;
     return share > 0 ? [{ text: label, box: boxes[i]!, shown: share, index: i }] : [];
   });
-  if (labelled.length === 0) return [];
   const anchored = labelled.flatMap((part) => {
     const blockers = surfaces.flatMap((surface, i) => (i !== part.index && solid[i] ? surface : []));
     const anchor = anchorOf(state.camera, area, part.box, surfaces[part.index]!, blockers);
@@ -90,9 +99,8 @@ export function placeLabels(context: DrawContext<unknown>, state: AssemblyState,
     const opacity = part.shown * Math.min(1, Math.max(0, inside / (FONT * area.height)));
     return opacity > 0 ? [{ text: part.text, anchor, opacity }] : [];
   });
-  // Every labelled Part may be out of the picture or behind others.
-  if (anchored.length === 0) return [];
-  return layOut(anchored, silhouette(state.camera, area, visible), area);
+  const product = silhouette(state.camera, area, visible);
+  return { anchored, product, columns: anchored.length > 0 && inColumns(anchored, product, area) };
 }
 
 /**
@@ -155,20 +163,31 @@ interface Anchored {
   opacity: number;
 }
 
+const sizeOf = ({ text }: Anchored, fontSize: number) => ({ width: textWidth(text, fontSize, 600) + fontSize * 1.1, height: fontSize * 1.7 });
+
+/** Whether labels go in columns on the left and right of the product, rather than in rows above and below it: where there is more room. */
+function inColumns(labels: readonly Anchored[], product: Box, area: Box): boolean {
+  const base = FONT * area.height;
+  const sizes = labels.map((label) => sizeOf(label, base));
+  const room = {
+    columns: (area.width - product.width) / (2 * Math.max(...sizes.map((s) => s.width + base))),
+    rows: (area.height - product.height) / (2 * (sizes[0]!.height + base)),
+  };
+  // Where a close-up leaves no room on any side, labels must go over the picture: then across the way
+  // the labelled Parts lie, so that none covers another's Part.
+  const spread = (axis: 0 | 1) => Math.max(...labels.map((l) => l.anchor[axis])) - Math.min(...labels.map((l) => l.anchor[axis]));
+  return Math.max(room.columns, room.rows) < 1 ? spread(1) > spread(0) : room.columns >= room.rows;
+}
+
 /**
  * Lays labels out beside the product, in a column on its left and right or a row above and below,
- * whichever has more room, none overlapping another. Each goes to the side its Part is on, as near
+ * none overlapping another. In a close-up they go over its edges. Each goes to the side its Part is on, as near
  * its Part as the others let it, in the same order, so leader lines on one side do not cross.
  */
-function layOut(labels: readonly Anchored[], product: Box, area: Box): PlacedLabel[] {
+function layOut(labels: readonly Anchored[], product: Box, area: Box, columns: boolean): PlacedLabel[] {
   const base = FONT * area.height;
-  const sizeAt = (fontSize: number) => labels.map(({ text }) => ({ width: textWidth(text, fontSize, 600) + fontSize * 1.1, height: fontSize * 1.7 }));
+  const sizeAt = (fontSize: number) => labels.map((label) => sizeOf(label, fontSize));
   const centre = [product.x + product.width / 2, product.y + product.height / 2];
-  const room = {
-    columns: (product.x - area.x + (area.x + area.width - product.x - product.width)) / (2 * Math.max(...sizeAt(base).map((s) => s.width + base))),
-    rows: (product.y - area.y + (area.y + area.height - product.y - product.height)) / (2 * (sizeAt(base)[0]!.height + base)),
-  };
-  const columns = room.columns >= room.rows;
   // Along a column labels stack by height, along a row by width.
   const along = columns ? 1 : 0;
   const length = columns ? area.height : area.width;

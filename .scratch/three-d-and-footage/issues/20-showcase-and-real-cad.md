@@ -66,6 +66,14 @@ Looked at every Beat again before showing it to the author, who had called the e
 - **Left as it is:** in a close-up the picture ends in a straight edge above the caption band, as every Component does.
 - The figures in the research note and the byte-identical check are from before this pass and have to be done again.
 
+### The look, third pass (22 December 2026, after the author tried it)
+
+The author: too little room around the opened camera, come closer to the pieces; camera, monitor and cable too white and flat.
+
+- **Opening:** the housing lifts clear, the pieces stand further apart along the light's way, and the back cover draws cable and monitor along so that they stay joined. The camera comes closer to the row of pieces (`look` with a list of Parts, new in the Plugin).
+- **Colour and light:** painted housing with cooling slots and an orange band, grey cable, dark monitor frame. The `studio` setup now lights more from the left and less from the front and all around, for every Assembly.
+- **Plugin:** a picture fades out at edges inside the frame instead of being cut in a line above the captions (stills do not); in a close-up, labels go above and below a row of Parts instead of over its ends, and they keep to one side while the camera moves.
+
 ### Real CAD (second part): ElRobot, with and without Shell
 
 - **File:** ElRobot, a robot arm by NormaCore, Apache-2.0: https://github.com/norma-core/norma-core/tree/main/hardware/elrobot (`STEP/ElRobot.stp`, 13,222,806 bytes, 530,296 triangles at medium detail). Not in the repository. The project (Models with attribution, a three-Beat Script: the whole arm with labels, shields, lids and boards off, a `view` of a servo) is in `out/cad/elrobot-project/` of the main checkout, ready to move under `examples/` if the author wants it (change the Plugin path in `etoki.yaml`; the STEP file has to be fetched, its licence allows redistribution with the notice). Settled frames of each Beat for keep all, Shell, and Shell with the servos named, and the Part sheet: `out/reference/elrobot/`.
@@ -77,7 +85,6 @@ Looked at every Beat again before showing it to the author, who had called the e
   - With `rest` as one Part, `view` fades the whole frame around the viewed Part and every screw, even with the surface boxes that came in meanwhile (Director notes say so); fading `rest` by piece would fix the look. Labels now agree with keep all.
   - Every Shell ran to the 256-direction cap: on CAD the 0.2% stopping rule never triggers, so the cap decides the time. Finding Parts inside Shells took 5.3 s, more than half of the Shell cost besides `rest`.
   - The Presentation's "fewer pixels while slow" never goes below the frame's size, so on a phone (canvas already smaller than 1920) it never acts.
-  - A Part close-up runs into the caption band: the picture is cut by a straight line above it.
   - The software slow warning only names refracting lenses; a 530k-triangle render at 0.1× real time gets no reason.
   - `etoki check` suggests `keep: shell` for the boards, which the Script moves out; whether their Shell would save anything was not measured (the showcase saw the same advice on Parts whose Shell keeps everything).
 - **By hand, for the author:** look at `out/reference/elrobot/` (does the Shell version look right, is the servo Beat's fading acceptable), and try the Presentations (`out/cad/runs2/*-html-1/*.html`) on a real phone.

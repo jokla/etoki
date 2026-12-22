@@ -33,6 +33,7 @@ export async function openAssembly(first: AssemblyState, openFile: OpenFile, cha
   canvas.addEventListener('webglcontextrestored', () => void build().then(changed, () => undefined));
   await build();
   let hand = new Hand();
+  const soft = document.createElement('canvas').getContext('2d')!;
 
   return {
     async ready(next, _running, pictures) {
@@ -58,7 +59,7 @@ export async function openAssembly(first: AssemblyState, openFile: OpenFile, cha
       renderer.render(scene, camera);
       ctx.save();
       ctx.resetTransform();
-      ctx.drawImage(canvas, x, y);
+      ctx.drawImage(softened(canvas, soft, { left: x > 0, top: y > 0, right: x + width < ctx.canvas.width, bottom: y + height < ctx.canvas.height }), x, y);
       ctx.restore();
     },
     byHand: {
@@ -76,6 +77,36 @@ export async function openAssembly(first: AssemblyState, openFile: OpenFile, cha
       renderer.forceContextLoss();
     },
   };
+}
+
+/** Of the picture's shorter side, how far from an edge inside the frame it begins to fade: no further than the room a view leaves around the whole Assembly (FILL). */
+const FADE = 0.07;
+
+/**
+ * The picture, fading out towards those of its edges that lie inside the frame, such as the one
+ * above the captions: there is nothing there to be seen that would cut a Part off in a straight
+ * line. `into` is kept from frame to frame, for it to be drawn in.
+ */
+function softened(picture: HTMLCanvasElement, into: CanvasRenderingContext2D, edges: Record<'left' | 'top' | 'right' | 'bottom', boolean>): HTMLCanvasElement {
+  if (!Object.values(edges).includes(true)) return picture;
+  const { width, height } = picture;
+  if (into.canvas.width !== width || into.canvas.height !== height) Object.assign(into.canvas, { width, height });
+  into.globalCompositeOperation = 'copy';
+  into.drawImage(picture, 0, 0);
+  into.globalCompositeOperation = 'destination-in';
+  const reach = FADE * Math.min(width, height);
+  const fade = (from: [number, number], to: [number, number]) => {
+    const gradient = into.createLinearGradient(...from, ...to);
+    // Slow at both ends, so that neither shows as a line.
+    for (let i = 0; i <= 8; i++) gradient.addColorStop(i / 8, `rgb(0 0 0 / ${(i / 8) ** 2 * (3 - i / 4)})`);
+    into.fillStyle = gradient;
+    into.fillRect(0, 0, width, height);
+  };
+  if (edges.left) fade([0, 0], [reach, 0]);
+  if (edges.top) fade([0, 0], [0, reach]);
+  if (edges.right) fade([width, 0], [width - reach, 0]);
+  if (edges.bottom) fade([0, height], [0, height - reach]);
+  return into.canvas;
 }
 
 /** The whole pixels of the canvas that show some of `box`, and all of the box (`whole`) in the same pixels. Drawing only these keeps a close-up as quick as the rest. */

@@ -226,12 +226,37 @@ describe('the line of sight', () => {
   it('to a viewed Part is cleared of what is in front of it, and closes afterwards', async () => {
     const { cues, state } = await told('Now {device view front} and {board view} look at it for a good while and then {device view front} again.', { shapes });
     expect(clear(state(cues[1]!))).toEqual({ lid: 1, board: 1, base: 1, foot: 1 });
-    const { lid, ...others } = clear(state(cues[1]! + 0.5));
+    const { lid, ...others } = clear(state(cues[1]! + 0.3));
     expect(lid).toBeGreaterThan(0.3);
     expect(lid).toBeLessThan(0.8);
     expect(others).toEqual({ board: 1, base: 1, foot: 1 });
     expect(clear(state(cues[1]! + 1)).lid).toBeLessThan(0.2);
     expect(clear(state(cues[2]! + 1))).toEqual({ lid: 1, board: 1, base: 1, foot: 1 });
+  });
+
+  it('opens before the camera gets there, and closes only once it has gone', async () => {
+    const { cues, state } = await told('Now {device view front 0s} and {board view 2s} look at it for a good long while and then {device view front 2s} again.', { shapes });
+    const lid = (after: number, cue: number) => clear(state(cues[cue]! + after))['lid']!;
+    expect(lid(1.3, 1)).toBeLessThan(0.13);
+    expect(lid(0.6, 2)).toBeLessThan(0.13);
+    // Step by step, never by a jolt.
+    for (const cue of [1, 2]) for (let t = 0; t < 2; t += 0.05) expect(Math.abs(lid(t + 0.05, cue) - lid(t, cue)), `${t} after Cue ${cue}`).toBeLessThan(0.07);
+  });
+
+  it('never lets the camera go through a Part that is still there', async () => {
+    // On the way from the front to the back of the far block, past the near one.
+    const near: BoxNode[] = [{ name: 'gate', box: [[-6, -6, 8], [6, 6, 9]], colour: [1, 0, 0] }, { name: 'block', box: [[-1, -1, -30], [1, 1, -28]], colour: [0, 1, 0] }];
+    const { cues, state, boxAt } = await told('Now {device view front 0s} and {block view 2s} there.', { shapes: near });
+    let closest = Infinity;
+    for (let t = 0; t <= 2; t += 0.02) {
+      const { camera, parts } = state(cues[1]! + t);
+      const { min, max } = boxAt('gate', cues[1]! + t);
+      const distance = Math.hypot(...camera.position.map((x, i) => Math.max(min[i]! - x, 0, x - max[i]!)));
+      const share = distance / length(sub(camera.target, camera.position));
+      closest = Math.min(closest, share);
+      if (share < 0.12) expect(parts['gate']!.clear, `at ${t}`).toBe(0);
+    }
+    expect(closest).toBeLessThan(0.12);
   });
 
   it('is another from another side', async () => {

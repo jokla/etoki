@@ -28,14 +28,14 @@ chapters:
         say: "{light hide 0s} {led colour red 0s} {rig view scene 0s} A camera is filming a {pinwheel label} pinwheel. A {cable-1 label} cable joins it to a {monitor label} monitor, still dark."
         snapshot: true
       - id: open-it
-        say: "{rig label off} Let's open the camera. {rig explode} {rig view bench} Its {lenses label} lenses gather the light, a {filter label} filter takes out what we cannot see, and the {sensor label} image sensor turns it into a picture."
+        say: "{rig label off} Let's open the camera. {rig explode} {rig view pieces 2s} Its {rims label} lenses gather the light, a {filter label} filter takes out what we cannot see, and the {sensor label} image sensor turns it into a picture."
         hold: 1s
         snapshot: true
   - id: light
     title: Follow the light
     beats:
       - id: follow-the-light
-        say: "{rig label off} {rig light dark 1.5s} {lenses assemble} {rims assemble} In the dark, we can follow the {light appear} light. {rig view light} Rays from the pinwheel pass through the lenses, and cross before they reach the sensor."
+        say: "{rig label off} {rig light dark 1.5s} {lenses assemble} {rims assemble} {filter assemble} In the dark, we can follow the {light appear} light. {rig view light} Rays from the pinwheel pass through the lenses, and cross before they reach the sensor."
         hold: 1s
         snapshot: true
       - id: upside-down
@@ -46,7 +46,7 @@ chapters:
     title: The picture
     beats:
       - id: the-signal
-        say: "{on-sensor hide} {rig light studio 1.5s} {rig view cable} {back assemble} {board assemble} The board reads the sensor, and sends the picture {cable-1 colour accent 0.3s +0.00s} {cable-2 colour accent 0.3s +0.25s} {cable-3 colour accent 0.3s +0.50s} {cable-4 colour accent 0.3s +0.75s} {cable-5 colour accent 0.3s +1.00s} {cable-6 colour accent 0.3s +1.25s} along the cable."
+        say: "{on-sensor hide} {rig light studio 1.5s} {rig view cable} The board reads the sensor, and sends the picture {cable-1 colour accent 0.3s +0.00s} {cable-2 colour accent 0.3s +0.25s} {cable-3 colour accent 0.3s +0.50s} {cable-4 colour accent 0.3s +0.75s} {cable-5 colour accent 0.3s +1.00s} {cable-6 colour accent 0.3s +1.25s} along the cable."
         hold: 2s
         snapshot: true
       - id: the-picture
