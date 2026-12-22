@@ -6,7 +6,7 @@ import { animationEnds, frameRenderer } from '../src/frame/frame.ts';
 import { settledTime } from '../src/frame/scene.ts';
 import { DEFAULT_TRANSITION } from '../src/stage/state.ts';
 import { loadProject } from '../src/project/load.ts';
-import { autoplay, back, current as view, currentCue, holdLeft, jumpToBeat, playLength, jumpToChapter, next, progress, start, tick } from '../src/presentation/player.ts';
+import { autoplay, back, current as view, currentCue, holdLeft, jumpToBeat, playLength, jumpToChapter, next, playPause, progress, start, tick } from '../src/presentation/player.ts';
 
 const project = loadProject(join(import.meta.dirname, 'fixtures/two-beats/scripts/two-beats.yaml'));
 const twoBeats = project.timeline;
@@ -105,6 +105,32 @@ describe('Presentation stepping', () => {
     expect(current(twoBeats, jumpToBeat(twoBeats, 'second', start()))).toMatchObject({ beatId: 'second', phase: 'ready' });
     const playing = next(twoBeats, start());
     expect(jumpToBeat(twoBeats, 'missing', playing)).toEqual(playing);
+  });
+});
+
+describe('Presentation Pause', () => {
+  const playing = tick(twoBeats, next(twoBeats, start()), 0.1, pacing);
+  const paused = playPause(twoBeats, playing);
+
+  it('stops the clock in the middle of a Beat, and continues from the same moment', () => {
+    expect(paused).toMatchObject({ beat: 0, phase: 'playing', paused: true, elapsed: playing.elapsed });
+    expect(tick(twoBeats, paused, 100, pacing)).toEqual(paused);
+    expect(autoplay(twoBeats, paused, 100, pacing)).toEqual(paused);
+    expect(current(twoBeats, paused)).toEqual(current(twoBeats, playing));
+    const continued = playPause(twoBeats, paused);
+    expect(continued).toEqual(playing);
+    expect(tick(twoBeats, continued, 0.1, pacing).elapsed).toBeCloseTo(0.2, 6);
+  });
+
+  it('plays the next Beat, as Next does, before and after a Beat', () => {
+    expect(playPause(twoBeats, start())).toEqual(next(twoBeats, start()));
+    const settled = next(twoBeats, playing);
+    expect(playPause(twoBeats, settled)).toEqual(next(twoBeats, settled));
+  });
+
+  it('is ended by Next, which settles the Beat, by Back, Home and by the jumps', () => {
+    for (const to of [next(twoBeats, paused), back(twoBeats, paused), start(), jumpToBeat(twoBeats, 'second', paused), jumpToChapter(twoBeats, 'closing', paused)]) expect(to.paused).toBeFalsy();
+    expect(next(twoBeats, paused).phase).toBe('settled');
   });
 });
 

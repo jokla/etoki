@@ -59,6 +59,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 @keyframes etoki-pulse{50%{opacity:.45}}
 #stage{grid-area:stage;min-height:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);touch-action:pan-y}
 #stage>*{grid-area:1/1;width:100%;height:100%;object-fit:contain;pointer-events:none}
+#paused{grid-area:stage;justify-self:end;align-self:start;margin:8px;padding:4px 10px;border-radius:6px;background:rgba(0,0,0,.75);color:#fff;font-size:14px;line-height:20px;pointer-events:none}
+body:not([data-etoki-paused="true"]) #paused{display:none}
 #notes{grid-area:notes;padding:10px 16px;background:#1b1b1b;font-size:18px;min-height:2.4em}
 #status{grid-area:status;padding:4px 16px;background:#1b1b1b;color:#888;font-size:12px}
 body.hide-outline #outline,body.hide-notes #notes,body.hide-notes #status{display:none}
@@ -104,7 +106,7 @@ export function buildPresentation({ scene, pageScript, fontFaceCss, voice, files
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
     `<title>${scene.timeline.title.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</title>` +
     `<style>${fontFaceCss}${STYLE}</style></head><body>` +
-    `<nav id="outline" aria-label="Beats"></nav><main id="stage"></main>` +
+    `<nav id="outline" aria-label="Beats"></nav><main id="stage"></main><div id="paused" role="status">❚❚ Paused</div>` +
     `<div id="controls"><button class="back" aria-label="Back">◀</button><button class="next" aria-label="Next">Next ▶</button><button class="beats" aria-label="Beat outline">☰</button></div>` +
     `<div id="notes" aria-label="Speaker notes"></div><div id="status"></div>` +
     `<script type="application/json" id="etoki-data">${safeJson(data)}</script>` +
