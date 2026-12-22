@@ -157,7 +157,7 @@ Shows the whole Assembly from the front, slightly above and to the right, as lar
 - `{device explode}` and `{device assemble}` open and close the whole Assembly. They take up to 2 seconds, more with more Parts, unless the Cue says how long: `{device explode 3s}`. Put the Cue early enough in its Beat, or give the Beat a longer `hold`, so that the Beat ends with all Parts settled.
 - The Part in the middle does not move, so `explode` on it is an error until the Model gives it an `axis`.
 - Each takes an optional duration at the end: `{drive xray 1s}`.
-- A view takes 1 s and a full orbit 8 s (a quarter 2 s), unless the Cue gives a time: `{device orbit full 12s}`. Leave the Beat as long, or give it a `hold`.
+- A view takes 1 s and a full orbit 8 s (a quarter 2 s), unless the Cue gives a time: `{device orbit full 12s}`. Leave the Beat as long, or give it a `hold`. To open the Script on a view, put `{device view side 0s}` before its first word.
 - Parts in front of the viewed one fade while it is in view, and come back with the next view of something else. What is around it counts as in front; `xray` it first to keep it visible. A Part that the camera passes close to dissolves too, for as long as it is near. A Part with the material `glow`, such as a beam of light, does not fade.
 - To show a Part from its best side, give it a view in the Model with `look`. To show it from another side afterwards, `orbit`.
 - `focus` zooms the flat picture. Use `view` to go up to a Part.

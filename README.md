@@ -92,7 +92,7 @@ chapters:
 ```
 
 - **Stage:** the Components shown, each with an `id`. Give each one a `model`, `params` or both, and an optional `area` of the frame.
-- **Cue:** `{target action}`, written just before the word it fires on. The target is a Stage id or `id.element`, such as a node or connection. Add an offset at the end, such as `+0.3s`, to fire later.
+- **Cue:** `{target action}`, written just before the word it fires on. The target is a Stage id or `id.element`, such as a node or connection. Add an offset at the end, such as `+0.3s`, to fire later. A Cue that takes no time (`{device view side 0s}`) on the Script's first word sets what the video opens with.
 - **Actions:** elements start hidden, so make one `appear` before you `flow`, `highlight` or `pulse` it. The actions are `appear`, `hide`, `highlight`, `dim`, `pulse`, `flow`, `focus`, `reveal` and `play`. Which elements support which action depends on the Component. `etoki check` tells you when a Cue uses one that isn't supported.
 - **Timing:** a Beat lasts its narration plus its `hold` (default `1s`). A Beat with no narration needs a fixed `duration`, such as `duration: 2s`.
 - **Snapshots:** `snapshot: <name>` exports the Beat's settled frame as a Snapshot.

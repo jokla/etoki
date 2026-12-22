@@ -33,6 +33,21 @@ describe('compileTimeline', () => {
     expect(beat.caption).toBe('Frames go to the detector.');
   });
 
+  it("opens the Script with what the 0s Cues on its first word set, however late that word is spoken", () => {
+    // As a voice does: it takes a breath first.
+    const late: WordTimer = { time: (words) => words.map((text, i) => ({ text, start: i + 0.35, end: i + 1.35 })) };
+    const t = timeline(`
+      - id: a
+        say: "{x view 0s} {y appear} {z hide 0s +0.1s} One {x view 0s} two."
+      - id: b
+        say: "{x view 0s} Three."`, late);
+    const [a, b] = t.chapters[0]!.beats;
+    // Only those: one that takes time, has an offset or stands on another word fires as it is written.
+    expect(a!.cues.map((c) => c.time)).toEqual([0, 0.35, 0.45, 1.35]);
+    // A later Beat starts from the picture before it, until its word is spoken.
+    expect(b!.cues[0]!.time).toBeCloseTo(b!.start + 0.35, 6);
+  });
+
   it('applies Cue offsets', () => {
     const t = timeline(`
       - id: a

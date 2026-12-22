@@ -675,6 +675,24 @@ describe('labels of an Assembly in the Presentation', () => {
       const style = getComputedStyle(document.querySelector('#stage [data-etoki-role="over-picture"]')!);
       return (style.visibility === 'hidden' ? 0 : Number(style.opacity)) === share;
     }, share);
+  /**
+   * Does something that hides the labels, and waits until they have been hidden since. The page itself
+   * looks at every frame: they come back so soon that a look from outside can miss it on a busy machine.
+   */
+  async function hidesThem(page: Page, act: () => Promise<unknown>): Promise<void> {
+    await page.evaluate(() => {
+      const watch = { hidden: false };
+      Object.assign(window, { watch });
+      const look = () => {
+        const over = document.querySelector('#stage [data-etoki-role="over-picture"]');
+        watch.hidden ||= over !== null && getComputedStyle(over).visibility === 'hidden';
+        if (!watch.hidden) requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    await act();
+    await page.waitForFunction(() => (window as unknown as { watch: { hidden: boolean } }).watch.hidden);
+  }
   const svg = (page: Page) => page.evaluate(() => [...document.querySelectorAll('#stage > svg')].map((s) => s.outerHTML).join(''));
   /** Counts the changes to the stage for half a second. */
   const changes = (page: Page) =>
@@ -694,8 +712,7 @@ describe('labels of an Assembly in the Presentation', () => {
     expect(before.labels.seen).toBe(1);
     expect(before.labels.at.length).toBe(3);
 
-    await drag(page, PRODUCT, [200, 70]);
-    await seen(page, 0);
+    await hidesThem(page, () => drag(page, PRODUCT, [200, 70]));
     // Still turning, for longer than it takes to rest. Moved and looked at within the page, as on a busy
     // machine the way there and back can take so long that it does rest.
     const turning = await page.evaluate(async () => {
@@ -769,13 +786,11 @@ describe('labels of an Assembly in the Presentation', () => {
     await shown(page);
     await seen(page, 1);
     const paused = await labels(page);
-    await drag(page, PRODUCT, [280, 30]);
+    await hidesThem(page, () => drag(page, PRODUCT, [280, 30]));
     await page.mouse.up();
-    await seen(page, 0);
     await seen(page, 1);
     expect((await labels(page)).at).not.toEqual(paused.at);
-    await page.keyboard.press(' ');
-    await seen(page, 0);
+    await hidesThem(page, () => page.keyboard.press(' '));
     await seen(page, 1);
     await page.waitForFunction(() => document.body.dataset.etokiPhase === 'settled');
     await shown(page);
@@ -792,17 +807,17 @@ describe('labels of an Assembly in the Presentation', () => {
     await shown(page);
     await seen(page, 1);
     const script = await labels(page);
-    await drag(page, PRODUCT, [280, 30]);
+    await hidesThem(page, () => drag(page, PRODUCT, [280, 30]));
     await page.mouse.up();
-    await seen(page, 0);
     await seen(page, 1);
     // In one go, so that the way back has not ended before it is paused.
-    await page.evaluate(async () => {
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
-      for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
-    });
-    await seen(page, 0);
+    await hidesThem(page, () =>
+      page.evaluate(async () => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+        for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+      }),
+    );
     await seen(page, 1);
     expect(await page.evaluate(() => [document.body.dataset.etokiPaused, document.querySelector<HTMLElement>('[data-etoki-picture]')!.dataset.etokiByHand])).toEqual(['true', 'back']);
     expect((await labels(page)).at).not.toEqual(script.at);
