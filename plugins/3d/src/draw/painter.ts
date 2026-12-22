@@ -35,6 +35,9 @@ export async function openAssembly(first: AssemblyState, openFile: OpenFile, cha
   let hand = new Hand();
   const soft = document.createElement('canvas').getContext('2d')!;
 
+  /** What the last `draw` showed, where the hand turned the camera from the Script's. */
+  let turned: AssemblyState | undefined;
+
   return {
     async ready(next, _running, pictures) {
       state = next;
@@ -52,7 +55,9 @@ export async function openAssembly(first: AssemblyState, openFile: OpenFile, cha
         const { look, position } = state.parts[name]!;
         return look.opacity > 0 ? [moved({ min: min.toArray(), max: max.toArray() }, position)] : [];
       });
-      show({ ...state, camera: hand.camera({ camera: state.camera, aspect, parts }) });
+      const drawn = { ...state, camera: hand.camera({ camera: state.camera, aspect, parts }) };
+      turned = drawn.camera === state.camera ? undefined : drawn;
+      show(drawn);
       for (const [name, shown] of screens) shown.show(surfaces.find((picture) => picture.element === name));
       camera.aspect = aspect;
       camera.setViewOffset(whole.width, whole.height, x - whole.x, y - whole.y, width, height);
@@ -68,9 +73,11 @@ export async function openAssembly(first: AssemblyState, openFile: OpenFile, cha
       zoom: (by) => hand.zoom(by),
       wayBack: () => hand.wayBack(),
       back: (share) => hand.release(share),
+      shown: () => turned,
     },
     rest() {
       hand = new Hand();
+      turned = undefined;
     },
     close() {
       closed = true;

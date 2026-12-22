@@ -353,7 +353,7 @@ describe('etoki render: Presentation', () => {
       expect((await page.locator('#controls').boundingBox())!.y).toBeGreaterThanOrEqual(stage.y + stage.height - 1);
       expect(await page.locator('#outline [aria-current="step"] .hint').textContent()).toContain('Tap Next');
       await page.locator('#controls .next').tap(); // play
-      await page.locator('#stage').tap(); // a tap on the stage is Next: the settled frame
+      await page.locator('#controls .next').tap(); // the settled frame
       await at('first', 'settled');
       const swipe = (from: number, to: number) =>
         page.evaluate(([a, b]) => {

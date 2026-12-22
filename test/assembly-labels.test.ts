@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { Box } from '../src/display/list.ts';
-import { layerRenderer, type PictureLayer } from '../src/frame/frame.ts';
+import { layerRenderer, overPictureRenderer, type PictureLayer } from '../src/frame/frame.ts';
 import { loadVoicedProject } from '../src/voice/project.ts';
 import { assemblyProject, type AssemblyProject } from './support/assembly.ts';
 import type { BoxNode, Vec3 } from './support/glb.ts';
@@ -63,7 +63,10 @@ async function told(say: string, { hold = '12s', ...options }: AssemblyProject &
     return { min: add(box.min, position), max: add(box.max, position) };
   };
   const beat = project.scene.timeline.chapters[0]!.beats[0]!;
-  return { cues: beat.cues.map((cue) => cue.time), end: beat.end, labels, picture, parts, boxAt };
+  const over = overPictureRenderer(project.scene);
+  /** The labels drawn over a picture that shows something other than the Script's, as when it is turned by hand. */
+  const labelsOver = (time: number, shown: State) => labelsIn(over(time, 'device', shown).join(''));
+  return { cues: beat.cues.map((cue) => cue.time), end: beat.end, labels, labelsOver, picture, parts, boxAt };
 }
 
 const add = (a: Vec3, b: Vec3) => a.map((x, i) => x + b[i]!) as Vec3;
@@ -274,6 +277,20 @@ describe('labels of Parts', () => {
     const aside = await told('Here {device label} up {near view} close.', { shapes, model: 'views:\n  front: { from: [0, 0, 1] }\n' });
     expect(aside.labels(aside.end).map((l) => l.text)).toEqual(['near']);
     for (const label of aside.labels(aside.cues[1]! + 0.5)) expect(inside(label.box, box)).toBe(true);
+  });
+
+  it('lays labels out for a camera turned by hand, each pointing at its Part, and leaves out what cannot be seen from there', async () => {
+    const script = await told('Here {device label} are its parts.');
+    const { box: area, data } = script.picture(script.end)!;
+    const turned = (position: Vec3): State => ({ ...data, camera: { ...data.camera, position } });
+    const state = turned([-1.2, 0.9, -1.6]);
+    const labels = script.labelsOver(script.end, state);
+    expect(labels.map((l) => l.text).sort()).toEqual(['left', 'middle', 'right']);
+    expect(labels).not.toEqual(script.labels(script.end));
+    for (const label of labels) expect(seenAt(label.line[0]!, label.text, state, area, (name) => script.boxAt(name, script.end)), label.text).toBe(label.text);
+    expectApart(labels, area);
+    // From straight along the row, the right block hides the others.
+    expect(script.labelsOver(script.end, turned([2.5, 0, 0])).map((l) => l.text)).toEqual(['right']);
   });
 
   it('checks the words of a label Cue', async () => {

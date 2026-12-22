@@ -10,7 +10,7 @@ import type { TimedBeat, TimedCue, Timeline } from '../timing/compile.ts';
  * - settled: holding on the Beat's settled frame (the one the video and Snapshots show);
  *   `elapsed` counts on from the Beat's start, so autoplay knows when to move on
  *
- * A playing Beat can be paused: its clock stands still until it is continued, or until the
+ * A playing Beat, and Autoplay's wait after one, can be paused: its clock stands still until it is continued, or until the
  * presenter steps elsewhere. A Pause is not a phase of its own, but a flag on the position.
  *
  * A Beat settles as soon as its last animation ends, or, while captions are shown or the voice
@@ -55,11 +55,30 @@ export function next(timeline: Timeline, position: Position): Position {
   return { beat: position.beat + 1, phase: 'playing', elapsed: 0 };
 }
 
-/** Space: pause a playing Beat, or continue it. Before and after a Beat it steps on as Next does. */
-export function playPause(timeline: Timeline, position: Position): Position {
-  if (position.phase !== 'playing') return next(timeline, position);
+/**
+ * Whether Space pauses or continues here, not steps on: in a playing Beat, and with Autoplay
+ * on in its wait at the end of one. The last Beat has no wait.
+ */
+export function canPause(timeline: Timeline, position: Position, autoplaying = false): boolean {
+  if (position.phase === 'playing') return true;
+  return autoplaying && position.phase === 'settled' && position.beat < beatsOf(timeline).length - 1;
+}
+
+/** Space: pause a playing Beat or Autoplay's wait, or continue it. Else it steps on as Next does. */
+export function playPause(timeline: Timeline, position: Position, autoplaying = false): Position {
+  if (!canPause(timeline, position, autoplaying)) return next(timeline, position);
   const { paused, ...running } = position;
   return paused ? running : { ...running, paused: true };
+}
+
+/**
+ * The position once Autoplay is turned on or off. Turned on, it asks to play, which ends a
+ * Pause. Turned off, there is no wait left to hold, so a paused one is an ordinary settled Beat.
+ */
+export function autoplayTurned(position: Position, on: boolean): Position {
+  if (!position.paused || (!on && position.phase === 'playing')) return position;
+  const { paused, ...running } = position;
+  return running;
 }
 
 /** The Back key: the previous Beat's settled frame, or the very start from the first Beat. */

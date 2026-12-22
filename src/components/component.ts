@@ -37,6 +37,12 @@ export interface DrawContext<P> {
   media: Media;
   /** The instance's elements that another instance's picture is drawn on (`on`), in stage order. */
   surfaces: readonly string[];
+  /**
+   * Given only to `draw`, by the Presentation, while the instance's picture shows something other
+   * than its data, as when turned by hand: what it does show, as `ByHand.shown` gave it. A group
+   * with the role `over-picture` is then drawn to fit this.
+   */
+  shown?: unknown;
 }
 
 export type Media = Readonly<Record<string, MediaInfo>>;
@@ -113,7 +119,8 @@ export interface Component<P = unknown> {
    * camera. An instance with a picture and no elements also fades itself on `dim`; `appear`
    * brings it back. What `draw` returns lies over the picture; a group with the role
    * `over-picture` is drawn to fit the picture exactly (labels on it), so the Presentation hides
-   * it while it shows another picture, one turned by hand or a still.
+   * it while it shows another picture, one turned by hand or a still. Where the painter says what
+   * a turned picture shows (`ByHand.shown`), it is drawn again for that once the picture rests.
    */
   picture?(context: DrawContext<P>): Picture;
   /**

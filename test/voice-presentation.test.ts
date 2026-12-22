@@ -211,6 +211,34 @@ describe.skipIf(!modelReady)('the Presentation of a voiced project', () => {
     });
   }, 60_000);
 
+  it('stops the voice with a tap or click, continues with another, and with A', async () => {
+    await speakingHello(async (page) => {
+      for (const resume of [() => page.locator('#stage').click(), () => page.keyboard.press('a')]) {
+        await page.locator('#stage').click();
+        const stopped = (await audioOf(page, 'hello'))!;
+        expect(stopped.paused).toBe(true);
+        await resume();
+        const resumed = (await audioOf(page, 'hello'))!;
+        expect(resumed.paused).toBe(false);
+        expect(resumed.time).toBeGreaterThan(stopped.time - 0.1);
+        expect(resumed.time).toBeLessThan(stopped.time + 0.4);
+      }
+    });
+  }, 60_000);
+
+  it('stays silent through a paused Autoplay wait', async () => {
+    await speakingHello(async (page) => {
+      await page.keyboard.press('a');
+      await page.waitForFunction(() => document.body.dataset.etokiPhase === 'settled');
+      const speaking = () => page.evaluate(() => [...document.querySelectorAll('audio')].filter((a) => !a.paused).length);
+      for (const paused of ['true', 'false']) {
+        await page.keyboard.press('Space');
+        expect(await page.evaluate(() => [document.body.dataset.etokiPhase, document.body.dataset.etokiPaused])).toEqual(['settled', paused]);
+        expect(await speaking()).toBe(0);
+      }
+    });
+  }, 60_000);
+
   it('leaves no voice speaking after skipping, or stepping away, from a Pause', async () => {
     await speakingHello(async (page) => {
       for (const key of ['ArrowRight', 'ArrowLeft', 'Home']) {

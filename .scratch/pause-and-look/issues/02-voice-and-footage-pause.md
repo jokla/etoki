@@ -14,6 +14,6 @@
 
 ## Answer
 
-`page.ts` now tells a running Beat (`running()`: playing and not paused) from one in the middle. The voice stops whenever the Beat stops running and starts again from `position.elapsed` when it runs, so V in a Pause needs nothing more, and `STALLED` starts afresh. Speech that has already ended is not started again (audio told to play at its end may start over). Pictures get both facts (`Clock` in `pictures.ts`): painters get `running`, so Footage stands on the exact frame with its sound off, and a still keeps what lies over it hidden while the Beat is `midway`. Seam B is in `test/voice-presentation.test.ts`, `test/footage-presentation.test.ts` and `test/footage-on-part-presentation.test.ts`.
+`page.ts` now tells a running Beat (`running()`: playing and not paused) from one in the middle. The voice stops whenever the Beat stops running (a step, or `setPause`: Space, tap, click and A) and starts again from `position.elapsed` when it runs, so V in a Pause needs nothing more, and `STALLED` starts afresh. Speech that has already ended is not started again (audio told to play at its end may start over). Pictures get both facts (`running` and `middle` in `pictures.ts`): painters get `running`, so Footage stands on the exact frame with its sound off, and a still keeps what lies over it hidden while the Beat is `midway`. Seam B is in `test/voice-presentation.test.ts`, `test/footage-presentation.test.ts` and `test/footage-on-part-presentation.test.ts`.
 
 ## Comments

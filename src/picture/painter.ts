@@ -22,7 +22,7 @@ export interface Painter<D = any> {
   /** The picture is not on screen for now: stop anything that runs by itself, and forget what was done by hand. */
   rest?(): void;
   /** Present when a presenter can turn the picture by hand, as the Presentation lets them. Exports never use it. */
-  byHand?: ByHand;
+  byHand?: ByHand<D>;
   close(): void;
 }
 
@@ -38,7 +38,7 @@ export interface SurfacePicture {
  * has brought it to its end; from then on, and before any of it, the picture is exactly its
  * data's. Each takes effect with the next `draw`.
  */
-export interface ByHand {
+export interface ByHand<D = any> {
   /** Whether there is something to take hold of at a point of the picture as last drawn, in shares (0..1) of its width and height. */
   holds(x: number, y: number): boolean;
   /** Turn it as a drag to the right and down does, in shares of the picture's shorter side. */
@@ -49,6 +49,13 @@ export interface ByHand {
   wayBack(): number;
   /** Bring it back to what the data says. The caller lets `share` rise from 0, where it was left, to 1, where it is back. */
   back(share: number): void;
+  /**
+   * What the last `draw` showed, as this picture's data, where the hand made that differ from the
+   * data it was given; undefined where it did not. The same object until the next `draw`. Once a
+   * turned picture rests, the Presentation has its Component draw what lies over it for this
+   * (`DrawContext.shown`), such as labels; without it, that stays hidden until the picture is back.
+   */
+  shown?(): D | undefined;
 }
 
 /**

@@ -6,12 +6,16 @@
 
 **Status:** ready-for-agent
 
-- [ ] Seam A: labels for a turned camera point at their Parts, and one whose Part cannot be seen is left out
-- [ ] Seam B: at rest after a drag, the labels show at other places than the Script's; while turning, and on the way back, they do not
-- [ ] Seam B: back at the Script's camera, the stage is exactly what it was before
-- [ ] Over a stand-in still in the middle of a Beat, labels stay hidden, also in a Pause
-- [ ] Core knows nothing of cameras or labels; what it offers Plugins is documented where `ByHand` is
-- [ ] Nothing is laid out or drawn while nothing changes
-- [ ] Videos and Snapshots are the same bytes
+- [x] Seam A: labels for a turned camera point at their Parts, and one whose Part cannot be seen is left out
+- [x] Seam B: at rest after a drag, the labels show at other places than the Script's; while turning, and on the way back, they do not
+- [x] Seam B: back at the Script's camera, the stage is exactly what it was before
+- [x] Over a stand-in still in the middle of a Beat, labels stay hidden, also in a Pause
+- [x] Core knows nothing of cameras or labels; what it offers Plugins is documented where `ByHand` is
+- [x] Nothing is laid out or drawn while nothing changes
+- [x] Videos and Snapshots are the same bytes
 
 ## Comments
+
+## Answer
+
+A painter may offer `ByHand.shown()`: the picture's data as last drawn, where the hand made it differ. Once the picture has rested for 0.3 s, `StagePictures` has the Component draw its `over-picture` groups again for it (`DrawContext.shown`, `overPictureRenderer` in `frame.ts`) and fades them in; fading takes 0.2 s. `StagePictures.show` now takes `middle` (the Beat is in the middle) apart from `running`. Tests: seam A in `assembly-labels.test.ts`, seam B in `assembly-presentation.test.ts` and `assembly-labels-render.test.ts`. Videos and Snapshots: the frame function is unchanged without `shown`, and the tests that pin output pass unchanged.
