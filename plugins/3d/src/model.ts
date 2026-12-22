@@ -111,6 +111,10 @@ export interface PreparedPart {
   box: Box3;
   /** Where its surface is within that, as a few boxes: what is between them is empty. */
   surface: Box3[];
+  /** Points on its surface, spread over all of it: the boxes hold some empty space too. */
+  points: Vec3[];
+  /** The middle of its box is on or behind its surface from every side, as in a block, and not in a frame or an L. */
+  filled?: true;
   /** Whether it bends what is seen through it, which is slow to draw. */
   refracts?: true;
   /** It has the material glow: a lamp, or a beam of light. */

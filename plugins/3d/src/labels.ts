@@ -5,7 +5,7 @@
  * explosion and are drawn without a browser.
  */
 import { textWidth, type Box, type DisplayNode, type DrawContext, type Theme } from 'etoki';
-import { corners, middle, moved, sub, through } from './box.ts';
+import { add, corners, middle, moved, sub } from './box.ts';
 import { project, type Camera } from './camera.ts';
 import { changeTo, cuesOn, isDuration, mixNumbers, valueAt } from './change.ts';
 import type { Box3, PreparedAssembly, Vec3 } from './model.ts';
@@ -91,7 +91,8 @@ function anchorsOf(context: DrawContext<unknown>, state: AssemblyState, shown: R
   });
   const anchored = labelled.flatMap((part) => {
     const blockers = surfaces.flatMap((surface, i) => (i !== part.index && solid[i] ? surface : []));
-    const anchor = anchorOf(state.camera, area, part.box, surfaces[part.index]!, blockers);
+    const { name, points, filled = false } = parts[part.index]!;
+    const anchor = anchorOf(state.camera, area, middle(part.box), filled, points.map((point) => add(point, state.parts[name]!.position)), blockers);
     if (anchor === undefined) return [];
     // Fades as its Part leaves the picture, rather than vanish at its edge.
     const inside = Math.min(anchor[0] - area.x, area.x + area.width - anchor[0], anchor[1] - area.y, area.y + area.height - anchor[1]);
@@ -104,45 +105,25 @@ function anchorsOf(context: DrawContext<unknown>, state: AssemblyState, shown: R
 
 /**
  * The point of a Part to point at: the middle of its box if the Part can be seen there, else the
- * point nearest to it in the picture where it can: of the sides of its box that face the camera, or
- * the middle of a piece of its surface. Undefined when none can be seen, or the Part is behind the camera.
+ * point of its surface that can, and is nearest to it in the picture. Undefined when none can be
+ * seen, or the Part is behind the camera.
  */
-function anchorOf(camera: Camera, area: Box, box: Box3, surface: readonly Box3[], blockers: readonly Box3[]): [number, number] | undefined {
+function anchorOf(camera: Camera, area: Box, centre: Vec3, filled: boolean, points: readonly Vec3[], blockers: readonly Box3[]): [number, number] | undefined {
   const seen = (point: Vec3) => {
     const along = sub(point, camera.position);
-    // The Part's own surface is somewhere on that line: a frame has none in its middle.
-    return surface.some((own) => (through(own, camera.position, along)?.[1] ?? 0) > 0) && !blockers.some((other) => isBefore(other, camera.position, along));
+    return !blockers.some((other) => isBefore(other, camera.position, along));
   };
-  const centre = middle(box);
   const aim = project(camera, area, centre);
   if (aim === undefined) return undefined;
-  if (seen(centre)) return [aim.x, aim.y];
+  if (filled && seen(centre)) return [aim.x, aim.y];
   let best: { at: [number, number]; distance: number } | undefined;
-  for (const point of [...facing(camera.position, box), ...surface.map(middle)]) {
+  for (const point of points) {
     const at = project(camera, area, point);
-    if (at === undefined || !seen(point)) continue;
+    if (at === undefined) continue;
     const distance = Math.hypot(at.x - aim.x, at.y - aim.y);
-    if (best === undefined || distance < best.distance) best = { at: [at.x, at.y], distance };
+    if ((best === undefined || distance < best.distance) && seen(point)) best = { at: [at.x, at.y], distance };
   }
   return best?.at;
-}
-
-/** Points looked at along each edge of a side of a box that faces the camera, away from its edges. */
-const GRID = 7;
-
-function facing(eye: Vec3, { min, max }: Box3): Vec3[] {
-  return [0, 1, 2].flatMap((axis) => {
-    const at = eye[axis]! > max[axis]! ? max[axis]! : eye[axis]! < min[axis]! ? min[axis]! : undefined;
-    if (at === undefined) return [];
-    const [u, v] = [(axis + 1) % 3, (axis + 2) % 3] as [number, number];
-    return Array.from({ length: GRID * GRID }, (_, i) => {
-      const point: Vec3 = [0, 0, 0];
-      point[axis] = at;
-      point[u] = min[u]! + ((max[u]! - min[u]!) * ((i % GRID) + 1)) / (GRID + 1);
-      point[v] = min[v]! + ((max[v]! - min[v]!) * (Math.floor(i / GRID) + 1)) / (GRID + 1);
-      return point;
-    });
-  });
 }
 
 /** The box around the Parts that are there, in the picture, cut to its area. */

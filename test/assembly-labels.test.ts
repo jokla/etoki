@@ -200,6 +200,28 @@ describe('labels of Parts', () => {
     expectOnTheirParts(script, [time]);
   });
 
+  it('points at the Part itself, not at the empty space beside a thin one that leans or bends', async () => {
+    // Thin rods that lean, made of small steps, as a cable or a strut is: roughly where their surface is, there is mostly nothing.
+    const rod = (from: Vec3, to: Vec3): [Vec3, Vec3][] => Array.from({ length: 60 }, (_, i) => from.map((x, axis) => x + ((to[axis]! - x) * i) / 59) as Vec3).map((at) => [sub(at, [0.3, 0.3, 0.3]), add(at, [0.3, 0.3, 0.3])]);
+    const roof = [...rod([0, 0, 0], [20, 20, 6]), ...rod([20, 20, 6], [40, 0, 0])];
+    const strut = [...rod([50, 0, -8], [60, 30, 8]), ...rod([60, 30, 8], [60, 0, 8])];
+    const part = (name: string, boxes: [Vec3, Vec3][]): BoxNode => ({ name, children: boxes.map((box, i) => ({ name: `${name} step ${i}`, box, colour: [1, 1, 1] })) });
+    const script = await told('Here {device label 0s} it {device orbit full 6s} goes round.', { shapes: [part('roof', roof), part('strut', strut), { name: 'block', box: [[8, 0, 12], [16, 14, 16]], colour: [0, 1, 0] }] });
+    // In Assembly units: all of it together goes from -0.3 to 60.3, -0.3 to 30.3 and -8.3 to 16.
+    const placed = (at: Vec3) => sub(at, [30, 15, 3.85]).map((x) => x / 60.6) as Vec3;
+    for (const time of moments(script.cues[0]! + 0.01, script.end, 60)) {
+      const { box: area, data } = script.picture(time)!;
+      const labels = script.labels(time);
+      expect(labels.length, `at ${time}`).toBeGreaterThanOrEqual(2);
+      for (const { text, line } of labels) {
+        const boxes = { roof, strut }[text];
+        if (boxes === undefined) continue;
+        const ray = rayThrough(line[0]!, data.camera, area);
+        expect(boxes.some(([min, max]) => hits(data.camera.position, ray, { min: placed(min), max: placed(max) }) !== undefined), `the line of "${text}" at ${time.toFixed(2)}`).toBe(true);
+      }
+    }
+  });
+
   it('does not let labels overlap in the settled frame, or leave the picture', async () => {
     const script = await told('Here {device label} and {device explode} open.');
     const { box } = script.picture(script.end)!;

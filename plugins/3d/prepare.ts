@@ -11,7 +11,7 @@ import { shareRepeats } from './src/prepare/repeats.ts';
 import { readAssemblyFile } from './src/prepare/read.ts';
 import { insideShells, keepShells, shellNotes } from './src/prepare/shell.ts';
 import { boxOf, toUnitSize } from './src/prepare/size.ts';
-import { surfaceOf } from './src/prepare/surface.ts';
+import { isFilled, pointsOn, surfaceOf } from './src/prepare/surface.ts';
 import { countTriangles } from './src/prepare/triangles.ts';
 import { writeGlb } from './src/prepare/write.ts';
 
@@ -39,6 +39,8 @@ export default definePrepare<AssemblyFile>(async ({ model, source, openPage }) =
       label: part.label,
       box: boxes[i]!,
       surface: surfaceOf(part.shapes),
+      points: pointsOn(part.shapes),
+      ...(isFilled(part.shapes) ? { filled: true as const } : {}),
       ...(model.parts[part.name]?.material === 'glow' ? { glows: true as const } : {}),
       ...(refracts(part, model) ? { refracts: true as const } : {}),
       ...(shells.has(part.name) ? { shell: true as const } : {}),

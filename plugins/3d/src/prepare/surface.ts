@@ -1,8 +1,10 @@
 /**
  * Where a Part's surface is, as a few boxes. The one box around a Part says it fills all of it, so
  * a frame would hide the screen it holds. These follow the surface: what is empty between them can
- * be seen through. They are data for Components, which have no triangles to ask.
+ * be seen through. Boxes around thin or slanted shapes still hold much that is empty, so there are
+ * also points that are on the surface for certain. All are data for Components, which have no triangles to ask.
  */
+import { cross, dot, middle, sub } from '../box.ts';
 import type { Box3, Vec3 } from '../model.ts';
 import { boxOf } from './size.ts';
 import type { Shape } from './shapes.ts';
@@ -50,6 +52,65 @@ export function surfaceOf(shapes: readonly Shape[]): Box3[] {
     }
   }
   return joined([...cells].sort(([a], [b]) => a - b).map(([, box]) => box)).map(rounded);
+}
+
+/** So many points are kept of each Part, of so many tried. */
+const POINTS = 48;
+const TRIED = 1024;
+
+/** Points on the shapes' surface, as far apart from each other as they can be, the one nearest to the middle first. */
+export function pointsOn(shapes: readonly Shape[]): Vec3[] {
+  const areaOf = ([a, b, c]: Triangle) => Math.hypot(...cross(sub(b, a), sub(c, a))) / 2;
+  let total = 0;
+  for (const triangle of trianglesOf(shapes)) total += areaOf(triangle);
+  // As many on each piece of the surface as its area is worth.
+  const tried: Vec3[] = [];
+  let passed = 0;
+  for (const [a, b, c] of trianglesOf(shapes)) {
+    passed += areaOf([a, b, c]);
+    while (tried.length < TRIED && (tried.length + 0.5) * total <= passed * TRIED) {
+      // Not at random, so that the same Part always gets the same points, but as well spread.
+      let [u, v] = [(tried.length * 0.7548776662) % 1, (tried.length * 0.5698402910) % 1];
+      if (u + v > 1) [u, v] = [1 - u, 1 - v];
+      tried.push(a.map((x, i) => x + u * (b[i]! - x) + v * (c[i]! - x)) as Vec3);
+    }
+  }
+  const centre = middle(boxOf(shapes));
+  const away = (from: Vec3) => tried.map((point) => Math.hypot(...sub(point, from)));
+  const nearest = away(centre).map((distance) => -distance);
+  const kept: Vec3[] = [];
+  for (let next = nearest; kept.length < Math.min(POINTS, tried.length); ) {
+    const point = tried[next.reduce((best, distance, i) => (distance > next[best]! ? i : best), 0)]!;
+    const distances = away(point);
+    next = kept.length === 0 ? distances : next.map((distance, i) => Math.min(distance, distances[i]!));
+    kept.push(point);
+  }
+  return kept.map((point) => point.map((x) => Math.round(x * 1e4) / 1e4 || 0) as Vec3);
+}
+
+/** From how many sides the middle is looked at. */
+const SIDES = 100;
+
+/** Whether the shapes' surface is met from every side on the line through the middle of their box. */
+export function isFilled(shapes: readonly Shape[]): boolean {
+  const centre = middle(boxOf(shapes));
+  // Evenly spread over half a ball: from the other side each is the same line.
+  let open = Array.from({ length: SIDES }, (_, i): Vec3 => {
+    const [up, turn] = [(i + 0.5) / SIDES, i * Math.PI * (3 - Math.sqrt(5))];
+    const out = Math.sqrt(1 - up * up);
+    return [out * Math.cos(turn), up, out * Math.sin(turn)];
+  });
+  for (const [a, b, c] of trianglesOf(shapes)) {
+    const [p, q, r] = [sub(a, centre), sub(b, centre), sub(c, centre)];
+    const [n0, n1, n2] = [cross(p, q), cross(q, r), cross(r, p)];
+    open = open.filter((line) => {
+      const [x, y, z] = [dot(line, n0), dot(line, n1), dot(line, n2)];
+      // A triangle without an area meets nothing.
+      return Math.abs(x + y + z) < 1e-12 || !((x >= 0 && y >= 0 && z >= 0) || (x <= 0 && y <= 0 && z <= 0));
+    });
+    if (open.length === 0) return true;
+  }
+  return false;
 }
 
 function* trianglesOf(shapes: readonly Shape[]): Generator<Triangle> {
