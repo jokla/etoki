@@ -9,7 +9,7 @@ import { parseArgs } from 'node:util';
 import { preparedLine } from './plugins/prepare.ts';
 import { directorNotes } from './project/notes.ts';
 import { ProjectError } from './project/problems.ts';
-import { partSheet } from './project/sheet.ts';
+import { modelSheet } from './project/sheet.ts';
 import { scriptJsonSchema } from './script/schema.ts';
 import { startPreview } from './preview/server.ts';
 import { parseOutputs, realTime, renderProject, renderSnapshots } from './render/render.ts';
@@ -34,8 +34,7 @@ Commands:
   preview  Serve the Presentation at http://127.0.0.1:<port>/ and reload it when the Script, a Model or a Plugin is saved; problems are shown in the page and here.
   schema   Print the JSON Schema of a Script.
   notes    Print what a project offers a Script author: Cue actions, Components and their params, Model types and every Plugin's Director notes.
-
-  parts    Write a Part sheet of a Model (for a 3D Assembly: a numbered picture of its Parts and a list with names, sizes, triangles and the shapes nobody claimed) into <project>/out/parts/<model>/, and print the list. The Model may be only "type" and "file". Cached like preparing.
+  parts    Write a sheet of a Model, pictures and a list of what is in it, into <project>/out/parts/<model>/, and print the list. The Model's Plugin makes it; its Director notes say what is on it. Cached like preparing.
 
 Models that a Plugin prepares, such as ones that point at a CAD file:
   check, render, snapshot and preview prepare them first. The result is kept in <project>/.etoki/prepared/ until the Model, a file it points at or the Plugin changes.
@@ -102,9 +101,9 @@ async function main(argv: string[]): Promise<number> {
       console.error(`etoki parts needs exactly one Model file.\n\n${USAGE}`);
       return 1;
     }
-    const sheet = await partSheet(positionals[0]!, values.out);
+    const sheet = await modelSheet(positionals[0]!, values.out);
     console.log(sheet.text);
-    console.log(`\nPart sheet${sheet.cached ? ' (from the cache)' : ''}:`);
+    console.log(`\nSheet${sheet.cached ? ' (from the cache)' : ''}:`);
     for (const file of sheet.files) {
       const shown = relative(process.cwd(), file);
       console.log(`  wrote ${shown.startsWith('..') ? file : shown}`);

@@ -14,3 +14,5 @@ Exported files use software rendering by default, because its pixels do not depe
 ## Consequences
 
 A quick WebGL test (20 lit objects at 1080p, not three.js) took about 80 ms per frame with 64k triangles and 350 ms with 1M in software, against about 3 ms on a desktop GPU. Software and GPU pixels differ, though each repeats exactly on the same machine. Pixels are not editable shapes, so Snapshots of a picture layer cannot be exported as editable SVG or Excalidraw shapes.
+
+**Amendment (22 December 2026):** a Plugin may offer a sheet of a Model: pictures and a list of what is in it, so that the Director can write the Model and its Cues without guessing. The hook is generic: a `sheet` module named in the Plugin's manifest, run and cached like its `prepare` module and shown by `etoki parts`. The core still knows nothing about Assemblies; what is on the sheet is up to the Plugin.

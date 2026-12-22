@@ -26,7 +26,7 @@ export interface LoadedPlugin {
   version: string;
   /** The module that prepares its Models (absolute), if it has one. */
   prepareFile?: string;
-  /** The module that makes the Part sheet of its Models for `etoki parts` (absolute), if it has one. */
+  /** The module that makes the sheet of a Model for `etoki parts` (absolute), if it has one. */
   sheetFile?: string;
   /** The bundled painters of its pictures, if it has any. */
   painters?: string;
@@ -42,7 +42,7 @@ interface Manifest {
   notes?: string;
   /** Module that prepares its Models in Node (see prepare.ts); none by default. */
   prepare?: string;
-  /** Module that makes a sheet of a Model's Parts for `etoki parts`, run like `prepare`; none by default. */
+  /** Module that makes a sheet of a Model, pictures and a list of what is in it, for `etoki parts`, run like `prepare`; none by default. */
   sheet?: string;
   /** Module with the painters of its Components' pictures, run only in the page; none by default. */
   painters?: string;

@@ -128,7 +128,7 @@ The videos are then written to `<script>-footage/` next to the HTML. Share the t
 Footage can also be drawn on an element of another instance that offers a surface, such as a Part of a 3D Assembly, instead of in an area. Give it `on: <instance>.<element>` and no `area`; `turn: 90` (or 180, 270) turns it clockwise on the surface. Its Cues stay the same:
 
 ```yaml
-  - id: clip
+  - id: demo
     component: footage
     on: device.monitor
     visible: true
@@ -149,7 +149,7 @@ Run `etoki schema` for the full JSON Schema of a Script. Run `etoki notes <proje
 | `etoki snapshot <script.yaml> [name...]` | Exports only the Snapshots. `--every-beat` adds every Beat's settled frame. |
 | `etoki schema` | Prints the JSON Schema of a Script. |
 | `etoki notes <project>` | Prints what the project offers a Script author. |
-| `etoki parts <model.yaml>` | Writes a Part sheet of a Model (for a 3D Assembly: a numbered picture of its Parts and a list with names, sizes, triangles and unclaimed shapes) into `out/parts/<model>/`. |
+| `etoki parts <model.yaml>` | Writes a sheet of a Model, made by its Plugin (for a 3D Assembly, a Part sheet: a numbered picture of its Parts and a list with names, sizes, triangles and unclaimed shapes), into `out/parts/<model>/`. |
 
 `render` options:
 - `--out <folder>`: write somewhere else.
@@ -234,14 +234,15 @@ plugins:
 
 A Plugin is a folder with a `package.json` whose `etoki` field names its entry file and its Director notes. See [examples/pipeline-plugin](examples/pipeline-plugin) for one with a Model, three Components and a scheduler simulator.
 
-Two more modules are optional, for a Plugin that shows something made from a file, such as a CAD model. [test/fixtures/plugins/stencil](test/fixtures/plugins/stencil) is a small one that uses both.
+Three more modules are optional, for a Plugin that shows something made from a file, such as a CAD model. [test/fixtures/plugins/stencil](test/fixtures/plugins/stencil) is a small one that uses the first two; [plugins/3d](plugins/3d) uses all three.
 
 ```json
-"etoki": { "plugin": "plugin.ts", "notes": "DIRECTOR.md", "prepare": "prepare.ts", "painters": "painters.ts" }
+"etoki": { "plugin": "plugin.ts", "notes": "DIRECTOR.md", "prepare": "prepare.ts", "painters": "painters.ts", "sheet": "sheet.ts" }
 ```
 
 - **`prepare`** runs in Node before `check`, `render`, `snapshot` and `preview`, and never goes into the page. It default-exports `definePrepare(async ({ type, model, source, openPage }) => ({ data, files }))`. `source(path)` gives a file named in the Model, and `openPage()` a blank page in Etoki's browser. Components receive `data` as their Model. An error it throws is reported as a problem with the Model.
 - **`painters`** runs only in the page. It default-exports `definePainters({ <component>: async (data, openFile) => painter })`, with a painter for each Component that has a `picture`. `openFile(name)` opens a prepared file.
+- **`sheet`** runs only for `etoki parts <model.yaml>`, in the same way as `prepare`. It also default-exports `definePrepare(...)`; its `files` are the pictures of the sheet, and its `data` is `{ text }`, the list in Markdown.
 
 What was prepared is kept in `.etoki/prepared/` until the Model, a file asked for with `source`, the Plugin's version or its prepare code changes. Import a large library with `import()` to make it optional: a missing one then fails only when it is used. Like all Plugin code, a prepare module runs with your own rights on your machine, so list only Plugins you trust.
 

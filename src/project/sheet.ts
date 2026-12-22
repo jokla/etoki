@@ -1,7 +1,7 @@
 /**
- * `etoki parts`: a Plugin's sheet of the Parts of a Model (a numbered picture and a list), made
- * from the Model file alone, so it works on a Model that is only a file name. The Plugin's `sheet`
- * module makes it, through the same cache as preparing.
+ * `etoki parts`: a sheet of a Model, which shows what is in it (pictures and a list), made from
+ * the Model file alone, before any Script. What is on it is up to the Plugin that owns the Model's
+ * type: its `sheet` module makes it, through the same cache as preparing.
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, extname, join, relative, resolve } from 'node:path';
@@ -10,7 +10,7 @@ import { PrepareError, Preparer } from '../plugins/prepare.ts';
 import { loadProjectPlugins } from './load.ts';
 import { ProjectError } from './problems.ts';
 
-export interface PartSheet {
+export interface ModelSheet {
   /** The list, as Markdown. */
   text: string;
   /** The pictures and the list written, absolute. */
@@ -20,9 +20,9 @@ export interface PartSheet {
 }
 
 /** The sheet of a Model file, written into `out` (default `<project>/out/parts/<Model name>`). Throws ProjectError. */
-export async function partSheet(modelFile: string, out?: string): Promise<PartSheet> {
+export async function modelSheet(modelFile: string, out?: string): Promise<ModelSheet> {
   const file = resolve(modelFile);
-  if (!existsSync(file)) throw new ProjectError([`${modelFile}: Model file not found; give a Model file such as models/device.yaml, which names its file and, if you like, its Parts`]);
+  if (!existsSync(file)) throw new ProjectError([`${modelFile}: Model file not found; give a Model file such as models/device.yaml, whose type is one of a Plugin`]);
   const { root, plugins } = loadProjectPlugins(file);
   const shown = relative(root, file) || basename(file);
   let data: unknown;
@@ -38,7 +38,7 @@ export async function partSheet(modelFile: string, out?: string): Promise<PartSh
   if (plugin === undefined || bare === undefined || modelType === undefined) {
     throw new ProjectError([`${shown}: type: ${typeof type === 'string' ? JSON.stringify(type) : 'missing'} is not a Model type of a Plugin the project lists`]);
   }
-  if (plugin.sheetFile === undefined) throw new ProjectError([`${shown}: the Plugin "${plugin.name}" makes no Part sheet`]);
+  if (plugin.sheetFile === undefined) throw new ProjectError([`${shown}: the Plugin "${plugin.name}" makes no sheet of its Models`]);
   const parsed = modelType.schema.safeParse(rest);
   if (!parsed.success) throw new ProjectError(parsed.error.issues.map((i) => `${shown}: ${i.path.length > 0 ? i.path.map(String).join('.') : '(top level)'}: ${i.message}`));
 
