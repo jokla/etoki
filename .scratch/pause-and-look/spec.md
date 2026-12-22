@@ -50,6 +50,7 @@ These are the author's, each agreed one by one.
   - A small screen's buttons are Restart, Play/Pause and Beat outline; Back and Next are gone. Play/Pause does what Space does, is highlighted while the Script waits for it, and at the end becomes Play again.
   - On a touch screen Autoplay is on from the start, but waits for the first tap or button.
   - With Autoplay on, on any screen, Back plays the previous Beat again from its start, instead of waiting that Beat's whole length on its settled frame.
+- **Changed after the final review:** after a Beat that was skipped, Autoplay waits only that Beat's hold, not the narration nobody hears. A Pause while the camera glides back brings the labels in for where it stands.
 - **Autoplay:** its wait at the end of a Beat counts as playing in this table, so it can be paused in the same ways. Autoplay stays on, and continuing goes on with what was left of the wait. The last Beat has no wait.
 
 ### Moving the camera by hand

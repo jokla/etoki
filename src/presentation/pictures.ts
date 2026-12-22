@@ -39,8 +39,8 @@ interface Shown {
   turnable: boolean;
   /** Counts what the canvas was asked to show, so that a picture that is late does not replace a newer one. */
   asked: number;
-  /** Turned by hand, or on its way back: the share of the way it has gone, and the seconds all of it takes. */
-  hand?: 'turned' | { share: number; seconds: number };
+  /** Turned by hand, or on its way back: the share of the way it has gone, the seconds all of it takes, and whether a Pause has stopped it there. */
+  hand?: 'turned' | { share: number; seconds: number; stopped?: boolean };
   /** The canvas's size in pixels that it is drawn at when sharp. */
   pixels: Pixels;
   /** When it was last drawn: in milliseconds of `performance.now()`, and which call of `draw` it was. */
@@ -171,7 +171,7 @@ export class StagePictures {
     if (hand === undefined) return undefined;
     const act = (change: (hand: ByHand) => void) => {
       change(hand);
-      shown.over.handMoved();
+      shown.over.moved();
       shown.hand = 'turned';
       shown.canvas.dataset.etokiByHand = 'turned';
       shown.changed = true;
@@ -190,6 +190,11 @@ export class StagePictures {
     for (const shown of this.shown.values()) if (shown.hand === 'turned') this.goBack(shown, 0, this.pictures.byHand(shown.layer.instance)?.wayBack() ?? 0);
   }
 
+  /** Stop those on their way back where they are, until `advance` moves them on. */
+  halt(): void {
+    for (const { hand } of this.shown.values()) if (typeof hand === 'object') hand.stopped = true;
+  }
+
   /** Move those on their way back on by the seconds that `passed`. */
   advance(passed: number): void {
     for (const shown of this.shown.values()) if (typeof shown.hand === 'object') this.goBack(shown, Math.min(1, shown.hand.share + passed / shown.hand.seconds), shown.hand.seconds);
@@ -197,6 +202,7 @@ export class StagePictures {
 
   private goBack(shown: Shown, share: number, seconds: number): void {
     this.pictures.byHand(shown.layer.instance)?.back(share);
+    shown.over.moved();
     shown.changed = true;
     if (share < 1) {
       shown.hand = { share, seconds };
@@ -208,7 +214,7 @@ export class StagePictures {
   }
 
   private fitOver({ canvas, layer, hand, clock, over }: Shown): void {
-    over.fit(canvas, hand === undefined ? undefined : hand === 'turned' ? 'turned' : 'back', clock !== 'between', () => this.pictures.byHand(layer.instance)?.shown?.());
+    over.fit(canvas, hand === undefined ? undefined : hand === 'turned' || hand.stopped ? 'turned' : 'back', clock !== 'between', () => this.pictures.byHand(layer.instance)?.shown?.());
   }
 
   /** How many pixels the screen shows a canvas with, or undefined while it is not shown. */
@@ -248,7 +254,8 @@ export class StagePictures {
       ctx.setTransform(pixels.width / output.width, 0, 0, pixels.height / output.height, 0, 0);
       draw(ctx);
       ctx.resetTransform();
-      shown.turnable = state === 'true' && this.pictures.byHand(layer.instance)?.holdsAny() === true;
+      const hand = this.pictures.byHand(layer.instance);
+      shown.turnable = state === 'true' && hand !== undefined && (hand.holdsAny?.() ?? true);
       canvas.dataset.etokiReady = state === 'true' && pixels !== shown.pixels ? 'moving' : state;
       this.fitOver(shown);
     };

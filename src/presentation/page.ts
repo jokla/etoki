@@ -70,6 +70,8 @@ let position: Position = start();
 let captions = true;
 /** On a touch screen, whose hints say Tap. There a Presentation plays through as any video does, unless told not to. */
 const touch = matchMedia('(pointer:coarse)').matches;
+/** A phone held sideways: it has no room beside the stage, so the Beat outline opens over it, and closes once a Beat is picked. */
+const sideways = matchMedia('(max-height:500px) and (orientation:landscape)');
 let autoplaying = touch;
 /** Autoplay plays nothing before the presenter has asked for something to play. */
 let asked = false;
@@ -217,7 +219,10 @@ for (const chapter of timeline.chapters) {
     bar.append(element('span', ''));
     const hint = element('span', 'hint');
     row.append(icon, element('span', 'caption', beat.caption), dotBox, bar, hint);
-    onClick(row, () => jumpToBeat(timeline, beat.id, position));
+    onClick(row, () => {
+      if (sideways.matches) document.body.classList.add('hide-outline');
+      return jumpToBeat(timeline, beat.id, position);
+    });
     outline.append(row);
     rows.push({ row, icon, dots, bar, hint });
   }
@@ -273,6 +278,21 @@ function drawOutline(): void {
 
 /** The Beat speech that is playing (or about to), if any. */
 let speaking: HTMLAudioElement | undefined;
+/** Counts what was asked to play, so that one cut short does not end the one after it, which may be the same speech again. */
+let playbacks = 0;
+
+/**
+ * Phones, iPhones above all, only let a sound play by itself once a tap or key has touched its element, and each
+ * Beat has its own. Loading them does, in the first one, so that Autoplay can speak the Beats after it.
+ */
+const FIRST = ['pointerup', 'touchend', 'click', 'keydown'] as const;
+function readyVoices(): void {
+  // Not every event counts for the browser as asked for by the presenter.
+  if (navigator.userActivation?.isActive === false) return;
+  for (const type of FIRST) document.removeEventListener(type, readyVoices, true);
+  for (const audio of voices.values()) if (audio !== speaking) audio.load();
+}
+if (voiced) for (const type of FIRST) document.addEventListener(type, readyVoices, true);
 
 function stopVoice(): void {
   speaking?.pause();
@@ -286,20 +306,21 @@ const beatClock = (at: Position): BeatClock => (running(at) ? 'running' : at.pha
 
 /**
  * Keep the audio in step with the position: start the current Beat's speech from where the Beat
- * is when it starts running, at its start or after a Pause, and stop it in a Pause and on any step
+ * is when it starts running, at its start, after a Pause or over again, and stop it in a Pause and on any step
  * away. A Beat that settles by itself has finished its narration, so its speech is left to end.
  */
 function followVoice(before: Position, natural: boolean): void {
   const audio = voiceOn ? voices.get(beats[position.beat]!.id) : undefined;
-  const started = running(position) && (!running(before) || before.beat !== position.beat);
+  const started = running(position) && (!running(before) || before.beat !== position.beat || position.elapsed < before.elapsed);
   if (audio === undefined || position.beat !== before.beat || (!natural && !running(position)) || started) stopVoice();
   // A Beat can play on after its speech has ended, and audio told to play at its end starts over.
   if (audio !== undefined && started && !(position.elapsed >= audio.duration)) {
     speaking = audio;
     heard = { at: -1, still: 0 };
     audio.currentTime = position.elapsed;
+    const playback = ++playbacks;
     audio.play().catch(() => {
-      if (speaking === audio) speaking = undefined;
+      if (playbacks === playback) speaking = undefined;
     });
   }
 }
@@ -370,7 +391,8 @@ function frameLoop(now: number): void {
   const seconds = clockStep(passed);
   const before = position;
   // A Pause stops the camera on its way back too.
-  if (!position.paused) pictures.advance(passed);
+  if (position.paused) pictures.halt();
+  else pictures.advance(passed);
   if (autoplaying && asked) position = autoplay(timeline, position, seconds, pacing());
   else if (position.phase === 'playing') position = tick(timeline, position, seconds, pacing());
   if (position !== before) followVoice(before, true);
@@ -441,7 +463,8 @@ document.addEventListener('keydown', (event) => {
       break;
     case ' ':
       event.preventDefault();
-      spacebar();
+      // Held down, it would go to and fro.
+      if (!event.repeat) spacebar();
       return;
     case 'ArrowLeft':
     case 'PageUp':
@@ -506,8 +529,9 @@ function drawControls(): void {
   restartButton.disabled = position.beat === 0 && position.phase === 'ready';
 }
 controls.querySelector('.beats')!.addEventListener('click', () => toggle('hide-outline'));
-// A phone held sideways has no room beside the stage, so its Beat outline starts closed.
-if (matchMedia('(max-height:500px) and (orientation:landscape)').matches) toggle('hide-outline');
+// Held sideways the Beat outline starts closed; upright there is room for it.
+if (sideways.matches) toggle('hide-outline');
+sideways.addEventListener('change', () => document.body.classList.toggle('hide-outline', sideways.matches));
 
 /** Taking hold of a picture to turn or zoom it pauses a playing Beat, or Autoplay's wait, so that the camera is only moved by hand while the Script stands still. */
 function takeHold(): void {

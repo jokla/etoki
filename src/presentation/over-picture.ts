@@ -4,7 +4,7 @@
  * canvas shows: it is hidden while the canvas shows a still of where the Beat ends, in the
  * middle of that Beat. Once the picture is turned by hand it fades out, and once it has rested,
  * fades in drawn anew for what the canvas shows (`ByHand.shown`). On the way back it fades out,
- * and fades in as the frame has it once the picture is back.
+ * and fades in as the frame has it once the picture is back, or anew where a Pause stops it on the way.
  */
 
 /** Draws what an instance's Component draws over its picture for what the picture shows: what goes inside each `over-picture` group. */
@@ -21,9 +21,9 @@ export class OverPicture {
   private readonly draw: DrawOver;
   /** How much of it is seen, 0..1, as it fades. */
   private opacity = 1;
-  /** When `opacity` was last moved on, and when the picture was last turned or zoomed by hand: in milliseconds of `performance.now()`. */
+  /** When `opacity` was last moved on, and when the picture last moved by hand or on its way back: in milliseconds of `performance.now()`. */
   private fadedAt = 0;
-  private handMovedAt = -Infinity;
+  private movedAt = -Infinity;
   /** What was drawn for the turned picture, inside each group, kept while it fades out; and for which `ByHand.shown`. */
   private redrawn: { data: unknown; markup: string[] } | undefined;
   /** What the frame drew inside each group that now holds what was drawn anew. */
@@ -36,15 +36,15 @@ export class OverPicture {
     this.draw = draw;
   }
 
-  /** The presenter has just turned or zoomed the picture. */
-  handMoved(): void {
-    this.handMovedAt = performance.now();
+  /** The picture was just turned or zoomed by hand, or went a bit of its way back. */
+  moved(): void {
+    this.movedAt = performance.now();
   }
 
   /**
    * Bring the groups beside `canvas` up to date. `hand` says whether the picture is turned by
-   * hand or on its way back, `inMiddle` that the Beat has neither yet to start nor ended, and
-   * `shownByHand` gets `ByHand.shown`.
+   * hand (also where a Pause stopped it on its way back) or going back, `inMiddle` that the Beat
+   * has neither yet to start nor ended, and `shownByHand` gets `ByHand.shown`.
    */
   fit(canvas: HTMLCanvasElement, hand: 'turned' | 'back' | undefined, inMiddle: boolean, shownByHand: () => unknown): void {
     const groups = canvas.parentElement?.querySelectorAll<SVGElement>(`[data-etoki-id="${CSS.escape(this.instance)}"] [data-etoki-role="over-picture"]`) ?? [];
@@ -59,7 +59,7 @@ export class OverPicture {
     }
     // A still is never turned.
     const turned = ready === 'still' ? undefined : hand;
-    const data = turned === 'turned' && (now - this.handMovedAt) / 1000 >= REST ? shownByHand() : undefined;
+    const data = turned === 'turned' && (now - this.movedAt) / 1000 >= REST ? shownByHand() : undefined;
     if (turned === undefined) this.redrawn = undefined;
     else if (data !== undefined && this.redrawn?.data !== data) {
       // What was there before is gone at once, not moved to its new place.

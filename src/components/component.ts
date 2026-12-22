@@ -40,7 +40,8 @@ export interface DrawContext<P, D = unknown> {
   /**
    * Given only to `draw`, by the Presentation, while the instance's picture shows something other
    * than its data, as when turned by hand: what it does show, as `ByHand.shown` gave it. A group
-   * with the role `over-picture` is then drawn to fit this.
+   * with the role `over-picture` is then drawn to fit this. It is shown as drawn, without the
+   * states (hidden, dimmed) that Cues gave to elements inside it.
    */
   shown?: D;
 }

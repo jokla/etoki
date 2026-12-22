@@ -152,7 +152,7 @@ describe('Presentation Pause', () => {
     expect(autoplay(twoBeats, waited, 100, pacing)).toEqual(waited);
     const continued = playPause(twoBeats, waited, true)!;
     expect(continued).toEqual(waiting);
-    expect(holdLeft(twoBeats, continued)).toBeCloseTo(first!.end - first!.start - 0.6, 6);
+    expect(holdLeft(twoBeats, continued)).toBeCloseTo(first!.end - first!.narrationEnd - 0.5, 6);
   });
 });
 
@@ -167,6 +167,17 @@ describe('Presentation autoplay', () => {
     const holding = autoplay(twoBeats, settled, holdLeft(twoBeats, settled) - 0.01, pacing);
     expect(current(twoBeats, holding)).toMatchObject({ beatId: 'first', phase: 'settled' });
     expect(current(twoBeats, autoplay(twoBeats, holding, 0.01, pacing))).toMatchObject({ beatId: 'second', phase: 'playing' });
+  });
+
+  it("waits only the Beat's hold after one that was skipped, or gone back to before Autoplay was turned on", () => {
+    const hold = first!.end - first!.narrationEnd;
+    const playing = next(twoBeats, start());
+    const skipped = next(twoBeats, playing);
+    const backed = back(twoBeats, next(twoBeats, skipped));
+    for (const settled of [skipped, backed]) expect(holdLeft(twoBeats, settled)).toBeCloseTo(hold, 6);
+    // Skipped with less than that left, it waits no longer for it.
+    const late = next(twoBeats, { ...playing, elapsed: first!.end - first!.start - hold / 2 });
+    expect(holdLeft(twoBeats, late)).toBeCloseTo(hold / 2, 6);
   });
 
   it('plays the Beat before again with Back, and stays on the last Beat', () => {

@@ -111,6 +111,8 @@ export function listen(stage: HTMLElement, { holdAt, press }: Gestures): { end()
   stage.addEventListener(
     'wheel',
     (event) => {
+      // Sideways, as a trackpad does, zooms nothing.
+      if (event.deltaY === 0) return;
       const held = holdAt(event.clientX, event.clientY, false);
       if (held === undefined) return;
       event.preventDefault();

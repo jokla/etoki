@@ -121,6 +121,16 @@ describe('pausing a Beat of the Presentation', () => {
     expect(await state(page)).toEqual({ beat: 'first', phase: 'settled', paused: 'false' });
   });
 
+  it('pauses once while Space is held down', async () => {
+    const page = await open();
+    await halfway(page);
+    await page.keyboard.down('Space');
+    for (let i = 0; i < 3; i++) await page.keyboard.down('Space');
+    expect(await state(page)).toEqual({ beat: 'first', phase: 'playing', paused: 'true' });
+    await page.keyboard.up('Space');
+    expect((await state(page)).paused).toBe('true');
+  });
+
   it('does nothing with a click before a Beat or after it', async () => {
     const page = await open();
     for (const phase of ['ready', 'settled']) {
@@ -419,6 +429,25 @@ describe('the buttons beside the stage of a phone', () => {
     expect(await main(page)).toBe('▶ Play (due)');
     await press(page, 'play');
     expect(await state(page)).toMatchObject({ beat: 'second' });
+  });
+
+  it('closes the outline over the stage once a Beat is picked, and when turned sideways', async () => {
+    const page = await open(SIDEWAYS);
+    const outline = page.locator('#outline');
+    expect(await outline.isVisible()).toBe(false);
+    await page.locator('#controls .beats').click();
+    expect(await outline.isVisible()).toBe(true);
+    await outline.locator('[data-etoki-beat="second"]').click();
+    expect(await outline.isVisible()).toBe(false);
+    expect((await state(page)).beat).toBe('second');
+
+    await page.setViewportSize(PHONE.viewport);
+    await expect.poll(() => outline.isVisible()).toBe(true);
+    // Held upright it is below the stage, and stays.
+    await outline.locator('[data-etoki-beat="first"]').click();
+    expect(await outline.isVisible()).toBe(true);
+    await page.setViewportSize(SIDEWAYS.viewport);
+    await expect.poll(() => outline.isVisible()).toBe(false);
   });
 
   it('plays a Beat picked in the outline', async () => {

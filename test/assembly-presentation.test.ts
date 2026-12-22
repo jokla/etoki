@@ -66,6 +66,8 @@ async function open(file: string, { from = browser, ready, asItIs = false, ...op
     };
   });
   await page.goto(pathToFileURL(file).href);
+  // On by default on a touch screen; these tests step by hand.
+  if ((await page.evaluate(() => document.body.dataset.etokiAutoplay)) === 'true') await page.keyboard.press('a');
   if (!asItIs) await page.addStyleTag({ content: 'body{display:block!important}#outline,#controls{display:none!important}#stage{width:320px!important;height:180px!important}' });
   await page.keyboard.press('c');
   await shown(page, ready);
@@ -388,8 +390,6 @@ describe('pausing a Beat with an Assembly', () => {
   /** With Autoplay on, in its wait at the end of the first Beat. */
   async function waiting(options: BrowserContextOptions = {}): Promise<Page> {
     const page = await open(file, options);
-    // On already on a touch screen, waiting to be asked: turned off and on again, it plays.
-    if ((await page.evaluate(() => document.body.dataset.etokiAutoplay)) === 'true') await page.keyboard.press('a');
     await page.keyboard.press('a');
     await page.waitForFunction(() => document.body.dataset.etokiPhase === 'settled');
     await shown(page);
@@ -444,6 +444,13 @@ describe('pausing a Beat with an Assembly', () => {
     expect(await paused(page)).toBe('playing true');
     expect(await page.evaluate(() => document.body.dataset.etokiBeat)).toBe('long');
     expect(await picture(page)).not.toBe(before);
+  }, 60_000);
+
+  it('is left alone by a wheel that only goes sideways', async () => {
+    const page = await playing();
+    await page.evaluate(([x, y]) => document.getElementById('stage')!.dispatchEvent(new WheelEvent('wheel', { clientX: x, clientY: y, deltaX: 80, deltaY: 0, cancelable: true })), PRODUCT);
+    expect(await paused(page)).toBe('playing false');
+    expect(await page.evaluate(() => document.querySelector<HTMLElement>('[data-etoki-picture]')!.dataset.etokiByHand)).toBeUndefined();
   }, 60_000);
 
   it('is turned without a Pause or a sign before a Beat and after it', async () => {
@@ -773,5 +780,36 @@ describe('labels of an Assembly in the Presentation', () => {
     await page.waitForFunction(() => document.body.dataset.etokiPhase === 'settled');
     await shown(page);
     expect((await labels(page)).at).toEqual(paused.at);
+  }, 60_000);
+
+  it('come back for where the camera stands when it is paused on its way back', async () => {
+    const page = await open(file);
+    // With captions on, the Beat plays for as long as its narration.
+    await page.keyboard.press('c');
+    await page.evaluate(() => {
+      for (const key of ['ArrowRight', 'ArrowRight', 'ArrowRight', ' ']) document.dispatchEvent(new KeyboardEvent('keydown', { key }));
+    });
+    await shown(page);
+    await seen(page, 1);
+    const script = await labels(page);
+    await drag(page, PRODUCT, [280, 30]);
+    await page.mouse.up();
+    await seen(page, 0);
+    await seen(page, 1);
+    // In one go, so that the way back has not ended before it is paused.
+    await page.evaluate(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+      for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+    });
+    await seen(page, 0);
+    await seen(page, 1);
+    expect(await page.evaluate(() => [document.body.dataset.etokiPaused, document.querySelector<HTMLElement>('[data-etoki-picture]')!.dataset.etokiByHand])).toEqual(['true', 'back']);
+    expect((await labels(page)).at).not.toEqual(script.at);
+    expect(await changes(page)).toBe(0);
+    await page.keyboard.press(' ');
+    await shown(page);
+    await seen(page, 1);
+    expect((await labels(page)).at).toEqual(script.at);
   }, 60_000);
 });

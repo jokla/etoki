@@ -226,6 +226,60 @@ describe.skipIf(!modelReady)('the Presentation of a voiced project', () => {
     });
   }, 60_000);
 
+  it('says the first Beat again from its start with Restart, also when pressed twice', async () => {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      await page.goto(pathToFileURL(file).href);
+      await page.keyboard.press('ArrowRight');
+      await page.waitForFunction(() => document.querySelector<HTMLAudioElement>('audio[data-etoki-beat="hello"]')!.currentTime > 0.8);
+      const after = await page.evaluate(async () => {
+        const audio = document.querySelector<HTMLAudioElement>('audio[data-etoki-beat="hello"]')!;
+        const restart = document.querySelector<HTMLButtonElement>('#controls .restart')!;
+        // The second press cuts short the playback that the first has only just asked for.
+        restart.click();
+        restart.click();
+        for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame);
+        const { currentTime: time, paused } = audio;
+        // The page still knows that it speaks, so a Pause stops it.
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+        return { time, paused, stopped: audio.paused };
+      });
+      expect(after.time).toBeLessThan(0.6);
+      expect(after).toMatchObject({ paused: false, stopped: true });
+    } finally {
+      await browser.close();
+    }
+  });
+
+  it("readies every Beat's voice in the first tap, as phones only let speech play that a tap has touched", async () => {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+      await page.addInitScript(() => {
+        const calls: string[] = [];
+        Object.assign(window, { calls });
+        for (const name of ['load', 'play'] as const) {
+          const real = HTMLMediaElement.prototype[name];
+          HTMLMediaElement.prototype[name] = function (this: HTMLMediaElement) {
+            calls.push(`${name} ${this.dataset.etokiBeat} ${navigator.userActivation.isActive}`);
+            return real.call(this);
+          } as never;
+        }
+      });
+      await page.goto(pathToFileURL(file).href);
+      const calls = () => page.evaluate(() => (window as unknown as { calls: string[] }).calls);
+      expect(await calls()).toEqual([]);
+      await page.locator('#controls .play').tap();
+      expect(await calls()).toEqual(['load hello true', 'load bye true', 'play hello true']);
+      await page.waitForFunction(() => document.querySelector<HTMLAudioElement>('audio[data-etoki-beat="hello"]')!.currentTime > 0.1);
+      await page.locator('#controls .play').tap();
+      expect((await calls()).length).toBe(3);
+    } finally {
+      await browser.close();
+    }
+  });
+
   it('stays silent through a paused Autoplay wait', async () => {
     await speakingHello(async (page) => {
       await page.keyboard.press('a');
