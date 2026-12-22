@@ -3,9 +3,9 @@ etoki: 1
 plugins:
   - ../../plugins/3d
 theme:
-  background: "#101318"
+  background: "#1d2938"
   ink: "#e8ecf2"
-  surface: "#1c2129"
+  surface: "#2a384a"
   accent: "#35c2ff"
   caption: "#e8ecf2"
 voice:
