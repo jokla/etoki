@@ -5,7 +5,7 @@
  * explosion and are drawn without a browser.
  */
 import { textWidth, type Box, type DisplayNode, type DrawContext, type Theme } from 'etoki';
-import { add, corners, middle, moved, sub } from './box.ts';
+import { add, corners, holds, middle, moved, sub } from './box.ts';
 import { project, type Camera } from './camera.ts';
 import { changeTo, cuesOn, extraWord, mixNumbers, valueAt } from './change.ts';
 import type { Box3, PreparedAssembly, Vec3 } from './model.ts';
@@ -109,21 +109,22 @@ function anchorsOf(context: DrawContext<unknown>, state: AssemblyState, shown: R
  * seen, or the Part is behind the camera.
  */
 function anchorOf(camera: Camera, area: Box, centre: Vec3, filled: boolean, points: readonly Vec3[], blockers: readonly Box3[]): [number, number] | undefined {
-  const seen = (point: Vec3) => {
+  const hiding = (point: Vec3) => {
     const along = sub(point, camera.position);
-    return !blockers.some((other) => isBefore(other, camera.position, along));
+    return blockers.filter((other) => isBefore(other, camera.position, along));
   };
   const aim = project(camera, area, centre);
   if (aim === undefined) return undefined;
-  if (filled && seen(centre)) return [aim.x, aim.y];
-  let best: { at: [number, number]; distance: number } | undefined;
-  for (const point of points) {
-    const at = project(camera, area, point);
-    if (at === undefined) continue;
-    const distance = Math.hypot(at.x - aim.x, at.y - aim.y);
-    if ((best === undefined || distance < best.distance) && seen(point)) best = { at: [at.x, at.y], distance };
-  }
-  return best?.at;
+  if (filled && hiding(centre).length === 0) return [aim.x, aim.y];
+  const byDistance = points
+    .flatMap((point) => {
+      const at = project(camera, area, point);
+      return at === undefined ? [] : [{ point, at: [at.x, at.y] as [number, number], distance: Math.hypot(at.x - aim.x, at.y - aim.y) }];
+    })
+    .sort((a, b) => a.distance - b.distance);
+  const clear = byDistance.find(({ point }) => hiding(point).length === 0);
+  // Boxes are rough: one that holds the point does not tell which is in front, as with lenses in their rims.
+  return (clear ?? byDistance.find(({ point }) => hiding(point).every((other) => holds(other, point))))?.at;
 }
 
 /** The box around the Parts that are there, in the picture, cut to its area. */

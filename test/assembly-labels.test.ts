@@ -222,6 +222,19 @@ describe('labels of Parts', () => {
     }
   });
 
+  it('labels a Part that is interleaved with another, as lenses with their rims', async () => {
+    // Small fins side by side, those of one between those of the other: roughly, each is where the other is.
+    const fin = (x: number, out: number): [Vec3, Vec3] => [[x, -out, -out], [x + 0.9, 6 + out, 6 + out]];
+    const [inner, outer] = [[0, 2, 4].map((x) => fin(x, 0)), [-1, 1, 3, 5].map((x) => fin(x, 0.5))];
+    const part = (name: string, boxes: [Vec3, Vec3][]): BoxNode => ({ name, children: boxes.map((box, i) => ({ name: `${name} ${i}`, box, colour: [1, 1, 1] })) });
+    const script = await told('Here {device view near 0s} is {inner label} one.', { shapes: [part('inner', inner), part('outer', outer), { name: 'base', box: [[-100, -3, 0], [100, -1, 6]], colour: [0, 1, 0] }], model: 'views:\n  near: { from: [0, 0, 1], look: [inner, outer] }\n' });
+    const [label] = script.labels(script.end);
+    expect(label?.text).toBe('inner');
+    const { box: area, data } = script.picture(script.end)!;
+    const placed = (at: Vec3) => sub(at, [0, 1.75, 3]).map((x) => x / 200) as Vec3;
+    expect(inner.some(([min, max]) => hits(data.camera.position, rayThrough(label!.line[0]!, data.camera, area), { min: placed(min), max: placed(max) }) !== undefined)).toBe(true);
+  });
+
   it('does not let labels overlap in the settled frame, or leave the picture', async () => {
     const script = await told('Here {device label} and {device explode} open.');
     const { box } = script.picture(script.end)!;
