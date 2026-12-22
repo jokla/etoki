@@ -39,8 +39,8 @@ function presentation(name: string, project: AssemblyProject, edit: (script: str
   return join(out, 'device.html');
 }
 
-/** Opens a Presentation with its stage exactly the size of the frame, captions off, counting what WebGL draws. */
-async function open(file: string, { from = browser, ready, ...options }: BrowserContextOptions & { from?: Browser; ready?: string } = {}): Promise<Page> {
+/** Opens a Presentation with its stage exactly the size of the frame, or laid out `asItIs`, captions off, counting what WebGL draws. */
+async function open(file: string, { from = browser, ready, asItIs = false, ...options }: BrowserContextOptions & { from?: Browser; ready?: string; asItIs?: boolean } = {}): Promise<Page> {
   const context = await from.newContext({ viewport: { width: 640, height: 500 }, ...options });
   const page = await context.newPage();
   page.on('pageerror', (error) => expect.fail(error.message));
@@ -66,7 +66,7 @@ async function open(file: string, { from = browser, ready, ...options }: Browser
     };
   });
   await page.goto(pathToFileURL(file).href);
-  await page.addStyleTag({ content: 'body{display:block!important}#outline,#controls{display:none!important}#stage{width:320px!important;height:180px!important}' });
+  if (!asItIs) await page.addStyleTag({ content: 'body{display:block!important}#outline,#controls{display:none!important}#stage{width:320px!important;height:180px!important}' });
   await page.keyboard.press('c');
   await shown(page, ready);
   return page;
@@ -235,6 +235,17 @@ describe('an Assembly in the Presentation', () => {
     expect(turned).toBeGreaterThan(settled);
     await page.waitForTimeout(500);
     expect(await draws()).toBe(turned);
+  }, 60_000);
+
+  it('draws nothing while nothing changes on a phone held upright, where the stage takes its height from the picture', async () => {
+    const page = await open(file, { viewport: { width: 390, height: 844 }, hasTouch: true, asItIs: true });
+    const pictures = () => page.evaluate(() => (window as unknown as { seen: { pictures: number } }).seen.pictures);
+    await step(page, 'whole');
+    // Time for a moving picture to be drawn sharp.
+    await page.waitForTimeout(500);
+    const settled = await pictures();
+    await page.waitForTimeout(500);
+    expect(await pictures()).toBe(settled);
   }, 60_000);
 
   it('draws it once while a Beat plays that does not change it', async () => {

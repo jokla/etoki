@@ -72,7 +72,8 @@ body.hide-outline{grid-template-columns:1fr;grid-template-areas:"stage" "notes" 
 #controls .next{flex:2;border-color:#5b8cff;background:#1e2a4a;color:#fff}
 @media (max-width:800px) and (orientation:portrait){
 body,body.hide-outline{grid-template-columns:1fr;grid-template-rows:auto auto auto auto minmax(0,1fr);grid-template-areas:"stage" "controls" "notes" "status" "outline"}
-#stage>*{height:auto}
+/* The frame's shape, not the canvas's own: its pixels follow the size it is shown at, so it would redraw for ever. */
+#stage>*{height:auto;aspect-ratio:var(--etoki-frame)}
 #controls{display:flex}
 #outline{width:auto;padding-bottom:max(8px,env(safe-area-inset-bottom))}
 #notes{font-size:16px;min-height:0}
@@ -107,7 +108,7 @@ export function buildPresentation({ scene, pageScript, fontFaceCss, voice, files
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
     `<title>${scene.timeline.title.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</title>` +
     `<style>${fontFaceCss}${STYLE}</style></head><body>` +
-    `<nav id="outline" aria-label="Beats"></nav><main id="stage"></main><div id="paused" role="status">❚❚ Paused</div>` +
+    `<nav id="outline" aria-label="Beats"></nav><main id="stage" style="--etoki-frame:${scene.output.width}/${scene.output.height}"></main><div id="paused" role="status">❚❚ Paused</div>` +
     `<div id="controls"><button class="back" aria-label="Back">◀</button><button class="play">▶ Play</button><button class="next" aria-label="Next">Next ▶</button><button class="beats" aria-label="Beat outline">☰</button></div>` +
     `<div id="notes" aria-label="Speaker notes"></div><div id="status"></div>` +
     `<script type="application/json" id="etoki-data">${safeJson(data)}</script>` +
