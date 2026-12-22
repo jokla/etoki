@@ -36,6 +36,8 @@ interface Shown {
   key: string;
   /** It does not show all of this yet. */
   changed: boolean;
+  /** It was last shown by a painter that lets a presenter turn it, not as a still. */
+  turnable: boolean;
   /** Counts what the canvas was asked to show, so that a picture that is late does not replace a newer one. */
   asked: number;
   /** Turned by hand, or on its way back: the share of the way it has gone, and the seconds all of it takes. */
@@ -128,7 +130,7 @@ export class StagePictures {
       layers.map((layer) => {
         const standIn = still(layer.instance);
         const key = JSON.stringify([layer.data, layer.surfaces, layer.box, layer.clip, layer.opacity, running, standIn]);
-        const shown = before.get(layer.instance) ?? { canvas: this.canvasFor(layer.instance), layer, running, middle, still: standIn, key: '', changed: true, asked: 0, pixels: { ...this.scene.output }, drawnAt: -Infinity, drawnIn: -Infinity, blurred: false, over: { seen: 1, at: 0, turnedAt: -Infinity } };
+        const shown = before.get(layer.instance) ?? { canvas: this.canvasFor(layer.instance), layer, running, middle, still: standIn, key: '', changed: true, turnable: false, asked: 0, pixels: { ...this.scene.output }, drawnAt: -Infinity, drawnIn: -Infinity, blurred: false, over: { seen: 1, at: 0, turnedAt: -Infinity } };
         shown.middle = middle;
         if (shown.key !== key) Object.assign(shown, { layer, running, still: standIn, key, changed: true });
         return [layer.instance, shown];
@@ -163,6 +165,11 @@ export class StagePictures {
       else if (frame < QUICK && this.draws - this.movedIn === 1) this.moving = Math.min(1, this.moving * 1.05);
     }
     if (moved) this.movedIn = this.draws;
+  }
+
+  /** Whether any picture on the stage can be turned by hand. */
+  turnable(): boolean {
+    return [...this.shown.values()].some((shown) => shown.turnable);
   }
 
   /** What can be taken hold of at a point of the frame: only the topmost picture there counts. */
@@ -288,6 +295,7 @@ export class StagePictures {
       ctx.setTransform(pixels.width / output.width, 0, 0, pixels.height / output.height, 0, 0);
       draw(ctx);
       ctx.resetTransform();
+      shown.turnable = state === 'true' && this.pictures.byHand(layer.instance) !== undefined;
       canvas.dataset.etokiReady = state === 'true' && pixels !== shown.pixels ? 'moving' : state;
       this.follow(shown);
     };

@@ -28,8 +28,9 @@
  *
  * Pictures: a frame's layers are stacked in the stage, each picture on a canvas of its own
  * (pictures.ts). One that its painter lets a presenter turn is turned by dragging or swiping it
- * and zoomed with the wheel or a pinch (gestures.ts). The next step brings it back. Labels on it
- * are drawn anew where it comes to rest.
+ * and zoomed with the wheel or a pinch (gestures.ts). Taking hold of it pauses a playing Beat
+ * or Autoplay's wait, so it is only ever moved by hand while the Script stands still, and the sign
+ * says so. Going on, and the next step, bring it back. Labels on it are drawn anew where it comes to rest.
  */
 import { footage } from '../components/footage.ts';
 import { animationEnds, layerRenderer, overPictureRenderer, type FrameLayer } from '../frame/frame.ts';
@@ -62,6 +63,7 @@ const beats = timeline.chapters.flatMap((c) => c.beats);
 const stage = document.getElementById('stage')!;
 const notes = document.getElementById('notes')!;
 const outline = document.getElementById('outline')!;
+const sign = document.getElementById('paused')!;
 const status = document.getElementById('status')!;
 
 let position: Position = start();
@@ -343,7 +345,14 @@ function draw(): void {
   document.body.dataset.etokiCue = cueText;
   status.textContent = `Beat ${index + 1} of ${beats.length} · ${view.beatId}${cueText === '' ? '' : ` · Cue: ${cueText}`}${autoplaying ? ' · Autoplay' : ''}`;
   notes.textContent = beats[index]!.caption;
+  drawSign();
   drawOutline();
+}
+
+/** The sign on the stage, seen in a Pause (CSS), says whether what is there can be turned. A still that takes a picture's place cannot. */
+function drawSign(): void {
+  const text = pictures.turnable() ? '❚❚ Paused · drag to turn' : '❚❚ Paused';
+  if (sign.textContent !== text) sign.textContent = text;
 }
 
 function frameLoop(now: number): void {
@@ -365,6 +374,8 @@ function frameLoop(now: number): void {
     if (position !== before) drawOutline();
     // Only pictures that were turned by hand, or that the browser lost.
     pictures.draw();
+    // Which the browser may take away, or give back, at any time.
+    drawSign();
   }
 }
 
@@ -462,6 +473,11 @@ controls.querySelector('.beats')!.addEventListener('click', () => toggle('hide-o
 // A phone held sideways has no room beside the stage, so its Beat outline starts closed.
 if (matchMedia('(max-height:500px) and (orientation:landscape)').matches) toggle('hide-outline');
 
+/** Taking hold of a picture to turn or zoom it pauses a playing Beat, or Autoplay's wait, so that the camera is only moved by hand while the Script stands still. */
+function takeHold(): void {
+  if (!position.paused && canPause(timeline, position, autoplaying)) setPause(playPause(timeline, position, autoplaying));
+}
+
 /** What can be turned by hand at a point of the window. The frame is as large as fits its layers' elements, in their middle. */
 function holdAt(x: number, y: number): Hold | undefined {
   const { width, height } = scene.output;
@@ -469,7 +485,19 @@ function holdAt(x: number, y: number): Hold | undefined {
   const scale = Math.min(rect.width / width, rect.height / height);
   if (!(scale > 0)) return undefined;
   const hold = pictures.holdAt((x - rect.x - rect.width / 2) / scale + width / 2, (y - rect.y - rect.height / 2) / scale + height / 2);
-  return hold && { turn: (right, down) => hold.turn(right / scale, down / scale), zoom: hold.zoom };
+  // Not on pointer down: a press that does not move is a tap or click, which pauses or continues by itself.
+  return (
+    hold && {
+      turn: (right, down) => {
+        takeHold();
+        hold.turn(right / scale, down / scale);
+      },
+      zoom: (by) => {
+        takeHold();
+        hold.zoom(by);
+      },
+    }
+  );
 }
 /** A tap on the stage does what Space does. A click only pauses and continues, so that one never steps on by accident. */
 function pressStage(by: 'tap' | 'click'): void {
