@@ -144,6 +144,24 @@ describe('a viewed Part', () => {
     expect(share(boxAt('right', time), picture(time))).toBeGreaterThan(0.5);
     expect(share(boxAt('right', time), picture(time))).toBeLessThan(0.75);
   });
+
+  it('can show several Parts together, closer than the whole, clear of what is in front of them', async () => {
+    const shapes: BoxNode[] = [
+      { name: 'lid', box: [[-8, -4, 4], [8, 4, 5]], colour: [1, 0, 0] },
+      { name: 'left', box: [[-8, -3, -1], [-3, 3, 1]], colour: [0, 1, 0] },
+      { name: 'right', box: [[3, -3, -1], [8, 3, 1]], colour: [0, 0, 1] },
+      { name: 'far', box: [[40, -3, -1], [48, 3, 1]], colour: [1, 1, 1] },
+    ];
+    const { cues, picture, state, boxAt } = await told('Now {device view pair} look at them.', { shapes, model: 'views:\n  pair: { from: [0, 0, 1], look: [left, right] }\n' });
+    const time = cues[0]! + 1;
+    const [left, right] = [boxAt('left', time), boxAt('right', time)];
+    const both = share({ min: left.min, max: right.max }, picture(time));
+    expect(both).toBeGreaterThan(0.7);
+    expect(both).toBeLessThan(0.95);
+    const { lid, ...others } = Object.fromEntries(Object.entries(state(time).parts).map(([name, part]) => [name, part.clear]));
+    expect(lid).toBeLessThan(0.2);
+    expect(others).toEqual({ left: 1, right: 1, far: 1 });
+  });
 });
 
 describe('orbit', () => {

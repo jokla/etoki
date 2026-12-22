@@ -3,18 +3,18 @@
  * monitor. Written as code with replicad (OpenCascade); the 3D Plugin runs this file while
  * preparing. Millimetres, Y up (the Model says `up: y`); the camera looks along +X.
  */
-import { drawRoundedRectangle, makeBox, makeCylinder, makeSphere, type Shape3D } from 'replicad';
+import { assembleWire, drawRoundedRectangle, genericSweep, makeBox, makeBSplineApproximation, makeCircle, makeCylinder, makeSphere, type Shape3D } from 'replicad';
 import { defineParts, type CodePart } from 'etoki-3d';
 import { wheel } from './pinwheel.ts';
 
 /** Where the camera's optical axis is: its height, and where the pinwheel's hub stands on it. */
-const HEIGHT = 105;
+const HEIGHT = 92;
 /** The camera is drawn in its own millimetres and shown this much larger, so that it is the main thing in the picture. */
 const S = 1.7;
-const WHEEL_X = 215;
+const WHEEL_X = 190;
 const WHEEL_RADIUS = 55;
 /** Where the monitor stands on the table, x and z. */
-const MONITOR = [-215, -110] as const;
+const MONITOR = [-178, -84] as const;
 type Vec = [number, number, number];
 
 export default defineParts(() => {
@@ -36,12 +36,18 @@ export default defineParts(() => {
   cam('camera/button', '#c9a24a', cyl(3.2, 1.6, 0).rotate(-90, [0, 0, 0], [1, 0, 0]).translate(-10, 22, 4));
   cam('camera/back', '#2b2f36', plate(46, 44, 6, -29, 4).chamfer(0.6, (e) => e.inPlane('XY', -29)).fuse(makeBox([-6, -14, -33], [6, -2, -29])));
   cam('camera/barrel', '#9aa0a8', tube(15, 12.6, 33, 25));
+  // Ribs to turn it by.
+  let grip = tube(16.6, 14.9, 11, 35);
+  for (let i = 0; i < 36; i++) grip = grip.cut(cyl(0.55, 13, 34).translate(16.8, 0, 0).rotate(i * 10, [0, 0, 0], [0, 0, 1]));
+  cam('camera/grip', '#202226', grip);
   cam('camera/ring', '#c9a24a', tube(17, 12.6, 6, 56).chamfer(0.6, (e) => e.ofCurveType('CIRCLE')));
   const lens = (z: number, R1: number, R2: number, th: number) =>
     makeSphere(R1).translate(0, 0, z + th - R1).intersect(makeSphere(R2).translate(0, 0, z + R2)).intersect(cyl(12.4, 40, z - 10));
   cam('camera/lens-1', '#bcd9f2', lens(48, 30, 60, 5));
   cam('camera/lens-2', '#bcd9f2', lens(38, 40, 40, 4.4));
   cam('camera/lens-3', '#bcd9f2', lens(28, 60, 30, 4));
+  // Each lens in its metal rim.
+  [[48, 5], [38, 4.4], [28, 4]].forEach(([z, th], i) => cam(`camera/rim-${i + 1}`, '#c9a24a', tube(12.5, 11.4, 2.6, z! + th! / 2 - 1.3)));
   cam('camera/filter', '#d46a8c', plate(20, 14, 0.6, -6, 0.8));
   cam('camera/sensor-package', '#33373d', plate(22, 16, 0.8, -14, 2));
   // 16:9, like the clip; the back edges are bevelled so the face towards the lens is the largest flat one.
@@ -75,8 +81,8 @@ export default defineParts(() => {
   for (const [dy, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
     // A point of the wheel's own plane, which is turned with it.
     const start: Vec = [WHEEL_X + dz * reach * Math.sin((35 * Math.PI) / 180), HEIGHT + dy * reach, dz * reach * Math.cos((35 * Math.PI) / 180)];
-    const t = (sensor - crossing[0]) / (start[0] - crossing[0]);
-    const end: Vec = [sensor, HEIGHT + t * (start[1] - HEIGHT), t * start[2]];
+    // The lenses bend it, so that the whole wheel fits on the sensor.
+    const end: Vec = [sensor, HEIGHT - dy * 3.6 * S, -dz * 6 * S];
     const both = ray(start, crossing).fuse(ray(crossing, end)) as Shape3D;
     light = light === undefined ? both : (light.fuse(both) as Shape3D);
   }
@@ -90,15 +96,26 @@ export default defineParts(() => {
   // 16:9, bevelled at the back so that its front is the largest flat face.
   add('monitor/screen', '#08090c', monitor(makeBox([-60, 66.25, 1], [60, 133.75, 1.8]).chamfer(0.3, (e) => e.inPlane('XY', 1))));
 
-  // The cable, from the back of the camera down to the table and along it to the monitor's foot, in six lengths.
+  // The cable, from the back of the camera down to the table and along it to the monitor's foot: one
+  // smooth curve through these points, in six lengths that light up one after the other.
   const [mx, mz] = MONITOR;
-  const path: Vec[] = [[-33 * S, HEIGHT - 8 * S, 0], [-68, HEIGHT - 8 * S, 0], [-82, 55, 0], [-86, 3.2, 0], [-104, 3.2, -30], [-150, 3.2, -84], [mx + 24, 3.2, mz - 4]];
-  for (let i = 0; i < path.length - 1; i++) {
-    const [a, b] = [path[i]!, path[i + 1]!];
-    const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-    const length = Math.hypot(d[0]!, d[1]!, d[2]!);
-    const piece = makeCylinder(3.2, length, a, [d[0]! / length, d[1]! / length, d[2]! / length]).fuse(makeSphere(3.2).translate(...b));
-    add(`cable/length-${i + 1}`, '#202124', piece as Shape3D);
+  const path: Vec[] = [[-33 * S, HEIGHT - 8 * S, 0], [-74, HEIGHT - 8 * S - 3, 2], [-90, 46, 12], [-84, 10, 26], [-104, 3.2, 28], [-138, 3.2, 2], [-142, 3.2, -44], [mx + 22, 3.2, mz - 6]];
+  const lengths = 6;
+  const steps = 14;
+  for (let i = 0; i < lengths; i++) {
+    const points = Array.from({ length: steps + 1 }, (_, k) => along(path, (i + k / steps) / lengths));
+    const [a, b] = [points[0]!, points[1]!];
+    const start = assembleWire([makeCircle(3, a, [b[0] - a[0], b[1] - a[1], b[2] - a[2]])]);
+    add(`cable/length-${i + 1}`, '#202124', genericSweep(start, assembleWire([makeBSplineApproximation(points, { tolerance: 0.02 })]), { frenet: false }));
   }
   return parts;
 });
+
+/** A point on the smooth curve through `points` (Catmull-Rom), at 0..1 of the way. */
+function along(points: readonly Vec[], share: number): Vec {
+  const at = Math.min(share, 1) * (points.length - 1);
+  const i = Math.min(Math.floor(at), points.length - 2);
+  const t = at - i;
+  const [p0, p1, p2, p3] = [points[Math.max(i - 1, 0)]!, points[i]!, points[i + 1]!, points[Math.min(i + 2, points.length - 1)]!];
+  return [0, 1, 2].map((k) => 0.5 * (2 * p1[k]! + (p2[k]! - p0[k]!) * t + (2 * p0[k]! - 5 * p1[k]! + 4 * p2[k]! - p3[k]!) * t * t + (3 * p1[k]! - p0[k]! - 3 * p2[k]! + p3[k]!) * t ** 3)) as Vec;
+}

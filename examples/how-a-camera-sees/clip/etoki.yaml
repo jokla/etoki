@@ -2,5 +2,5 @@
 etoki: 1
 plugins:
   - ../../../plugins/3d
-output: { width: 640, height: 360 }
+output: { width: 1024, height: 576 }
 theme: { background: "#bcdff2" }

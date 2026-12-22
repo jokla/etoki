@@ -20,7 +20,7 @@ It can be built up as issues land: the first live version once 09 is done, the s
 **Status:** ready-for-human
 
 - [x] The Director drafts the showcase from a short prompt
-- [x] The showcase renders to every output, byte-identical twice
+- [ ] The showcase renders to every output, byte-identical twice
 - [x] Triangles, HTML size and render time with and without Shell are added to the research note
 - [ ] By hand: phone, Chrome and Firefox (recorded in Comments)
 - [ ] The author approves the look
@@ -56,6 +56,16 @@ Contact sheets of the settled frames, draft and final, are with the rendered out
 - **Not fixed, for the Plugin:** no action spins a Part; an orbit stands back even when the camera only turns on the spot (looking straight down), so the clip's wheel breathes at its ends; a view frames one Part or the whole Assembly, never a group; `lens` reads as dark purple on a dark theme; `dark` turns white plastic tan; `etoki check` suggests `keep: shell` for Parts whose Shell would keep every triangle.
 - **By hand, for the author:** open `how-a-camera-sees.html` on a phone, in Chrome and in Firefox; step through all six Beats, check the clip plays on the sensor (upside down) and on the monitor (right way up), turn the product by hand, and record the result here. Then approve the look, or say what to change. The author's 4K complaint (issue 13) is being worked on in another branch; this example did not touch the Plugin's drawing.
 
+### The look, second pass (22 December 2026)
+
+Looked at every Beat again before showing it to the author, who had called the earlier 3D cheap-looking:
+
+- **Plugin bug fixed:** `{rig view monitor}` faded the monitor's frame to 12%, because one box around frame, neck and foot swallows the screen. Parts now carry `surface`, a few boxes that follow their surface (`plugins/3d/src/prepare/surface.ts`); sight and labels use them. A frame around the viewed Part stays, a closed case around it still fades, one open towards the viewer does not. Label lines no longer end in the empty middle of a Part.
+- **Scene:** the cable is one smooth curve, the lenses sit in brass rims, the barrel has a ribbed focus ring, the pinwheel has six curved, folded blades, things stand closer together, the background is dark blue instead of near-black. The rays are bent by the lenses so that they land on the sensor (they overshot it).
+- **Clip** made again from the new wheel, at 1024×576 (the size a Part's Footage is drawn at) instead of 640×360.
+- **Left as it is:** in a close-up the picture ends in a straight edge above the caption band, as every Component does.
+- The figures in the research note and the byte-identical check are from before this pass and have to be done again.
+
 ### Real CAD (second part): ElRobot, with and without Shell
 
 - **File:** ElRobot, a robot arm by NormaCore, Apache-2.0: https://github.com/norma-core/norma-core/tree/main/hardware/elrobot (`STEP/ElRobot.stp`, 13,222,806 bytes, 530,296 triangles at medium detail). Not in the repository. The project (Models with attribution, a three-Beat Script: the whole arm with labels, shields, lids and boards off, a `view` of a servo) is in `out/cad/elrobot-project/` of the main checkout, ready to move under `examples/` if the author wants it (change the Plugin path in `etoki.yaml`; the STEP file has to be fetched, its licence allows redistribution with the notice). Settled frames of each Beat for keep all, Shell, and Shell with the servos named, and the Part sheet: `out/reference/elrobot/`.
@@ -71,4 +81,3 @@ Contact sheets of the settled frames, draft and final, are with the rendered out
   - The software slow warning only names refracting lenses; a 530k-triangle render at 0.1× real time gets no reason.
   - `etoki check` suggests `keep: shell` for the boards, which the Script moves out; whether their Shell would save anything was not measured (the showcase saw the same advice on Parts whose Shell keeps everything).
 - **By hand, for the author:** look at `out/reference/elrobot/` (does the Shell version look right, is the servo Beat's fading acceptable), and try the Presentations (`out/cad/runs/*-html-1/*.html`) on a real phone.
-

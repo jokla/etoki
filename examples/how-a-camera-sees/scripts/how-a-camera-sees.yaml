@@ -35,7 +35,7 @@ chapters:
     title: Follow the light
     beats:
       - id: follow-the-light
-        say: "{rig label off} {rig light dark 1.5s} {lenses assemble} In the dark, we can follow the {light appear} light. {rig view light} Rays from the pinwheel pass through the lenses, and cross before they reach the sensor."
+        say: "{rig label off} {rig light dark 1.5s} {lenses assemble} {rims assemble} In the dark, we can follow the {light appear} light. {rig view light} Rays from the pinwheel pass through the lenses, and cross before they reach the sensor."
         hold: 1s
         snapshot: true
       - id: upside-down

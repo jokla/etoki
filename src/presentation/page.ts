@@ -273,6 +273,7 @@ function followVoice(before: Position, natural: boolean): void {
   if (audio === undefined || position.beat !== before.beat || (!natural && position.phase !== 'playing') || started) stopVoice();
   if (audio !== undefined && started) {
     speaking = audio;
+    heard = { at: -1, still: 0 };
     audio.currentTime = position.elapsed;
     audio.play().catch(() => {
       if (speaking === audio) speaking = undefined;
@@ -280,10 +281,20 @@ function followVoice(before: Position, natural: boolean): void {
   }
 }
 
+/** Seconds that speech may stand still, as while a phone opens its loudspeaker, before the Beat goes on without it. */
+const STALLED = 3;
+/** Where the speech was when it last moved, and for how many seconds it has stood still since. */
+let heard = { at: -1, still: 0 };
+
 /** Seconds the clock moves on: the audio's own time while the Beat is being spoken, so the two never drift. */
 function clockStep(seconds: number): number {
   const audio = speaking;
   if (audio === undefined || audio.paused || audio.ended || position.phase !== 'playing') return seconds;
+  heard = audio.currentTime === heard.at ? { at: heard.at, still: heard.still + seconds } : { at: audio.currentTime, still: 0 };
+  if (heard.still > STALLED) {
+    stopVoice();
+    return seconds;
+  }
   return Math.max(0, audio.currentTime - position.elapsed);
 }
 
@@ -319,6 +330,9 @@ function draw(): void {
 
 function frameLoop(now: number): void {
   const passed = lastTick === undefined ? 0 : Math.min((now - lastTick) / 1000, 0.25);
+  lastTick = now;
+  // Asked for first: a frame that fails is reported and missed, and the next one still comes.
+  requestAnimationFrame(frameLoop);
   const seconds = clockStep(passed);
   const before = position;
   pictures.advance(passed);
@@ -333,8 +347,6 @@ function frameLoop(now: number): void {
     // Only pictures that were turned by hand, or that the browser lost.
     pictures.draw();
   }
-  lastTick = now;
-  requestAnimationFrame(frameLoop);
 }
 
 const toggle = (id: string) => document.body.classList.toggle(id);

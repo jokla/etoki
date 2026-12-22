@@ -26,7 +26,7 @@ views:                          # places for the camera: {device view front}
 - **`material`** gives a whole Part one material in place of all the file gave it. CAD files rarely carry any, so set it for every Part the viewer looks at. A Part without one keeps the file's colours.
 - **`keep: none`** leaves a Part out of every output, its name included. At the top level of the Model it goes for everything that does not say `keep: all`, so only the Parts you list with that are shown.
 - **`keep: shell`** keeps only the Part's **Shell**: what can be seen from outside that Part on its own, with every other Part taken away. Its insides are removed while preparing, so they are in no output: the HTML is smaller and drawing is faster. See **Shells** below.
-- **`views`** name sides to look from. `from` is a direction, as seen from the product: x to the right, y up, z to the front. Only the direction counts; Etoki works out the distance. `look` is the Part to show, or the whole Assembly without it.
+- **`views`** name sides to look from. `from` is a direction, as seen from the product: x to the right, y up, z to the front. Only the direction counts; Etoki works out the distance. `look` is the Part to show, a list of Parts to show together (`look: [lid, board, motor]`, to come closer to the pieces of an opened product than the whole scene would), or the whole Assembly without it.
 
 ### From a raw CAD file to a good Model
 
