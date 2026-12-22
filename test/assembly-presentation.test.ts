@@ -495,4 +495,27 @@ describe('labels of an Assembly in the Presentation', () => {
     expect(back.every((s, i) => i === 0 || s.seen <= back[i - 1]!.seen)).toBe(true);
     expect(samples.at(-1)).toEqual({ back: false, seen: 1 });
   }, 60_000);
+
+  it('come back on a product turned in a Pause, and after it goes on', async () => {
+    const page = await open(file);
+    // In one go, so that the Beat is still in the middle.
+    await page.evaluate(() => {
+      for (const key of ['ArrowRight', 'ArrowRight', 'ArrowRight', ' ']) document.dispatchEvent(new KeyboardEvent('keydown', { key }));
+    });
+    await page.waitForFunction(() => document.body.dataset.etokiPaused === 'true');
+    await shown(page);
+    await seen(page, 1);
+    const paused = await labels(page);
+    await drag(page, PRODUCT, [280, 30]);
+    await page.mouse.up();
+    await seen(page, 0);
+    await seen(page, 1);
+    expect((await labels(page)).at).not.toEqual(paused.at);
+    await page.keyboard.press(' ');
+    await seen(page, 0);
+    await seen(page, 1);
+    await page.waitForFunction(() => document.body.dataset.etokiPhase === 'settled');
+    await shown(page);
+    expect((await labels(page)).at).toEqual(paused.at);
+  }, 60_000);
 });

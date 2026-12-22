@@ -131,6 +131,12 @@ describe('labels in the Presentation', () => {
       await next(page, 'open', 'playing');
       await shown(page, 'still');
       expect(await seen(page)).toEqual([]);
+      // Also in a Pause, where the Beat stands still but is in the middle.
+      await page.keyboard.press(' ');
+      await page.waitForFunction(() => document.body.dataset.etokiPaused === 'true');
+      await page.waitForTimeout(500);
+      await shown(page, 'still');
+      expect(await seen(page)).toEqual([]);
       await next(page, 'open', 'settled');
       await shown(page, 'still');
       expect(await seen(page)).toEqual(['left', 'middle', 'right']);
