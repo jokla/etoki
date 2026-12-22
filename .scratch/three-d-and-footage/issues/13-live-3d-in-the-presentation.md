@@ -42,3 +42,9 @@ Record here what you saw in each browser, and tick the criterion.
 - **New demo** (`reference/live-3d-4k/`, the same Script): a speaker as Parts written as code (replicad): a white-plastic cabinet with 6 mm rounded edges, a steel grille with hexagonal perforations (22k triangles), a black baffle behind it, a black woofer with a rolled surround and dust cap, a brushed-aluminium dome tweeter, a steel magnet pot, a black back panel with a bass port, a circuit board, rubber feet and a glowing light on top. 34k triangles; preparing takes about 22 s the first time.
 
 For the author: open `speaker.html` from `live-3d-4k` on the 4K monitor, full screen and in a window, and move the window between screens of different scaling; it should be sharp at rest, and while turning (on a weak machine, slightly soft while it moves, sharp once it stops). `before-4k-crop.png` / `after-4k-crop.png` are the same corner at 3840×2160 before and after.
+
+### On the author's phone (Android Chrome, 22 December 2026)
+
+- **It stopped for good in Beat 2 of the showcase**, at 28%. Found again in headless Chromium with a phone's settings: `layOut` failed when the only labelled Part was hidden at that moment, and one failing frame ended the page's frame loop. The video missed that moment because it only looks at whole frames.
+- **Fixed:** the label failure itself, and the page now goes on after a frame that fails. A voice that stands still without ending no longer holds the Beat for more than 3 seconds. Tests in `test/voice-presentation.test.ts` and `test/assembly-labels.test.ts`.
+- To be tried again on the real phone by the author.

@@ -65,3 +65,11 @@ Looked at every Beat again before showing it to the author, who had called the e
 - **Clip** made again from the new wheel, at 1024×576 (the size a Part's Footage is drawn at) instead of 640×360.
 - **Left as it is:** in a close-up the picture ends in a straight edge above the caption band, as every Component does.
 - The figures in the research note and the byte-identical check are from before this pass and have to be done again.
+
+### The look, third pass (22 December 2026, after the author tried it)
+
+The author: too little room around the opened camera, come closer to the pieces; camera, monitor and cable too white and flat.
+
+- **Opening:** the housing lifts clear, the pieces stand further apart along the light's way, and the back cover draws cable and monitor along so that they stay joined. The camera comes closer to the row of pieces (`look` with a list of Parts, new in the Plugin).
+- **Colour and light:** painted housing with cooling slots and an orange band, grey cable, dark monitor frame. The `studio` setup now lights more from the left and less from the front and all around, for every Assembly.
+- **Plugin:** a picture fades out at edges inside the frame instead of being cut in a line above the captions (stills do not); in a close-up, labels go above and below a row of Parts instead of over its ends, and they keep to one side while the camera moves.

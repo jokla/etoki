@@ -30,11 +30,15 @@ export default defineParts(() => {
 
   let body = plate(46, 44, 6, -25, 50).fillet(2, (e) => e.inPlane('XY', 25));
   body = body.cut(plate(40, 38, 3, -26, 48)).cut(cyl(12, 10, 20));
-  cam('camera/body', '#2b2f36', body);
+  // Cooling slots in the side towards the viewer, and a line where the front is joined on.
+  for (let i = 0; i < 6; i++) body = body.cut(makeBox([-24, -9, -20 + i * 4], [-21.4, 9, -18 + i * 4]));
+  body = body.cut(plate(48, 46, 6, 13, 0.7).cut(plate(44.8, 42.8, 5.4, 12, 3)));
+  cam('camera/body', '#5b6b80', body);
+  cam('camera/band', '#ff7a45', plate(46.7, 44.7, 6.3, 16, 3).cut(plate(45.6, 43.6, 5.8, 15, 5)));
   // A recording light on top, at the front, and a button behind it.
   cam('camera/led', '#ff3b30', cyl(2.2, 1.2, 0).rotate(-90, [0, 0, 0], [1, 0, 0]).translate(12, 22, 16));
   cam('camera/button', '#c9a24a', cyl(3.2, 1.6, 0).rotate(-90, [0, 0, 0], [1, 0, 0]).translate(-10, 22, 4));
-  cam('camera/back', '#2b2f36', plate(46, 44, 6, -29, 4).chamfer(0.6, (e) => e.inPlane('XY', -29)).fuse(makeBox([-6, -14, -33], [6, -2, -29])));
+  cam('camera/back', '#46546a', plate(46, 44, 6, -29, 4).chamfer(0.6, (e) => e.inPlane('XY', -29)).fuse(makeBox([-6, -14, -33], [6, -2, -29])));
   cam('camera/barrel', '#9aa0a8', tube(15, 12.6, 33, 25));
   // Ribs to turn it by.
   let grip = tube(16.6, 14.9, 11, 35);
@@ -90,9 +94,9 @@ export default defineParts(() => {
 
   // The monitor, behind the camera to the left, turned a little to the left.
   const monitor = (shape: Shape3D) => shape.rotate(-20, [0, 0, 0], [0, 1, 0]).translate(MONITOR[0], 0, MONITOR[1]);
-  add('monitor/foot', '#3a3d42', monitor(makeBox([-35, 0, -31], [35, 5, 9]).fillet(8, (e) => e.inDirection('Y'))));
-  add('monitor/neck', '#3a3d42', monitor(makeBox([-7, 5, -16], [7, 62, -7])));
-  add('monitor/bezel', '#1c1e22', monitor((drawRoundedRectangle(132, 80, 4).sketchOnPlane('XY', -7).extrude(8) as Shape3D).translate(0, 100, 0).fillet(1.2, (e) => e.inPlane('XY', 1))));
+  add('monitor/foot', '#6f7a89', monitor(makeBox([-35, 0, -31], [35, 5, 9]).fillet(8, (e) => e.inDirection('Y'))));
+  add('monitor/neck', '#6f7a89', monitor(makeBox([-7, 5, -16], [7, 62, -7])));
+  add('monitor/bezel', '#2f3640', monitor((drawRoundedRectangle(132, 80, 4).sketchOnPlane('XY', -7).extrude(8) as Shape3D).translate(0, 100, 0).fillet(1.2, (e) => e.inPlane('XY', 1))));
   // 16:9, bevelled at the back so that its front is the largest flat face.
   add('monitor/screen', '#08090c', monitor(makeBox([-60, 66.25, 1], [60, 133.75, 1.8]).chamfer(0.3, (e) => e.inPlane('XY', 1))));
 
@@ -106,7 +110,7 @@ export default defineParts(() => {
     const points = Array.from({ length: steps + 1 }, (_, k) => along(path, (i + k / steps) / lengths));
     const [a, b] = [points[0]!, points[1]!];
     const start = assembleWire([makeCircle(3, a, [b[0] - a[0], b[1] - a[1], b[2] - a[2]])]);
-    add(`cable/length-${i + 1}`, '#202124', genericSweep(start, assembleWire([makeBSplineApproximation(points, { tolerance: 0.02 })]), { frenet: false }));
+    add(`cable/length-${i + 1}`, '#8b95a3', genericSweep(start, assembleWire([makeBSplineApproximation(points, { tolerance: 0.02 })]), { frenet: false }));
   }
   return parts;
 });
