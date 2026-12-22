@@ -282,3 +282,82 @@ describe('pausing a Beat of the Presentation', () => {
     expect(box.y + box.height).toBeLessThan(over.y + over.height / 3);
   });
 });
+
+/** With Autoplay on, plays the first Beat to its end and most of the way through the wait that follows. */
+async function inTheWait(page: Page): Promise<void> {
+  await page.keyboard.press('a');
+  while ((await state(page)).phase !== 'settled') await page.clock.runFor(100);
+  // The wait is the Script's hold of 1 s; this leaves less than 0.4 s of it.
+  await page.clock.runFor(600);
+  expect(await state(page)).toEqual({ beat: 'first', phase: 'settled', paused: 'false' });
+}
+
+describe('pausing Autoplay in its wait', () => {
+  it.each([
+    ['Space', {}, (page: Page) => page.keyboard.press('Space'), 'Space'],
+    ['a click', {}, click, 'Space'],
+    ['a tap', PHONE, tap, 'Tap'],
+  ])('holds it with %s, and continues with what was left of it', async (_, options, press, how) => {
+    const page = await open(options);
+    await inTheWait(page);
+    await press(page);
+    await page.clock.runFor(10_000);
+    expect(await state(page)).toEqual({ beat: 'first', phase: 'settled', paused: 'true' });
+    expect(await sign(page).isVisible()).toBe(true);
+    expect(await hint(page)).toBe(`Paused · ${how} to continue`);
+    expect(await page.locator('#autoplay').getAttribute('aria-pressed')).toBe('true');
+
+    await press(page);
+    expect(await sign(page).isVisible()).toBe(false);
+    await page.clock.runFor(200);
+    expect(await state(page)).toEqual({ beat: 'first', phase: 'settled', paused: 'false' });
+    await page.clock.runFor(300);
+    expect(await state(page)).toEqual({ beat: 'second', phase: 'playing', paused: 'false' });
+  });
+
+  it('plays the next Beat at once with →, also from a paused wait', async () => {
+    const page = await open();
+    for (const paused of [false, true]) {
+      await page.keyboard.press('Home');
+      await inTheWait(page);
+      if (paused) await page.keyboard.press('Space');
+      await page.keyboard.press('ArrowRight');
+      expect(await state(page)).toEqual({ beat: 'second', phase: 'playing', paused: 'false' });
+      await page.keyboard.press('a');
+    }
+  });
+
+  it('ends a Pause when Autoplay is turned on', async () => {
+    const page = await open();
+    await halfway(page);
+    await page.keyboard.press('Space');
+    await page.keyboard.press('a');
+    expect((await state(page)).paused).toBe('false');
+    expect(await sign(page).isVisible()).toBe(false);
+    await page.clock.runFor(10_000);
+    expect((await state(page)).beat).toBe('second');
+  });
+
+  it('leaves a settled Beat, with no sign, when Autoplay is turned off in a paused wait', async () => {
+    const page = await open();
+    await inTheWait(page);
+    await page.keyboard.press('Space');
+    await page.keyboard.press('a');
+    expect(await state(page)).toEqual({ beat: 'first', phase: 'settled', paused: 'false' });
+    expect(await sign(page).isVisible()).toBe(false);
+    expect(await hint(page)).not.toContain('Paused');
+    await page.clock.runFor(10_000);
+    expect(await state(page)).toEqual({ beat: 'first', phase: 'settled', paused: 'false' });
+  });
+
+  it('cannot pause at the end of the last Beat, which has no wait', async () => {
+    const page = await open();
+    await page.keyboard.press('a');
+    await page.clock.runFor(30_000);
+    for (const press of [() => page.keyboard.press('Space'), () => click(page)]) {
+      await press();
+      expect(await state(page)).toEqual({ beat: 'second', phase: 'settled', paused: 'false' });
+      expect(await sign(page).isVisible()).toBe(false);
+    }
+  });
+});

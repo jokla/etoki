@@ -6,12 +6,14 @@
  * `data-etoki-paused` on the body, which tests and the preview read.
  *
  * Keys: Right / PageDown next; Space next too, but while a Beat plays it pauses it at once and
- * then continues it from the same moment (a sign on the stage says so); Left / PageUp back; Home first Beat; N notes;
+ * then continues it from the same moment (a sign on the stage says so), as it does Autoplay's
+ * wait at the end of a Beat; Left / PageUp back; Home first Beat; N notes;
  * C captions; M Beat outline; A autoplay (steps on by itself at the video's pace);
  * V voice, in a voiced project (on by default).
  *
- * A click on the stage pauses a playing Beat and continues it, and does nothing before or after
- * one. A tap on the stage does the same, and before and after a Beat steps on.
+ * A click on the stage pauses a playing Beat (or Autoplay's wait) and continues it, and does
+ * nothing before or after one. A tap on the stage does the same, and before and after a Beat
+ * steps on.
  *
  * On a phone or tablet: swipe left for next, which skips a playing Beat to its end, and swipe right for back. On a small
  * screen a bar of Back, Next and Beat outline buttons sits by the stage; on a phone held
@@ -37,7 +39,7 @@ import type { OpenPainter } from '../picture/painter.ts';
 import { pluginPainters } from '../picture/plugins.ts';
 import { listen } from './gestures.ts';
 import { StagePictures, type Hold } from './pictures.ts';
-import { autoplay, back, current, currentCue, holdLeft, jumpToBeat, jumpToChapter, next, playLength, playPause, progress, start, tick, type Pacing, type Position, type Progress } from './player.ts';
+import { autoplay, autoplayTurned, back, canPause, current, currentCue, holdLeft, jumpToBeat, jumpToChapter, next, playLength, playPause, progress, start, tick, type Pacing, type Position, type Progress } from './player.ts';
 
 export interface PresentationData {
   scene: Scene;
@@ -375,15 +377,22 @@ function toggleVoice(): void {
 /** The A key and the outline's button both turn autoplay on or off. */
 function toggleAutoplay(): void {
   autoplaying = !autoplaying;
+  setPause(autoplayTurned(position, autoplaying));
+}
+
+/** Draw a position whose Pause may have started or ended. A Pause leaves what was turned by hand as it is; going on brings it back. */
+function setPause(to: Position): void {
+  const continued = position.paused && !to.paused;
+  position = to;
+  if (continued) letGo();
   draw();
 }
 
-/** The Space key: pause or continue a playing Beat, else step on. A Pause leaves what was turned by hand as it is; going on brings it back. */
+/** The Space key: pause or continue a playing Beat or Autoplay's wait, else step on. */
 function spacebar(): void {
-  if (position.phase !== 'playing') return step(playPause(timeline, position));
-  position = playPause(timeline, position);
-  if (!position.paused) letGo();
-  draw();
+  const to = playPause(timeline, position, autoplaying);
+  if (canPause(timeline, position, autoplaying)) setPause(to);
+  else step(to);
 }
 
 document.addEventListener('keydown', (event) => {
@@ -457,7 +466,7 @@ function holdAt(x: number, y: number): Hold | undefined {
 }
 /** A tap on the stage does what Space does. A click only pauses and continues, so that one never steps on by accident. */
 function pressStage(by: 'tap' | 'click'): void {
-  if (by === 'tap' || position.phase === 'playing') spacebar();
+  if (by === 'tap' || canPause(timeline, position, autoplaying)) spacebar();
 }
 const gestures = listen(stage, { holdAt, press: pressStage, next: () => step(next(timeline, position)), back: () => step(back(timeline, position)) });
 

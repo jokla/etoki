@@ -185,7 +185,7 @@ Narration text never leaves your machine. The only download is the model itself.
 | Key | Action |
 | --- | --- |
 | → / Page Down | Next step |
-| Space | While a Beat plays, pause it, or continue it from the same moment; else next step |
+| Space | While a Beat plays, or Autoplay waits after one, pause it, or continue it from the same moment; else next step |
 | ← / Page Up | Back |
 | Home | Back to the start |
 | A | Autoplay on or off |
@@ -196,7 +196,7 @@ Narration text never leaves your machine. The only download is the model itself.
 
 An Assembly in 3D turns when you drag it with the mouse or swipe it with a finger, and grows or shrinks with the wheel or a pinch. The next step (a key, tap or button), or continuing a paused Beat, glides back to the Script's camera, and so does autoplay when it starts a Beat. Where a device cannot draw 3D, or loses it, the Presentation shows a still of each Beat's settled picture instead; they add a few kilobytes per Beat to the HTML.
 
-A click on the stage pauses a playing Beat, and another continues it; before and after a Beat a click does nothing. On a phone or tablet, a tap pauses and continues the same way, and before and after a Beat it steps on. The end of a drag, swipe or pinch does neither. Swipe left for the next step, which skips a playing Beat to its end, and swipe right to go back. A swipe that starts on a 3D product turns it instead. On a small screen, Back, Next and ☰ (Beat outline) buttons sit next to the stage. Held upright, the stage spans the full width with the notes and Beat outline below it. Held sideways, the stage fills the screen and ☰ opens the Beat outline over it.
+A click on the stage pauses a playing Beat, and another continues it; before and after a Beat a click does nothing. With Autoplay on, its wait after a Beat is paused and continued in the same ways, and goes on with what was left of it. On a phone or tablet, a tap pauses and continues the same way, and before and after a Beat it steps on. The end of a drag, swipe or pinch does neither. Swipe left for the next step, which skips a playing Beat to its end, and swipe right to go back. A swipe that starts on a 3D product turns it instead. On a small screen, Back, Next and ☰ (Beat outline) buttons sit next to the stage. Held upright, the stage spans the full width with the notes and Beat outline below it. Held sideways, the stage fills the screen and ☰ opens the Beat outline over it.
 
 ## Theme and output size
 
