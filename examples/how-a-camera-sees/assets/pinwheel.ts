@@ -1,6 +1,6 @@
 /**
- * The pinwheel's wheel, shared by the scene (assets/scene.ts) and the clip of it spinning
- * (assets/pinwheel-clip.ts). Millimetres; the wheel faces +Z with its hub at the origin.
+ * The pinwheel's wheel, shared by the scene (assets/scene.ts) and the video of it lying flat
+ * (assets/pinwheel-flat.ts). Millimetres; the wheel faces +Z with its hub at the origin.
  */
 import { draw, makeCylinder, makeSphere, type Shape3D } from 'replicad';
 import type { CodePart } from 'etoki-3d';

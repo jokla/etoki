@@ -1,4 +1,4 @@
 type: 3d/assembly
-file: ../../assets/pinwheel-clip.ts
+file: ../../assets/pinwheel-flat.ts
 views:
   above: { from: [0, 1, 0] }

@@ -54,7 +54,7 @@ export default defineParts(() => {
   [[48, 5], [38, 4.4], [28, 4]].forEach(([z, th], i) => cam(`camera/rim-${i + 1}`, '#c9a24a', tube(12.5, 11.4, 2.6, z! + th! / 2 - 1.3)));
   cam('camera/filter', '#d46a8c', plate(20, 14, 0.6, -6, 0.8));
   cam('camera/sensor-package', '#33373d', plate(22, 16, 0.8, -14, 2));
-  // 16:9, like the clip; the back edges are bevelled so the face towards the lens is the largest flat one.
+  // 16:9, like the Footage; the back edges are bevelled so the face towards the lens is the largest flat one.
   cam('camera/sensor-die', '#5a7fb8', makeBox([-8, -4.5, -12], [8, 4.5, -11.2]).chamfer(0.3, (e) => e.inPlane('XY', -12)));
   cam('camera/board', '#1f7a4d', plate(38, 36, 2.6, -18, 1.4));
   [[11, 6, 6, 8], [-11, -5, 5, 6], [-11, 8, 4, 4]].forEach(([x, y, w, h], i) =>

@@ -80,7 +80,7 @@ The author: it plays on the phone now; Parts fade out too abruptly while the cam
 
 - **Plugin:** Parts in the way fade in the first 65% of a camera move and come back in the last 65%, and any Part but the viewed one is gone before the camera flies through it. Parts with the material `glow` (light) are never in the way. The first version made an Assembly vanish after a view of `0s` with another move at the same moment; `test/footage-on-part-render.test.ts` caught it, and `test/assembly-views.test.ts` now does too.
 - **Script:** eight Beats in four Chapters, 71 s. New: infrared stopped by the filter, the dive into the sensor down to its colour filters, a second Assembly of 40 pixels (`assets/pixels.ts`) with microlenses, Bayer filters and wells, charge, and the mosaic that turns into the picture on the monitor.
-- **Clips:** `clip/make.mjs` makes `sensor.mp4` and `develop.mp4` from the pinwheel clip with ffmpeg; twice the same bytes. The wipe on the monitor shows the finished picture, it does not run a real demosaicing.
+- **Footage:** `footage/make.mjs` makes `sensor.mp4` and `develop.mp4` from the pinwheel video with ffmpeg; twice the same bytes. The wipe on the monitor shows the finished picture, it does not run a real demosaicing.
 - Played through on an emulated phone, also with a stalled voice and with a failing frame.
 
 ### Real CAD (second part): ElRobot, with and without Shell

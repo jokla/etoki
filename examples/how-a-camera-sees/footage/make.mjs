@@ -1,8 +1,8 @@
 /**
- * Makes the two clips the explainer plays, from one still of the pinwheel (../assets/pinwheel.mp4,
+ * Makes the Footage the explainer plays, two videos, from one still of the pinwheel (../assets/pinwheel.mp4,
  * which Etoki renders: scripts/pinwheel.yaml). Needs ffmpeg. From the repo root:
  *
- *   node examples/how-a-camera-sees/clip/make.mjs
+ *   node examples/how-a-camera-sees/footage/make.mjs
  *
  *   sensor.mp4   what the lenses throw on the sensor: the wheel spins, then the picture comes closer
  *                until its pixels show, each behind a red, green or blue filter

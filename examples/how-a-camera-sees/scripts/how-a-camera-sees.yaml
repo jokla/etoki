@@ -1,7 +1,7 @@
 # How a camera sees: from the light of a spinning pinwheel to the picture on a monitor, by way of a
 # single pixel. Everything is generated and made up: the camera (../assets/scene.ts), the pixels
-# (../assets/pixels.ts), and the clips on the sensor and the monitor, made from the same pinwheel
-# (../clip/scripts/pinwheel.yaml, then ../clip/make.mjs). The facts: silicon sees near infrared,
+# (../assets/pixels.ts), and the Footage on the sensor and the monitor, made from the same pinwheel
+# (../footage/scripts/pinwheel.yaml, then ../footage/make.mjs). The facts: silicon sees near infrared,
 # which the eye does not; half of a Bayer pattern is green; full HD at 30 pictures a second is
 # 1920 x 1080 x 30 = 62 million pixels read every second.
 etoki: 1
