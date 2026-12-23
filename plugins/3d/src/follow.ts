@@ -14,7 +14,10 @@ const LOOKS = { least: 60, most: 900 };
 /** The share of the picture that may be taken up for a moment, on the way to standing back far enough. */
 const INSIDE = 0.96;
 /** Over which share of the time it gets as far back as it goes, and in again: each its own, for a Movement may reach furthest at any time. */
-const RAMPS = [0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.15, 0.1, 0.07, 0.05, 0.03, 0.02];
+const RAMPS = [0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.15, 0.1, 0.07, 0.05, 0.03, 0.02, 0.01, 0.005, 0.002];
+/** But in no less than so many seconds, unless the whole Movement is over before: it hurries if that keeps everything in the picture, and not if even that does not. */
+const HURRIED = 0.15;
+const UNHURRIED = 0.3;
 /** It may go this much further than it has to, to get there more calmly; more would make the product small. */
 const HIGHER = 1.15;
 
@@ -27,23 +30,36 @@ export function looks({ length }: Movement): number[] {
 /**
  * A curve that goes from 0 up and back to 0, once and without a jolt. It is about as high as the most
  * `wanted` for a stretch in the middle, and nowhere lower than `needed`; both are given at evenly spaced
- * moments. Of the curves that go hardly higher than that, it takes the calmest.
+ * moments of the `length` seconds it takes. Of the curves that go hardly higher than that, it takes the calmest.
+ *
+ * What gives way when a Movement is abrupt, so that no such curve is as high as needed at every moment, is
+ * `needed`: standing far back throughout, or getting there at a jump, would be worse than a Part that is outside for a
+ * moment. The curve still makes room as early, and keeps it as long, as `QUICKEST` lets it.
  */
-function rise(wanted: readonly number[], needed: readonly number[]): (p: number) => number {
+function rise(wanted: readonly number[], needed: readonly number[], length: number): (p: number) => number {
   const shape = (p: number, [out, back]: readonly [number, number]) => smooth(Math.min(p / out, (1 - p) / back));
   const most = Math.max(0, ...wanted);
-  const curves = RAMPS.flatMap((out) => RAMPS.filter((back) => out + back <= 1 + 1e-9).map((back) => [out, back] as const)).map((ramps) => {
-    const heights = needed.map((need, i) => (need <= 0 || i === 0 || i === needed.length - 1 ? 0 : need / shape(i / (needed.length - 1), ramps)));
-    return { ramps, height: Math.max(most, ...heights) };
-  });
-  const jolt = ({ ramps, height }: (typeof curves)[number]) => height / Math.min(...ramps) + height * 1e-3 / Math.max(...ramps);
-  const close = curves.filter(({ height }) => height <= most * HIGHER);
-  const { ramps, height } = (close.length > 0 ? close : curves.slice(-1)).reduce((best, curve) => (jolt(curve) < jolt(best) ? curve : best));
+  /** The curves that take at least this many seconds to get out, and in again. */
+  const curves = (seconds: number) => {
+    const least = Math.min(0.5, seconds / length);
+    const shares = [...RAMPS.filter((share) => share > least), least];
+    return shares.flatMap((out) => shares.filter((back) => out + back <= 1 + 1e-9).map((back) => [out, back] as const)).map((ramps) => {
+      const shapes = needed.map((_, i) => shape(i / (needed.length - 1), ramps));
+      const heights = needed.map((need, i) => (need <= 0 || i === 0 || i === needed.length - 1 ? 0 : need / shapes[i]!));
+      const height = Math.min(Math.max(most, ...heights), most * HIGHER);
+      return { ramps, height, lacks: needed.reduce((sum, need, i) => sum + Math.max(0, need - height * shapes[i]!), 0) };
+    });
+  };
+  const jolt = ({ ramps, height }: ReturnType<typeof curves>[number]) => height / Math.min(...ramps) + height * 1e-3 / Math.max(...ramps);
+  const enough = curves(HURRIED).filter(({ lacks }) => lacks <= most * 1e-9);
+  const calm = curves(UNHURRIED);
+  const fewest = Math.min(...calm.map(({ lacks }) => lacks));
+  const { ramps, height } = (enough.length > 0 ? enough : calm.filter(({ lacks }) => lacks <= fewest * 1.1)).reduce((best, curve) => (jolt(curve) < jolt(best) ? curve : best));
   return (p) => height * shape(p, ramps);
 }
 
-/** The camera's way beside a Movement, seen from one side: the pose at each share of its time. `boxes` are those of the Parts to show, at each of the moments of `looks`. */
-export function follow(boxes: readonly (readonly Box3[])[], side: Side, aspect: number, fill: number, flat: boolean): (p: number) => Pose {
+/** The camera's way beside a Movement, seen from one side: the pose at each share of its time. `boxes` are those of the Parts to show, at each of the moments of `looks`; `length` is how long it plays, in seconds. */
+export function follow(boxes: readonly (readonly Box3[])[], side: Side, aspect: number, fill: number, flat: boolean, length: number): (p: number) => Pose {
   const [from, to] = [frame(union(boxes[0]!), side, aspect, fill, flat), frame(union(boxes.at(-1)!), side, aspect, fill, flat)];
   const between = (p: number): Pose => {
     const share = smooth(p);
@@ -61,7 +77,7 @@ export function follow(boxes: readonly (readonly Box3[])[], side: Side, aspect: 
       // Each by itself: seen from a corner, the box around all of them is mostly empty.
       return Math.max(...parts.map((box) => reachFrom(box, target, side, aspect, fill, flat))) / distance - 1;
     });
-  const back = rise(further(fill), further(INSIDE));
+  const back = rise(further(fill), further(INSIDE), length);
   return (p) => {
     const pose = between(p);
     const by = 1 + back(p);
@@ -69,10 +85,10 @@ export function follow(boxes: readonly (readonly Box3[])[], side: Side, aspect: 
   };
 }
 
-/** A number that goes evenly from the first of these to the last, and is higher in between where they are, given at evenly spaced moments. */
-export function calm(values: readonly number[]): (p: number) => number {
+/** A number that goes evenly from the first of these to the last, and is higher in between where they are, given at evenly spaced moments of `length` seconds. */
+export function calm(values: readonly number[], length: number): (p: number) => number {
   const between = (p: number) => mixNumbers(values[0]!, values.at(-1)!, smooth(p));
   const over = values.map((value, i) => value - between(i / (values.length - 1)));
-  const up = rise(over, over);
+  const up = rise(over, over, length);
   return (p) => between(p) + up(p);
 }

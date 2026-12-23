@@ -11,7 +11,9 @@ type Moment = Pick<DrawContext<unknown>, 'model' | 'cues' | 'time'>;
 
 export interface Sweep {
   cue: ResolvedCue;
-  /** How much of the Movement's time is gone, 0..1. */
+  /** How long it plays, in seconds. */
+  length: number;
+  /** How much of that is gone, 0..1. */
   share: number;
   /** The box around each Part, in the Model's order, at each of the moments of `looks`. */
   boxes: readonly (readonly Box3[])[];
@@ -33,19 +35,19 @@ export function sweepAt(moment: Moment): Sweep | undefined {
     boxes = looks(movement).map((share) => parts.map((part) => boxNow(part, poseOf({ ...before, time: cue.time + share * length }, part))));
     sweeps.set(cue, boxes);
   }
-  return { cue, share, boxes };
+  return { cue, length, share, boxes };
 }
 
 /**
  * The box around some of the Parts while a Movement plays, for the floor and the light: it holds them at every moment,
  * but does not go up and down with each turn of a blade. `now` is the box they are in at this one.
  */
-export function aroundAt({ cue, share, boxes }: Sweep, parts: readonly number[], now: Box3): Box3 {
+export function aroundAt({ cue, length, share, boxes }: Sweep, parts: readonly number[], now: Box3): Box3 {
   if (!arounds.has(cue)) arounds.set(cue, new Map());
   const [ways, key] = [arounds.get(cue)!, parts.join()];
   if (!ways.has(key)) {
     const all = boxes.map((each) => union(parts.map((i) => each[i]!)));
-    const sides = ([0, 1, 2] as const).map((axis) => ({ low: calm(all.map(({ min }) => -min[axis])), high: calm(all.map(({ max }) => max[axis])) }));
+    const sides = ([0, 1, 2] as const).map((axis) => ({ low: calm(all.map(({ min }) => -min[axis]), length), high: calm(all.map(({ max }) => max[axis]), length) }));
     ways.set(key, (p) => ({ min: sides.map(({ low }) => -low(p)) as Vec3, max: sides.map(({ high }) => high(p)) as Vec3 }));
   }
   return union([ways.get(key)!(share), now]);

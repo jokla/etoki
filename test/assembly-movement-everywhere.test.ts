@@ -145,6 +145,24 @@ describe('the camera while a Movement plays', () => {
     for (const time of during(start!, start! + 9)) expect(reach(time), `at ${time - start!}`).toBeLessThan(1);
   });
 
+  /** A case as long as the picture is wide, with a lid on it that opens by more than a quarter turn. */
+  const CASE: BoxNode[] = [
+    { name: 'case', box: [[-10, 0, -5], [10, 2, 5]], colour: WHITE },
+    { name: 'lid', translation: [-10, 2, 0], box: [[0, 0, -5], [20, 2, 5]], colour: WHITE },
+  ];
+  it.each([
+    ['a view', '{device view side 3s} look'],
+    ['an orbit', '{device orbit half} look'],
+    ['a view that cut short another', '{device orbit half} look {device view side 3s} well'],
+    ['the way to a Part', '{lid view 3s} look'],
+    ['the way back from a Part', '{lid view 0s} look {device view 3s} well'],
+  ].flatMap(([name, says]) => ['', 'perspective: false\n'].map((model) => [name!, model === '' ? 'with perspective' : 'without', says!, model] as const)))('stays in the picture, without a jolt, where it begins during %s, %s', async (_, __, says, model) => {
+    const { state, reach, cues } = await told(CASE, [{ ...spin('lid', 100, 0.8), name: 'open' }], `{device view front 0s} Now ${says} {device play open} at this.`, FLAT + model);
+    const start = cues.at(-1)!;
+    for (const time of during(start, start + 5)) expect(reach(time, says.startsWith('{lid view 3s') ? ['lid'] : undefined), `at ${time - start}`).toBeLessThan(1);
+    expectCalm((time) => state(time).camera, start - 0.1, start + 5);
+  });
+
   /** A core, with a pin that goes far up and a drawer that comes far out to the front, and both back in. */
   const PULLED: BoxNode[] = [
     { name: 'core', box: [[-10, -10, -10], [10, 10, 10]], colour: WHITE },
@@ -152,6 +170,22 @@ describe('the camera while a Movement plays', () => {
     { name: 'drawer', box: [[-2, -2, -8], [2, 2, 8]], colour: WHITE },
   ];
   const pull = (times: number[]): Animation => ({ name: 'pull', channels: [['pin', [0, 30, 0]] as const, ['drawer', [0, 0, 30]] as const].map(([node, out]) => ({ node, path: 'translation', times, values: times.map((_, i) => (i === 0 || i === times.length - 1 ? [0, 0, 0] : [...out])) })) });
+
+  /** The blade goes up by its own length and back down, at these times. */
+  const up = (times: number[], interpolation: 'LINEAR' | 'STEP' = 'LINEAR'): Animation => ({ name: 'pop', channels: [{ node: 'blade', path: 'translation', times, values: times.map((_, i) => (i === 0 || i === times.length - 1 ? [0, 0, 0] : [0, 30, 0])), interpolation }] });
+  it.each([
+    ['in a tenth of a second of a long Movement', up([0, 0.1, 29, 30]), 30],
+    ['in no time in the middle, and back in none at the end', up([0, 4, 8], 'STEP'), 8],
+    ['and back within a tenth of a second', up([0, 0.05, 0.1, 6]), 6],
+  ].flatMap(([name, animation, length]) => ['', 'perspective: false\n'].map((model) => [name, model === '' ? 'with perspective' : 'without', animation, length, model] as [string, string, Animation, number, string])))('does not back off from a Part that goes out %s, %s', async (_, __, animation, length, model) => {
+    const { state, reach, cues: [, start] } = await told(FAN, [animation], '{device view front 0s} Now {device play pop} look at this.', FLAT + model);
+    // The blade gets 31 above what the camera looks at, whose longest side, 30, is 1, and that is to be 0.86 of half the picture: 1.2, and a sixth more to get there calmly.
+    const most = Math.max(...during(start!, start! + length).map((time) => sizeOf(state(time).camera)));
+    expect(most).toBeLessThan((31 / 30 / 0.86) * 1.2);
+    // It may be outside while the camera catches up, but no longer than that takes.
+    expect(during(start!, start! + length).filter((time) => reach(time) >= 1).length / FPS).toBeLessThan(0.25);
+    expectCalm((time) => state(time).camera, start! - 0.1, start! + length + 0.1);
+  });
 
   it.each([['with perspective', ''], ['without', 'perspective: false\n']])('from a corner, stands back for the Parts, not for the empty space between them, %s', async (_, perspective) => {
     const { reach, cues: [, start] } = await told(PULLED, [pull([0, 1.5, 2.5, 4])], '{device view corner 0s} Now {device play pull} look at this.', `views: { corner: { from: [1, 1, 1] } }\n${perspective}`);
