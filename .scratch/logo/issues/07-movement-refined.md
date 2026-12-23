@@ -46,3 +46,5 @@ At about 2.1 s the O is seen from its edge, in both: that is the hull's spin.
 ## Comments
 
 **23 December 2026, the author picks Refined**, with one fault to mend: the ball snapped to another place as the view went to 3D. Its way began 16 units from where the bubble was, so it jumped there within one frame at 0.44 s; the first movement does so too. Now it leaves from where it is, at the speed it has, and it no longer flattens before that. `check.mjs` has a new line that no Part jumps. Which devices the author played it on is not known, so that box and the frame times stay for ticket 13.
+
+**Later that day:** the author likes the ball now, and wants no dashed axes while it passes through the porthole. All three centre lines are gone from Refined.
