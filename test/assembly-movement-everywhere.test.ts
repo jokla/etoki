@@ -128,10 +128,37 @@ describe('the camera while a Movement plays', () => {
     expect(state(back! + 2).camera).toEqual(state(start!).camera);
   });
 
+  it.each([['with perspective', ''], ['without', 'perspective: false\n']])('comes back in as soon as the Movement lets it, not only at its end, %s', async (_, perspective) => {
+    // Out and back within the first third; what comes after is small.
+    const late: Animation = { name: 'pull', channels: pull([0, 0.6, 1.2, 2]).channels.concat({ node: 'core', path: 'rotation', times: [0, 6], values: [[0, 0, 0, 1], turnedBy(Z, 10)] }) };
+    const { state, reach, cues: [, start] } = await told(PULLED, [late], '{device view front 0s} Now {device play pull} look at this.', `${FLAT}${perspective}`);
+    for (const time of during(start!, start! + 6)) expect(reach(time)).toBeLessThan(1);
+    expectCalm((time) => state(time).camera, start! - 0.1, start! + 6.1);
+    // Two thirds through, it is more than half way back.
+    const sizes = during(start!, start! + 6).map((time) => sizeOf(state(time).camera));
+    expect(sizes[4 * FPS]).toBeLessThan((Math.max(...sizes) + sizes.at(-1)!) / 2);
+  });
+
   it.each([['with perspective', ''], ['without', 'perspective: false\n']])('has no jolt either where a view or an orbit begins or ends meanwhile, %s', async (_, perspective) => {
     const { state, reach, cues: [, start, , orbit] } = await told(FAN, [spin('blade', 720, 8)], '{device view front 0s} Now {device play spin} look at {device view side} this for some {device orbit left half 3s} time.', FLAT + perspective);
     expectCalm((time) => state(time).camera, start! - 0.1, Math.max(start! + 8, orbit! + 3) + 0.2);
     for (const time of during(start!, start! + 9)) expect(reach(time), `at ${time - start!}`).toBeLessThan(1);
+  });
+
+  /** A core, with a pin that goes far up and a drawer that comes far out to the front, and both back in. */
+  const PULLED: BoxNode[] = [
+    { name: 'core', box: [[-10, -10, -10], [10, 10, 10]], colour: WHITE },
+    { name: 'pin', box: [[-2, -8, -2], [2, 8, 2]], colour: WHITE },
+    { name: 'drawer', box: [[-2, -2, -8], [2, 2, 8]], colour: WHITE },
+  ];
+  const pull = (times: number[]): Animation => ({ name: 'pull', channels: [['pin', [0, 30, 0]] as const, ['drawer', [0, 0, 30]] as const].map(([node, out]) => ({ node, path: 'translation', times, values: times.map((_, i) => (i === 0 || i === times.length - 1 ? [0, 0, 0] : [...out])) })) });
+
+  it.each([['with perspective', ''], ['without', 'perspective: false\n']])('from a corner, stands back for the Parts, not for the empty space between them, %s', async (_, perspective) => {
+    const { reach, cues: [, start] } = await told(PULLED, [pull([0, 1.5, 2.5, 4])], '{device view corner 0s} Now {device play pull} look at this.', `views: { corner: { from: [1, 1, 1] } }\n${perspective}`);
+    const reached = during(start!, start! + 4).map((time) => reach(time));
+    expect(Math.max(...reached)).toBeLessThan(1);
+    // At its furthest, all of it takes up about as much of the picture as when it stands still.
+    expect(Math.max(...reached.slice(1.5 * FPS, 2.5 * FPS))).toBeGreaterThan(0.8);
   });
 
   it('follows one Part in view alike', async () => {

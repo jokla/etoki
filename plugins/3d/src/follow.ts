@@ -3,6 +3,7 @@
  * what its start needs to what its end needs, and only once further out where it reaches further in
  * between. If they followed the Parts at each moment, every turn of a wheel would shake the picture.
  */
+import { union } from './box.ts';
 import { frame, reachFrom, type Pose, type Side } from './camera.ts';
 import { mixNumbers, smooth } from './change.ts';
 import type { Box3, Movement } from './model.ts';
@@ -12,8 +13,8 @@ const RATE = 30;
 const LOOKS = { least: 60, most: 900 };
 /** The share of the picture that may be taken up for a moment, on the way to standing back far enough. */
 const INSIDE = 0.96;
-/** Over which share of the time it gets as far back as it goes. */
-const RAMPS = [0.5, 0.4, 0.3, 0.2, 0.15, 0.1, 0.07, 0.05, 0.03, 0.02];
+/** Over which share of the time it gets as far back as it goes, and in again: each its own, for a Movement may reach furthest at any time. */
+const RAMPS = [0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.15, 0.1, 0.07, 0.05, 0.03, 0.02];
 /** It may go this much further than it has to, to get there more calmly; more would make the product small. */
 const HIGHER = 1.15;
 
@@ -29,20 +30,21 @@ export function looks({ length }: Movement): number[] {
  * moments. Of the curves that go hardly higher than that, it takes the calmest.
  */
 function rise(wanted: readonly number[], needed: readonly number[]): (p: number) => number {
-  const shape = (p: number, ramp: number) => smooth(Math.min(p, 1 - p) / ramp);
+  const shape = (p: number, [out, back]: readonly [number, number]) => smooth(Math.min(p / out, (1 - p) / back));
   const most = Math.max(0, ...wanted);
-  const curves = RAMPS.map((ramp) => {
-    const heights = needed.map((need, i) => (need <= 0 || i === 0 || i === needed.length - 1 ? 0 : need / shape(i / (needed.length - 1), ramp)));
-    return { ramp, height: Math.max(most, ...heights) };
+  const curves = RAMPS.flatMap((out) => RAMPS.filter((back) => out + back <= 1 + 1e-9).map((back) => [out, back] as const)).map((ramps) => {
+    const heights = needed.map((need, i) => (need <= 0 || i === 0 || i === needed.length - 1 ? 0 : need / shape(i / (needed.length - 1), ramps)));
+    return { ramps, height: Math.max(most, ...heights) };
   });
+  const jolt = ({ ramps, height }: (typeof curves)[number]) => height / Math.min(...ramps) + height * 1e-3 / Math.max(...ramps);
   const close = curves.filter(({ height }) => height <= most * HIGHER);
-  const { ramp, height } = (close.length > 0 ? close : curves.slice(-1)).reduce((best, curve) => (curve.height / curve.ramp < best.height / best.ramp ? curve : best));
-  return (p) => height * shape(p, ramp);
+  const { ramps, height } = (close.length > 0 ? close : curves.slice(-1)).reduce((best, curve) => (jolt(curve) < jolt(best) ? curve : best));
+  return (p) => height * shape(p, ramps);
 }
 
-/** The camera's way beside a Movement, seen from one side: the pose at each share of its time. `boxes` is the box to show at each of the moments of `looks`. */
-export function follow(boxes: readonly Box3[], side: Side, aspect: number, fill: number, flat: boolean): (p: number) => Pose {
-  const [from, to] = [frame(boxes[0]!, side, aspect, fill, flat), frame(boxes.at(-1)!, side, aspect, fill, flat)];
+/** The camera's way beside a Movement, seen from one side: the pose at each share of its time. `boxes` are those of the Parts to show, at each of the moments of `looks`. */
+export function follow(boxes: readonly (readonly Box3[])[], side: Side, aspect: number, fill: number, flat: boolean): (p: number) => Pose {
+  const [from, to] = [frame(union(boxes[0]!), side, aspect, fill, flat), frame(union(boxes.at(-1)!), side, aspect, fill, flat)];
   const between = (p: number): Pose => {
     const share = smooth(p);
     return {
@@ -54,9 +56,10 @@ export function follow(boxes: readonly Box3[], side: Side, aspect: number, fill:
   };
   /** By which share further away than that the camera must be, for the Movement to take up no more than `fill` of the picture. */
   const further = (fill: number) =>
-    boxes.map((box, i) => {
+    boxes.map((parts, i) => {
       const { target, distance } = between(i / (boxes.length - 1));
-      return reachFrom(box, target, side, aspect, fill, flat) / distance - 1;
+      // Each by itself: seen from a corner, the box around all of them is mostly empty.
+      return Math.max(...parts.map((box) => reachFrom(box, target, side, aspect, fill, flat))) / distance - 1;
     });
   const back = rise(further(fill), further(INSIDE));
   return (p) => {

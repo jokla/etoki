@@ -18,6 +18,8 @@ export interface BoxNode {
   faces?: boolean;
   /** A ball (16 × 8 facets) that fills the box, in place of the box: a shape with no flat face. */
   ball?: boolean;
+  /** Its front face in this many long, thin triangles that all meet in one corner, as CAD exporters cut a face with a round hole. */
+  slivers?: number;
   /** false leaves the normals out, which means flat shading. */
   normals?: boolean;
   translation?: Vec3;
@@ -95,7 +97,7 @@ export function boxGlb(roots: readonly BoxNode[], animations: readonly Animation
     const range = type === 'SCALAR' && componentType === 5126 ? { min: [Math.fround(Math.min(...values))], max: [Math.fround(Math.max(...values))] } : type === 'VEC3' ? { min: columns.map((c) => Math.fround(Math.min(...c))), max: columns.map((c) => Math.fround(Math.max(...c))) } : {};
     return json.accessors.push({ bufferView: json.bufferViews.length - 1, componentType, count: values.length / { SCALAR: 1, VEC3: 3, VEC4: 4 }[type], type, ...range }) - 1;
   };
-  const mesh = ({ box, colour, material: materialName, opacity = 1, faces, ball, normals = true }: BoxNode) => {
+  const mesh = ({ box, colour, material: materialName, opacity = 1, faces, ball, slivers, normals = true }: BoxNode) => {
     const [min, max] = box!;
     if (ball === true) {
       const material = json.materials.push({ pbrMetallicRoughness: { baseColorFactor: [...colour!, 1], metallicFactor: 0, roughnessFactor: 0.8 } }) - 1;
@@ -116,6 +118,18 @@ export function boxGlb(roots: readonly BoxNode[], animations: readonly Animation
         }
       }
       return json.meshes.push({ primitives: [{ attributes: { POSITION: accessor(position, 'VEC3'), ...(normals ? { NORMAL: accessor(unit, 'VEC3') } : {}) }, indices: accessor(indices, 'SCALAR'), material }] }) - 1;
+    }
+    if (slivers !== undefined) {
+      const material = json.materials.push({ pbrMetallicRoughness: { baseColorFactor: [...colour!, 1], metallicFactor: 0, roughnessFactor: 0.8 } }) - 1;
+      const [[left, low, back], [right, high, front]] = [min, max];
+      const others = FACES.filter(({ normal }) => normal[2] !== 1);
+      const side = Array.from({ length: slivers + 1 }, (_, i) => [right, low + ((high - low) * i) / slivers, front]);
+      const fan = [[left, low, front], ...side, [left, high, front]];
+      const position = [...others.flatMap((f) => f.corners.flatMap((c) => [c[0] === 1 ? right : left, c[1] === 1 ? high : low, c[2] === 1 ? front : back])), ...fan.flat()];
+      const normal = [...others.flatMap((f) => f.corners.flatMap(() => f.normal)), ...fan.flatMap(() => [0, 0, 1])];
+      const first = 4 * others.length;
+      const indices = [...others.flatMap((_, i) => [0, 1, 2, 0, 2, 3].map((k) => 4 * i + k)), ...Array.from({ length: slivers + 1 }, (_, i) => [first, first + i + 1, first + i + 2]).flat()];
+      return json.meshes.push({ primitives: [{ attributes: { POSITION: accessor(position, 'VEC3'), NORMAL: accessor(normal, 'VEC3') }, indices: accessor(indices, 'SCALAR'), material }] }) - 1;
     }
     const primitives = (faces === true ? FACES.map((face) => [face]) : [FACES]).map((group) => {
       const material = json.materials.push({ ...(materialName !== undefined ? { name: materialName } : {}), pbrMetallicRoughness: { baseColorFactor: [...colour!, opacity], metallicFactor: 0, roughnessFactor: 0.8 }, ...(opacity < 1 ? { alphaMode: 'BLEND' } : {}) }) - 1;
