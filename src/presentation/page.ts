@@ -160,14 +160,22 @@ function stillFor(instance: string): number | undefined {
 function showLayers(layers: FrameLayer[]): void {
   const canvases = pictures.show(layers.filter((l) => l.kind === 'picture'), beatClock(position), stillFor);
   let next = 0;
-  stage.replaceChildren(
-    ...layers.map((layer) => {
-      if (layer.kind === 'picture') return canvases[next++]!;
+  // A canvas that is there already stays where it is, as does a painter's own one after it (pictures.ts):
+  // taken out and put in again, some browsers take a while to show it.
+  for (const child of [...stage.children]) if (!(child instanceof HTMLCanvasElement) || (child.dataset.etokiPicture !== undefined && !canvases.includes(child))) child.remove();
+  let at = stage.firstChild;
+  for (const layer of layers) {
+    let node: Element;
+    if (layer.kind === 'picture') node = canvases[next++]!;
+    else {
       const holder = document.createElement('template');
       holder.innerHTML = layer.svg;
-      return holder.content.firstElementChild!;
-    }),
-  );
+      node = holder.content.firstElementChild!;
+    }
+    if (node === at) at = at.nextSibling;
+    else stage.insertBefore(node, at);
+    while (at instanceof HTMLCanvasElement && at.dataset.etokiPicture === undefined) at = at.nextSibling;
+  }
   pictures.draw();
 }
 

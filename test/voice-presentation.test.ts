@@ -392,10 +392,10 @@ describe.skipIf(!modelReady)('the Presentation of a voiced project', () => {
   it('plays on after a frame that could not be drawn', async () => {
     const problems = await playsThrough(() => {
       let draws = 0;
-      const { replaceChildren } = Element.prototype;
-      Element.prototype.replaceChildren = function (...nodes) {
-        if (this.id === 'stage' && ++draws === 20) throw new Error('one bad frame');
-        replaceChildren.apply(this, nodes);
+      const { insertBefore } = Node.prototype;
+      Node.prototype.insertBefore = function <T extends Node>(this: Node, node: T, before: Node | null): T {
+        if (this instanceof Element && this.id === 'stage' && ++draws === 20) throw new Error('one bad frame');
+        return insertBefore.call(this, node, before) as T;
       };
     });
     expect(problems).toEqual(['one bad frame']);

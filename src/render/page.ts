@@ -249,7 +249,7 @@ async function openFile(name: string): Promise<Blob> {
 async function drawFrame(layers: FrameLayer[], pictures: Pictures, ctx: CanvasRenderingContext2D, width: number, height: number): Promise<void> {
   const draws: ((ctx: CanvasRenderingContext2D) => void)[] = [];
   for (const layer of layers) {
-    if (layer.kind === 'picture') draws.push(await pictures.ready(layer));
+    if (layer.kind === 'picture') draws.push((await pictures.ready(layer)).draw);
     else {
       const img = await loadSvg(layer.svg, width, height);
       draws.push(() => ctx.drawImage(img, 0, 0, width, height));
@@ -295,7 +295,7 @@ async function toImage(canvas: HTMLCanvasElement, type = 'image/png', quality?: 
 
 /** The part of a frame inside `region` (whole pixels) with nothing on it but one picture. */
 async function pictureAlone(pictures: Pictures, layer: PictureLayer, region: Box, type?: string, quality?: number): Promise<string> {
-  const draw = await pictures.ready(layer);
+  const { draw } = await pictures.ready(layer);
   const canvas = document.createElement('canvas');
   canvas.width = region.width;
   canvas.height = region.height;

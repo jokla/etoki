@@ -503,9 +503,17 @@ describe('pausing a Beat with an Assembly', () => {
     await page.keyboard.press(' ');
     await page.waitForTimeout(400);
     // In one go, so that the way back does not go on in between. So little that it cannot be seen.
-    const before = await page.evaluate(([x, y]) => {
+    const before = await page.evaluate(async ([x, y]) => {
       const canvas = document.querySelector<HTMLCanvasElement>('[data-etoki-picture]')!;
-      const before = canvas.toDataURL();
+      // While it moves, the painter's own canvas shows it, whose pixels can be read only in the frame that drew them.
+      await new Promise(requestAnimationFrame);
+      const own = [...document.querySelectorAll<HTMLCanvasElement>('#stage > canvas')].find((c) => c !== canvas && c.style.visibility !== 'hidden');
+      if (own === undefined) throw new Error('not on its own canvas');
+      const [all, some] = [canvas.getBoundingClientRect(), own.getBoundingClientRect()];
+      const copy = Object.assign(document.createElement('canvas'), { width: 320, height: 180 });
+      const scale = 320 / all.width;
+      copy.getContext('2d')!.drawImage(own, (some.x - all.x) * scale, (some.y - all.y) * scale, some.width * scale, some.height * scale);
+      const before = copy.toDataURL();
       if (canvas.dataset.etokiByHand !== 'back') throw new Error('already back');
       document.getElementById('stage')!.dispatchEvent(new WheelEvent('wheel', { clientX: x, clientY: y, deltaY: 1, cancelable: true }));
       return before;
@@ -513,7 +521,14 @@ describe('pausing a Beat with an Assembly', () => {
     await shown(page);
     expect(await paused(page)).toBe('playing true');
     const held = await picture(page);
-    expect(await difference(page, held, before)).toBeLessThan(0.5);
+    // Without its lowest part, which fades out: on the painter's own canvas CSS does that.
+    const upper = (url: string) =>
+      page.evaluate(async (url) => {
+        const copy = Object.assign(document.createElement('canvas'), { width: 320, height: 138 });
+        copy.getContext('2d')!.drawImage(await createImageBitmap(await (await fetch(url)).blob()), 0, 0);
+        return copy.toDataURL();
+      }, url);
+    expect(await difference(page, await upper(held), await upper(before))).toBeLessThan(0.5);
     expect(await difference(page, held, script)).toBeGreaterThan(2);
     expect(await difference(page, held, turned)).toBeGreaterThan(2);
     await page.waitForTimeout(300);
