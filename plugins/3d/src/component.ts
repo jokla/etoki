@@ -72,7 +72,10 @@ export const assembly = defineComponent<AssemblyParams, AssemblyState>({
     }
     return undefined;
   },
-  picture: (context) => ({ box: context.area, data: assemblyAt(context) }),
+  picture(context) {
+    const data = assemblyAt(context);
+    return { box: context.area, data, ...(data.styling !== undefined ? { styled: true as const } : {}) };
+  },
   still: true,
   slow({ id, model }) {
     const lenses = (model as PreparedAssembly).parts.filter((part) => part.refracts).map((part) => part.name);

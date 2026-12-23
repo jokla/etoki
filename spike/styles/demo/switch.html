@@ -1,0 +1,34 @@
+<style>
+body{grid-template-rows:auto 1fr auto auto;grid-template-areas:"outline styles" "outline stage" "outline notes" "outline status"}
+body.hide-outline{grid-template-areas:"styles" "stage" "notes" "status"}
+#styles{grid-area:styles;display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px;background:#1b1b1b}
+#styles button{display:flex;align-items:center;gap:7px;padding:5px 11px 5px 9px;border-radius:7px;font-size:15px;font-weight:600;line-height:20px;outline:2px solid transparent;outline-offset:1px;opacity:.72}
+#styles button:hover,#styles button:focus-visible{opacity:1}
+#styles button[aria-pressed="true"]{outline-color:#fff;opacity:1}
+#styles i{width:8px;height:8px;border-radius:50%;margin-right:-4px}
+@media (max-width:800px) and (orientation:portrait){
+body,body.hide-outline{grid-template-rows:auto auto auto auto auto minmax(0,1fr);grid-template-areas:"styles" "stage" "controls" "notes" "status" "outline"}
+#styles{flex-wrap:nowrap;overflow-x:auto}#styles button{flex:none}
+}
+@media (max-height:500px) and (orientation:landscape){#styles{display:none}}
+</style>
+<script>
+/* The same Beat in another style: the matching Beat of that style's Chapter, by the Beat outline's own buttons. */
+(() => {
+  const looks = /*LOOKS*/; const bar = document.createElement('div'); bar.id = 'styles'; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Style');
+  const key = (k) => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, code: k, bubbles: true }));
+  const show = (name) => {
+    const { etokiBeat: beat, etokiPhase: phase } = document.body.dataset; const target = name + beat.slice(beat.lastIndexOf('-'));
+    document.querySelector(`#outline .beat[data-etoki-beat="${target}"]`).click();
+    if (phase !== 'ready') key('ArrowRight'); if (phase === 'settled') key('ArrowRight');
+  };
+  const buttons = looks.map(([name, title, paper, ink, tones], i) => {
+    const b = document.createElement('button'); b.title = `${title} (${i + 1})`; b.style.cssText = `background:${paper};color:${ink};font-family:etoki-${name === 'overprint' ? 'print' : name}`;
+    b.innerHTML = tones.slice(0, 3).map((c) => `<i style="background:${c}"></i>`).join('') + `<span style="margin-left:5px">${title}</span>`; b.onclick = () => { show(name); b.blur(); }; bar.append(b); return [name, b];
+  });
+  document.body.append(bar);
+  document.addEventListener('keydown', (e) => { const look = /^[1-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey ? looks[Number(e.key) - 1] : undefined; if (look !== undefined) show(look[0]); });
+  const mark = () => { for (const [name, b] of buttons) { const on = document.body.dataset.etokiBeat?.startsWith(`${name}-`); if (on && b.getAttribute('aria-pressed') !== 'true') bar.scrollTo({ left: b.offsetLeft - bar.clientWidth / 2 + b.clientWidth / 2, behavior: 'smooth' }); b.setAttribute('aria-pressed', String(on)); } };
+  new MutationObserver(mark).observe(document.body, { attributes: true, attributeFilter: ['data-etoki-beat'] }); mark();
+})();
+</script>

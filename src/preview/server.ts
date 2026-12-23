@@ -45,8 +45,8 @@ export interface Preview {
   close(): Promise<void>;
 }
 
-// Videos too, so that a project whose video was missing or unusable recovers once that is replaced.
-const WATCHED = /\.(ya?ml|json|[cm]?[jt]s|mp4|m4v|mov)$/i;
+// Icons and fonts change how it looks. Videos too, so that a project whose video was missing or unusable recovers once that is replaced.
+const WATCHED = /\.(ya?ml|json|[cm]?[jt]s|svg|woff2?|ttf|otf|mp4|m4v|mov)$/i;
 // `.etoki` holds the speech cache and prepared Models, which the preview itself writes.
 const SKIPPED = new Set(['node_modules', 'out', 'dist', '.git', '.scratch', '.claude', '.etoki']);
 const VERSION_PATH = '/__etoki/version';
@@ -139,7 +139,7 @@ export async function startPreview(scriptPath: string, options: PreviewOptions):
       const { project, voice, prepared } = await loadVoicedProject(scriptPath, voiceOptions);
       if (voice !== undefined) log(spokeLine(voice, performance.now() - started));
       if (prepared !== undefined) log(preparedLine(prepared));
-      watch(current, { folders: project.plugins.map((p) => p.folder), files: [...project.files.values(), ...project.sources] });
+      watch(current, { folders: project.plugins.map((p) => p.folder), files: [...project.files.values(), ...project.sources, ...(project.style?.files ?? [])] });
       const fontFaceCss = options.fontFaceCss ?? projectFontFaceCss(project);
       let clips: Map<string, Uint8Array> | undefined;
       if (voice !== undefined) {

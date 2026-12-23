@@ -5,6 +5,8 @@ import { sceneComponents } from '../plugins/plugin.ts';
 import { ProjectError } from '../project/problems.ts';
 import { resolveStage, type ResolvedInstance, type Stage } from '../stage/stage.ts';
 import { DIMMED, seenOpacity } from '../stage/state.ts';
+import { dress } from '../styles/dress.ts';
+import { kitOf } from '../styles/style.ts';
 import { areaBox, captionBand, stageArea, type Scene } from './scene.ts';
 
 export interface FrameOptions {
@@ -37,6 +39,8 @@ export interface PictureLayer {
   clip: Box;
   /** 0..1, from appear, hide and dim. */
   opacity: number;
+  /** Drawn in the project's Style (`Picture.styled`). */
+  styled?: true;
   /** The pictures of other instances drawn on its elements (`on`), each while it is seen; absent when there are none. */
   surfaces?: SurfaceLayer[];
 }
@@ -120,12 +124,14 @@ export function layerRenderer(scene: Scene, registry: ComponentRegistry = sceneC
           stageBox: box,
           clip: area,
           opacity,
+          ...(picture.styled === true ? { styled: true } : {}),
           ...(surfaces.length > 0 ? { surfaces } : {}),
         });
       }
       pending.push(nodes[i]!);
     });
-    layers.push({ kind: 'svg', svg: svg(pending, { background: layers.length === 0, band: true }) });
+    const untouched = layers.flatMap((layer) => (layer.kind === 'picture' && layer.styled !== true ? [layer] : []));
+    layers.push({ kind: 'svg', svg: svg(pending, { background: layers.length === 0, band: true, untouched }) });
     return layers;
   };
 }
@@ -137,6 +143,9 @@ function framePreparer(scene: Scene, registry: ComponentRegistry) {
   const stage = resolved.stage;
   const captions = captionList(scene.timeline);
   const { width, height } = scene.output;
+  const kit = kitOf(scene);
+  // What a Style puts behind and over everything is the same in every frame.
+  const { backdrop, over } = !kit.styled ? { backdrop: `<rect width="${width}" height="${height}" fill="${escape(scene.theme.background)}"/>`, over: '' } : { backdrop: kit.material.backdrop(kit.look, width, height), over: kit.material.over?.(kit.look, width, height) ?? '' };
 
   return (time: number, options: FrameOptions) => {
     const drawCaptions = options.captions ?? true;
@@ -157,7 +166,7 @@ function framePreparer(scene: Scene, registry: ComponentRegistry) {
     };
     const area = stageArea(scene.output);
     const view = stage.cameraAt(time, area, (key) => boxes.get(key));
-    const svg = (shown: readonly DisplayNode[], parts: { background: boolean; band: boolean }): string => {
+    const svg = (shown: readonly DisplayNode[], parts: { background: boolean; band: boolean; untouched?: readonly PictureLayer[] }): string => {
       const body =
         `<svg data-etoki-role="stage" x="${num(area.x)}" y="${num(area.y)}" width="${num(area.width)}" height="${num(area.height)}" viewBox="${num(view.x)} ${num(view.y)} ${num(view.width)} ${num(view.height)}" overflow="hidden">` +
         shown.map((n) => toSvg(n, annotate)).join('') +
@@ -168,8 +177,9 @@ function framePreparer(scene: Scene, registry: ComponentRegistry) {
         `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${escape(scene.theme.font)}, sans-serif">` +
         style +
         `<defs><marker id="etoki-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker></defs>` +
-        (parts.background ? `<rect width="${width}" height="${height}" fill="${escape(scene.theme.background)}"/>` : '') +
+        (parts.background ? backdrop : '') +
         body +
+        (parts.band && over !== '' ? besidePictures(over, parts.untouched ?? [], width, height) : '') +
         band +
         `</svg>`
       );
@@ -194,7 +204,7 @@ export function overPictureRenderer(scene: Scene, registry: ComponentRegistry = 
       if (node.role === 'over-picture') return [node.kind === 'group' ? node.children.map((child) => toSvg(child)).join('') : ''];
       return node.kind === 'group' ? node.children.flatMap(over) : [];
     };
-    return over(inst.component.draw({ ...drawContext(scene, stage, inst, time), shown }));
+    return over(dress(inst.component.draw({ ...drawContext(scene, stage, inst, time), shown }), kitOf(scene), { icons: scene.icons, key: inst.id }));
   };
 }
 
@@ -240,6 +250,8 @@ export function drawContext(scene: Scene, stage: Stage, inst: ResolvedInstance, 
     cues: (elementId) => stage.cuesAt(key(elementId), time),
     time,
     theme: scene.theme,
+    ...(scene.style !== undefined ? { style: scene.style } : {}),
+    since: (elementId) => stage.sinceAppeared(key(elementId), time),
     media: scene.media ?? {},
     surfaces: stage.instances.flatMap((other) => (other.on?.instance === inst.id ? [other.on.element] : [])),
   };
@@ -250,8 +262,9 @@ function pictureOf(scene: Scene, stage: Stage, inst: ResolvedInstance, time: num
   return inst.component.picture?.(drawContext(scene, stage, inst, time));
 }
 
-/** Draw every instance, applying visibility and qualifying element ids. */
-export function drawStage(scene: Scene, stage: Stage, time: number, boxes: Map<string, Box>): DisplayNode[] {
+/** Draw every instance, applying visibility and qualifying element ids, in the project's Style or `plainly`, in shapes alone. */
+export function drawStage(scene: Scene, stage: Stage, time: number, boxes: Map<string, Box>, { plainly = false }: { plainly?: boolean } = {}): DisplayNode[] {
+  const kit = kitOf(scene);
   return stage.instances.map((inst) => {
     const declared = new Set(inst.elements.map((e) => e.id));
     const drawn = inst.component.draw(drawContext(scene, stage, inst, time));
@@ -269,7 +282,7 @@ export function drawStage(scene: Scene, stage: Stage, time: number, boxes: Map<s
         const state = stage.stateAt(key, time);
         const nested = holdsElements(node);
         inner = nested ? 1 - DIMMED * state.dim : 1;
-        out = { ...node, id: key, opacity: (node.opacity ?? 1) * (nested ? state.opacity : seenOpacity(state)) };
+        out = <DisplayNode>{ ...node, id: key, opacity: (node.opacity ?? 1) * (nested ? state.opacity : seenOpacity(state)) };
         const box = bounds(node);
         if (box !== undefined) boxes.set(key, box);
       } else {
@@ -280,7 +293,7 @@ export function drawStage(scene: Scene, stage: Stage, time: number, boxes: Map<s
         }
         // Shapes of a dimmed container (with no element inside them) take its fade here.
         if (fade !== 1 && !holdsElements(out)) {
-          out = { ...out, opacity: (out.opacity ?? 1) * fade };
+          out = <DisplayNode>{ ...out, opacity: (out.opacity ?? 1) * fade };
           inner = 1;
         }
       }
@@ -290,7 +303,8 @@ export function drawStage(scene: Scene, stage: Stage, time: number, boxes: Map<s
     // One drawn on another instance takes up no place on the stage.
     const box = inst.on !== undefined ? undefined : (pictureOf(scene, stage, inst, time)?.box ?? bounds(content));
     if (box !== undefined) boxes.set(inst.id, box);
-    return { kind: 'group', id: inst.id, opacity: seenOpacity(stage.stateAt(inst.id, time)), children: [content] };
+    const opacity = seenOpacity(stage.stateAt(inst.id, time));
+    return { kind: 'group', id: inst.id, opacity, children: [dress(content, kit, { icons: scene.icons, key: inst.id, opacity, plainly })] };
   });
 }
 
@@ -299,16 +313,27 @@ function captionAt(captions: readonly Caption[], time: number): Caption | undefi
   return captions.find((c) => time >= c.start && time < c.end);
 }
 
+/** What a Style lays over the frame, but not over pictures that are not in the Style: a video stays as it was filmed. */
+function besidePictures(over: string, pictures: readonly PictureLayer[], width: number, height: number): string {
+  if (pictures.length === 0) return over;
+  const holes = pictures.map(({ box, opacity }) => `<rect x="${num(box.x)}" y="${num(box.y)}" width="${num(box.width)}" height="${num(box.height)}" fill="#000" fill-opacity="${num(opacity)}"/>`);
+  return `<mask id="etoki-beside" maskUnits="userSpaceOnUse" x="0" y="0" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="#fff"/>${holes.join('')}</mask><g mask="url(#etoki-beside)">${over}</g>`;
+}
+
 function captionBandSvg(scene: Scene, caption: Caption | undefined, time: number): string {
+  const kit = kitOf(scene);
   const band = captionBand(scene.output);
   const attrs = `data-etoki-role="caption-band" data-etoki-box="${band.x} ${band.y} ${band.width} ${band.height}"`;
   if (caption === undefined) return `<g ${attrs}/>`;
-  const lines = wrapText(caption.text, band.width * 0.8, CAPTION_FONT);
+  const lines = kit.styled ? kit.wrap(caption.text, band.width * 0.8, CAPTION_FONT) : wrapText(caption.text, band.width * 0.8, CAPTION_FONT);
   const centre = band.y + band.height / 2;
   const firstBaseline = centre - ((lines.length - 1) * CAPTION_LINE) / 2 + CAPTION_FONT * 0.35;
   // Karaoke: each word turns the accent colour as it is spoken and stays that colour. The
   // wrapped lines hold the caption's words in order (narration words never contain spaces),
-  // so a running index matches each one to its timing.
+  // so a running index matches each one to its timing. A Style has accents of its own to look at,
+  // so there a word goes from faint to full ink instead.
+  const [said, unsaid] = kit.styled ? [scene.theme.caption, ' fill-opacity="0.42"'] : [scene.theme.accent, ''];
+  const full = kit.styled ? ' fill-opacity="1"' : '';
   const spoken = caption.words.findLastIndex((w) => w.start <= time);
   let next = 0;
   const x = num(band.width / 2);
@@ -316,10 +341,10 @@ function captionBandSvg(scene: Scene, caption: Caption | undefined, time: number
     .map((line, i) => {
       const words = line.split(' ').map((text) => {
         const index = next++;
-        return index <= spoken ? `<tspan data-etoki-role="spoken-word" fill="${escape(scene.theme.accent)}">${escape(text)}</tspan>` : escape(text);
+        return index <= spoken ? `<tspan data-etoki-role="spoken-word" fill="${escape(said)}"${full}>${escape(text)}</tspan>` : escape(text);
       });
       return `<tspan x="${x}" dy="${i === 0 ? 0 : num(CAPTION_LINE)}">${words.join(' ')}</tspan>`;
     })
     .join('');
-  return `<g ${attrs}><text x="${x}" y="${num(firstBaseline)}" font-size="${CAPTION_FONT}" text-anchor="middle" fill="${escape(scene.theme.caption)}">${body}</text></g>`;
+  return `<g ${attrs}><text x="${x}" y="${num(firstBaseline)}" font-size="${num(CAPTION_FONT * kit.look.size)}" text-anchor="middle" fill="${escape(scene.theme.caption)}"${unsaid}>${body}</text></g>`;
 }

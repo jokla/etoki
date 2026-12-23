@@ -11,7 +11,11 @@ import { LATENCY_BAR_ACTIONS, LatencyBarDataSchema } from '../components/latency
 import { TIMELINE_ACTIONS, TimelineDataSchema } from '../components/timeline.ts';
 import { componentRegistry, pluginComponents } from '../plugins/plugin.ts';
 import { CORE_ACTIONS } from '../stage/state.ts';
-import { loadProjectPlugins } from './load.ts';
+import { ICONS_DIR, ownIcons } from '../styles/find-icon.ts';
+import { INFOGRAPHIC_ACTIONS } from '../components/infographic.ts';
+import { ICON_NAMES } from '../styles/icon-names.ts';
+import { loadProjectPlugins, projectSettings } from './load.ts';
+import { stylesList } from './styles.ts';
 
 /** Markdown reference for the project holding `path` (a Script or a folder in the project). Throws ProjectError. */
 export function directorNotes(path: string): string {
@@ -29,6 +33,7 @@ export function directorNotes(path: string): string {
   out.push('', 'Which element supports which action depends on the Component; `etoki check` names the supported ones when a Cue uses another.', '');
 
   out.push(...VOICE_NOTES);
+  out.push(...styleNotes(root));
 
   out.push('## Components', '');
   for (const c of components) out.push(...component(c, owner.get(c.type)));
@@ -61,6 +66,37 @@ const VOICE_NOTES = [
   '',
 ];
 
+/** The project's Style, and the names of its icons. */
+function styleNotes(root: string): string[] {
+  const style = projectSettings(root)?.settings.theme.style;
+  const own = ownIcons(root);
+  return [
+    '## Style and icons',
+    '',
+    style !== undefined
+      ? `This project's Style is \`${style}\`. It decides all colours, fonts, shapes and how things arrive, the same in every Script, so say only what things are (icon, tone) and never how they look.`
+      : 'This project has no Style yet: it is drawn in the plain colours of `theme`. Before the first explainer, ask the author once which Style the project gets, and set `theme.style` in `etoki.yaml`. `etoki styles <script.yaml>` draws one of its Beats in each, on one picture to show them.',
+    '',
+    'The Styles:',
+    '',
+    '```',
+    stylesList(),
+    '```',
+    '',
+    'A project can have its own: a file such as `styles/brand.yaml` that starts with `extends: <name>` and changes `paper`, `ink`, `accent`, `tones` (five colours) or `fonts`. Name it in `theme.style`.',
+    '',
+    `Icons this project has drawn (\`${ICONS_DIR}/\`): ${own.length > 0 ? own.join(', ') : 'none yet'}.`,
+    '',
+    `Icons that come with Etoki: ${Object.keys(ICON_NAMES).sort().join(', ')}.`,
+    '',
+    `- Use the same icon and tone for the same thing in every Script of the project.`,
+    `- Look for others with \`etoki icons <word>\`, which also finds the names of about 5,000 more (\`tabler:<name>\`).`,
+    `- Only when nothing fits, draw one: \`${ICONS_DIR}/<name>.svg\`, with viewBox "0 0 24 24", fill="none", stroke="currentColor", stroke-width="2", and only <path> in it. It is then there for every later Script, in every Style.`,
+    '- A tone is a colour by number, 1 to 5, which the Style decides. Without one, things get them in turn. Give one where a colour means something, such as everything on the device being 2.',
+    '',
+  ];
+}
+
 /** What a core Component's params schema cannot say on its own. */
 const CORE_DETAILS: Record<string, () => string[]> = {
   footage: () => [
@@ -73,10 +109,18 @@ const CORE_DETAILS: Record<string, () => string[]> = {
   graph: () => [
     'Draws a laid-out node-and-connection diagram, from its Model or from `params.nodes` and `params.connections`. Laid out with dagre, or in lanes when nodes have a `lane`: each lane a labelled band (rows when the graph runs right, columns when it runs down), in the order of `lanes` or of first use.',
     `Elements: each lane id, node id and connection id (default "from-to"). Lanes support: ${GRAPH_ACTIONS.lane.join(', ')}. Nodes support: ${GRAPH_ACTIONS.node.join(', ')}. Connections support: ${GRAPH_ACTIONS.connection.join(', ')}.`,
+    'With an `icon` on its nodes, a graph is drawn large, as pictures joined by lines, and fills its area: prefer this for the few things an explainer is about (up to about eight), and boxes for detail. In lanes, a node\'s icon goes into its box.',
     '',
     'The graph (the Model, or nodes and connections in params):',
     '',
     ...json(GraphDataSchema),
+  ],
+  infographic: () => [
+    'Says a few things with an icon, a few words and a sentence each. It lays itself out; give it the whole stage, or a half beside something else.',
+    'Layouts: `steps` (up to 6 in a row, joined: how something happens), `cards` (up to 9 in a grid: things of one kind), `list` (up to 6, one under the other: for a half of the stage), `figures` (up to 5 large numbers, each a `value` with its unit), `compare` (`left` and `right`, each item on a `side`).',
+    `Elements: each item id (${INFOGRAPHIC_ACTIONS.item.join(', ')}). Let items appear as the narration names them.`,
+    'Keep a `label` to a few words and a `text` to one short sentence: the narration says the rest. Text gets smaller where there is much of it, and `etoki check` says when it no longer fits.',
+    '',
   ],
   'latency-bar': () => [
     'Draws a measured span as named segments laid end to end, with its total in milliseconds, from its Model or from `params.segments`. Every segment is labelled with its name and milliseconds: inside it when they fit, else under the bar on a leader line.',

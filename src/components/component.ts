@@ -3,6 +3,7 @@ import type { Box, DisplayNode } from '../display/list.ts';
 import type { MediaInfo } from '../frame/scene.ts';
 import type { SoundRun } from '../frame/sound.ts';
 import type { Theme } from '../project/settings.ts';
+import type { Style } from '../styles/style.ts';
 import type { ElementState, ResolvedCue } from '../stage/state.ts';
 
 /** An element inside a Component instance that Cues can address, and the actions it supports. */
@@ -33,6 +34,14 @@ export interface DrawContext<P, D = unknown> {
   /** Seconds from the start of the video. */
   time: number;
   theme: Theme;
+  /** The project's Style; undefined when it has none. `kitOf(context)` gives what to lay out with either way. */
+  style?: Style;
+  /**
+   * Seconds since the instance or one of its elements last appeared; Infinity if it was always
+   * there. It runs faster where a Beat ends soon, so that what arrives in a Style is there by the
+   * settled frame. Read it with `sinceAppeared(context)`.
+   */
+  since?(elementId?: string): number;
   /** The files the stage shows, by name as the Script writes them. */
   media: Media;
   /** The instance's elements that another instance's picture is drawn on (`on`), in stage order. */
@@ -45,6 +54,9 @@ export interface DrawContext<P, D = unknown> {
    */
   shown?: D;
 }
+
+/** Seconds since the instance or one of its elements last appeared (`DrawContext.since`); Infinity where nobody says. */
+export const sinceAppeared = (context: Pick<DrawContext<any>, 'since'>, elementId?: string): number => context.since?.(elementId) ?? Infinity;
 
 export type Media = Readonly<Record<string, MediaInfo>>;
 
@@ -69,6 +81,8 @@ export interface Picture<D = unknown> {
   box: Box;
   /** What to show, as plain JSON the Component's painter understands. */
   data: D;
+  /** Drawn in the project's Style, so what the Style lays over the whole frame, such as the tooth of paper, goes over it too. */
+  styled?: boolean;
 }
 
 /**
@@ -111,7 +125,9 @@ export interface Component<P = unknown, D = unknown> {
    * is wrong, written for the author, with the Beat it is in, if any; an `advice` instead of a
    * `problem` is a suggestion, which `etoki check` prints and nothing stops at.
    */
-  check?(input: { params: P; model: unknown; media: Media; beats: readonly CheckedBeat[]; at(time: number): DrawContext<P> }): CheckFinding[];
+  check?(input: { params: P; model: unknown; media: Media; output: { width: number; height: number }; beats: readonly CheckedBeat[]; at(time: number): DrawContext<P> }): CheckFinding[];
+  /** The icons that `draw` names, so that loading finds them and says which do not exist. */
+  icons?(input: { params: P; model: unknown }): string[];
   /** Names of the params that hold a video file's path, relative to the Script. `loadProject` checks the files and serves them to the render page. */
   files?: readonly (keyof P & string)[];
   /**

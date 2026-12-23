@@ -60,6 +60,22 @@ _Avoid_: clip (a Chapter is delivered as a clip), movie, recording
 A named moment in Footage that a Cue plays up to, so the picture settles there while the narration carries on.
 _Avoid_: timestamp, bookmark, marker
 
+**Style**:
+How everything in a project's explainers looks: colours, fonts and a material, chosen once for the whole project so its videos match.
+_Avoid_: theme (the settings block that names the Style), template, skin, preset
+
+**Material**:
+The way a Style draws, as if everything were cut from paper or inked by hand; it is code, while the rest of a Style is data. In a 3D Model, also what a Part is made of.
+_Avoid_: renderer, effect, filter
+
+**Tone**:
+One of five numbered colours that tell things apart, such as tone 2 for everything about the detector; the Style says which colour it is.
+_Avoid_: colour (a Script never names one), category
+
+**Icon**:
+A small line drawing named by its meaning, such as `camera`, drawn by every Style in its own way.
+_Avoid_: image, symbol, glyph
+
 **Plugin**:
 A separately owned package that adds Model types, Components or behaviour to Etoki, which its author can keep private or share.
 _Avoid_: extension, add-on, module

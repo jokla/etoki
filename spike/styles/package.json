@@ -1,0 +1,25 @@
+{
+  "name": "etoki-spike-styles",
+  "private": true,
+  "description": "Throwaway: packages only the style spike needs, kept out of Etoki's own package.json.",
+  "type": "module",
+  "dependencies": {
+    "@fontsource/bricolage-grotesque": "^5.3.2",
+    "@fontsource/caveat": "^5.3.1",
+    "@fontsource/figtree": "^5.3.1",
+    "@fontsource/fraunces": "^5.3.2",
+    "@fontsource/inter": "^5.3.2",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/kalam": "^5.3.1",
+    "@fontsource/outfit": "^5.3.1",
+    "@fontsource/overpass": "^5.3.1",
+    "@fontsource/plus-jakarta-sans": "^5.3.1",
+    "@fontsource/shantell-sans": "^5.3.1",
+    "@tabler/icons": "^3.61.0",
+    "points-on-path": "^0.2.1"
+  },
+  "scripts": {
+    "start": "esbuild run.ts --bundle --platform=node --format=esm --external:playwright --external:esbuild --external:zod --external:yaml --external:@dagrejs/dagre --log-level=warning --outfile=../../out/spike/styles/run.mjs && node ../../out/spike/styles/run.mjs",
+    "demo": "esbuild demo.ts --bundle --platform=node --format=esm --external:playwright --external:esbuild --external:zod --external:yaml --external:@dagrejs/dagre --external:occt-wasm --log-level=warning --outfile=../../out/spike/styles/demo.mjs && node ../../out/spike/styles/demo.mjs"
+  }
+}

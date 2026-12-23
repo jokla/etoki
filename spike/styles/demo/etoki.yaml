@@ -1,0 +1,7 @@
+# Spike: one project in all nine styles. The Script is written by ../demo.ts.
+etoki: 1
+plugins:
+  - ../../../plugins/3d
+  - ./plugin
+voice:
+  name: af_heart

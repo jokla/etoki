@@ -2,7 +2,7 @@
  * The pictures on the Presentation's stage: each on its own
  * `<canvas data-etoki-picture="<instance>">`, drawn again only when what it shows changes.
  * Its `data-etoki-ready` is "true" once it shows what it was last asked to, "moving" while it does
- * so with fewer pixels (below), "false" while that is on its way, "still" when it cannot be drawn here and the Beat's still stands in, and "error"
+ * so with fewer pixels or quickly (below), "false" while that is on its way, "still" when it cannot be drawn here and the Beat's still stands in, and "error"
  * when there is none. `data-etoki-by-hand` is "turned" once the presenter has turned it, and
  * "back" while it goes back to the Script's picture.
  *
@@ -16,7 +16,9 @@
  *
  * Drawing that many can be too slow on a large screen. While a picture moves (turned by hand, or
  * playing) and the frames come too slowly, it is drawn with fewer pixels, never fewer than the
- * frame has, and sharp again once it has stood still for a moment.
+ * frame has, and sharp again once it has stood still for a moment. One drawn in the project's
+ * Style costs more, so it is also drawn quickly (`Painter.draw`), and may get fewer pixels than the
+ * frame has: rougher while it moves, and just as sharp at rest.
  */
 import type { PictureLayer } from '../frame/frame.ts';
 import type { Scene } from '../frame/scene.ts';
@@ -46,7 +48,7 @@ interface Shown {
   /** When it was last drawn: in milliseconds of `performance.now()`, and which call of `draw` it was. */
   drawnAt: number;
   drawnIn: number;
-  /** It was last drawn with fewer pixels, as it moved. */
+  /** It was last drawn with fewer pixels or quickly, as it moved. */
   blurred: boolean;
   over: OverPicture;
 }
@@ -63,6 +65,10 @@ const STILL = 0.15;
 /** Seconds between frames: slower than the first, a moving picture gets fewer pixels; quicker than the second, more again. */
 const SLOW = 1 / 40;
 const QUICK = 1 / 50;
+/** The least share of its width and height that a moving picture in the project's Style is drawn with. */
+const LEAST = 0.5;
+/** After so many movements that were too slow, the device is taken to be, and every movement starts quickly drawn. */
+const SLOW_FOR_GOOD = 3;
 
 /** A picture taken hold of. Distances are in pixels of the frame. */
 export interface Hold {
@@ -79,9 +85,20 @@ export class StagePictures {
   private readonly drawOver: DrawOver;
   /** The share of its width and height that a moving picture is drawn with, as the frames have come so far. */
   private moving = 1;
+  /**
+   * Moving pictures in the project's Style are drawn quickly. Until they rest, however fast the
+   * frames then come: changing back and forth in the middle of a movement would show.
+   */
+  private quick = false;
+  /** How many frames of this movement came too slowly, and how many movements were drawn quickly for it. */
+  private slowFrames = 0;
+  private slowMovements = 0;
   private lastDraw: number | undefined;
   /** The last call of `draw` that drew a moving picture. */
   private movedIn = -Infinity;
+  /** The last that drew anything, and the seconds that drawing has lately taken. */
+  private drewIn = -Infinity;
+  private lag = 0;
   private draws = 0;
 
   /** `openStill` opens one of the images that `show` names. */
@@ -122,26 +139,42 @@ export class StagePictures {
     const now = performance.now();
     const frame = this.lastDraw === undefined ? 0 : (now - this.lastDraw) / 1000;
     this.lastDraw = now;
-    let moved = false;
+    let [moved, drew] = [false, false];
     this.draws++;
+    // How long drawing keeps the browser busy, which shows in one of the next few frames.
+    this.lag = frame > SLOW && this.draws - this.drewIn <= 3 ? Math.min(0.5, frame) : this.lag * 0.97;
     for (const shown of this.shown.values()) {
       const pixels = this.pixelsOf(shown.canvas);
       if (pixels !== undefined && (pixels.width !== shown.pixels.width || pixels.height !== shown.pixels.height)) Object.assign(shown, { pixels, changed: true });
+      // The time that drawing took does not count, or what is slow would seem to rest between any two frames.
       // Drawn in the last frame too, however long ago that was, it is moving.
-      const still = (now - shown.drawnAt) / 1000 >= STILL && shown.drawnIn < this.draws - 1;
+      const still = (now - shown.drawnAt) / 1000 >= STILL + this.lag && shown.drawnIn < this.draws - 1;
       if (shown.changed) {
-        this.fill(shown, still ? 1 : this.moving, now);
+        this.fill(shown, still ? 1 : this.moving, now, !still && this.quick);
         moved ||= !still;
-      } else if (shown.blurred && still) this.fill(shown, 1, now);
+        drew = true;
+      } else if (shown.blurred && still) {
+        this.fill(shown, 1, now);
+        drew = true;
+        this.slowFrames = 0;
+        if (this.slowMovements < SLOW_FOR_GOOD) this.quick = false;
+      }
       this.fitOver(shown);
     }
     // What drawing a moving picture costs shows in how long one of the next few frames takes, as the browser draws a frame or two behind.
     // Steps by the presenter draw between frames; those say nothing about it.
     if (frame > 0.004) {
-      if (frame > SLOW && this.draws - this.movedIn <= 3) this.moving = Math.max(0.25, this.moving * Math.min(0.9, Math.max(0.5, Math.sqrt(1 / 60 / frame))));
-      else if (frame < QUICK && this.draws - this.movedIn === 1) this.moving = Math.min(1, this.moving * 1.05);
+      if (frame > SLOW && this.draws - this.movedIn <= 3) {
+        this.moving = Math.max(0.25, this.moving * Math.min(0.9, Math.max(0.5, Math.sqrt(1 / 60 / frame))));
+        // One late frame may be a hiccup.
+        if (++this.slowFrames >= 2 && !this.quick) {
+          this.quick = true;
+          this.slowMovements++;
+        }
+      } else if (frame < QUICK && this.draws - this.movedIn === 1) this.moving = Math.min(1, this.moving * 1.05);
     }
     if (moved) this.movedIn = this.draws;
+    if (drew) this.drewIn = this.draws;
   }
 
   /** Whether any picture on the stage can be turned by hand. */
@@ -235,13 +268,17 @@ export class StagePictures {
     return canvas;
   }
 
-  /** Draw a picture with `share` of its width and height, but never fewer pixels than the frame. */
-  private fill(shown: Shown, share: number, now: number): void {
+  /** Draw a picture with `share` of its width and height, but never fewer pixels than the frame, unless it is in the project's Style; that one may also be drawn quickly. */
+  private fill(shown: Shown, share: number, now: number, quickly = false): void {
     const { canvas, layer, still } = shown;
     const { output } = this.scene;
-    const fewer = Math.min(1, Math.max(share, output.width / shown.pixels.width));
+    const styled = layer.styled === true;
+    const quick = quickly && styled;
+    const frame = output.width / shown.pixels.width;
+    const fewer = Math.min(1, Math.max(share, styled ? Math.min(LEAST, frame) : frame));
+    const rough = fewer < 1 || quick;
     const pixels = fewer < 1 ? { width: Math.round(shown.pixels.width * fewer), height: Math.round(shown.pixels.height * fewer) } : shown.pixels;
-    Object.assign(shown, { changed: false, drawnAt: now, drawnIn: this.draws, blurred: fewer < 1 });
+    Object.assign(shown, { changed: false, drawnAt: now, drawnIn: this.draws, blurred: rough });
     const turn = ++shown.asked;
     canvas.dataset.etokiReady = 'false';
     const show = (state: 'true' | 'still' | 'error', draw: (ctx: CanvasRenderingContext2D) => void) => {
@@ -256,12 +293,12 @@ export class StagePictures {
       ctx.resetTransform();
       const hand = this.pictures.byHand(layer.instance);
       shown.turnable = state === 'true' && hand !== undefined && (hand.holdsAny?.() ?? true);
-      canvas.dataset.etokiReady = state === 'true' && pixels !== shown.pixels ? 'moving' : state;
+      canvas.dataset.etokiReady = state === 'true' && rough ? 'moving' : state;
       this.fitOver(shown);
     };
     this.pictures
       .ready(layer, shown.clock === 'running')
-      .then((draw) => show('true', draw))
+      .then((draw) => show('true', (ctx) => draw(ctx, quick)))
       .catch(async (error: unknown) => {
         const message = error instanceof Error ? error.message : String(error);
         const image = still === undefined ? undefined : await this.openStill(still).catch(() => undefined);

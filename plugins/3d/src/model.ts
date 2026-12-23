@@ -1,5 +1,5 @@
 /** The `3d/assembly` Model: as an author writes it, and as Components get it once prepared. */
-import { z } from 'etoki';
+import { TONES, z } from 'etoki';
 import { MaterialSchema } from './materials.ts';
 
 /** How a Part is called in Cues: an id as everywhere in Etoki. */
@@ -20,11 +20,14 @@ const Correction = z
   .strict();
 export type Correction = z.infer<typeof Correction>;
 
+const TONE = `expected a tone: a whole number from 1 to ${TONES}, whose colour the Style decides`;
+
 const PartModel = z
   .object({
     from: z.array(z.string().min(1)).min(1, 'name at least one shape, e.g. ["Motor", "Gear*"]').describe('Names in the file; * matches any text, "Frame/*" is what is directly inside Frame, and "/Screw*" only what is at the top of the file. Everything under a name goes with it'),
     label: z.string().min(1).optional().describe('How the Part is called on screen; its id by default'),
     material: MaterialSchema.optional().describe('What the whole Part is made of; as in the file by default'),
+    tone: z.number().int(TONE).min(1, TONE).max(TONES, TONE).optional().describe('In a project with a Style: the colour of the Part by number, which the Style decides. Parts without one are then drawn quietly; if no Part has one, they get them in turn'),
     keep: Keep.optional().describe('"shell" keeps only what can be seen from outside the Part on its own, "none" leaves it out of everything; the Assembly\'s `keep` by default'),
     explode: z
       .custom<unknown>((value) => value === false || (typeof value === 'object' && value !== null), 'expected what to correct, e.g. { axis: x, distance: 1.5, order: 2 }, or false to keep the Part in place')
@@ -69,6 +72,7 @@ export const AssemblyModel = z
     detail: z.enum(DETAILS).optional().describe('How closely the triangles of a STEP file or of Parts written as code follow its curved surfaces, relative to the size of the Assembly; "medium" by default. Less detail makes the output smaller'),
     up: z.enum(['y', 'z']).optional().describe('The axis of the file that points up: by default z in a STEP file or code and y in a GLB'),
     keep: Keep.default('all').describe('For Parts that do not say otherwise, and for shapes that no Part claims; with "shell" those become one Part, "rest", whose Shell is taken as a whole'),
+    look: z.enum(['styled', 'original'], 'expected styled (drawn in the project\'s Style) or original (its own materials and colours)').optional().describe('In a project with a Style: "styled" draws the product in it, "original" keeps the materials and colours it has in the file. By default `theme.products` in etoki.yaml decides for all products'),
     parts: z
       .record(z.string(), PartModel)
       .default({})
@@ -107,6 +111,8 @@ export interface PreparedPart {
   name: string;
   /** How it is called on screen. */
   label: string;
+  /** Its colour in a Style, by number. */
+  tone?: number;
   /** Where the Part is while the Assembly is closed. */
   box: Box3;
   /** Where its surface is within that, as a few boxes: what is between them is empty. */
@@ -159,6 +165,8 @@ export interface Opening {
 export interface PreparedAssembly {
   /** The prepared GLB. Its scene has one node per Part, under the Part's id. */
   file: string;
+  /** What the Model says about being drawn in the project's Style. */
+  look?: 'styled' | 'original';
   parts: PreparedPart[];
   views: Record<string, AssemblyFile['views'][string]>;
   /** How many turns it takes to open; no Part's `order` is higher. */

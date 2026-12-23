@@ -1,0 +1,1 @@
+{ "name": "etoki-plugin-styles", "private": true, "type": "module", "etoki": { "plugin": "plugin.ts" } }

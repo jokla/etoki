@@ -10,6 +10,8 @@ type Params = z.infer<typeof Params>;
 
 /** The core graph Component's own node height, so annotations scale with its layout. */
 const NODE_HEIGHT = 120;
+/** The same for the emblem of a stage with an icon. */
+const EMBLEM_SIZE = 190;
 
 /** The graph Component keeps its layout per params object, so each instance's params must stay the same object across frames. */
 const graphParams = new WeakMap<object, { direction: 'right' | 'down' }>();
@@ -22,18 +24,19 @@ function paramsFor(params: Params) {
 /** The Pipeline Model as the plain graph the core graph Component lays out. */
 function asGraph(model: Pipeline) {
   return {
-    nodes: model.stages.map((s) => ({ id: s.id, label: s.label ?? s.id, note: `${s.rate} fps · ${s.latency} ms` })),
+    nodes: model.stages.map((s) => ({ id: s.id, label: s.label ?? s.id, note: `${s.rate} fps · ${s.latency} ms`, icon: s.icon, tone: s.tone })),
     connections: model.connections.map((c) => ({ id: connectionId(c), from: c.from, to: c.to, ...(c.rate !== undefined ? { label: `${c.rate} fps` } : {}) })),
   };
 }
 
-/** A stage's group holds its box first; the GPU badge is added to the group. */
+/** A stage's group holds its box or its emblem first; the GPU badge is added to the group, on the upper right corner of either. */
 function annotateStage(node: DisplayNode, model: Pipeline, theme: Theme): DisplayNode {
   if (node.kind !== 'group') return node;
   const stage = model.stages.find((s) => s.id === node.id);
-  const box = node.children[0];
-  if (stage === undefined || box?.kind !== 'rect') return node;
-  const s = box.height / NODE_HEIGHT;
+  const first = node.children[0];
+  if (stage === undefined || (first?.kind !== 'rect' && first?.kind !== 'emblem')) return node;
+  const box = first.kind === 'rect' ? first : { x: first.cx - first.size / 2, y: first.cy - first.size / 2, width: first.size, height: first.size };
+  const s = first.kind === 'rect' ? box.height / NODE_HEIGHT : box.height / EMBLEM_SIZE;
   const children: DisplayNode[] = [...node.children];
   if (stage.gpu) {
     const w = 84 * s;
@@ -60,6 +63,7 @@ export const diagram = defineComponent<Params>({
   elements({ params, model }): ElementDecl[] {
     return graph.elements!({ params: paramsFor(params), model: asGraph(model as Pipeline) });
   },
+  icons: ({ model }) => (model as Pipeline).stages.flatMap(({ icon }) => icon ?? []),
   draw(context) {
     const pipeline = context.model as Pipeline;
     const drawn = graph.draw({ ...context, params: paramsFor(context.params), model: asGraph(pipeline) });

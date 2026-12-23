@@ -12,6 +12,7 @@ parts:
     from: ["Motor", "Gear*"]    # names in the file
     label: Drive unit           # its name on screen; the id by default
     material: brushed-aluminium # what it is made of; as in the file by default
+    tone: 2                     # its colour in a Style, 1 to 5
   screws: { from: ["Frame/Screw*"] }
   packaging: { from: ["Crate*"], keep: none }
 views:                          # places for the camera: {device view front}
@@ -133,6 +134,36 @@ parts:
 | `image-sensor` | the chip of a camera: bare silicon that shimmers in rainbow colours, which wander as the camera moves. The chip only; make its frame and contacts Parts of their own |
 | `glow` | lamps, light beams, signals: gives off its own light and casts no shadow. Amber; `{beam colour red}` changes it |
 
+### Styles
+
+When the project has a Style (`theme.style` in `etoki.yaml`), an Assembly is drawn in it, like everything else.
+
+- Without a `tone`, every Part gets one in turn. Give a `tone` to the Parts the story is about and the others become quiet neutrals, which is nearly always better for a product with more than five Parts. Use the tone that the same thing has in the diagrams.
+- `material` still counts: a dark material stays darker than a light one, and what is see-through stays so. Textures, reflections and `light` setups belong to the original look and are not drawn in a Style.
+- **To keep the look of the CAD file**, write `products: original` under `theme` in `etoki.yaml` for all products, or `look: original` at the top of one Model. `look: styled` in a Model does the reverse. Both kinds may be on screen together. Prefer the original look when the narration is about materials or how the product really looks.
+- A style file of the project may change how products are drawn, in a block `3d:`. Say only what differs:
+
+```yaml
+# styles/brand.yaml
+extends: diorama
+3d:
+  line: [5, 3]                    # width of lines around Parts, and along their edges
+  floor: { share: 0 }             # no shadow on the floor; 0.3 is a clear one
+```
+
+| Field | What it does |
+| --- | --- |
+| `line: [outline, edges]`, `ink`, `lineTone` | lines: how wide, their colour, and how much of the Part's tone is in them (0 to 1) |
+| `light: [right, up, front]`, `contrast`, `range: [lighter, darker]` | where the light comes from, and how far light and shade are apart |
+| `steps` | levels of light, as with cut paper; 0 for a smooth one |
+| `floor: { share, colour, soft, hard, plain }` | the shadow on the floor: how dark, its colour, how blurred |
+| `fill`, `material` | how much of a Part its tone fills; how much of its own lightness is left |
+| `hatch`, `dots`, `wash`, `glass`, `grain` | pencil, printed dots, watercolour, glowing glass, grain (0 to 1) |
+| `wobble`, `twice`, `offset`, `drop`, `hidden` | an unsteady hand, lines drawn twice, colour printed out of place, shadows between sheets, dashed hidden edges |
+| `arrive` | seconds it takes to be drawn when it appears |
+
+Widths are in pixels of a frame 1080 high.
+
 ## Component `3d/assembly`
 
 Shows the whole Assembly from the front, slightly above and to the right, as large as its area allows, until a Cue moves the camera. It needs a `model` and takes no `params`.
@@ -170,7 +201,7 @@ Shows the whole Assembly from the front, slightly above and to the right, as lar
 - The whole instance takes `appear`, `hide`, `dim` and `focus`. `{device dim}` ends every highlight and dim; colours, xray and what is open stay until their own Cue ends them.
 - To build a product up Part by Part, start with `visible: false` and let each Part `appear`.
 - Do not give an instance the id of one of its Parts: Cues could not tell them apart.
-- The picture fills its area with the theme's background colour, so it hides what lies under it. List anything drawn over it after it in `stage`.
+- Without a Style the picture fills its area with the theme's background colour, so it hides what lies under it. List anything drawn over it after it in `stage`.
 - In the Presentation a presenter can turn and zoom the product by hand. Doing so while a Beat plays, or Autoplay waits, pauses it, and in a Pause a drag anywhere on the stage turns the product; continuing, or the next step, brings back your camera. The HTML also carries a still of each Beat's settled picture, for devices without WebGL.
 - The Model is prepared once, which takes a moment, and again when it or the file changes.
 - To show a video on a Part, such as a monitor's screen, give a `footage` instance `on: device.monitor` in place of an `area`. It is drawn on the Part's largest flat face, upright: its top points up, or to the back on a face that lies flat. `turn: 90` (or 180, 270) turns it clockwise. It moves, fades, hides and xrays with the Part, glows like a screen, and plays on its own Cues. Of two faces equally large (the front and back of a panel), the one facing away from the middle of the Assembly wins; if that is the wrong one, make the screen a Part of its own. A Part whose largest flat face is less than a sixteenth of its surface, such as a ball, has none, and `check` says so.

@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import type { ComponentRegistry } from '../components/component.ts';
 import { sceneComponents } from '../plugins/plugin.ts';
-import { bounds, type DisplayNode, type Group, type Text } from '../display/list.ts';
+import { bounds, type DisplayNode, type Group, type Paint, type Path, type Text } from '../display/list.ts';
+import { pathPoints } from '../display/path.ts';
 import { ProjectError } from '../project/problems.ts';
 import { resolveStage } from '../stage/stage.ts';
 import { seenOpacity } from '../stage/state.ts';
@@ -40,12 +41,14 @@ interface Shape {
  * lines with an arrowhead become arrows bound to the shapes their ends touch, and addressable
  * groups become Excalidraw groups. Coordinates are stage coordinates (the camera is not applied).
  * An instance's picture (`pictures`) becomes an image element under its shapes.
+ * A Style is not carried over, only its colours: gradients and hand-drawn lines are no shapes
+ * one could edit. Emblems and links are drawn plainly, icons as lines.
  * Output is deterministic: seeds are hashed from ids and there are no timestamps.
  */
 export function excalidrawSnapshot(scene: Scene, time: number, registry: ComponentRegistry = sceneComponents(scene.plugins), pictures: readonly SnapshotPicture[] = []): string {
   const resolved = resolveStage(scene, registry);
   if (!resolved.ok) throw new ProjectError(resolved.problems);
-  const nodes = drawStage(scene, resolved.stage, time, new Map());
+  const nodes = drawStage(scene, resolved.stage, time, new Map(), { plainly: true });
   const out = new Exporter();
   nodes.forEach((node, i) => {
     const id = resolved.stage.instances[i]!.id;
@@ -86,7 +89,7 @@ class Exporter {
     // Excalidraw keeps images by file id across drawings, so the id comes from the content.
     const fileId = createHash('sha1').update(png).digest('hex');
     this.files[fileId] = { mimeType: 'image/png', id: fileId, dataURL: `data:image/png;base64,${Buffer.from(png).toString('base64')}`, created: 1, lastRetrieved: 1 };
-    const base = this.base({ kind: 'group', id: instance, children: [] }, opacity, [], { x: 0, y: 0, scale: 1 });
+    const base = this.base({ id: instance }, opacity, [], { x: 0, y: 0, scale: 1 });
     this.elements.push({ ...base, id: this.unique(instance), type: 'image', ...box, roundness: null, boundElements: null, fileId, status: 'saved', scale: [1, 1], crop: null });
   }
 
@@ -102,6 +105,8 @@ class Exporter {
       this.walkGroup(node, inner, effective, ids, node.id ?? owner);
       return;
     }
+    if (node.kind === 'path') return this.path(node, at, effective, groupIds, owner);
+    if (node.kind === 'art' || node.kind === 'emblem' || node.kind === 'link') return;
     const base = this.base(node, effective, groupIds, at);
     switch (node.kind) {
       case 'rect':
@@ -147,6 +152,15 @@ class Exporter {
         // Reached only for text outside a group's shape siblings; see walkGroup for bound labels.
         this.text(node, at, effective, groupIds, owner, undefined);
         return;
+    }
+  }
+
+  /** Each line of a path as a line of its own, through a few of its points: Excalidraw has no curves of this kind. */
+  private path(node: Path, at: Affine, opacity: number, groupIds: string[], owner: string): void {
+    const { x, y, scale } = node.at ?? { x: 0, y: 0, scale: 1 };
+    for (const line of pathPoints(node.d)) {
+      const few = simplified(line, 0.1);
+      this.walk({ kind: 'line', points: few.map(([px, py]) => [x + px * scale, y + py * scale]), ...(node.stroke !== undefined ? { stroke: node.stroke } : {}), ...(node.strokeWidth !== undefined ? { strokeWidth: node.strokeWidth } : {}), ...(node.fill !== undefined ? { fill: node.fill } : {}) }, at, opacity, groupIds, owner);
     }
   }
 
@@ -217,7 +231,7 @@ class Exporter {
   }
 
   /** Fields every Excalidraw element has, from the node's settled paint. */
-  private base(node: DisplayNode, opacity: number, groupIds: string[], at: Affine): Json {
+  private base(node: Paint & { id?: string }, opacity: number, groupIds: string[], at: Affine): Json {
     const id = node.id ?? '';
     return {
       angle: 0,
@@ -264,6 +278,18 @@ class Exporter {
     }
     return best;
   }
+}
+
+/** The points of a line that it needs to stay within `off` of where it was (Ramer, Douglas and Peucker). */
+function simplified(points: readonly (readonly [number, number])[], off: number): [number, number][] {
+  const [first, last] = [points[0]!, points.at(-1)!];
+  const [dx, dy] = [last[0] - first[0], last[1] - first[1]];
+  const length = Math.hypot(dx, dy);
+  const far = points.map(([x, y]) => (length < 1e-9 ? Math.hypot(x - first[0], y - first[1]) : Math.abs((x - first[0]) * dy - (y - first[1]) * dx) / length));
+  const most = Math.max(...far);
+  if (points.length < 3 || most <= off) return [[...first], [...last]];
+  const at = far.indexOf(most);
+  return [...simplified(points.slice(0, at + 1), off).slice(0, -1), ...simplified(points.slice(at), off)];
 }
 
 function contains(box: Shape['box'], p: { x: number; y: number }): boolean {

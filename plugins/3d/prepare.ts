@@ -34,9 +34,11 @@ export default definePrepare<AssemblyFile>(async ({ model, source, openPage }) =
   const { openings, steps } = explosion(parts.map(({ name }, i) => ({ box: boxes[i]!, explode: model.parts[name]?.explode ?? (shells.has(name) ? false : undefined) })));
   const data: PreparedAssembly = {
     file: ASSEMBLY_FILE,
+    ...(model.look !== undefined ? { look: model.look } : {}),
     parts: parts.map((part, i) => ({
       name: part.name,
       label: part.label,
+      ...(model.parts[part.name]?.tone !== undefined ? { tone: model.parts[part.name]!.tone! } : {}),
       box: boxes[i]!,
       surface: surfaceOf(part.shapes),
       points: pointsOn(part.shapes),

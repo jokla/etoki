@@ -21,6 +21,8 @@ export interface VoicedLoadOptions {
    * the project's `.etoki/voice/` under it, and only Beats missing there are spoken.
    */
   engineName?: string;
+  /** Load as if `theme.style` named this Style. */
+  style?: string;
 }
 
 export interface VoicedProject {
@@ -33,7 +35,7 @@ export interface VoicedProject {
 
 /** Like loadProject, plus the voice and prepared Models. A project with neither loads exactly as with loadProject. */
 export async function loadVoicedProject(scriptPath: string, options: VoicedLoadOptions): Promise<VoicedProject> {
-  const read = readProject(scriptPath);
+  const read = readProject(scriptPath, options.style);
   const { root, settings, script } = read;
   // Without valid inputs there is nothing to speak: finishProject throws with every problem.
   const voice =

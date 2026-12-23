@@ -1,0 +1,12 @@
+# What happens to a picture. The core graph draws it, with an icon for each node.
+nodes:
+  - { id: scene, label: Front door, icon: home, tone: 5 }
+  - { id: capture, label: Sensor, icon: sensor, tone: 2 }
+  - { id: detect, label: Detector, icon: target, tone: 3 }
+  - { id: phone, label: Your phone, icon: phone, tone: 4 }
+  - { id: forget, label: Deleted, icon: trash, tone: 5 }
+connections:
+  - { from: scene, to: capture, label: light }
+  - { from: capture, to: detect, label: 30 a second }
+  - { from: detect, to: phone, label: a person }
+  - { from: detect, to: forget, label: nobody }

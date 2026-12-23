@@ -2,6 +2,8 @@ import type { Box } from '../display/list.ts';
 import type { PluginBundle } from '../plugins/plugin.ts';
 import type { OutputSettings, Theme } from '../project/settings.ts';
 import type { StageInstance } from '../script/schema.ts';
+import type { Icons } from '../styles/icon.ts';
+import type { Style } from '../styles/style.ts';
 import type { Timeline } from '../timing/compile.ts';
 
 /** What is known about a video file without decoding it. */
@@ -21,6 +23,10 @@ export interface MediaInfo {
 export interface Scene {
   output: OutputSettings;
   theme: Theme;
+  /** The project's Style; absent when it has none. `theme` then has its colours. */
+  style?: Style;
+  /** The icons the Script and its Models name; absent when they name none. */
+  icons?: Icons;
   timeline: Timeline;
   stage: StageInstance[];
   /** Loaded Model data by the name the Script gives it. */

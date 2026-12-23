@@ -135,12 +135,16 @@ async function swipe(page: Page, ...fingers: (readonly [from: readonly [number, 
 /** The middle of the product: the stage area is 320×153, above the caption band. */
 const PRODUCT = [160, 76] as const;
 
-describe('an Assembly in the Presentation', () => {
+describe.each([
+  ['', {}],
+  [' in a Style', { theme: '{ style: sketch }' }],
+])('an Assembly%s in the Presentation', (name, project) => {
   let file: string;
   /** Each Beat's settled picture, stepped to without touching the product. */
   const script: Record<string, string> = {};
   beforeAll(async () => {
-    file = presentation('stepped', {
+    file = presentation(`stepped${name.replaceAll(' ', '-')}`, {
+      ...project,
       model: 'views: { side: { from: [1, 0.3, 0.6] } }\n',
       beats: ['{ id: whole, say: Look at this. }', '{ id: open, say: "{device explode} Look at this.", hold: 3s }', '{ id: side, say: "{device view side} Look at this.", hold: 2s }'],
     });

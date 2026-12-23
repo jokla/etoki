@@ -66,6 +66,8 @@ A project is one folder:
 etoki.yaml        # Plugins, theme, output size, voice
 scripts/*.yaml    # one explainer each
 models/*.yaml     # data about the subject, reused by many Scripts
+styles/*.yaml     # a Style of your own, if you make one
+icons/*.svg       # icons of your own
 assets/           # videos, CAD files and fonts that Scripts show
 SOURCES.md        # what the explainers were made from
 package.json      # Etoki at a fixed version, and Plugins
@@ -179,6 +181,8 @@ Run `etoki schema` for the full JSON Schema of a Script. Run `etoki notes <proje
 | `etoki snapshot <script.yaml> [name...]` | Exports only the Snapshots. `--every-beat` adds every Beat's settled frame. |
 | `etoki schema` | Prints the JSON Schema of a Script. |
 | `etoki notes <project>` | Prints what the project offers a Script author. |
+| `etoki styles [script.yaml]` | Lists the Styles. With a Script, draws one of its Beats in each, all on one picture, into `out/styles/<script>/` (`--beat <id>` chooses the Beat). |
+| `etoki icons [words]` | Finds icons by name or by what they are for. |
 | `etoki parts <model.yaml>` | Writes a sheet of a Model, made by its Plugin (for a 3D Assembly, a Part sheet: a numbered picture of its Parts and a list with names, sizes, triangles and unclaimed shapes), into `out/parts/<model>/`. |
 
 `render` options:
@@ -228,6 +232,72 @@ An Assembly in 3D turns when you drag it with the mouse or swipe it with a finge
 
 A click on the stage pauses a playing Beat, and another continues it; before and after a Beat a click does nothing. With Autoplay on, its wait after a Beat is paused and continued in the same ways, and goes on with what was left of it. On a phone or tablet, a tap pauses and continues the same way, and before and after a Beat it steps on. The end of a drag, swipe or pinch does neither, and none of them changes the Beat: pick one in the Beat outline for that. Autoplay is on from the start on a touch screen, but waits for the first tap, so that the Presentation then plays through; to present one Beat at a time, turn it off in the Beat outline. On a small screen, ↺ (restart from the beginning), Play/Pause and ☰ (Beat outline) buttons sit next to the stage. Play/Pause does what Space does, is highlighted while the Script waits for it, and at the end becomes Play again. Held upright, the stage spans the full width with the notes and Beat outline below it. Held sideways, the stage fills the screen and ☰ opens the Beat outline over it, until you pick a Beat.
 
+## Styles
+
+A **Style** gives every explainer of a project the same look: diagrams, infographics, captions and 3D products. It is one line in `etoki.yaml`:
+
+```yaml
+theme:
+  style: papercut
+```
+
+| Style | For |
+| --- | --- |
+| `plain` | Anything, when the content should speak alone. |
+| `sketch` | Thinking aloud, teaching, first drafts: drawn by hand. |
+| `diorama` | Systems and products: every part becomes a solid object. |
+| `overprint` | Ideas and stories, with the warmth of a printed poster. |
+| `aurora` | Software and launches, on a dark stage. |
+| `papercut` | Warm introductions, nature, people, health. |
+| `transit` | Flows with several ways through: follow one line. |
+| `watercolour` | Teaching and early ideas, in a sketchbook. |
+| `blueprint` | Engineering: how it is built, to the millisecond. |
+
+To choose by looking at your own content, `etoki styles scripts/<name>.yaml` draws one of its Beats in all nine on one picture. Without a Style, Etoki draws plainly in the colours under [Theme and output size](#theme-and-output-size).
+
+A Script says what things are, never how they look, so changing the Style changes nothing else:
+
+```yaml
+nodes:
+  - { id: detector, label: Detector, icon: target, tone: 2 }
+```
+
+- **`icon`:** a name such as `camera` or `database`; `etoki icons <words>` finds one. All 5,000 outline icons of [Tabler](https://tabler.io/icons) are there as `tabler:<name>`. Your own go into `icons/<name>.svg` and come first: `<path>`s only, on a grid of 24 by 24, 2 wide, without colours.
+- **`tone`:** a colour by number, 1 to 5. Give the same thing the same tone in all your videos. What has none gets one in turn.
+- **`infographic`** is a Component for things that are not a diagram: `steps`, `cards`, a `list`, large `figures`, or two sides to `compare`. It lays itself out.
+
+### Your own Style
+
+Anything set in `theme` wins over the Style (`accent: "#0b5cad"`). For more, write a style file with only what differs, and name it with `style: styles/brand.yaml`:
+
+```yaml
+# styles/brand.yaml
+extends: papercut
+paper: "#fff7ec"
+ink: "#2b2a33"
+accent: "#0b5cad"
+tones: ["#ef6a4c", "#2f9fc4", "#f7c948", "#5a9e6f", "#8d6bb5"]
+fonts: { heading: brand-bold.woff2, body: plain }   # a file beside this one, or another Style's font
+```
+
+It may also have `surface`, `warning`, `caption`, `caps` (labels in capitals) and `fonts: { size, headingSize }`. Overprint takes three `inks` in place of `tones`, and mixes them. `etoki check` says when two tones look alike to a colour-blind viewer or text is hard to read, and proposes colours that work.
+
+### 3D products
+
+The Style also decides how a product is drawn. To keep the look of the CAD file instead, for all products or for one:
+
+```yaml
+# etoki.yaml
+theme: { style: papercut, products: original }
+```
+
+```yaml
+# models/device.yaml, whatever the project says
+look: original      # or: styled
+```
+
+The Plugin's [Director notes](plugins/3d/DIRECTOR.md#styles) say how to give Parts tones and how to change the lines, light and shadows. A styled product takes nearly twice as long to draw in software as the original look. The Presentation draws on the viewer's graphics card; where that is too slow, a styled product is drawn rougher while it moves, and sharp again once it rests.
+
 ## Theme and output size
 
 ```yaml
@@ -246,7 +316,7 @@ output:
   renderer: software     # or gpu
 ```
 
-Every field is optional, and the values above are the defaults.
+Every field is optional, and the values above are the defaults. With a [Style](#styles), its colours and fonts take their place.
 
 ### Software or graphics card
 
@@ -324,6 +394,7 @@ Etoki prepares the file once: it merges each Part's shapes by material and compr
 
 ## Further reading
 
+- [docs/research/styles-and-icons.md](docs/research/styles-and-icons.md): where the Styles come from
 - [CONTRIBUTING.md](CONTRIBUTING.md): working on Etoki itself, and its examples
 - [The Director](.claude/skills/director/SKILL.md): what the AI skill does
 - [PLAN.md](PLAN.md): goals and milestones

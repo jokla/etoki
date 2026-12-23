@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, dirname, extname, join } from 'node:path';
+import type { LoadedStyle } from '../styles/load.ts';
+import { styleFamily } from '../styles/style.ts';
 
 /** The font every frame uses unless the theme names a font file. */
 export const DEFAULT_FONT = 'Inter';
@@ -37,11 +39,19 @@ export function interFontFaceCss(): string {
 /**
  * The `@font-face` rules for a project's theme font, embedded once into every SVG frame,
  * Snapshot and the Presentation: Inter by default, else the font file the theme names
- * (loadProject has checked it exists), under the family name frames use.
+ * (loadProject has checked it exists), under the family name frames use. With a Style, its two
+ * fonts, as the weights 400 and 600 of one family.
  */
-export function projectFontFaceCss(project: { fontFile?: string }): string {
+export function projectFontFaceCss(project: { fontFile?: string; style?: Pick<LoadedStyle, 'look' | 'fonts'> }): string {
+  if (project.style !== undefined) {
+    const { look, fonts } = project.style;
+    return ([[400, fonts.body], [600, fonts.heading]] as const).map(([weight, file]) => `@font-face{font-family:${styleFamily(look)};font-weight:${weight};${source(file)}}`).join('');
+  }
   if (project.fontFile === undefined) return interFontFaceCss();
-  const type = FONT_FILES[extname(project.fontFile).toLowerCase()]!;
-  const data = readFileSync(project.fontFile).toString('base64');
-  return `@font-face{font-family:"${fontFamilyOf(project.fontFile)}";src:url(data:${type.mime};base64,${data}) format("${type.format}");}`;
+  return `@font-face{font-family:"${fontFamilyOf(project.fontFile)}";${source(project.fontFile)}}`;
+}
+
+function source(file: string): string {
+  const type = FONT_FILES[extname(file).toLowerCase()]!;
+  return `src:url(data:${type.mime};base64,${readFileSync(file).toString('base64')}) format("${type.format}");`;
 }

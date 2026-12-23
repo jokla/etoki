@@ -4,9 +4,13 @@ import { VOICE_NAMES } from '../voice/voices.ts';
 const colour = (fallback: string) =>
   z.string().regex(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, { error: 'expected a hex colour such as "#2457d6"' }).default(fallback);
 
-/** Colours and font of every frame. */
+/** Style, colours and font of every frame. With a Style, the other fields are for what should differ from it. */
 export const ThemeSchema = z
   .object({
+    /** A Style that Etoki ships, by name, or a style file relative to the project folder. Without one, frames are drawn plainly in the colours below. */
+    style: z.string().min(1).optional(),
+    /** `styled` lets a Style decide how products are drawn; `original` keeps the look of their files. */
+    products: z.enum(['styled', 'original'], { error: 'must be "styled" (drawn in the Style) or "original" (as their files have them)' }).optional(),
     background: colour('#ffffff'),
     /** Main colour for text and outlines. */
     ink: colour('#1f2a44'),
@@ -21,7 +25,10 @@ export const ThemeSchema = z
     /** "Inter" (embedded) or a font file (.woff2, .woff, .ttf) relative to the project folder, embedded into every frame. */
     font: z.string().min(1).regex(/^[^"<>&;{}()]+$/, { error: 'expected "Inter" or a font file such as "fonts/brand.woff2"' }).default('Inter'),
   })
-  .strict();
+  .strict()
+  .superRefine((theme, ctx) => {
+    if (theme.products !== undefined && theme.style === undefined) ctx.addIssue({ code: 'custom', path: ['products'], message: 'it says how a Style draws products, so give theme a "style" too, or leave this out: without a Style products keep the look of their files' });
+  });
 
 export const OutputSchema = z
   .object({
@@ -91,7 +98,9 @@ export const ProjectSettingsSchema = z
   .strict();
 
 export type ProjectSettings = z.infer<typeof ProjectSettingsSchema>;
-export type Theme = z.infer<typeof ThemeSchema>;
+export type ThemeSettings = z.infer<typeof ThemeSchema>;
+/** The colours and the font family that Components draw with. */
+export type Theme = Omit<ThemeSettings, 'style' | 'products'>;
 export type OutputSettings = z.infer<typeof OutputSchema>;
 export type VoiceSettings = z.infer<typeof VoiceSchema>;
 

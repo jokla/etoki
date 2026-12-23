@@ -51,10 +51,11 @@ Source material ──> Director (AI skill) ──> Script + Models
 
 ## What Etoki ships
 
-1. **CLI**: `etoki render`, `etoki snapshot`, `etoki preview`, `etoki check` (schema and reference errors explained clearly enough for the Director to fix them), `etoki schema`, `etoki notes`, `etoki parts` (a sheet of what is in a Model), `etoki init`, `etoki setup` and `etoki skill` (a new project, its downloads, and the Director).
-2. **Core Components**: graph diagram, lanes/pipeline, timeline (Gantt with a moving "now" line), line and bar plot (d3-scale, d3-shape), equation, code block, callout, Footage. 2D math animation in the Manim spirit. 3D (three.js) is a Plugin, `plugins/3d`.
-3. **Editor** (browser): previews Beat by Beat; in v1 you drag a Cue or change a Beat's hold time and the change is written back into the Script. Pinning node positions comes later.
-4. **Director**: a Claude Code skill in the repo. It reads any source material, drafts Scripts and Models, renders Snapshots of each Beat to inspect them itself, then reviews with the user.
+1. **CLI**: `etoki render`, `etoki snapshot`, `etoki preview`, `etoki check` (schema and reference errors explained clearly enough for the Director to fix them), `etoki schema`, `etoki notes`, `etoki parts` (a sheet of what is in a Model), `etoki styles`, `etoki icons`, `etoki init`, `etoki setup` and `etoki skill` (a new project, its downloads, and the Director).
+2. **Core Components**: graph diagram, lanes/pipeline, infographic (steps, cards, list, figures, comparison), timeline (Gantt with a moving "now" line), line and bar plot (d3-scale, d3-shape), equation, code block, callout, Footage. 2D math animation in the Manim spirit. 3D (three.js) is a Plugin, `plugins/3d`.
+3. **Styles and Icons**: nine Styles, each a material (code) and a look (data); a project names one, or changes one in a style file of its own. Components say what things are and the engine draws them in the Style. See [ADR 0009](docs/adr/0009-styles-applied-by-the-engine.md) and [ADR 0010](docs/adr/0010-icon-names-are-etokis-own.md).
+4. **Editor** (browser): previews Beat by Beat; in v1 you drag a Cue or change a Beat's hold time and the change is written back into the Script. Pinning node positions comes later.
+5. **Director**: a Claude Code skill in the repo. It reads any source material, drafts Scripts and Models, renders Snapshots of each Beat to inspect them itself, then reviews with the user.
 
 Principle: every feature is judged first by "can the Director use it reliably?", then by human ergonomics.
 
@@ -68,6 +69,8 @@ Domain-specific Models, Components and simulators live in **Plugins**, outside t
 etoki.yaml        # plugins, theme, output settings
 scripts/*.yaml    # each Script names the Models it uses
 models/*.yaml
+styles/*.yaml     # a Style of its own, if it has one
+icons/*.svg       # icons of its own
 assets/           # videos and CAD files that Scripts show
 SOURCES.md        # what the explainers were made from
 package.json      # Etoki at a fixed version, and Plugins

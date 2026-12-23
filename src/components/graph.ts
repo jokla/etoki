@@ -3,7 +3,10 @@ import { z } from 'zod';
 import { mixColour, pointAlong, textWidth, type Box, type DisplayNode } from '../display/list.ts';
 import { Id } from '../script/schema.ts';
 import { ACTION_PRESETS, seenOpacity, type CoreAction } from '../stage/state.ts';
-import { defineComponent, type ElementDecl } from './component.ts';
+import { TONES } from '../styles/look.ts';
+import { kitOf } from '../styles/style.ts';
+import { defineComponent, sinceAppeared, type ElementDecl } from './component.ts';
+import { drawIllustrated } from './illustrated-graph.ts';
 
 const NodeSchema = z
   .object({
@@ -11,6 +14,10 @@ const NodeSchema = z
     label: z.string().min(1).optional(),
     /** A smaller second line inside the box, e.g. "60 fps · 1 ms". */
     note: z.string().min(1).optional(),
+    /** What it is, by the name of an icon: `camera`, one of the project's own, or `tabler:<name>`. */
+    icon: z.string().min(1).optional(),
+    /** Its colour by number, 1 to 5, which the Style decides. Nodes with icons that name none get them in turn. */
+    tone: z.number().int().min(1).max(TONES).optional(),
     /** The lane the node sits in; when nodes have lanes, the graph is drawn in lanes. */
     lane: Id.optional(),
   })
@@ -113,6 +120,9 @@ const LANE_PAD = 32;
 const LANE_GAP = 24;
 /** Space between two nodes stacked in one lane (half of it). */
 const NODE_GAP = 80;
+/** An icon in the box of a node that stands in a lane, and the space after it. */
+const ICON = 84;
+const ICON_GAP = 20;
 /** How far from a node a lane connection turns. */
 const TURN = 56;
 /** How much a node grows at the peak of a pulse. */
@@ -124,6 +134,8 @@ interface LaidOutNode {
   id: string;
   label: string;
   note?: string;
+  icon?: string;
+  tone?: number;
   box: Box;
 }
 interface LaidOutConnection {
@@ -157,6 +169,9 @@ export function graphData(params: GraphParams, model: unknown): GraphData {
   return parsed.data;
 }
 
+/** What a node is drawn with, however it is laid out. */
+const facesOf = ({ id, label = id, note, icon, tone }: GraphData['nodes'][number]) => ({ id, label, ...(note !== undefined ? { note } : {}), ...(icon !== undefined ? { icon } : {}), ...(tone !== undefined ? { tone } : {}) });
+
 const connectionId = (c: GraphData['connections'][number]) => c.id ?? `${c.from}-${c.to}`;
 
 /** Lay the graph out with dagre, then scale (never up) and centre it in `area`. */
@@ -167,7 +182,7 @@ function layout(data: GraphData, direction: 'right' | 'down', area: Box): Layout
   for (const n of data.nodes) {
     const label = n.label ?? n.id;
     const width = Math.max(textWidth(label, FONT, 600), n.note === undefined ? 0 : textWidth(n.note, NOTE_FONT));
-    g.setNode(n.id, { width: Math.round(width + 2 * PAD_X), height: NODE_HEIGHT });
+    g.setNode(n.id, { width: Math.round(width + 2 * PAD_X + (n.icon === undefined ? 0 : ICON + ICON_GAP)), height: NODE_HEIGHT });
   }
   for (const c of data.connections) {
     // A labelled connection gets a label box in the layout, so dagre routes other arrows round it.
@@ -187,7 +202,7 @@ type DagreGraph = InstanceType<typeof dagre.graphlib.Graph>;
 function dagreLayout(data: GraphData, g: DagreGraph): Raw {
   const raw = data.nodes.map((n) => {
     const { x, y, width, height } = g.node(n.id) as { x: number; y: number; width: number; height: number };
-    return { id: n.id, label: n.label ?? n.id, ...(n.note !== undefined ? { note: n.note } : {}), box: { x: x - width / 2, y: y - height / 2, width, height } };
+    return { ...facesOf(n), box: { x: x - width / 2, y: y - height / 2, width, height } };
   });
   const rawConnections = data.connections.map((c) => {
     const edge = g.edge({ v: c.from, w: c.to, name: connectionId(c) }) as { points: { x: number; y: number }[]; x?: number; y?: number };
@@ -255,7 +270,7 @@ function laneLayout(data: GraphData, direction: 'right' | 'down', g: DagreGraph)
     return { x: cx - width / 2, y: cy - height / 2, width, height };
   };
   const point = (m: number, c: number): [number, number] => (right ? [m, c] : [c, m]);
-  const nodes = data.nodes.map((n) => ({ id: n.id, label: n.label ?? n.id, ...(n.note !== undefined ? { note: n.note } : {}), box: nodeBox(n.id) }));
+  const nodes = data.nodes.map((n) => ({ ...facesOf(n), box: nodeBox(n.id) }));
   const connections = data.connections.map((c) => {
     const fromEnd = main.get(c.from)! + mainSize(c.from) / 2;
     const toStart = main.get(c.to)! - mainSize(c.to) / 2;
@@ -327,9 +342,24 @@ function cachedLayout(params: GraphParams, model: unknown, area: Box): Layout {
   return result;
 }
 
+/** With icons and without lanes, nodes are drawn as emblems instead of boxes. */
+const isIllustrated = (data: GraphData) => data.nodes.some((n) => n.icon !== undefined) && data.nodes.every((n) => n.lane === undefined);
+
+/** The nodes of an illustrated graph by params object, like its layout. */
+const illustrated = new WeakMap<object, GraphData | false>();
+function illustratedData(params: GraphParams, model: unknown): GraphData | undefined {
+  let data = illustrated.get(params);
+  if (data === undefined) {
+    const read = graphData(params, model);
+    illustrated.set(params, (data = isIllustrated(read) ? read : false));
+  }
+  return data === false ? undefined : data;
+}
+
 /**
  * A graph diagram: nodes and connections, from params or a Model, laid out with dagre,
- * or in lanes when its nodes name one (each lane a labelled band, in order).
+ * or in lanes when its nodes name one (each lane a labelled band, in order). Nodes with an
+ * `icon` are drawn as emblems that fill the area; in lanes, their box gets the icon.
  * Elements: each lane id, each node id, and each connection id ("from-to" unless given).
  */
 export const graph = defineComponent<GraphParams>({
@@ -345,7 +375,16 @@ export const graph = defineComponent<GraphParams>({
       ...data.connections.map((c) => ({ id: connectionId(c), actions: GRAPH_ACTIONS.connection })),
     ];
   },
-  draw({ params, model, area, theme, state }) {
+  icons: ({ params, model }) => graphData(params, model).nodes.flatMap((n) => n.icon ?? []),
+  draw(context) {
+    const { params, model, area, theme, state } = context;
+    const pictured = illustratedData(params, model);
+    if (pictured !== undefined) {
+      const nodes = pictured.nodes.map((n, i) => ({ ...facesOf(n), tone: n.tone ?? (i % TONES) + 1 }));
+      const connections = pictured.connections.map((c) => ({ id: connectionId(c), from: c.from, to: c.to, label: c.label }));
+      return drawIllustrated(context, { nodes, connections }, params.direction, params);
+    }
+    const kit = kitOf(context);
     const { lanes, nodes, connections, scale } = cachedLayout(params, model, area);
     const children: DisplayNode[] = [];
     // Lanes are bands behind everything else, labelled at their start.
@@ -395,7 +434,7 @@ export const graph = defineComponent<GraphParams>({
         tokens.push({ kind: 'ellipse', role: 'flow-token', cx, cy, rx: TOKEN * scale, ry: TOKEN * scale, fill: theme.accent, opacity: seenOpacity(s) });
       }
     }
-    for (const n of nodes) {
+    for (const [i, n] of nodes.entries()) {
       const { x, y, width, height } = n.box;
       const s = state(n.id);
       const font = FONT * scale;
@@ -403,17 +442,22 @@ export const graph = defineComponent<GraphParams>({
       const grow = 1 + PULSE * s.pulse;
       const cx = x + width / 2;
       const cy = y + height / 2;
+      // Text goes in what an icon leaves free of the box, and reads on the colour of its tone.
+      const icon = n.icon === undefined ? 0 : ICON * scale;
+      const tx = n.icon === undefined ? cx : cx + (icon + ICON_GAP * scale) / 2;
+      const on = n.tone === undefined ? {} : { on: n.tone };
       children.push({
         kind: 'group',
         id: n.id,
         ...(s.pulse > 0 ? { transform: { x: cx - grow * cx, y: cy - grow * cy, scale: grow } } : {}),
         children: [
-          { kind: 'rect', x, y, width, height, radius: 16 * scale, fill: theme.surface, stroke: mixColour(theme.ink, theme.accent, s.highlight), strokeWidth: (4 + 4 * s.highlight) * scale },
+          { kind: 'rect', x, y, width, height, radius: 16 * scale, fill: theme.surface, stroke: mixColour(theme.ink, theme.accent, s.highlight), strokeWidth: (4 + 4 * s.highlight) * scale, highlight: s.highlight, ...(n.tone !== undefined ? { tone: n.tone } : {}) },
+          ...(n.icon === undefined ? [] : [{ kind: 'emblem', cx: x + PAD_X * 0.7 * scale + icon / 2, cy: cy - (kit.material.foot ?? 0) * icon * 0.3, size: icon, icon: n.icon, tone: n.tone ?? (i % TONES) + 1, since: sinceAppeared(context, n.id) } satisfies DisplayNode]),
           ...(n.note === undefined
-            ? [{ kind: 'text', x: x + width / 2, y: y + height / 2 + font * 0.35, lines: [n.label], fontSize: font, fontWeight: 600, align: 'middle', fill: theme.ink } satisfies DisplayNode]
+            ? [{ kind: 'text', x: tx, y: y + height / 2 + font * 0.35, lines: [n.label], fontSize: font, fontWeight: 600, align: 'middle', fill: theme.ink, ...on } satisfies DisplayNode]
             : [
-                { kind: 'text', x: x + width / 2, y: y + height * 0.45, lines: [n.label], fontSize: font, fontWeight: 600, align: 'middle', fill: theme.ink } satisfies DisplayNode,
-                { kind: 'text', x: x + width / 2, y: y + height * 0.45 + 38 * scale, lines: [n.note], fontSize: NOTE_FONT * scale, align: 'middle', fill: mixColour(theme.ink, theme.surface, 0.25) } satisfies DisplayNode,
+                { kind: 'text', x: tx, y: y + height * 0.45, lines: [n.label], fontSize: font, fontWeight: 600, align: 'middle', fill: theme.ink, ...on } satisfies DisplayNode,
+                { kind: 'text', x: tx, y: y + height * 0.45 + 38 * scale, lines: [n.note], fontSize: NOTE_FONT * scale, align: 'middle', fill: mixColour(theme.ink, theme.surface, 0.25), ...on } satisfies DisplayNode,
               ]),
         ],
       });

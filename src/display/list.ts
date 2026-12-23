@@ -3,7 +3,12 @@
  * primitives in stage coordinates (pixels of the frame). It serialises to SVG for
  * frames and Snapshots, and later to Excalidraw elements, so every Component is
  * exportable without knowing about either format.
+ *
+ * Besides shapes it holds things said by what they are: an emblem, a link, a box or figure
+ * with a tone. The engine turns those into shapes, plainly or in the project's Style
+ * (src/styles/dress.ts, ADR 0009), before anything is written.
  */
+import { pathPoints } from './path.ts';
 
 /** Style shared by every primitive. Colours are CSS colour strings. */
 export interface Paint {
@@ -37,6 +42,10 @@ export interface Rect extends Base {
   height: number;
   /** Corner radius. */
   radius?: number;
+  /** Its colour by number, which the Style decides; comes before `fill` and `stroke`. */
+  tone?: number;
+  /** 0..1: how far a Style shows it highlighted. Without one, `stroke` and `strokeWidth` do. */
+  highlight?: number;
 }
 
 export interface Ellipse extends Base {
@@ -66,6 +75,79 @@ export interface Text extends Base {
   /** Line height in pixels; defaults to 1.25 × fontSize. */
   lineHeight?: number;
   align?: 'start' | 'middle' | 'end';
+  /** A figure worth a colour: its tone, readable on the background. */
+  tone?: number;
+  /** The tone of the box it stands on, which decides between dark and light letters. */
+  on?: number;
+  /** How wide it may get, in pixels; what `textWidth` says when absent. In a Style whose letters are wider it is drawn smaller. */
+  room?: number;
+  /** Letters get a rim in the colour of the background, as on maps, so a line may pass behind them. */
+  rim?: true;
+  /** Marks a title: seconds since it appeared. Some Styles underline it. */
+  title?: number;
+  /** Degrees, clockwise, turned about its anchor point. */
+  turn?: number;
+}
+
+/** A curved line or shape, as the `d` of an SVG path: an icon's, mostly. */
+export interface Path extends Base {
+  kind: 'path';
+  d: string;
+  /** Where the path's own origin goes, and how much larger it is drawn; its stroke keeps its width in pixels. */
+  at?: { x: number; y: number; scale: number };
+}
+
+/** What something is, by its icon, on whatever the project's Style puts icons on. */
+export interface EmblemNode extends Omit<Base, keyof Paint> {
+  kind: 'emblem';
+  opacity?: number;
+  cx: number;
+  cy: number;
+  /** Its width and height. */
+  size: number;
+  /** The name of an icon, as a Script gives it. */
+  icon?: string;
+  tone: number;
+  highlight?: number;
+  /** Seconds since it appeared (`Kit.since`), for Styles where things arrive; Infinity or absent when it was always there. */
+  since?: number;
+  /** For Styles that draw connections as the lines of a network: how many call here, side by side. */
+  lines?: number;
+  /** Those lines run from top to bottom. */
+  down?: boolean;
+}
+
+/** A connection between two places, whose way there is the Style's to choose. */
+export interface LinkNode extends Omit<Base, keyof Paint> {
+  kind: 'link';
+  opacity?: number;
+  /** Where it starts and ends, and what it passes through on the way. */
+  stops: [number, number][];
+  /** For one that goes back: how far up it goes before it crosses (how far left, when it runs down). */
+  over?: number;
+  /** It runs from top to bottom, not from left to right. */
+  down?: boolean;
+  /** Of what it leaves and what it reaches. */
+  tones: [number, number];
+  /** 0..1: how much of it is there; all of it when absent. */
+  drawn?: number;
+  highlight?: number;
+  /** 0..1: how far something travelling along it is. */
+  flow?: number;
+  strokeWidth: number;
+  /** The lines of a network that run along it, by their place side by side, of how many places. */
+  routes?: { slot: number; tone: number }[];
+  slots?: number;
+}
+
+/** Finished SVG in a Style's material. Only the engine makes it: what a Component draws has to work in every Style. */
+export interface Art {
+  kind: 'art';
+  id?: undefined;
+  role?: undefined;
+  opacity?: number;
+  svg: string;
+  box: Box;
 }
 
 export interface Group extends Base {
@@ -75,7 +157,7 @@ export interface Group extends Base {
   transform?: { x?: number; y?: number; scale?: number };
 }
 
-export type DisplayNode = Rect | Ellipse | Line | Text | Group;
+export type DisplayNode = Rect | Ellipse | Line | Text | Path | Group | EmblemNode | LinkNode | Art;
 
 /** Axis-aligned box in stage coordinates. */
 export interface Box {
@@ -119,17 +201,23 @@ export function bounds(node: DisplayNode): Box | undefined {
       return { x: node.x, y: node.y, width: node.width, height: node.height };
     case 'ellipse':
       return { x: node.cx - node.rx, y: node.cy - node.ry, width: 2 * node.rx, height: 2 * node.ry };
-    case 'line': {
-      const xs = node.points.map((p) => p[0]);
-      const ys = node.points.map((p) => p[1]);
-      if (xs.length === 0) return undefined;
-      const x = Math.min(...xs);
-      const y = Math.min(...ys);
-      return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+    case 'line':
+      return around(node.points);
+    case 'path': {
+      const { x, y, scale } = node.at ?? { x: 0, y: 0, scale: 1 };
+      return around(pathPoints(node.d).flatMap((line) => line.map((p): [number, number] => [x + p[0] * scale, y + p[1] * scale])));
     }
+    case 'emblem':
+      return { x: node.cx - node.size / 2, y: node.cy - node.size / 2, width: node.size, height: node.size };
+    case 'link': {
+      const [across, up] = node.down === true ? [node.over, undefined] : [undefined, node.over];
+      return around(node.over === undefined ? node.stops : [...node.stops, ...node.stops.map(([x, y]): [number, number] => [across ?? x, up ?? y])]);
+    }
+    case 'art':
+      return node.box;
     case 'text': {
       const lineHeight = node.lineHeight ?? node.fontSize * 1.25;
-      const width = Math.max(0, ...node.lines.map((l) => textWidth(l, node.fontSize, node.fontWeight)));
+      const width = node.room ?? Math.max(0, ...node.lines.map((l) => textWidth(l, node.fontSize, node.fontWeight)));
       const align = node.align ?? 'start';
       const x = align === 'middle' ? node.x - width / 2 : align === 'end' ? node.x - width : node.x;
       // Ascent of about 0.8 em above the first baseline, descent of about 0.25 em below the last.
@@ -149,6 +237,15 @@ export function bounds(node: DisplayNode): Box | undefined {
       return { x: (t.x ?? 0) + x0 * s, y: (t.y ?? 0) + y0 * s, width: (x1 - x0) * s, height: (y1 - y0) * s };
     }
   }
+}
+
+function around(points: readonly [number, number][]): Box | undefined {
+  const xs = points.map((p) => p[0]);
+  const ys = points.map((p) => p[1]);
+  if (xs.length === 0) return undefined;
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
 }
 
 /**
@@ -193,6 +290,8 @@ export function toSvg(node: DisplayNode, annotate?: Annotate): string {
 }
 
 function write(node: DisplayNode, annotate: Annotate | undefined): string {
+  if (node.kind === 'art') return (node.opacity ?? 1) === 1 ? node.svg : `<g opacity="${num(node.opacity!)}">${node.svg}</g>`;
+  if (node.kind === 'emblem' || node.kind === 'link') throw new Error('the engine has to turn an emblem or link into shapes (dress) before it can be written');
   const attrs = paintAttrs(node);
   if (node.role !== undefined) attrs.unshift(['data-etoki-role', node.role]);
   if (node.id !== undefined) {
@@ -209,10 +308,17 @@ function write(node: DisplayNode, annotate: Annotate | undefined): string {
       const fill: Attr[] = node.fill === undefined ? [['fill', 'none']] : [];
       return tag('polyline', [['points', node.points.map(([x, y]) => `${num(x)},${num(y)}`).join(' ')], ...fill, ...marker, ...attrs]);
     }
+    case 'path': {
+      const { x, y, scale } = node.at ?? { x: 0, y: 0, scale: 1 };
+      const placed: Attr[] = node.at === undefined ? [] : [['transform', `translate(${num(x)} ${num(y)}) scale(${num(scale)})`]];
+      const width = node.strokeWidth === undefined ? [] : paintAttrs({ strokeWidth: node.strokeWidth / scale });
+      const fill: Attr[] = node.fill === undefined ? [['fill', 'none']] : [];
+      return tag('path', [['d', node.d], ...placed, ...fill, ['stroke-linecap', 'round'], ['stroke-linejoin', 'round'], ...width, ...attrs.filter(([key]) => key !== 'stroke-width')]);
+    }
     case 'text': {
       const lineHeight = node.lineHeight ?? node.fontSize * 1.25;
       const anchor = node.align ?? 'start';
-      const head: Attr[] = [['x', num(node.x)], ['y', num(node.y)], ['font-size', num(node.fontSize)], ...(node.fontWeight === 600 ? [['font-weight', '600'] as Attr] : []), ...(anchor !== 'start' ? [['text-anchor', anchor] as Attr] : []), ...attrs];
+      const head: Attr[] = [['x', num(node.x)], ['y', num(node.y)], ['font-size', num(node.fontSize)], ...(node.fontWeight === 600 ? [['font-weight', '600'] as Attr] : []), ...(anchor !== 'start' ? [['text-anchor', anchor] as Attr] : []), ...(node.turn ? [['transform', `rotate(${num(node.turn)} ${num(node.x)} ${num(node.y)})`] as Attr] : []), ...attrs];
       const body = node.lines.length === 1 ? escape(node.lines[0]!) : node.lines.map((line, i) => `<tspan x="${num(node.x)}" dy="${i === 0 ? 0 : num(lineHeight)}">${escape(line)}</tspan>`).join('');
       return `<text${attrString(head)}>${body}</text>`;
     }
