@@ -7,7 +7,7 @@
 **Status:** resolved
 
 - [x] All nine Styles draw a moved Part right: faces, lines, tone and shadow. Seam B covers one Style with lines and one without
-- [ ] Shadows of turned Parts have no false stripes in any Style; the author sees a sheet of all nine
+- [x] Shadows of turned Parts have no false stripes in any Style; the author sees a sheet of all nine
 - [x] Labels point at the moved Part, and views, `clear`, Shells and Footage on a Part work with it
 - [x] The camera while a Movement plays, as in the spec: the Movement never leaves the picture, and the camera's way has no jolt (Seam A, on a spinning Part)
 - [x] Presentation: a Movement plays live, pauses, continues, and going back shows its start; the product can be turned by hand meanwhile
@@ -38,3 +38,5 @@
 - After `play open back` the picture is the same bytes as before; tested in two Styles and in the original look.
 
 ## Comments
+
+**23 December 2026:** the author saw the sheet of nine Styles and approves it.

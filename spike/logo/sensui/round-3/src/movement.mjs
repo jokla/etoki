@@ -27,13 +27,18 @@ const roll = (t) => flow(t, [[.4, 0], [.95, 14], [HIT, -10], [2.3, 0]]);
 /** Where the porthole is when the ball goes through it: the hull has rolled a little by then. */
 const HOLE = (() => { const a = rad(roll(HIT)), { x, y } = hull.hole; return [O0[0] + x * Math.cos(a) + y * Math.sin(a), O0[1] + x * Math.sin(a) - y * Math.cos(a)]; })();
 
-// ---- the ball, as in the first movement ------------------------------------------------------------
-const WAY = [[LEAVE, [30, 46, 0]], [.66, [47, 52, 30]], [.9, [50, 30, 72]], [1.13, [27, 3, 80]], [HIT, [...HOLE, 14]], [HIT + .15, [HOLE[0] + 1, HOLE[1], -42]], [HIT + .4, [42, 14, -46]]];
-const [WAY_END, WAY_LAST] = WAY.at(-1), WAY_SPEED = speed((q) => way(q, WAY), WAY_END - .009);
+// ---- the ball --------------------------------------------------------------------------------------
+/** As a bubble it rises beside the hull. It is loose, so it leans only a little with the closed picture. */
+const LOOSE = .35;
+const bubble = (t) => { const { y, turn } = dive(t); return dived([B0[0] + 2 * Math.sin(t * 14), B0[1] + 14 * ramp(t, 0, LEAVE, ease.in), 0], { y, turn: turn * LOOSE }); };
+/** It leaves from where the bubble is, and at the speed that has: in the first movement it jumped here. */
+const START = bubble(LEAVE), PUSH = START.map((x, c) => (x - bubble(LEAVE - .004)[c]) / .004);
+const WAY = [[LEAVE, START], [.68, [45, 53, 28]], [.9, [50, 30, 72]], [1.13, [27, 3, 80]], [HIT, [...HOLE, 14]], [HIT + .15, [HOLE[0] + 1, HOLE[1], -42]], [HIT + .4, [42, 14, -46]]];
+const [WAY_END, WAY_LAST] = WAY.at(-1), onWay = (t) => way(t, WAY, PUSH), WAY_SPEED = speed(onWay, WAY_END - .009);
 const ballAt = (t) => {
   const rest = [row.ball.x, row.ball.up, 0];
-  if (t < LEAVE) return dived([B0[0] + 2 * Math.sin(t * 14), B0[1] + 14 * ramp(t, 0, LEAVE, ease.in), 0], dive(t)); // a bubble that rises
-  if (t < WAY_END) return way(t, WAY);
+  if (t < LEAVE) return bubble(t);
+  if (t < WAY_END) return onWay(t);
   if (t < LAND) { // it leaves its way at the speed it has, and comes down on the i
     const d = LAND - WAY_END, u = (t - WAY_END) / d;
     return [0, 1, 2].map((c) => mix(WAY_LAST[c] + WAY_SPEED[c] * d * u * (1 - u) ** 3, rest[c], ease.io(u)) + (c === 1 ? 14 * u * (1 - u) : 0));
@@ -41,18 +46,17 @@ const ballAt = (t) => {
   return [rest[0], rest[1] + 5 * Math.abs(Math.sin(Math.PI * ramp(t, LAND + .05, LAND + .27, ease.lin))), 0];
 };
 /**
- * As a bubble it is flattened from above just before it leaves. From then on its x axis points along its way, so that
- * it can stretch along it, and flatten when it lands straight down, by size alone and without skewing. The turn
- * between the two is made while it is round, so it cannot be seen.
+ * As a bubble it is round. From then on its x axis points along its way, so that it can stretch along it, and flatten
+ * when it lands straight down, by size alone and without skewing. It is still round when that turn begins, so it cannot be seen.
  */
 const ballPose = (t) => {
-  const p = ballAt(t), bubble = t < LEAVE;
-  const flat = bubble ? .2 * bump(t, LEAVE - .08, LEAVE - .03, LEAVE) : .28 * bump(t, LAND - .01, LAND + .05, LAND + .16), wide = 1 + flat * .55;
-  const long = 1 + Math.min(.42, Math.hypot(...speed(ballAt, t)) / 1500) * ramp(t, LEAVE, LEAVE + .08) * (1 - ramp(t, LAND - .12, LAND - .02)), thin = 1 / Math.sqrt(long);
+  const p = ballAt(t), leaves = t >= LEAVE;
+  const flat = .28 * bump(t, LAND - .01, LAND + .05, LAND + .16), wide = 1 + flat * .55;
+  const long = 1 + Math.min(.42, Math.hypot(...speed(ballAt, t)) / 1500) * ramp(t, LEAVE, LEAVE + .3) * (1 - ramp(t, LAND - .12, LAND - .02)), thin = 1 / Math.sqrt(long);
   return {
     place: [p[0], p[1] - flat * BALL, p[2]],
-    turn: bubble ? [0, 0, 0, 1] : towards(t < LAND - .01 ? speed(ballAt, Math.max(t, LEAVE + .01)) : [0, -1, 0]),
-    size: bubble ? [wide, 1 - flat, wide] : flat ? [1 - flat, wide, wide] : [long, thin, thin],
+    turn: leaves ? towards(t < LAND - .01 ? speed(ballAt, t) : [0, -1, 0]) : [0, 0, 0, 1],
+    size: flat ? [1 - flat, wide, wide] : [long, thin, thin],
   };
 };
 

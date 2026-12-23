@@ -4,7 +4,7 @@
 
 **Blocked by:** 05
 
-**Status:** ready-for-human
+**Status:** resolved
 
 - [x] The K no longer covers E, T or O while the word forms; a new line in `check.mjs` measures it
 - [x] The author's five remarks in the idea still hold, and all of `check.mjs` passes
@@ -44,3 +44,5 @@ At about 2.1 s the O is seen from its edge, in both: that is the hull's spin.
 **For ticket 11:** `pose(t)` in `round-3/src/movement.mjs` gives the place, turn (quaternion) and size of the six Parts, and runs in Node without three.js or a page. The camera (`view`) and the centre lines (`lines`) are apart from it. The ball is stretched along its own x axis, so nothing is skewed; the least size is 0.64, and no Part is seen to turn more than 28 degrees between two samples at 60 a second.
 
 ## Comments
+
+**23 December 2026, the author picks Refined**, with one fault to mend: the ball snapped to another place as the view went to 3D. Its way began 16 units from where the bubble was, so it jumped there within one frame at 0.44 s; the first movement does so too. Now it leaves from where it is, at the speed it has, and it no longer flattens before that. `check.mjs` has a new line that no Part jumps. Which devices the author played it on is not known, so that box and the frame times stay for ticket 13.

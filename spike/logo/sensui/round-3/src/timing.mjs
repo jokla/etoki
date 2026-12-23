@@ -20,16 +20,16 @@ const curve = (t, [t0, a], [t1, b], m0, m1) => {
   const h = t1 - t0, u = (t - t0) / h;
   return (2 * u ** 3 - 3 * u * u + 1) * a + (u ** 3 - 2 * u * u + u) * h * m0 + (3 * u * u - 2 * u ** 3) * b + (u ** 3 - u * u) * h * m1;
 };
-const through = (t, pts, still) => {
+const through = (t, pts, still, first) => {
   const n = pts.length; if (t <= pts[0][0]) return pts[0][1]; if (t >= pts[n - 1][0]) return pts[n - 1][1];
   let i = 0; while (t > pts[i + 1][0]) i++;
-  const slope = (j) => { if (still && (j === 0 || j === n - 1)) return 0; const p = pts[Math.max(0, j - 1)], q = pts[Math.min(n - 1, j + 1)]; return (q[1] - p[1]) / (q[0] - p[0]); };
+  const slope = (j) => { if (still && (j === 0 || j === n - 1)) return 0; if (j === 0 && first !== undefined) return first; const p = pts[Math.max(0, j - 1)], q = pts[Math.min(n - 1, j + 1)]; return (q[1] - p[1]) / (q[0] - p[0]); };
   return curve(t, pts[i], pts[i + 1], slope(i), slope(i + 1));
 };
 /** A number through [time, value] points without a stop in between; it rests only at the first and the last. */
 export const flow = (t, pts) => through(t, pts, true);
-/** A smooth way through [time, [x, y, z]] points; it is already moving at the first and still moving at the last. */
-export const way = (t, pts) => [0, 1, 2].map((c) => through(t, pts.map(([at, p]) => [at, p[c]]), false));
+/** A smooth way through [time, [x, y, z]] points; it is already moving at the first, at the speed `first` if given, and still moving at the last. */
+export const way = (t, pts, first) => [0, 1, 2].map((c) => through(t, pts.map(([at, p]) => [at, p[c]]), false, first?.[c]));
 /** Speed of a place that depends on time. */
 export const speed = (f, t, h = .008) => { const a = f(Math.max(0, t - h)), b = f(t + h); return [0, 1, 2].map((c) => (b[c] - a[c]) / (t + h - Math.max(0, t - h))); };
 

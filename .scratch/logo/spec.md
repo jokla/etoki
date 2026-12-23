@@ -35,6 +35,7 @@ By the author, on 23 December 2026:
 - **The fish:** try to make it read less like one, and accept that some people see it anyway.
 - **The drawing is First**, the one of the spike, chosen over four new ones of [round 2](../../spike/logo/sensui/round-2) because its K and E can be seen best. Its icon stays as it is, at 16 px too: a drawing made for that size was too different. Only the word is spaced by eye.
 - **The name stays Etoki**, knowing what [the search](../../docs/research/logo-look-alikes.md) found. It is registered on npm once the rest is done (ticket 14).
+- **The movement is Refined**, of [round 3](../../spike/logo/sensui/round-3): the first one, with the K behind the hull instead of in front of it, and a ball that leaves without a jump.
 - **The colours are teal and pink.** Whether they are also the colours of Etoki beyond the logo is open, and nothing here needs it.
 - **The showcase starts from the author's original** `what-is-etoki` (in the author's own project, `~/my-video`: the Script is `scripts/what-is-etoki.yaml`), not from the later one with the riddle logo. It becomes a new explainer in `examples/`. Its first part is only the opening: the logo, and how it opens.
 

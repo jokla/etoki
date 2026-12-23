@@ -17,6 +17,9 @@ say(m.T >= 2 && m.T <= 4, `it takes ${m.T} s (2 to 4)`);
   say(least > .1 && whole, `every Part has a place, a turn and a size at 60 samples a second; only the ball stretches, and the least size is ${least.toFixed(2)}`);
   let most = [0, '']; for (let i = 1; i < at.length; i++) for (const k of PARTS) { const d = 360 / Math.PI * Math.acos(Math.min(1, Math.abs(at[i][k].turn.reduce((s, v, j) => s + v * at[i - 1][k].turn[j], 0)))), seen = k !== 'ball' || Math.max(...at[i][k].size.map((s) => Math.abs(s - 1))) > .05 && Math.max(...at[i - 1][k].size.map((s) => Math.abs(s - 1))) > .05; if (seen && d > most[0]) most = [d, k]; }
   say(most[0] < 45, `between two samples no Part is seen to turn more than ${most[0].toFixed(0)} degrees (${most[1]}; at most 45, so that a file can turn it the right way round)`);
+  // The author saw the ball jump as it left: 16 units within one frame. No Part may change its speed that suddenly; the hardest that is meant is the hull as the ball hits it, 4.6.
+  const jerk = PARTS.map((k) => { let worst = [0, 0]; for (let i = 2; i < at.length; i++) { const d = Math.hypot(...[0, 1, 2].map((c) => at[i][k].place[c] - 2 * at[i - 1][k].place[c] + at[i - 2][k].place[c])); if (d > worst[0]) worst = [d, i / 60]; } return [k, ...worst]; });
+  say(jerk.every(([, d]) => d < 6), `no Part jumps: from one frame to the next its step changes by at most ${jerk.map(([k, d, when]) => `${k} ${d.toFixed(1)} (at ${when.toFixed(2)} s)`).join(', ')} units (less than 6)`);
   const end = m.pose(m.T), off = Math.max(...PARTS.flatMap((k) => [Math.abs(end[k].place[0] - row[k].x), Math.abs(end[k].place[1] - row[k].up), Math.abs(end[k].place[2]), 1 - Math.abs(end[k].turn[3]) * (k === 'ball' ? 0 : 1) - (k === 'ball' ? 1 : 0)]));
   say(off < 1e-6, 'open, every letter is straight and at its place in the word');
 }
