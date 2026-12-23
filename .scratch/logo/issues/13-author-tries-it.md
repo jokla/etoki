@@ -14,3 +14,5 @@
 ## Comments
 
 **23 December 2026:** the author likes the opening of the showcase and keeps its wording. In 4K the Presentation lagged towards the end of the opening. While a picture moved, its size went down after late frames and up again after quick ones, and every change of size made frames late itself. Now it only goes down while it moves, in at most three steps (`src/presentation/pictures.ts`). Still to hear from the author: the same in their own browser, and on a phone.
+
+**Later that day:** now fine in the author's Chrome, but not in their Firefox, which takes 30 to 70 ms to bring a 4K picture from the graphics card onto another canvas. While a picture moves, the Presentation therefore shows the 3D Plugin's own canvas (`Painter.drawOwn`), and copies it once it rests. In a visible Firefox on the author's 4K-sized window, late frames in the three seconds after the first went from 8 of 171 to 0 of 180, at full instead of half size.

@@ -23,10 +23,14 @@
  * Every change of size costs a late frame itself, for the graphics card gives the picture new memory.
  * So while a picture moves it only ever gets fewer pixels, in a few large steps, and more again at
  * the earliest in the next movement.
+ *
+ * Some browsers take longer to bring a large picture from the graphics card onto another canvas than
+ * a frame lasts. So while it moves, a painter's own canvas is shown instead (`Painter.drawOwn`), just
+ * above the picture's, which is hidden and gets the picture once it rests.
  */
 import type { PictureLayer } from '../frame/frame.ts';
 import type { Scene } from '../frame/scene.ts';
-import { Pictures, type ByHand, type OpenFile, type Painters } from '../picture/painter.ts';
+import { Pictures, type ByHand, type OpenFile, type OwnCanvas, type Painters } from '../picture/painter.ts';
 import { OverPicture, type DrawOver } from './over-picture.ts';
 
 /** How the Beat's clock stands: running, paused in the middle of the Beat, or between, on its first or settled frame. */
@@ -56,8 +60,8 @@ interface Shown {
   drawnIn: number;
   /** It was last drawn with fewer pixels or quickly, as it moved. */
   blurred: boolean;
-  /** How often it was drawn sharp at this size, and the least milliseconds that kept the page busy. The first time takes longer, as things are got ready. */
-  sharp: { times: number; least: number };
+  /** The painter's own canvas, once it was shown. */
+  own?: HTMLCanvasElement;
   over: OverPicture;
 }
 
@@ -78,8 +82,6 @@ const SHARES = [1, 0.75, 0.5, 0.25];
 const TRIES = 2;
 /** Frames after a change of size that may be late because of it, and say nothing of how long drawing takes. */
 const SETTLES = 5;
-/** Milliseconds of a frame that drawing a picture may keep the page busy, for there is more to do in it. */
-const BUSY = 10;
 /** The least share of its width and height that a moving picture in the project's Style is drawn with. */
 const LEAST = 0.5;
 /** After so many movements that were too slow, the device is taken to be, and every movement starts quickly drawn. */
@@ -105,6 +107,8 @@ export class StagePictures {
   /** Whether a picture has been moving without a rest since, and whether its share was too slow in that time. */
   private inMovement = false;
   private wasSlow = false;
+  /** What each painter's own canvas was last given, as the browser writes some of it another way. */
+  private readonly styles = new WeakMap<HTMLCanvasElement, Record<string, string>>();
   /** The last call of `draw` that changed the size of a moving picture. */
   private sizedIn = -Infinity;
   /**
@@ -147,7 +151,7 @@ export class StagePictures {
       layers.map((layer) => {
         const standIn = still(layer.instance);
         const key = JSON.stringify([layer.data, layer.surfaces, layer.box, layer.clip, layer.opacity, standIn]);
-        const shown = before.get(layer.instance) ?? { canvas: this.canvasFor(layer.instance), layer, clock, still: standIn, key: '', changed: true, moves: true, turnable: false, asked: 0, pixels: { ...this.scene.output }, drawnAt: -Infinity, drawnIn: -Infinity, blurred: false, sharp: { times: 0, least: Infinity }, over: new OverPicture(layer.instance, this.drawOver) };
+        const shown = before.get(layer.instance) ?? { canvas: this.canvasFor(layer.instance), layer, clock, still: standIn, key: '', changed: true, moves: true, turnable: false, asked: 0, pixels: { ...this.scene.output }, drawnAt: -Infinity, drawnIn: -Infinity, blurred: false, over: new OverPicture(layer.instance, this.drawOver) };
         // A painter is told whether the Beat runs, so the picture is drawn again; but it is the same one, and has not moved.
         if ((shown.clock === 'running') !== (clock === 'running') && !shown.changed) Object.assign(shown, { changed: true, moves: false });
         shown.clock = clock;
@@ -155,6 +159,7 @@ export class StagePictures {
         return [layer.instance, shown];
       }),
     );
+    for (const [instance, { own }] of before) if (!this.shown.has(instance)) own?.remove();
     this.pictures.restAllBut(new Set([...this.shown.values()].flatMap(({ layer }) => [layer.instance, ...(layer.surfaces ?? []).map((s) => s.instance)])));
     return [...this.shown.values()].map(({ canvas }) => canvas);
   }
@@ -171,7 +176,7 @@ export class StagePictures {
     if (this.inMovement && (now - this.movedAt) / 1000 >= STILL + this.lag && this.movedIn < this.draws - 1) this.endMovement();
     for (const shown of this.shown.values()) {
       const pixels = this.pixelsOf(shown.canvas);
-      if (pixels !== undefined && (pixels.width !== shown.pixels.width || pixels.height !== shown.pixels.height)) Object.assign(shown, { pixels, changed: true, sharp: { times: 0, least: Infinity } });
+      if (pixels !== undefined && (pixels.width !== shown.pixels.width || pixels.height !== shown.pixels.height)) Object.assign(shown, { pixels, changed: true });
       // The time that drawing took does not count, or what is slow would seem to rest between any two frames.
       // Drawn in the last frame too, however long ago that was, it is moving.
       const still = (now - shown.drawnAt) / 1000 >= STILL + this.lag && shown.drawnIn < this.draws - 1;
@@ -179,11 +184,10 @@ export class StagePictures {
       if (shown.changed) {
         if (!rests && !this.inMovement) {
           this.inMovement = true;
-          // It may be known beforehand, so that the movement need not begin with late frames.
-          if (shown.sharp.times >= 2) this.moving = SHARES.find((share) => share <= this.moving && shown.sharp.least * share ** 2 <= BUSY) ?? SHARES.at(-1)!;
           if (this.moving < 1) this.sizedIn = this.draws;
         }
-        this.fill(shown, rests ? 1 : this.moving, now, !rests && this.quick);
+        // The first frame of a movement comes after a rest, but another one will follow it.
+        this.fill(shown, rests ? 1 : this.moving, now, !rests && this.quick, !rests || (shown.clock === 'running' && shown.moves));
         moved ||= !rests;
         drew = true;
       } else if (shown.blurred && still) {
@@ -317,8 +321,43 @@ export class StagePictures {
     return canvas;
   }
 
-  /** Draw a picture with `share` of its width and height, but never fewer pixels than the frame, unless it is in the project's Style; that one may also be drawn quickly. */
-  private fill(shown: Shown, share: number, now: number, quickly = false): void {
+  private hideOwn(own: HTMLCanvasElement): void {
+    own.style.visibility = 'hidden';
+    this.styles.set(own, { ...this.styles.get(own), visibility: 'hidden' });
+  }
+
+  /** Put a painter's own canvas where the picture is, and hide the picture's. The frame has `pixels` on it. */
+  private showOwn(shown: Shown, { canvas: own, area, mask = '' }: OwnCanvas, pixels: Pixels): void {
+    const { canvas, layer: { clip, opacity } } = shown;
+    if (shown.own !== own) shown.own?.remove();
+    shown.own = own;
+    if (canvas.nextSibling !== own) canvas.after(own);
+    const box = canvas.getBoundingClientRect();
+    // As `object-fit: contain` places the picture's canvas, in the pixels of CSS.
+    const css = Math.min(box.width / pixels.width, box.height / pixels.height);
+    const [left, top] = [(box.width - pixels.width * css) / 2 + area.x * css, (box.height - pixels.height * css) / 2 + area.y * css];
+    const scale = pixels.width / this.scene.output.width;
+    const cut = [clip.y * scale - area.y, area.x + area.width - (clip.x + clip.width) * scale, area.y + area.height - (clip.y + clip.height) * scale, clip.x * scale - area.x];
+    const style: Partial<CSSStyleDeclaration> = {
+      visibility: '',
+      placeSelf: 'start',
+      aspectRatio: 'auto',
+      objectFit: 'fill',
+      width: `${area.width * css}px`,
+      height: `${area.height * css}px`,
+      transform: `translate(${left}px,${top}px)`,
+      opacity: opacity === 1 ? '' : String(opacity),
+      clipPath: cut.some((by) => by > 0.01) ? `inset(${cut.map((by) => `${Math.max(0, by) * css}px`).join(' ')})` : '',
+      maskImage: mask,
+      maskComposite: mask === '' ? '' : 'intersect',
+    };
+    for (const [name, value] of Object.entries(style)) if (this.styles.get(own)?.[name] !== value) Object.assign(own.style, { [name]: value });
+    this.styles.set(own, style as Record<string, string>);
+    canvas.style.visibility = 'hidden';
+  }
+
+  /** Draw a picture with `share` of its width and height, but never fewer pixels than the frame, unless it is in the project's Style; that one may also be drawn quickly. While it `moves`, on the painter's own canvas if it has one. */
+  private fill(shown: Shown, share: number, now: number, quickly = false, moves = false): void {
     const { canvas, layer, still } = shown;
     const { output } = this.scene;
     const styled = layer.styled === true;
@@ -338,18 +377,28 @@ export class StagePictures {
       ctx.resetTransform();
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.setTransform(pixels.width / output.width, 0, 0, pixels.height / output.height, 0, 0);
-      const from = performance.now();
       draw(ctx);
-      if (state === 'true' && !rough) shown.sharp = { times: shown.sharp.times + 1, least: Math.min(shown.sharp.least, performance.now() - from) };
       ctx.resetTransform();
+      canvas.style.visibility = '';
+      if (shown.own !== undefined) this.hideOwn(shown.own);
+      done(state === 'true' && rough ? 'moving' : state);
+    };
+    const done = (state: 'true' | 'moving' | 'still' | 'error') => {
       const hand = this.pictures.byHand(layer.instance);
-      shown.turnable = state === 'true' && hand !== undefined && (hand.holdsAny?.() ?? true);
-      canvas.dataset.etokiReady = state === 'true' && rough ? 'moving' : state;
+      shown.turnable = (state === 'true' || state === 'moving') && hand !== undefined && (hand.holdsAny?.() ?? true);
+      canvas.dataset.etokiReady = state;
       this.fitOver(shown);
     };
     this.pictures
       .ready(layer, shown.clock === 'running')
-      .then((draw) => show('true', (ctx) => draw(ctx, quick)))
+      .then(({ draw, own }) => {
+        if (shown.asked !== turn) return;
+        const drawn = moves ? own?.(pixels, pixels.width / output.width, quick) : undefined;
+        if (drawn === undefined) return show('true', (ctx) => draw(ctx, quick));
+        shown.blurred = true;
+        this.showOwn(shown, drawn, pixels);
+        done('moving');
+      })
       .catch(async (error: unknown) => {
         const message = error instanceof Error ? error.message : String(error);
         const image = still === undefined ? undefined : await this.openStill(still).catch(() => undefined);
