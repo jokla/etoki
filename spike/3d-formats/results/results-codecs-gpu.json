@@ -1,0 +1,132 @@
+{
+  "codecs camera plain floats": {
+    "bytes": 1006536,
+    "gzip": 305460,
+    "brotli": 197883,
+    "decode": {
+      "first": 4.8999999994412065,
+      "again": 1.2000000001862645
+    },
+    "htmlNow": 1342048,
+    "htmlZipped": 407280,
+    "unpackNow": 6.7000000001862645,
+    "unpackZipped": 3.099999999627471
+  },
+  "codecs camera quantized only": {
+    "bytes": 740920,
+    "gzip": 264331,
+    "brotli": 174904,
+    "decode": {
+      "first": 4.900000000372529,
+      "again": 1.1000000005587935
+    },
+    "htmlNow": 987896,
+    "htmlZipped": 352444,
+    "unpackNow": 4.7999999998137355,
+    "unpackZipped": 2.5
+  },
+  "codecs camera meshopt medium (Etoki)": {
+    "bytes": 286712,
+    "gzip": 125402,
+    "brotli": 114932,
+    "decode": {
+      "first": 5.400000000372529,
+      "again": 1.400000000372529
+    },
+    "htmlNow": 382284,
+    "htmlZipped": 167204,
+    "unpackNow": 1.7999999998137355,
+    "unpackZipped": 1.1000000005587935
+  },
+  "codecs camera meshopt high, 8-bit normals": {
+    "bytes": 228480,
+    "gzip": 90657,
+    "brotli": 84508,
+    "decode": {
+      "first": 5.300000000745058,
+      "again": 1.2999999998137355
+    },
+    "htmlNow": 304640,
+    "htmlZipped": 120876,
+    "unpackNow": 1.2999999998137355,
+    "unpackZipped": 0.900000000372529
+  },
+  "codecs camera Draco": {
+    "bytes": 131536,
+    "gzip": 95201,
+    "brotli": 90767,
+    "decode": {
+      "first": 16,
+      "again": 2.7000000001862645
+    },
+    "htmlNow": 175384,
+    "htmlZipped": 126936,
+    "unpackNow": 0.7000000001862645,
+    "unpackZipped": 0.7999999998137355
+  },
+  "codecs arm plain floats": {
+    "bytes": 6717340,
+    "gzip": 2216712,
+    "brotli": 1174500,
+    "decode": {
+      "first": 7.1000000005587935,
+      "again": 4
+    },
+    "htmlNow": 8956456,
+    "htmlZipped": 2955616,
+    "unpackNow": 48.5,
+    "unpackZipped": 23
+  },
+  "codecs arm quantized only": {
+    "bytes": 4914752,
+    "gzip": 1919828,
+    "brotli": 1036031,
+    "decode": {
+      "first": 7,
+      "again": 2.900000000372529
+    },
+    "htmlNow": 6553004,
+    "htmlZipped": 2559772,
+    "unpackNow": 33.69999999925494,
+    "unpackZipped": 19.5
+  },
+  "codecs arm meshopt medium (Etoki)": {
+    "bytes": 1636612,
+    "gzip": 839753,
+    "brotli": 638473,
+    "decode": {
+      "first": 8.599999999627471,
+      "again": 3.7999999998137355
+    },
+    "htmlNow": 2182152,
+    "htmlZipped": 1119672,
+    "unpackNow": 10.900000000372529,
+    "unpackZipped": 8.299999999813735
+  },
+  "codecs arm meshopt high, 8-bit normals": {
+    "bytes": 1227636,
+    "gzip": 595073,
+    "brotli": 511052,
+    "decode": {
+      "first": 9,
+      "again": 3.599999999627471
+    },
+    "htmlNow": 1636848,
+    "htmlZipped": 793432,
+    "unpackNow": 8.599999999627471,
+    "unpackZipped": 5.6000000005587935
+  },
+  "codecs arm Draco": {
+    "bytes": 1657504,
+    "gzip": 1084954,
+    "brotli": 584476,
+    "decode": {
+      "first": 39.69999999925494,
+      "again": 21.700000000186265
+    },
+    "htmlNow": 2210008,
+    "htmlZipped": 1446608,
+    "unpackNow": 11,
+    "unpackZipped": 9.399999999441206
+  }
+}

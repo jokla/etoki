@@ -1,0 +1,50 @@
+{
+  "edits camera WebGLRenderer gpu": {
+    "pieces": 44,
+    "plain": 0.5,
+    "colour": 0.30000000074505806,
+    "firstTexture": 16.5,
+    "newTexture": 1.099999999627471,
+    "swap": 0.39999999944120646,
+    "newKind": 7.099999999627471,
+    "variant": 0.2999999998137355,
+    "warm": 11.5,
+    "warmed": 6.3999999994412065,
+    "programs": [
+      16,
+      16
+    ]
+  },
+  "edits camera WebGPURenderer gpu": {
+    "pieces": 44,
+    "plain": 0.8999999994412065,
+    "colour": 0.8999999994412065,
+    "firstTexture": 28.799999999813735,
+    "newTexture": 7.2999999998137355,
+    "swap": 0.7999999998137355,
+    "newKind": 14.200000000186265,
+    "variant": 0.599999999627471,
+    "warm": 14.899999999441206,
+    "warmed": 2.300000000745058,
+    "programs": [
+      null,
+      null
+    ]
+  },
+  "edits camera WebGPURenderer on WebGL2 gpu": {
+    "pieces": 44,
+    "plain": 0.5,
+    "colour": 0.5,
+    "firstTexture": 19.5,
+    "newTexture": 1.2000000001862645,
+    "swap": 0.5,
+    "newKind": 8.899999999441206,
+    "variant": 0.39999999944120646,
+    "warm": 10.299999999813735,
+    "warmed": 1.8999999994412065,
+    "programs": [
+      null,
+      null
+    ]
+  }
+}

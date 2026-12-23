@@ -1,0 +1,26 @@
+{
+  "voxels camera 256": {
+    "bricks": 1093,
+    "cellShareOfLength": 0.00390625,
+    "fp8MB": 0.664544,
+    "floatMB": 2.343392
+  },
+  "voxels camera 512": {
+    "bricks": 4479,
+    "cellShareOfLength": 0.001953125,
+    "fp8MB": 2.723232,
+    "floatMB": 9.602976
+  },
+  "voxels camera 1024": {
+    "bricks": 20593,
+    "cellShareOfLength": 0.0009765625,
+    "fp8MB": 12.520544,
+    "floatMB": 44.151392
+  },
+  "voxels camera 2048": {
+    "bricks": 95309,
+    "cellShareOfLength": 0.00048828125,
+    "fp8MB": 57.947872,
+    "floatMB": 204.342496
+  }
+}

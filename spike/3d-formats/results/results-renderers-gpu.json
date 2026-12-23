@@ -1,0 +1,74 @@
+{
+  "renderers camera WebGLRenderer gpu": {
+    "first": 62.89999999944121,
+    "frame": 0.08626054852335412,
+    "cpu": 0.09999999962747097,
+    "hash": "b340165cbeee2845",
+    "again": {
+      "first": 18.5,
+      "frame": 0.08665925514169365,
+      "cpu": 0.09999999962747097
+    },
+    "repeats": true
+  },
+  "renderers camera WebGPURenderer gpu": {
+    "first": 184.6000000005588,
+    "frame": 0.2050207039335546,
+    "cpu": 0.09999999962747097,
+    "hash": "df08276d3e42884a",
+    "again": {
+      "first": 33.5,
+      "frame": 0.20729436109635538,
+      "cpu": 0.09999999962747097
+    },
+    "repeats": true
+  },
+  "renderers camera WebGPURenderer on WebGL2 gpu": {
+    "first": 103.70000000018626,
+    "frame": 0.0702127659575423,
+    "cpu": 0.09999999962747097,
+    "hash": "34b49679cec1388d",
+    "again": {
+      "first": 27,
+      "frame": 0.06982737661056526,
+      "cpu": 0.09999999962747097
+    },
+    "repeats": true
+  },
+  "renderers arm WebGLRenderer gpu": {
+    "first": 19.299999999813735,
+    "frame": 0.2641384388808441,
+    "cpu": 0.2999999998137355,
+    "hash": "1524d05e01bb5f11",
+    "again": {
+      "first": 19.09999999962747,
+      "frame": 0.2628550074739808,
+      "cpu": 0.2999999998137355
+    },
+    "repeats": true
+  },
+  "renderers arm WebGPURenderer gpu": {
+    "first": 34,
+    "frame": 0.2512687052695218,
+    "cpu": 0.20000000018626451,
+    "hash": "6785d210e7d14660",
+    "again": {
+      "first": 34.700000000186265,
+      "frame": 0.24964447317400534,
+      "cpu": 0.20000000018626451
+    },
+    "repeats": true
+  },
+  "renderers arm WebGPURenderer on WebGL2 gpu": {
+    "first": 31.600000000558794,
+    "frame": 0.19122911694510739,
+    "cpu": 0.20000000018626451,
+    "hash": "b6ff1ecf01f59ac4",
+    "again": {
+      "first": 33.200000000186265,
+      "frame": 0.19333752356984757,
+      "cpu": 0.20000000018626451
+    },
+    "repeats": true
+  }
+}

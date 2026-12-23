@@ -1,0 +1,94 @@
+{
+  "fades camera software": {
+    "parts": 27,
+    "compiled": 39,
+    "steps": {
+      "first frame": [
+        1582,
+        66
+      ],
+      "second frame": [
+        153.29999999981374,
+        66
+      ],
+      "highlight": [
+        165.09999999962747,
+        66
+      ],
+      "first fade, all Parts": [
+        671.0999999996275,
+        75
+      ],
+      "fade again": [
+        166.59999999962747,
+        75
+      ],
+      "back to solid": [
+        153,
+        75
+      ],
+      "second fade, all Parts": [
+        158.59999999962747,
+        75
+      ],
+      "back again": [
+        159.79999999981374,
+        75
+      ],
+      "first xray": [
+        935.0999999996275,
+        93
+      ],
+      "xray again": [
+        189.8999999994412,
+        93
+      ]
+    }
+  },
+  "fades arm software": {
+    "parts": 115,
+    "compiled": 14,
+    "steps": {
+      "first frame": [
+        846.7999999998137,
+        24
+      ],
+      "second frame": [
+        294.6000000005588,
+        24
+      ],
+      "highlight": [
+        293.79999999981374,
+        24
+      ],
+      "first fade, all Parts": [
+        825.1000000005588,
+        28
+      ],
+      "fade again": [
+        593.2999999998137,
+        28
+      ],
+      "back to solid": [
+        287.29999999981374,
+        28
+      ],
+      "second fade, all Parts": [
+        604,
+        28
+      ],
+      "back again": [
+        297.1000000005588,
+        28
+      ],
+      "first xray": [
+        1092.3999999994412,
+        34
+      ],
+      "xray again": [
+        861.6999999992549,
+        34
+      ]
+    }
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "march 11 solids gpu": {
+    "solids": 11,
+    "compile": 58.10000000055879,
+    "sdf": 0.17757548845487234,
+    "mesh": 0.020490008212453635,
+    "hash": "6949086aec00c9ce",
+    "repeats": true
+  },
+  "march 11 solids shadow gpu": {
+    "solids": 11,
+    "compile": 67.6000000005588,
+    "sdf": 0.224395727937148,
+    "mesh": 0.041793227584655195,
+    "hash": "87e779c9b9e2fa68",
+    "repeats": true
+  },
+  "march 50 solids gpu": {
+    "solids": 50,
+    "compile": 358.20000000018626,
+    "sdf": 1.2797979797967254,
+    "mesh": 0.021951560968754547,
+    "hash": "cfecaa55a7e9af2c",
+    "repeats": true
+  },
+  "march 50 solids shadow gpu": {
+    "solids": 50,
+    "compile": 691,
+    "sdf": 2.2979865771837082,
+    "mesh": 0.04571045576402967,
+    "hash": "2829f975a92ca553",
+    "repeats": true
+  },
+  "march 170 solids gpu": {
+    "solids": 170,
+    "compile": 3811.0999999996275,
+    "sdf": 13.676190476199347,
+    "mesh": 0.021850828729307496,
+    "hash": "16a76d52e8363cc2",
+    "repeats": true
+  },
+  "march 170 solids shadow gpu": {
+    "solids": 170,
+    "compile": 5890.9000000003725,
+    "sdf": 28.933333333271246,
+    "mesh": 0.044669929568969195,
+    "hash": "7a484f957713b11b",
+    "repeats": true
+  }
+}
