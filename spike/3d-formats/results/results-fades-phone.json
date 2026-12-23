@@ -1,0 +1,190 @@
+{
+  "fades camera phone": {
+    "parts": 27,
+    "compiled": 39,
+    "warming": 0,
+    "steps": {
+      "first frame": [
+        722.4000000003725,
+        66
+      ],
+      "second frame": [
+        9.799999999813735,
+        66
+      ],
+      "highlight": [
+        9.900000000372529,
+        66
+      ],
+      "first fade, all Parts": [
+        271.70000000018626,
+        75
+      ],
+      "fade again": [
+        10.099999999627471,
+        75
+      ],
+      "back to solid": [
+        5.599999999627471,
+        75
+      ],
+      "second fade, all Parts": [
+        6.300000000745058,
+        75
+      ],
+      "back again": [
+        4.3999999994412065,
+        75
+      ],
+      "first xray": [
+        365.40000000037253,
+        93
+      ],
+      "xray again": [
+        10.200000000186265,
+        93
+      ]
+    }
+  },
+  "fades arm phone": {
+    "parts": 115,
+    "compiled": 14,
+    "warming": 0,
+    "steps": {
+      "first frame": [
+        231.6000000005588,
+        24
+      ],
+      "second frame": [
+        11.5,
+        24
+      ],
+      "highlight": [
+        7.199999999254942,
+        24
+      ],
+      "first fade, all Parts": [
+        126.90000000037253,
+        28
+      ],
+      "fade again": [
+        24.5,
+        28
+      ],
+      "back to solid": [
+        7.599999999627471,
+        28
+      ],
+      "second fade, all Parts": [
+        17.300000000745058,
+        28
+      ],
+      "back again": [
+        6.099999999627471,
+        28
+      ],
+      "first xray": [
+        147.59999999962747,
+        34
+      ],
+      "xray again": [
+        26.100000000558794,
+        34
+      ]
+    }
+  },
+  "fades camera phone warmed": {
+    "parts": 27,
+    "compiled": 93,
+    "warming": 1377.7999999998137,
+    "steps": {
+      "first frame": [
+        9,
+        93
+      ],
+      "second frame": [
+        8.5,
+        93
+      ],
+      "highlight": [
+        3.7999999998137355,
+        93
+      ],
+      "first fade, all Parts": [
+        7,
+        93
+      ],
+      "fade again": [
+        5.099999999627471,
+        93
+      ],
+      "back to solid": [
+        3,
+        93
+      ],
+      "second fade, all Parts": [
+        5.2000000001862645,
+        93
+      ],
+      "back again": [
+        3.2999999998137355,
+        93
+      ],
+      "first xray": [
+        8.200000000186265,
+        93
+      ],
+      "xray again": [
+        7.099999999627471,
+        93
+      ]
+    }
+  },
+  "fades arm phone warmed": {
+    "parts": 115,
+    "compiled": 34,
+    "warming": 524.5,
+    "steps": {
+      "first frame": [
+        11.599999999627471,
+        34
+      ],
+      "second frame": [
+        5.900000000372529,
+        34
+      ],
+      "highlight": [
+        4.8999999994412065,
+        34
+      ],
+      "first fade, all Parts": [
+        19.100000000558794,
+        34
+      ],
+      "fade again": [
+        15.099999999627471,
+        34
+      ],
+      "back to solid": [
+        5.1000000005587935,
+        34
+      ],
+      "second fade, all Parts": [
+        14.5,
+        34
+      ],
+      "back again": [
+        5.599999999627471,
+        34
+      ],
+      "first xray": [
+        21.90000000037253,
+        34
+      ],
+      "xray again": [
+        22.09999999962747,
+        34
+      ]
+    }
+  }
+}

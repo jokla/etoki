@@ -1,0 +1,50 @@
+{
+  "edits camera WebGLRenderer software": {
+    "pieces": 44,
+    "plain": 41.59999999962747,
+    "colour": 39.90000000037253,
+    "firstTexture": 123.5,
+    "newTexture": 54.299999999813735,
+    "swap": 44.299999999813735,
+    "newKind": 90.20000000018626,
+    "variant": 37.200000000186265,
+    "warm": 11.700000000186265,
+    "warmed": 104.1000000005588,
+    "programs": [
+      16,
+      16
+    ]
+  },
+  "edits camera WebGPURenderer software": {
+    "pieces": 44,
+    "plain": 153,
+    "colour": 154,
+    "firstTexture": 278.59999999962747,
+    "newTexture": 170.20000000018626,
+    "swap": 154.40000000037253,
+    "newKind": 209.69999999925494,
+    "variant": 146.5,
+    "warm": 34.80000000074506,
+    "warmed": 194.79999999981374,
+    "programs": [
+      null,
+      null
+    ]
+  },
+  "edits camera WebGPURenderer on WebGL2 software": {
+    "pieces": 44,
+    "plain": 141.29999999981374,
+    "colour": 141.09999999962747,
+    "firstTexture": 251.40000000037253,
+    "newTexture": 156.3999999994412,
+    "swap": 144.69999999925494,
+    "newKind": 191.59999999962747,
+    "variant": 135,
+    "warm": 10.899999999441206,
+    "warmed": 202.79999999981374,
+    "programs": [
+      null,
+      null
+    ]
+  }
+}

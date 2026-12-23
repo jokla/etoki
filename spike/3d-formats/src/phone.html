@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>3D phone test</title>
+<meta name="claude:search" content="A page that measures how fast the device it is opened on draws and rebuilds 3D: meshes, ray-marched shapes, material changes and live geometry. Press one button, wait about a minute, copy the results. A list of ten measurements with bars. Also known as a WebGL and WebGPU phone benchmark.">
+<meta name="viewport" content="width=device-width">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1217);--ink:light-dark(#10131a,#eceff4);--main:#0b4f8a;--soft:light-dark(#e6eef5,#1a2430);--good:light-dark(#0b4f8a,#6cb2ee);--bad:light-dark(#c1121f,#ff7b82)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Literata,Georgia,serif}
+header{background:var(--main);color:#fff;padding:32px max(5vw,16px)}
+h1{font-size:clamp(32px,7vw,48px);line-height:1.05;margin:0 0 12px}
+p{max-width:62ch;margin:0 0 16px}
+main{padding:24px max(5vw,16px) 64px;max-width:900px}
+button{font:inherit;font-weight:600;min-height:44px;padding:8px 20px;border:2px solid currentColor;border-radius:6px;background:none;color:inherit;margin:0 8px 8px 0}
+header button{background:#fff;color:var(--main);border-color:#fff}
+button:disabled{opacity:.5}button:focus-visible{outline:3px solid var(--bad);outline-offset:2px}
+#status{font-weight:600;min-height:1.5em;margin:0}
+ul{list-style:none;padding:0;margin:0 0 24px}
+li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;padding:12px 0;border-bottom:1px solid var(--soft)}
+b{text-align:right;font-variant-numeric:tabular-nums}
+i{grid-column:1/-1;height:8px;background:var(--soft);display:block}u{display:block;height:100%;width:0;background:var(--good)}
+.bad b{color:var(--bad)}.bad u{background:var(--bad)}.none b{font-weight:400}
+canvas{width:100%;height:auto;display:block;margin-bottom:16px}
+pre{overflow-x:auto;background:var(--soft);padding:12px;font-size:13px}
+</style></head><body>
+<header><h1>3D phone test</h1><p>Measures how fast this device draws 3D and changes it. It takes about a minute; keep the page in front. Nothing leaves the device.</p>
+<button id="run">Start the test</button><p id="status" role="status">Loading</p></header>
+<main><ul id="tests"></ul>
+<p>Then, if you have three minutes: a robot arm turns on screen, and the page notes whether the phone slows down as it warms up.</p>
+<button id="heat">Start the heat test</button><div id="stage"></div>
+<p>Robot arm: ElRobot by NormaCore, Apache-2.0.</p><section id="after" hidden><button id="copy">Copy the results</button><pre id="out"></pre></section></main>
+<!-- data -->
+<script type="module">/* code */</script>
+</body></html>

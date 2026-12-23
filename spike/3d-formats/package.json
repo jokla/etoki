@@ -1,0 +1,22 @@
+{
+  "name": "etoki-spike-3d-formats",
+  "private": true,
+  "type": "module",
+  "description": "Spike: is three.js + GLB still the right way for Etoki to draw Assemblies? Its own packages, so that nothing of it reaches Etoki.",
+  "scripts": {
+    "spike": "node run.mjs"
+  },
+  "dependencies": {
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
+    "draco3dgltf": "1.5.9",
+    "esbuild": "0.28.2",
+    "manifold-3d": "4.0.0",
+    "meshoptimizer": "1.3.0",
+    "playwright": "1.65.1",
+    "replicad": "1.2.2",
+    "replicad-opencascadejs": "1.2.1",
+    "three": "0.188.0"
+  }
+}
