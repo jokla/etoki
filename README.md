@@ -320,7 +320,7 @@ Every field is optional, and the values above are the defaults. With a [Style](#
 
 ### Software or graphics card
 
-By default Etoki draws in software, on the processor, and says so explicitly to the browser. The same project then gives the same video bytes on every machine, whatever graphics card it has. A long 3D film can take many minutes this way.
+By default Etoki draws in software, on the processor, and says so explicitly to the browser. The same project then gives the same video bytes on every machine, whatever graphics card and however many processor cores it has. The cores need Linux and its `taskset` command, which nearly every distribution has; where that is missing, `render` warns that the bytes of the videos can differ. A long 3D film can take many minutes this way.
 
 For drafts, `output: renderer: gpu` in `etoki.yaml`, or `--gpu` on `etoki render` and `etoki snapshot`, draws on the graphics card instead: several times faster for 3D, but the files are not the same bytes on another machine, so `render` warns, and `timeline.json` records `"renderer": "gpu"`. Etoki asks the browser what it really drew with. If that is software (SwiftShader, llvmpipe and the like) or WebGL is missing, it stops with an error and writes nothing: it never falls back silently. The option does not change any system or driver setting.
 
