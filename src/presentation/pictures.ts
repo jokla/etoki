@@ -19,6 +19,10 @@
  * frame has, and sharp again once it has stood still for a moment. One drawn in the project's
  * Style costs more, so it is also drawn quickly (`Painter.draw`), and may get fewer pixels than the
  * frame has: rougher while it moves, and just as sharp at rest.
+ *
+ * Every change of size costs a late frame itself, for the graphics card gives the picture new memory.
+ * So while a picture moves it only ever gets fewer pixels, in a few large steps, and more again at
+ * the earliest in the next movement.
  */
 import type { PictureLayer } from '../frame/frame.ts';
 import type { Scene } from '../frame/scene.ts';
@@ -52,6 +56,8 @@ interface Shown {
   drawnIn: number;
   /** It was last drawn with fewer pixels or quickly, as it moved. */
   blurred: boolean;
+  /** How often it was drawn sharp at this size, and the least milliseconds that kept the page busy. The first time takes longer, as things are got ready. */
+  sharp: { times: number; least: number };
   over: OverPicture;
 }
 
@@ -64,9 +70,16 @@ interface Pixels {
 const MOST_PIXELS = 8192;
 /** Seconds a picture must stand still to count as no longer moving, and be drawn sharp. */
 const STILL = 0.15;
-/** Seconds between frames: slower than the first, a moving picture gets fewer pixels; quicker than the second, more again. */
+/** Seconds between frames: slower than this, a moving picture gets fewer pixels. */
 const SLOW = 1 / 40;
-const QUICK = 1 / 50;
+/** The shares of its width and height that a moving picture may be drawn with. */
+const SHARES = [1, 0.75, 0.5, 0.25];
+/** After it was too slow with a share so many times, that one is not tried again. */
+const TRIES = 2;
+/** Frames after a change of size that may be late because of it, and say nothing of how long drawing takes. */
+const SETTLES = 5;
+/** Milliseconds of a frame that drawing a picture may keep the page busy, for there is more to do in it. */
+const BUSY = 10;
 /** The least share of its width and height that a moving picture in the project's Style is drawn with. */
 const LEAST = 0.5;
 /** After so many movements that were too slow, the device is taken to be, and every movement starts quickly drawn. */
@@ -85,8 +98,15 @@ export class StagePictures {
   private readonly scene: Scene;
   private readonly openStill: (still: number) => Promise<ImageBitmap>;
   private readonly drawOver: DrawOver;
-  /** The share of its width and height that a moving picture is drawn with, as the frames have come so far. */
+  /** The one of SHARES that a moving picture is drawn with, as the frames have come so far. */
   private moving = 1;
+  /** How many times each share was too slow. */
+  private readonly tooSlow = new Map<number, number>();
+  /** Whether a picture has been moving without a rest since, and whether its share was too slow in that time. */
+  private inMovement = false;
+  private wasSlow = false;
+  /** The last call of `draw` that changed the size of a moving picture. */
+  private sizedIn = -Infinity;
   /**
    * Moving pictures in the project's Style are drawn quickly. Until they rest, however fast the
    * frames then come: changing back and forth in the middle of a movement would show.
@@ -96,8 +116,9 @@ export class StagePictures {
   private slowFrames = 0;
   private slowMovements = 0;
   private lastDraw: number | undefined;
-  /** The last call of `draw` that drew a moving picture. */
+  /** The last call of `draw` that drew a moving picture, and when that was. */
   private movedIn = -Infinity;
+  private movedAt = -Infinity;
   /** The last that drew anything, and the seconds that drawing has lately taken. */
   private drewIn = -Infinity;
   private lag = 0;
@@ -126,7 +147,7 @@ export class StagePictures {
       layers.map((layer) => {
         const standIn = still(layer.instance);
         const key = JSON.stringify([layer.data, layer.surfaces, layer.box, layer.clip, layer.opacity, standIn]);
-        const shown = before.get(layer.instance) ?? { canvas: this.canvasFor(layer.instance), layer, clock, still: standIn, key: '', changed: true, moves: true, turnable: false, asked: 0, pixels: { ...this.scene.output }, drawnAt: -Infinity, drawnIn: -Infinity, blurred: false, over: new OverPicture(layer.instance, this.drawOver) };
+        const shown = before.get(layer.instance) ?? { canvas: this.canvasFor(layer.instance), layer, clock, still: standIn, key: '', changed: true, moves: true, turnable: false, asked: 0, pixels: { ...this.scene.output }, drawnAt: -Infinity, drawnIn: -Infinity, blurred: false, sharp: { times: 0, least: Infinity }, over: new OverPicture(layer.instance, this.drawOver) };
         // A painter is told whether the Beat runs, so the picture is drawn again; but it is the same one, and has not moved.
         if ((shown.clock === 'running') !== (clock === 'running') && !shown.changed) Object.assign(shown, { changed: true, moves: false });
         shown.clock = clock;
@@ -147,39 +168,62 @@ export class StagePictures {
     this.draws++;
     // How long drawing keeps the browser busy, which shows in one of the next few frames.
     this.lag = frame > SLOW && this.draws - this.drewIn <= 3 ? Math.min(0.5, frame) : this.lag * 0.97;
+    if (this.inMovement && (now - this.movedAt) / 1000 >= STILL + this.lag && this.movedIn < this.draws - 1) this.endMovement();
     for (const shown of this.shown.values()) {
       const pixels = this.pixelsOf(shown.canvas);
-      if (pixels !== undefined && (pixels.width !== shown.pixels.width || pixels.height !== shown.pixels.height)) Object.assign(shown, { pixels, changed: true });
+      if (pixels !== undefined && (pixels.width !== shown.pixels.width || pixels.height !== shown.pixels.height)) Object.assign(shown, { pixels, changed: true, sharp: { times: 0, least: Infinity } });
       // The time that drawing took does not count, or what is slow would seem to rest between any two frames.
       // Drawn in the last frame too, however long ago that was, it is moving.
       const still = (now - shown.drawnAt) / 1000 >= STILL + this.lag && shown.drawnIn < this.draws - 1;
       const rests = still || !shown.moves;
       if (shown.changed) {
+        if (!rests && !this.inMovement) {
+          this.inMovement = true;
+          // It may be known beforehand, so that the movement need not begin with late frames.
+          if (shown.sharp.times >= 2) this.moving = SHARES.find((share) => share <= this.moving && shown.sharp.least * share ** 2 <= BUSY) ?? SHARES.at(-1)!;
+          this.sizedIn = this.draws;
+        }
         this.fill(shown, rests ? 1 : this.moving, now, !rests && this.quick);
         moved ||= !rests;
         drew = true;
       } else if (shown.blurred && still) {
         this.fill(shown, 1, now);
         drew = true;
-        this.slowFrames = 0;
-        if (this.slowMovements < SLOW_FOR_GOOD) this.quick = false;
       }
       this.fitOver(shown);
     }
     // What drawing a moving picture costs shows in how long one of the next few frames takes, as the browser draws a frame or two behind.
     // Steps by the presenter draw between frames; those say nothing about it.
     if (frame > 0.004) {
-      if (frame > SLOW && this.draws - this.movedIn <= 3) {
-        this.moving = Math.max(0.25, this.moving * Math.min(0.9, Math.max(0.5, Math.sqrt(1 / 60 / frame))));
-        // One late frame may be a hiccup.
-        if (++this.slowFrames >= 2 && !this.quick) {
-          this.quick = true;
-          this.slowMovements++;
-        }
-      } else if (frame < QUICK && this.draws - this.movedIn === 1) this.moving = Math.min(1, this.moving * 1.05);
+      // One late frame may be a hiccup.
+      if (frame > SLOW && this.draws - this.movedIn <= 3 && this.draws - this.sizedIn > SETTLES && ++this.slowFrames >= 2) this.slowDown(frame);
     }
-    if (moved) this.movedIn = this.draws;
+    if (moved) [this.movedIn, this.movedAt] = [this.draws, now];
     if (drew) this.drewIn = this.draws;
+  }
+
+  /** The frames of this movement come this many seconds apart, which is too slow. */
+  private slowDown(frame: number): void {
+    this.slowFrames = 0;
+    this.wasSlow = true;
+    if (!this.quick) {
+      this.quick = true;
+      this.slowMovements++;
+    }
+    const fits = this.moving * Math.sqrt(1 / 60 / frame);
+    const fewer = SHARES.filter((share) => share < this.moving);
+    if (fewer.length === 0) return;
+    this.tooSlow.set(this.moving, (this.tooSlow.get(this.moving) ?? 0) + 1);
+    this.moving = fewer.find((share) => share <= fits) ?? fewer.at(-1)!;
+    this.sizedIn = this.draws;
+  }
+
+  /** All pictures rest. After a movement that was quick enough, the next one is tried with more pixels. */
+  private endMovement(): void {
+    const more = SHARES.findLast((share) => share > this.moving);
+    if (!this.wasSlow && more !== undefined && (this.tooSlow.get(more) ?? 0) < TRIES) this.moving = more;
+    if (this.slowMovements < SLOW_FOR_GOOD) this.quick = false;
+    [this.inMovement, this.wasSlow, this.slowFrames] = [false, false, 0];
   }
 
   /** Whether any picture on the stage can be turned by hand. */
@@ -294,7 +338,9 @@ export class StagePictures {
       ctx.resetTransform();
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.setTransform(pixels.width / output.width, 0, 0, pixels.height / output.height, 0, 0);
+      const from = performance.now();
       draw(ctx);
+      if (state === 'true' && !rough) shown.sharp = { times: shown.sharp.times + 1, least: Math.min(shown.sharp.least, performance.now() - from) };
       ctx.resetTransform();
       const hand = this.pictures.byHand(layer.instance);
       shown.turnable = state === 'true' && hand !== undefined && (hand.holdsAny?.() ?? true);
