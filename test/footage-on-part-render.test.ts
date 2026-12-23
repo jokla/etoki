@@ -26,7 +26,7 @@ interface Face {
   right: Vec3;
   size: [number, number];
 }
-type Seen = PictureLayer & { data: { camera: Camera; screens: Record<string, Face>; parts: Record<string, { position: Vec3 }> } };
+type Seen = PictureLayer & { data: { camera: Camera; screens: Record<string, Face>; parts: Record<string, { pose: number[] }> } };
 
 /** Frame 11 (bits 1101 0000, lowest first) stands until the play; it then freezes on frame 38 (0110 0100). */
 const STILL = [1, 1, 0, 1, 0, 0, 0, 0];
@@ -44,7 +44,7 @@ const grey = ([r, g, b]: Rgb) => [r, g, b].every((c) => c > 90 && c < 170);
 function places({ box, data }: Seen, part: string, turn: 0 | 90): [number, number][] {
   const { normal, right, size } = data.screens[part]!;
   // Where the Part has moved to, it takes its face along.
-  const centre = data.screens[part]!.centre.map((x, i) => x + data.parts[part]!.position[i]!);
+  const centre = data.screens[part]!.centre.map((x, i) => x + data.parts[part]!.pose[12 + i]!);
   const up = [normal[1] * right[2] - normal[2] * right[1], normal[2] * right[0] - normal[0] * right[2], normal[0] * right[1] - normal[1] * right[0]];
   // In shares of the picture: along its width from the left, and down from its middle.
   const at = (x: number, y: number): [number, number] => {
@@ -156,7 +156,7 @@ describe('Footage on a Part that moves, fades, xrays and hides', () => {
   const reads = (name: string) => ({ bits: moments[name]!.colours.slice(0, 8).map(bitOf), grey: moments[name]!.colours.slice(8).every(grey) });
 
   it('stays on the Part while it comes apart and once it is open', () => {
-    expect(moments['exploding']!.layer.data.parts['monitor']!.position).not.toEqual([0, 0, 0]);
+    expect(moments['exploding']!.layer.data.parts['monitor']!.pose.slice(12, 15)).not.toEqual([0, 0, 0]);
     expect(reads('exploding'), JSON.stringify(moments['exploding']!.colours)).toEqual({ bits: STILL, grey: true });
     expect(reads('open'), JSON.stringify(moments['open']!.colours)).toEqual({ bits: STILL, grey: true });
   });
