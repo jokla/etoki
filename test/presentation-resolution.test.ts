@@ -163,6 +163,34 @@ describe('a picture in the Presentation', () => {
     expect((await drawn(page)).canvas).toEqual([1280, 720]);
   }, 60_000);
 
+  it('never gets more pixels again while it moves, as every change of size costs a late frame', async () => {
+    const page = await open(file, 1, { width: 1280, height: 720 });
+    const widths = await page.evaluate(async () => {
+      const stage = document.getElementById('stage')!;
+      const canvas = document.querySelector<HTMLCanvasElement>('[data-etoki-picture]')!;
+      const pointer = (type: string, x: number) => stage.dispatchEvent(new PointerEvent(type, { pointerId: 1, pointerType: 'mouse', button: 0, buttons: 1, clientX: x, clientY: 304, bubbles: true }));
+      const widths: number[] = [];
+      // The page's clock: the first frames come late and then all of them in time, however fast this machine is.
+      let now = performance.now();
+      performance.now = () => now;
+      pointer('pointerdown', 640);
+      for (let i = 1; i <= 90; i++) {
+        pointer('pointermove', 640 + (i % 40) * 6);
+        now += i <= 12 ? 40 : 16;
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        if (widths.at(-1) !== canvas.width) widths.push(canvas.width);
+      }
+      pointer('pointerup', 640);
+      delete (performance as { now?: unknown }).now;
+      return widths;
+    });
+    expect(widths).toEqual([...widths].sort((a, b) => b - a));
+    // Not in many small steps either.
+    expect(widths.length, widths.join(', ')).toBeLessThanOrEqual(4);
+    await shown(page);
+    expect((await drawn(page)).canvas).toEqual([1280, 720]);
+  }, 60_000);
+
   it('gets fewer pixels than the frame has in a Style, where it costs more, stays with them until it stops, and is then as sharp as before', async () => {
     const page = await open(join(render('styled', 'presentation', { theme: '{ style: sketch }', output: '{ width: 1280, height: 720, fps: 10 }' }), 'device.html'), 1, { width: 1280, height: 720 });
     const picture = () => page.evaluate(() => {
