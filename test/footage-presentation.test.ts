@@ -12,6 +12,7 @@ import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sizeWarning } from '../src/presentation/html.ts';
 import { loadProject } from '../src/project/load.ts';
+import { drawnTabIcon } from './support/tab-icon.ts';
 
 const fixture = join(import.meta.dirname, 'fixtures/footage');
 const cli = join(import.meta.dirname, '../dist/etoki.mjs');
@@ -131,8 +132,16 @@ describe('Footage in the Presentation, embedded', () => {
   it('is one file with no external references', () => {
     expect(readdirSync(out)).toEqual(['marks.html']);
     const html = readFileSync(file, 'utf8').replace(/(<script[^>]*>)[\s\S]*?<\/script>/g, '$1</script>');
-    expect(html).not.toMatch(/\b(src|href)\s*=/i);
+    expect(html).not.toMatch(/\b(src|href)\s*=(?!\s*["']?data:)/i);
     expect(html).not.toMatch(/@import|url\((?!\s*["']?data:)/i);
+  });
+
+  it("has Etoki's icon in the tab, from the file itself", async () => {
+    const { page, requests } = await open(file);
+    const { url, inked } = await drawnTabIcon(page);
+    expect(url).toMatch(/^data:image\/svg\+xml,/);
+    expect(inked).toBeGreaterThan(60);
+    expect(requests.filter((r) => !/^(blob|data):/.test(r))).toEqual([pathToFileURL(file).href]);
   });
 
   it('plays to each Mark and freezes there, and shows the earlier settled frames when stepping back', async () => {
