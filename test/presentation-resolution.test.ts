@@ -42,8 +42,8 @@ function render(name: string, only: string, { theme, output, beats }: { theme?: 
   return out;
 }
 
-/** Opens a Presentation with only the stage, `css` pixels in size, captions off, counting the WebGL contexts. */
-async function open(file: string, deviceScaleFactor: number, css = { width: 320, height: 180 }): Promise<Page> {
+/** Opens a Presentation with only the stage, `css` pixels in size, captions off, counting the WebGL contexts. With `inTime`, no frame counts as late, however slow this machine is. */
+async function open(file: string, deviceScaleFactor: number, css = { width: 320, height: 180 }, inTime = false): Promise<Page> {
   const context = await browser.newContext({ viewport: { width: Math.max(640, css.width), height: Math.max(500, css.height + 100) }, deviceScaleFactor });
   const page = await context.newPage();
   page.on('pageerror', (error) => expect.fail(error.message));
@@ -62,6 +62,16 @@ async function open(file: string, deviceScaleFactor: number, css = { width: 320,
       return context;
     } as typeof getContext;
   });
+  if (inTime) {
+    await page.addInitScript(() => {
+      let now = 0;
+      performance.now = () => now;
+      requestAnimationFrame(function tick() {
+        now += 1000 / 60;
+        requestAnimationFrame(tick);
+      });
+    });
+  }
   await page.goto(pathToFileURL(file).href);
   await page.addStyleTag({ content: 'body{display:block!important}#outline,#controls{display:none!important}#stage{width:var(--w)!important;height:var(--h)!important}' });
   await size(page, css);
@@ -173,7 +183,7 @@ describe('a picture in the Presentation', () => {
     ['as the product looks', undefined, { width: 640, height: 360 }],
     ['in a Style, on a stage of another shape than the frame', '{ style: papercut }', { width: 640, height: 480 }],
   ])('is shown on the canvas it was drawn on while it moves, and looks no different there: %s', async (name, theme, css) => {
-    const page = await open(join(render(`own-${css.height}`, 'presentation', theme === undefined ? {} : { theme }), 'device.html'), 1, css);
+    const page = await open(join(render(`own-${css.height}`, 'presentation', theme === undefined ? {} : { theme }), 'device.html'), 1, css, true);
     // The page's clock stands still, so that the picture never counts as at rest.
     const now = await page.evaluate(async () => {
       const now = performance.now();
@@ -189,6 +199,7 @@ describe('a picture in the Presentation', () => {
     });
     const ready = () => page.evaluate(() => document.querySelector<HTMLElement>('[data-etoki-picture]')!.dataset.etokiReady);
     await expect.poll(ready).toBe('moving');
+    expect(await page.evaluate(() => (window as unknown as OnScreen).widthOnScreen())).toBe(css.width);
     const shot = async () => (await page.locator('#stage').screenshot({ style: 'svg{visibility:hidden}' })).toString('base64');
     const moving = await shot();
     expect(await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#stage > canvas')].map((c) => c.style.visibility))).toEqual(['hidden', '']);
@@ -248,7 +259,7 @@ describe('a picture in the Presentation', () => {
   }, 60_000);
 
   it('keeps one size on the graphics card while the room it is given grows, as in a Beat that zooms in', async () => {
-    const page = await open(join(render('grows', 'presentation', { theme: '{ style: papercut }', beats: ['{ id: look, say: "{device focus 0s} Look at this." }', '{ id: closer, say: "{all focus 0.8s} Now closer." }'] }), 'device.html'), 1, { width: 640, height: 360 });
+    const page = await open(join(render('grows', 'presentation', { theme: '{ style: papercut }', beats: ['{ id: look, say: "{device focus 0s} Look at this." }', '{ id: closer, say: "{all focus 0.8s} Now closer." }'] }), 'device.html'), 1, { width: 640, height: 360 }, true);
     const sizes = await page.evaluate(async () => {
       const { contexts } = window as unknown as { contexts: WebGL2RenderingContext[] };
       const sizes = new Set<string>();
