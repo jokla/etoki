@@ -84,7 +84,7 @@ The camera keeps the whole Movement in the picture, and does not twitch with eve
 
 - Six Parts: `e`, `t`, `o`, `k`, `i` and `ball`, in one GLB, with the Movement `open`. It is generated from the same outlines as the SVG files and the same `pose(t)` as the page, sampled at 60 a second, so the three cannot drift apart.
 - The letters share one tone and the ball has another. In a Style they take the Style's colours; the logo's own colours come from a style file in the example.
-- The thin centre lines of the page are left out at first. The author decides on seeing it whether they are missed.
+- No centre lines: the author does not want the dashed axes of the first page.
 - The page's camera movement becomes `view` Cues beside `play`.
 
 ### Where the files live

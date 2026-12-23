@@ -67,10 +67,6 @@ const view = (t) => ({
   high: flow(t, [[.4, 128], [1, 160], [1.7, 160], [2.4, 104], [2.8, 92]]), wide: flow(t, [[.4, 128], [1, 208], [2.4, 188]]), open: ramp(t, .4, .7),
 });
 
-/** The centre lines, 0 to 1. They are drawing, not Parts: each from and to a place, and how clearly they are seen. */
-export const LINES = [[[-5, 72, 0], [-5, -70, 0]], [[-84, -7, 0], [60, -7, 0]], [[...HOLE, 84], [...HOLE, -74]]];
-const lines = (t) => ramp(t, .7, .95) * (1 - ramp(t, 1.48, 1.7));
-
 const back = (t, k) => ramp(t, ...CALL[k]);
 /** The rocking at the end, in degrees: E, T, O, K and i one after another, like a wave. At T it is over, and the word is straight. */
 const settle = (t, k) => { const at = ROCK + ORDER.indexOf(k) * .06; return t < at ? 0 : 14 * Math.exp(-4.2 * (t - at)) * Math.sin(13 * (t - at)) * (1 - ramp(t, T - .5, T)); };
@@ -98,6 +94,6 @@ const pose = (t) => {
 };
 
 export const refined = {
-  id: 'refined', name: 'Refined', T, called: Math.min(...Object.values(CALL).map(([from]) => from)), pose, view, lines,
+  id: 'refined', name: 'Refined', T, called: Math.min(...Object.values(CALL).map(([from]) => from)), pose, view,
   note: 'The K goes behind the hull instead of in front of it, and comes out on the other side, at its place. The i swings a little wider to make room for it. The rest is as in First, with the word spaced by eye.',
 };
