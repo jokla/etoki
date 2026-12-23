@@ -15,3 +15,5 @@
 ## Comments
 
 The Presentation is 9.4 MB. Two Assemblies more do not delay the opening: no late frame in it, in a visible Firefox with sound. But the camera stopped the page for 0.4 s and 0.5 s when it first appeared, because its shaders were made only then. Fixed in the 3D Plugin for every Assembly that comes later in a Script: it is drawn once, small, as it is opened.
+
+After the first viewing (ticket 08) the monitor's shot is gone and the camera opens slowly. That showed a fault: `explode 5.5s` was over in half a second, because the Model's Parts used 3 of 25 turns. Once every Part has its `order`, those are now all the turns.

@@ -8,3 +8,7 @@
 
 - [ ] The video, with the sound on: a word said wrongly, a Cue too early or too late
 - [ ] The Presentation, on a computer and a phone
+
+## Comments
+
+First viewing, 23 December. The author asked for: "three D" said right; a pause after the first two things, and `workflow` and `code` that move; the camera opening more slowly, labels while the view moves, and that these are real CAD models, drawn live in the HTML; no shot of the monitor; a better Beat for the Styles; that a Script is deterministic and can be versioned in a project of its own; "Use Etoki"; a quick end with a last line. All done in the second version, 130 s, with new Beats `live` and `versions`.

@@ -1,0 +1,12 @@
+# The product of examples/camera-module, as examples/smart-camera has it, with views of its own.
+type: 3d/assembly
+file: ../../../smart-camera/assets/camera.ts
+up: y # the camera looks along +Z, so this is how it was drawn
+parts:
+  housing: { from: ["housing-front", "housing-back", "gasket", "screw-*"], label: Housing }
+  optics: { from: ["barrel", "lens-*", "spacer-*", "ir-filter"], label: Lens stack, tone: 1 }
+  sensor: { from: ["sensor"], label: Image sensor, tone: 2 }
+  board: { from: ["board"], label: Processor board, tone: 3 }
+views:
+  start: { from: [-0.8, 0.35, 0.7] }
+  end: { from: [0.6, 0.3, 0.9] }

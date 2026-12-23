@@ -1,7 +1,7 @@
-# A product, a pipeline and cards, for ../assets/styles-*.mp4. make.mjs renders them in every Style. All names are made up.
+# A product, a pipeline and cards in one picture, for ../assets/styles.mp4. make.mjs renders it in every Style. All names are made up.
 etoki: 1
 plugins:
   - ../../../plugins/3d
 theme:
   style: papercut
-output: { width: 1152, height: 1224 }  # the captions' band is cut off: 1152 x 1040 is left
+output: { width: 1920, height: 672 }  # the captions' band is cut off: 1920 x 570 is left

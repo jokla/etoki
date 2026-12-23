@@ -15,3 +15,5 @@
 ## Comments
 
 Five Styles, 1.5 s each: `sketch`, `aurora`, `diorama`, `blueprint`, `papercut`; nine at 0.8 s flickered. The narration names the three things first and then says that one line changes them, so that each appears on its word before they change. The Style is written under them, as the line to change.
+
+Replaced after the first viewing (ticket 08): one film with all three things, over which each Style sweeps, and at the end all nine at once.

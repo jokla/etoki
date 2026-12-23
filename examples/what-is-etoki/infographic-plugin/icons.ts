@@ -79,14 +79,47 @@ export const ICONS = {
     line([[14, 50], [86, 50]], t.deep, 5),
     ...[14, 50, 86].flatMap((x, i) => [dot(x, 50, 12, i === 1 ? WHITE : t.base, { stroke: t.base, strokeWidth: 5 }), dot(x, 50, 4, i === 1 ? t.base : WHITE)]),
   ],
-  workflow: (t) => [
-    line([[50, 26], [50, 48], [20, 48], [20, 72]], t.deep, 4.5), line([[50, 48], [80, 48], [80, 72]], t.deep, 4.5),
-    rect(33, 8, 34, 24, 6, t.base), rect(5, 68, 30, 24, 6, WHITE, { stroke: t.base, strokeWidth: 4.5 }), rect(65, 68, 30, 24, 6, WHITE, { stroke: t.base, strokeWidth: 4.5 }),
-  ],
-  code: (t, _p, all) => [
-    rect(4, 14, 92, 72, 9, all.ink), dot(14, 24, 3, all.coral.base), dot(23, 24, 3, all.amber.base), dot(32, 24, 3, all.teal.base),
-    line([[34, 43], [20, 57], [34, 71]], t.base, 6), line([[66, 43], [80, 57], [66, 71]], t.base, 6), line([[56, 39], [44, 75]], WHITE, 5),
-  ],
+  /** Steps that branch; `play` sends one down each way, and it arrives. */
+  workflow: (t, p = 1) => {
+    const down = part(p, 0.1, 0.65);
+    const at = (side: number): Pt => (down < 0.3 ? [50, 32 + 16 * (down / 0.3)] : down < 0.75 ? [50 + side * 30 * ((down - 0.3) / 0.45), 48] : [50 + side * 30, 48 + 20 * ((down - 0.75) / 0.25)]);
+    const arrived = Math.sin(Math.PI * part(p, 0.6, 1));
+    const grow = 3 * arrived, top = 3 * Math.sin(Math.PI * part(p, 0, 0.2));
+    return [
+      line([[50, 26], [50, 48], [20, 48], [20, 72]], t.deep, 4.5), line([[50, 48], [80, 48], [80, 72]], t.deep, 4.5),
+      ...(down > 0 && down < 1 ? [dot(...at(-1), 5.5, t.base), dot(...at(1), 5.5, t.base)] : []),
+      rect(33 - top, 8 - top, 34 + 2 * top, 24 + 2 * top, 6, t.base),
+      ...[5, 65].flatMap((x) => [rect(x - grow, 68 - grow, 30 + 2 * grow, 24 + 2 * grow, 6, WHITE, { stroke: t.base, strokeWidth: 4.5 }), ...(arrived > 0 ? [rect(x - grow, 68 - grow, 30 + 2 * grow, 24 + 2 * grow, 6, t.base, { opacity: 0.7 * arrived })] : [])]),
+    ];
+  },
+  /** `play` opens the brackets and closes them again, and blinks a cursor. */
+  code: (t, p = 1, all) => {
+    const open = 6 * Math.sin(Math.PI * part(p, 0, 0.7));
+    return [
+      rect(4, 14, 92, 72, 9, all.ink), dot(14, 24, 3, all.coral.base), dot(23, 24, 3, all.amber.base), dot(32, 24, 3, all.teal.base),
+      line([[34 - open, 43], [20 - open, 57], [34 - open, 71]], t.base, 6), line([[66 + open, 43], [80 + open, 57], [66 + open, 71]], t.base, 6), line([[56, 39], [44, 75]], WHITE, 5),
+      ...(p > 0 && p < 1 && Math.floor(p * 6) % 2 === 0 ? [rect(43, 77, 14, 3.5, 1, all.coral.base)] : []),
+    ];
+  },
+  /** A project: a folder with a Script in it. `play` puts it in. */
+  folder: (t, p = 1) => {
+    const y = -26 * (1 - part(p, 0, 0.7));
+    return [
+      shape([[6, 20], [38, 20], [46, 30], [94, 30], [94, 86], [6, 86]], t.deep),
+      rect(24, 12 + y, 52, 60, 4, WHITE, { stroke: t.deep, strokeWidth: 2 }), ...[22, 31, 40].map((row, i) => rect(32, row + y, [30, 36, 24][i]!, 4, 2, i === 0 ? t.base : LINES)),
+      rect(3, 44, 94, 46, 7, t.base),
+    ];
+  },
+  /** Versions, one after another, with a branch; `play` adds them. */
+  history: (t, p = 1, all) => {
+    const [a, b, c, d] = [part(p, 0, 0.2), part(p, 0.2, 0.45), part(p, 0.4, 0.65), part(p, 0.65, 0.95)];
+    const at = (y: number, x: number, share: number, colour: string) => (share > 0 ? [dot(x, y, 10 * share, colour), dot(x, y, 4.5 * share, WHITE)] : []);
+    return [
+      ...(b > 0 ? [line([[34, 88], [34, 88 - 38 * b]], t.base, 6)] : []), ...(d > 0 ? [line([[34, 50], [34, 50 - 38 * d]], t.base, 6)] : []),
+      ...(c > 0 ? [line([[34, 80], [34 + 38 * c, 80 - 34 * c]], all.amber.base, 6)] : []), ...(d > 0 ? [line([[72, 46], [72 - 38 * d, 46 - 30 * d]], all.amber.base, 6)] : []),
+      ...at(88, 34, a, t.base), ...at(50, 34, b, t.base), ...at(46, 72, c, all.amber.base), ...at(12, 34, d, all.coral.base),
+    ];
+  },
   document: (t) => [
     ...page(t), rect(24, 14, 34, 6, 3, t.base),
     ...[28, 37, 46].map((y, i) => rect(24, y, [50, 44, 48][i]!, 3.6, 1.8, LINES)),
