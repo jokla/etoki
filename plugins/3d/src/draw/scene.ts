@@ -24,8 +24,8 @@ export interface AssemblyScene {
   show(state: AssemblyState): void;
 }
 
-/** `faces` are those of Parts that pictures are drawn on (`AssemblyState.screens`). */
-export async function buildScene(renderer: WebGLRenderer, glb: ArrayBuffer, faces: Readonly<Record<string, Face>> = {}): Promise<AssemblyScene> {
+/** `faces` are those of Parts that pictures are drawn on (`AssemblyState.screens`). `bare`: nothing behind the Assembly but its shadow, for what is under the picture to show. */
+export async function buildScene(renderer: WebGLRenderer, glb: ArrayBuffer, faces: Readonly<Record<string, Face>> = {}, bare = false): Promise<AssemblyScene> {
   const file = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(glb, '');
   const scene = new Scene();
   const parts = new Map<string, Group>();
@@ -76,12 +76,12 @@ export async function buildScene(renderer: WebGLRenderer, glb: ArrayBuffer, face
     scene.add(part);
   }
   const lights = light(renderer, scene);
-  const ground = floor(renderer, scene, casters);
+  const ground = floor(renderer, scene, casters, bare);
 
   const camera = new PerspectiveCamera();
   // Behind the Assembly but in the 3D scene, so that glass can refract it.
   const background = new Color();
-  scene.background = background;
+  if (!bare) scene.background = background;
   return {
     scene,
     camera,

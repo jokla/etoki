@@ -1,0 +1,11 @@
+# The product of examples/camera-module. The tones are those the same things have in system.yaml.
+type: 3d/assembly
+file: ../assets/camera.ts
+up: y # the camera looks along +Z, so this is how it was drawn
+parts:
+  housing: { from: ["housing-front", "housing-back", "gasket", "screw-*"], label: Housing }
+  optics: { from: ["barrel", "lens-*", "spacer-*", "ir-filter"], label: Lens stack, tone: 1 }
+  sensor: { from: ["sensor"], label: Image sensor, tone: 2 }
+  board: { from: ["board"], label: Processor board, tone: 3 }
+views:
+  front: { from: [0.45, 0.3, 1] }

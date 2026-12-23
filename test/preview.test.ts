@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startPreview, type Preview } from '../src/preview/server.ts';
+import { writeProject } from './support/project.ts';
 
 const repo = join(import.meta.dirname, '..');
 const work = mkdtempSync(join(tmpdir(), 'etoki-preview-'));
@@ -65,6 +66,28 @@ describe('etoki preview', () => {
     const source = join(work, 'plugins/gauges/src/meter.ts');
     writeFileSync(source, `${readFileSync(source, 'utf8')}\n// touched\n`);
     expect(await get(`${preview.url}__etoki/version`)).not.toBe(before);
+  });
+
+  it('draws again when the style file, or an icon of the project, is saved', async () => {
+    const root = join(work, 'styled');
+    const icon = (d: string) => `<svg viewBox="0 0 24 24" stroke-width="2"><path d="${d}"/></svg>`;
+    const styled = writeProject(root, {
+      script: 'etoki: 1\ntitle: Styled\nstage:\n  - { id: flow, component: graph, visible: true, params: { nodes: [{ id: a, label: A, icon: mine }] } }\nchapters: [{ id: one, beats: [{ id: b, say: Look. }] }]\n',
+      settings: 'theme: { style: styles/brand.yaml }',
+      files: { 'styles/brand.yaml': 'extends: plain\npaper: "#fff7ec"\n', 'icons/mine.svg': icon('M4 4h16') },
+    });
+    const preview = await startPreview(styled, { pageScript, port: 0 });
+    previews.push(preview);
+    expect(await get(preview.url)).toContain('#fff7ec');
+    const version = () => get(`${preview.url}__etoki/version`);
+    const before = await version();
+    writeFileSync(join(root, 'styles/brand.yaml'), 'extends: plain\npaper: "#eef7ff"\n');
+    const between = await version();
+    expect(between).not.toBe(before);
+    expect(await get(preview.url)).toContain('#eef7ff');
+    writeFileSync(join(root, 'icons/mine.svg'), icon('M4 4h12'));
+    expect(await version()).not.toBe(between);
+    expect(await get(preview.url)).toContain('M4 4h12');
   });
 
   it('shows the check messages in the page, and recovers when the Script is fixed', async () => {

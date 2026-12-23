@@ -1,0 +1,69 @@
+# Infographics, a product and a diagram, all drawn in the project's Style. All names are made up.
+etoki: 1
+title: How a door camera decides
+models:
+  camera: ../models/camera.yaml
+  system: ../models/system.yaml
+stage:
+  - id: job
+    component: infographic
+    params:
+      layout: steps
+      title: A door camera has three jobs
+      items:
+        - { id: see, label: See, icon: camera, tone: 1, text: Catch the light at the door }
+        - { id: understand, label: Understand, icon: model, tone: 3, text: Find out if somebody is there }
+        - { id: tell, label: Tell you, icon: bell, tone: 4, text: But only if it matters }
+  - { id: device, component: 3d/assembly, model: camera }
+  - { id: flow, component: graph, model: system }
+  - id: numbers
+    component: infographic
+    params:
+      layout: figures
+      title: What that means at home
+      items:
+        - { id: speed, label: From door to phone, icon: clock, tone: 2, value: 0.4 s }
+        - { id: kept, label: Pictures kept, icon: image, tone: 3, value: "1%", text: The rest is deleted at once }
+        - { id: sent, label: Sent to a cloud, icon: lock, tone: 4, value: "0", text: It all happens in the camera }
+chapters:
+  - id: jobs
+    title: Three jobs
+    beats:
+      - id: three-jobs
+        say: >
+          {job appear} A door camera has three jobs. It has to {see pulse} see what is in front of it,
+          {understand pulse} understand it, and {tell pulse} tell you about it.
+        hold: 1s
+        snapshot: true
+  - id: inside
+    title: Inside
+    beats:
+      - id: opened
+        say: >
+          {job hide} {device appear} {device view front 0s} Inside, it is simple. {device explode} The {optics label} lenses
+          gather the light, the {sensor label} image sensor turns it into a picture,
+          and the {board label} board behind it looks at every one.
+        hold: 2s
+        snapshot: true
+  - id: decision
+    title: The decision
+    beats:
+      - id: pictures
+        say: >
+          {device hide} {scene appear} Light from the door {scene-capture appear} {scene-capture flow} reaches the {capture appear} sensor,
+          and thirty pictures a second {capture-detect appear} {capture-detect flow} go to the {detect appear} detector.
+      - id: choice
+        say: >
+          If it finds {detect-phone appear} {detect-phone flow} a person, your {phone appear} {phone highlight} phone rings.
+          If not, {detect-forget appear} {detect-forget flow} the picture is {forget appear} deleted.
+        hold: 1.5s
+        snapshot: true
+  - id: result
+    title: The result
+    beats:
+      - id: at-home
+        say: >
+          {flow hide} {numbers appear} So you hear about a visitor in {speed pulse} less than half a second,
+          almost nothing is {kept pulse} kept, and {sent pulse} no picture leaves your home.
+        hold: 2s
+        snapshot: true

@@ -1,8 +1,9 @@
 import type { Component, ComponentRegistry, ElementDecl } from '../components/component.ts';
-import type { Scene } from '../frame/scene.ts';
+import { settledTime, type Scene } from '../frame/scene.ts';
 import type { Box } from '../display/list.ts';
 import type { Area } from '../script/schema.ts';
 import { closest } from '../project/closest.ts';
+import { MATERIALS } from '../styles/materials/index.ts';
 import { foldCamera, foldState, transitionLength, type ElementState, type ResolvedCue } from './state.ts';
 
 /** A stage instance bound to its Component, validated params and Model. */
@@ -46,6 +47,12 @@ export interface Stage {
    * `home` is the whole stage area; `boxOf` gives a target's box (by canonical key).
    */
   cameraAt(time: number, home: Box, boxOf: (key: string) => Box | undefined): Box;
+  /**
+   * Seconds since an element (by canonical key) last came to be seen; Infinity if it was there
+   * from the start. In a Style things take their time to arrive: where the settled frame comes
+   * too soon for that, this runs faster, so there they are always finished.
+   */
+  sinceAppeared(key: string, time: number): number;
   /**
    * When a Beat's last animation ends, in seconds on the Script's clock: the latest end of
    * its Cues' animations, or the Beat's start if it has no Cues. May fall after the Beat's end.
@@ -96,6 +103,9 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry, unloaded
     instances.push({ id: decl.id, component, params: parsed.data, model, visible: decl.visible, area: decl.area ?? { x: 0, y: 0, width: 1, height: 1 }, elements });
   });
   problems.push(...placeOnSurfaces(scene, instances, unloaded));
+
+  const beats = scene.timeline.chapters.flatMap((c) => c.beats);
+  const arrival = scene.style === undefined ? 0 : MATERIALS[scene.style.look.base].arrival;
 
   // Every addressable key, and which keys a bare element id could mean.
   const actionsByKey = new Map<string, readonly string[]>();
@@ -171,12 +181,12 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry, unloaded
   }
 
   if (problems.length > 0) return { ok: false, problems };
-  // A Cue's animation runs its Component's length for it, or a plain transition.
+  // A Cue's animation runs its Component's length for it, or a plain transition; in a Style, what appears takes its time to arrive.
   animations.sort((a, b) => a.cue.time - b.cue.time);
   animations.forEach(({ beatId, inst, element, cue }, i) => {
     const earlier = animations.slice(0, i).filter((a) => a.cue.key === cue.key).map((a) => a.cue);
     const length = inst.component.cueLength?.({ element, action: cue.action, args: cue.args, params: inst.params, model: inst.model, media: scene.media ?? {}, time: cue.time, earlier });
-    endAt(beatId, cue.time + (length ?? transitionLength(cue.args)));
+    endAt(beatId, cue.time + Math.max(length ?? transitionLength(cue.args), cue.action === 'appear' ? arrival : 0));
   });
   direct.forEach((cue, i) => {
     const earlier = direct.filter((c, j) => c.time < cue.time || (c.time === cue.time && j < i));
@@ -194,6 +204,13 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry, unloaded
       stateAt: (key, time) => foldState(initiallyVisible.get(key) ?? false, cuesByKey.get(key) ?? [], time),
       cuesAt: (key, time) => (cuesByKey.get(key) ?? []).filter((c) => c.time <= time),
       cameraAt: (time, home, boxOf) => foldCamera(home, cameraCues, time, (key) => (key === WHOLE_STAGE ? home : boxOf(key))),
+      sinceAppeared(key, time) {
+        const came = (cuesByKey.get(key) ?? []).filter((c) => c.action === 'appear' && c.time <= time).findLast((c) => foldState(initiallyVisible.get(key) ?? false, cuesByKey.get(key)!.filter((o) => o.time < c.time), c.time).visibility === 'hidden');
+        if (came === undefined) return Infinity;
+        const beat = beats.find((b) => came.time < b.end - 1e-6);
+        const left = beat === undefined ? Infinity : settledTime(beat, scene.output.fps) - came.time;
+        return (time - came.time) * Math.max(1, arrival / Math.max(left, 1e-3));
+      },
       animationEnd: (beatId) => endByBeat.get(beatId) ?? 0,
     },
   };

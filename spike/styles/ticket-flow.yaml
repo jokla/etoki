@@ -1,0 +1,36 @@
+# Spike: a second explainer on another topic, to see whether two look like one series.
+etoki: 1
+title: How a ticket becomes a release
+stage:
+  - id: flow
+    component: graph
+    params:
+      nodes:
+        - { id: ticket, label: Ticket, icon: ticket, tone: 1 }
+        - { id: code, label: Code, icon: code, tone: 5 }
+        - { id: review, label: Review, icon: eye, tone: 3 }
+        - { id: test, label: Test, icon: check, tone: 2 }
+        - { id: bug, label: Bug found, icon: bug, tone: 4 }
+        - { id: release, label: Release, icon: rocket, tone: 1 }
+      connections:
+        - { from: ticket, to: code }
+        - { from: code, to: review }
+        - { from: review, to: test }
+        - { from: test, to: release }
+        - { from: test, to: bug, label: fails }
+  - id: cards
+    component: infographic
+    params:
+      layout: cards
+      title: Who does what
+      items:
+        - { id: author, label: Author, text: writes the change and its tests, icon: person, tone: 1 }
+        - { id: team, label: Team, text: reads it before it goes in, icon: team, tone: 3 }
+        - { id: robot, label: Pipeline, text: runs every test again, icon: gimbal, tone: 2 }
+        - { id: users, label: Users, text: tell us what we missed, icon: message, tone: 4 }
+        - { id: store, label: History, text: keeps every version, icon: database, tone: 5 }
+chapters:
+  - id: one
+    beats:
+      - { id: flow-beat, say: "{flow appear} A ticket becomes code, gets a review and a test, then goes out." }
+      - { id: cards-beat, say: "{flow hide} {cards appear} Five parties each do one part." }

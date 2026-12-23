@@ -15,11 +15,14 @@ import { directorNotes } from './project/notes.ts';
 import { ProjectError } from './project/problems.ts';
 import { modelSheet } from './project/sheet.ts';
 import { directorFiles, installDirector } from './project/skill.ts';
+import { styleSheet, stylesList } from './project/styles.ts';
+import { ICONS_DIR, searchIcons } from './styles/find-icon.ts';
 import { scriptJsonSchema } from './script/schema.ts';
 import { startPreview } from './preview/server.ts';
 import { parseOutputs, realTime, renderProject, renderSnapshots } from './render/render.ts';
 import { GraphicsError } from './render/renderer.ts';
 import { setUp } from './setup.ts';
+import { STYLE_NAMES } from './styles/look.ts';
 import { VoiceModelError } from './voice/model.ts';
 import { loadVoicedProject, localVoice, spokeLine } from './voice/project.ts';
 
@@ -34,6 +37,8 @@ const USAGE = `Usage:
   etoki schema
   etoki notes <project folder | script.yaml>
   etoki parts <model.yaml> [--out <folder>]
+  etoki styles [<script.yaml> [--beat <id>] [--out <folder>]]
+  etoki icons [<word>...]
 
 Commands:
   init     Create a project in a new folder: settings, a sample Script, Etoki at a fixed version and the Director for AI assistants. Then install it and do "setup".
@@ -48,6 +53,8 @@ Commands:
   schema   Print the JSON Schema of a Script.
   notes    Print what a project offers a Script author: Cue actions, Components and their params, Model types and every Plugin's Director notes.
   parts    Write a sheet of a Model, pictures and a list of what is in it, into <project>/out/parts/<model>/, and print the list. The Model's Plugin makes it; its Director notes say what is on it. Cached like preparing.
+  styles   List the Styles a project can have ("theme: { style: <name> }" in etoki.yaml). With a Script, draw one of its Beats in each, all on one picture, into <project>/out/styles/<script>/. Without --beat it takes the fullest.
+  icons    Find icons by what they show or stand for: the project's own (icons/<name>.svg), Etoki's, and about 5,000 more from Tabler. Without words, list the first two.
 
 Models that a Plugin prepares, such as ones that point at a CAD file:
   check, render, snapshot and preview prepare them first. The result is kept in <project>/.etoki/prepared/ until the Model, a file it points at or the Plugin changes.
@@ -162,6 +169,43 @@ Then open the folder in your AI assistant and ask, for example: "Make an explain
       const shown = relative(process.cwd(), file);
       console.log(`  wrote ${shown.startsWith('..') ? file : shown}`);
     }
+    return 0;
+  }
+  if (command === 'styles') {
+    const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { beat: { type: 'string' }, out: { type: 'string' } } });
+    if (positionals.length > 1) {
+      console.error(`etoki styles takes at most one Script file.\n\n${USAGE}`);
+      return 1;
+    }
+    if (positionals.length === 0) {
+      console.log(`${stylesList()}\n\nChoose one in etoki.yaml:\n  theme:\n    style: ${STYLE_NAMES[0]}\nTo see your own content in each: etoki styles <script.yaml>`);
+      return 0;
+    }
+    const sheet = await styleSheet(positionals[0]!, localVoice((line) => console.error(line)), { ...(values.beat !== undefined ? { beat: values.beat } : {}), ...(values.out !== undefined ? { out: values.out } : {}) });
+    console.log(`Beat "${sheet.beat}" in ${sheet.files.length - 1} Styles:`);
+    for (const file of sheet.files) {
+      const shown = relative(process.cwd(), file);
+      console.log(`  wrote ${shown.startsWith('..') ? file : shown}`);
+    }
+    if (sheet.kept.length > 0) console.log(`etoki.yaml gives ${sheet.kept.map((key) => `theme.${key}`).join(', ')}, which comes before what a Style says; remove it to see and use the Styles' own.`);
+    return 0;
+  }
+  if (command === 'icons') {
+    if (rest.some((word) => word.startsWith('-'))) {
+      console.error(`etoki icons takes only words.\n\n${USAGE}`);
+      return 1;
+    }
+    const most = 40;
+    const found = searchIcons(rest.flatMap((words) => words.split(/\s+/)).filter((word) => word !== ''), projectSettings(process.cwd())?.root);
+    if (found.length === 0) {
+      console.log(`No icon for "${rest.join(' ')}". Try another word for it, or draw one: ${ICONS_DIR}/<name>.svg, 24 by 24, lines 2 wide, paths only, no colours.`);
+      return 1;
+    }
+    for (const [from, title] of [['project', `This project's (${ICONS_DIR}/)`], ['etoki', "Etoki's"], ['tabler', 'Tabler']] as const) {
+      const names = found.slice(0, rest.length === 0 ? undefined : most).filter((icon) => icon.from === from).map((icon) => icon.name);
+      if (names.length > 0) console.log(`${title}: ${names.join(', ')}`);
+    }
+    if (rest.length > 0 && found.length > most) console.log(`and ${found.length - most} more; add a word to narrow it down`);
     return 0;
   }
   if (command === 'preview') {

@@ -26,6 +26,8 @@ export interface PluginDefinition {
   models?: Record<string, ModelType<any>>;
   /** Components; each `type` is the bare name, Etoki prefixes it with the Plugin name. */
   components?: Component<any>[];
+  /** Checks what a style file says to this Plugin, in a block under its name; its Components read it as `style.look.plugins`. Without one it takes nothing. */
+  style?: z.ZodType;
   /** Cue actions this Plugin adds, beyond the core ones, for its Components to declare. */
   actions?: string[];
 }

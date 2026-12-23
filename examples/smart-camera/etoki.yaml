@@ -1,0 +1,9 @@
+# One Style for a diagram, infographics and a product in 3D. Change "papercut" to another one
+# ("etoki styles" lists them) and all of it follows. All names are made up.
+etoki: 1
+plugins:
+  - ../../plugins/3d
+theme:
+  style: papercut
+voice:
+  name: af_heart

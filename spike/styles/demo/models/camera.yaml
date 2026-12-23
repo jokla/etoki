@@ -1,0 +1,12 @@
+# The camera module of examples/camera-module, seen a little more from above.
+type: 3d/assembly
+file: ../../../../examples/camera-module/assets/camera.ts
+up: y
+parts:
+  housing: { from: ["housing-front", "housing-back", "gasket", "screw-*"], label: Housing, explode: false }
+  optics: { from: ["barrel", "lens-*", "spacer-*", "ir-filter"], label: Lens, explode: { axis: z, distance: 0.75 } }
+  sensor: { from: ["sensor"], label: Sensor, explode: { axis: -z, distance: 0.85 } }
+  board: { from: ["board"], label: Board, explode: { axis: -z, distance: 1.55 } }
+views:
+  front: { from: [-0.75, 0.5, 1] }
+  open: { from: [-1, 0.34, 0.62] }

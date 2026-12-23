@@ -9,6 +9,7 @@ import { mixNumbers } from './change.ts';
 import { positionOf } from './explode.ts';
 import { lightOf, type Light } from './light.ts';
 import { lookOf, type Look } from './look.ts';
+import { stylingOf, type Styling } from './drawing.ts';
 import type { Face, PreparedAssembly, Vec3 } from './model.ts';
 import { viewAt } from './views.ts';
 
@@ -25,6 +26,10 @@ export interface AssemblyState {
   parts: Record<string, PartState>;
   /** The faces that pictures are drawn on, by Part id; absent when there are none. */
   screens?: Record<string, Face>;
+  /** How it is drawn in the project's Style; absent when it keeps its original look. */
+  styling?: Styling;
+  /** It keeps its original look in a project with a Style, so what is behind it shows. */
+  bare?: true;
 }
 
 /** One Part. What each of these is worked out from has its own file. */
@@ -44,6 +49,7 @@ export function assemblyAt(context: DrawContext<unknown>): AssemblyState {
   const { file, parts } = context.model as PreparedAssembly;
   const { camera, clear } = viewAt(context, positionsAt);
   const positions = positionsAt(context);
+  const styling = stylingOf(context);
   return {
     file,
     background: theme.background,
@@ -58,5 +64,6 @@ export function assemblyAt(context: DrawContext<unknown>): AssemblyState {
       }),
     ),
     ...(context.surfaces.length > 0 ? { screens: Object.fromEntries(context.surfaces.map((name) => [name, parts.find((part) => part.name === name)!.face!])) } : {}),
+    ...(styling !== undefined ? { styling } : context.style !== undefined ? { bare: true as const } : {}),
   };
 }

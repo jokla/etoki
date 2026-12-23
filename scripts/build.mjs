@@ -6,6 +6,7 @@ import { cpSync, rmSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeNotices } from './notices.mjs';
+import { copyStyleFiles } from './style-files.mjs';
 import { copyVoiceFiles } from './voice-files.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -32,4 +33,6 @@ cpSync(join(root, '.claude/skills/director'), join(root, 'dist/skill/director'),
 
 rmSync(join(root, 'dist/voice'), { recursive: true, force: true });
 const voiceFolders = copyVoiceFiles(join(root, 'dist/voice'));
-writeNotices(root, built.map((b) => b.metafile), voiceFolders, join(root, 'dist/THIRD-PARTY-NOTICES.md'));
+rmSync(join(root, 'dist/styles'), { recursive: true, force: true });
+const styleFolders = await copyStyleFiles(root, join(root, 'dist/styles'));
+writeNotices(root, built.map((b) => b.metafile), [...voiceFolders, ...styleFolders], join(root, 'dist/THIRD-PARTY-NOTICES.md'));

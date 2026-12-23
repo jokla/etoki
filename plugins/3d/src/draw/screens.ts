@@ -1,5 +1,5 @@
 /** Pictures on the faces of Parts (Footage `on` a Part): a mesh over the face, showing a canvas that the picture is drawn into. */
-import { CanvasTexture, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, Vector3 } from 'three';
+import { CanvasTexture, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, Vector3, type Material } from 'three';
 import type { SurfacePicture } from 'etoki';
 import type { Face } from '../model.ts';
 
@@ -17,18 +17,23 @@ export interface Screen {
   show(picture: SurfacePicture | undefined): void;
 }
 
-export function screen({ centre, normal, right, size: [width, height] }: Face): Screen {
+// It gives off its own light, like a screen, so lights hardly change its colours, and tone mapping not at all. A lit
+// material all the same, so that a highlight makes it shine and xray thins it out as it does any piece.
+function lifelike(texture: CanvasTexture): Material {
+  texture.colorSpace = SRGBColorSpace;
+  texture.anisotropy = 4;
+  return new MeshStandardMaterial({ color: '#000000', emissive: '#ffffff', emissiveMap: texture, roughness: 1, metalness: 0, toneMapped: false });
+}
+
+/** `materialOf` makes what it is drawn with from the picture. */
+export function screen({ centre, normal, right, size: [width, height] }: Face, materialOf: (picture: CanvasTexture) => Material = lifelike): Screen {
   const canvas = document.createElement('canvas');
   const scale = RESOLUTION / Math.max(width, height);
   canvas.width = Math.max(1, Math.round(width * scale));
   canvas.height = Math.max(1, Math.round(height * scale));
   const ctx = canvas.getContext('2d')!;
   const texture = new CanvasTexture(canvas);
-  texture.colorSpace = SRGBColorSpace;
-  texture.anisotropy = 4;
-  // It gives off its own light, like a screen, so lights hardly change its colours, and tone mapping not at all. A lit
-  // material all the same, so that a highlight makes it shine and xray thins it out as it does any piece.
-  const material = new MeshStandardMaterial({ color: '#000000', emissive: '#ffffff', emissiveMap: texture, roughness: 1, metalness: 0, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
+  const material = Object.assign(materialOf(texture), { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
   const mesh = new Mesh(new PlaneGeometry(width, height), material);
   const [n, r] = [new Vector3(...normal), new Vector3(...right)];
   // The plane's x is the face's right and its y the face's up, so the picture is upright and not mirrored.

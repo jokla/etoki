@@ -1,0 +1,6 @@
+# A project's own style: everything not named here comes from the style it extends.
+extends: overprint
+inks: ['#ff7a45', '#2f9fc4', '#f7c948']
+ink: '#3b1f4a'
+paper: '#fff7ec'
+accent: '#ff7a45'

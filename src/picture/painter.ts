@@ -17,8 +17,12 @@ export interface Painter<D = any> {
    * ready to draw; elements without one show as they are.
    */
   ready(data: D, running: boolean, surfaces: readonly SurfacePicture[]): Promise<void>;
-  /** Draw the data last made ready into `box`, in pixels of the canvas. Synchronous, so a frame is composited in one go. */
-  draw(ctx: PictureCanvas, box: Box): void;
+  /**
+   * Draw the data last made ready into `box`, in pixels of the canvas. Synchronous, so a frame is composited in one go.
+   * `quick` says that the picture is moving and frames come too slowly: draw it rougher where that
+   * saves time. It is drawn again without once it rests. Exports never ask for it.
+   */
+  draw(ctx: PictureCanvas, box: Box, quick?: boolean): void;
   /** The picture is not on screen for now: stop anything that runs by itself, and forget what was done by hand. */
   rest?(): void;
   /** Present when a presenter can turn the picture by hand, as the Presentation lets them. Exports never use it. */
@@ -114,18 +118,18 @@ export class Pictures {
   }
 
   /** Get a layer ready, and return what draws it onto the frame. */
-  async ready(layer: PictureLayer, running = false): Promise<(ctx: PictureCanvas) => void> {
+  async ready(layer: PictureLayer, running = false): Promise<(ctx: PictureCanvas, quick?: boolean) => void> {
     const painter = await this.load(layer);
     const surfaces = await Promise.all((layer.surfaces ?? []).map((surface) => this.surface(surface, running)));
     await painter.ready(layer.data, running, surfaces);
-    return (ctx) => {
+    return (ctx, quick = false) => {
       const { clip } = layer;
       ctx.save();
       ctx.beginPath();
       ctx.rect(clip.x, clip.y, clip.width, clip.height);
       ctx.clip();
       ctx.globalAlpha = layer.opacity;
-      painter.draw(ctx, layer.box);
+      painter.draw(ctx, layer.box, quick);
       ctx.restore();
     };
   }

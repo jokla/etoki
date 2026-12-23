@@ -25,9 +25,15 @@ const SIZE = 512;
 const NEAR = { blur: 0.007, height: 0.035 };
 const WIDE = { blur: 0.045, height: 0.5 };
 
+/** The floor in the colour of the background, darker in the shadow. */
+const ON_COLOUR = `          gl_FragColor = vec4(colour * (1.0 - near * dark.r) * (1.0 - wide * dark.g), 1.0);
+          #include <colorspace_fragment>`;
+/** Only the shadow, as black that lets through what is under it: as much as the other would leave of a colour, once it is shown. */
+const BARE = '          gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0 - pow((1.0 - near * dark.r) * (1.0 - wide * dark.g), 1.0 / 2.2));';
+
 const QUAD = 'varying vec2 place;\nvoid main() { place = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
-export function floor(renderer: WebGLRenderer, scene: Scene, casters: readonly Caster[]): Floor {
+export function floor(renderer: WebGLRenderer, scene: Scene, casters: readonly Caster[], bare = false): Floor {
   const targets = [0, 1].map(() => new WebGLRenderTarget(SIZE, SIZE, { type: HalfFloatType, depthBuffer: false })) as [WebGLRenderTarget, WebGLRenderTarget];
   const area = { value: new Vector3() };
   const level = { value: 0 };
@@ -111,14 +117,17 @@ export function floor(renderer: WebGLRenderer, scene: Scene, casters: readonly C
           vec2 seen = (gl_FragCoord.xy * vec2(1.0, -1.0) + frame.xy) / frame.zw;
           vec2 inside = smoothstep(vec2(0.0), vec2(0.08), min(seen, 1.0 - seen));
           vec2 dark = texture2D(shadow, place).rg * inside.x * inside.y;
-          gl_FragColor = vec4(colour * (1.0 - near * dark.r) * (1.0 - wide * dark.g), 1.0);
-          #include <colorspace_fragment>
+${bare ? BARE : ON_COLOUR}
         }`,
     }),
   );
   // The shadow's second axis is Z, so the plane is turned over. It is seen from above only: from below it would hide the Assembly.
   ground.rotation.x = Math.PI / 2;
   ground.material.side = BackSide;
+  if (bare) {
+    Object.assign(ground.material, { transparent: true, depthWrite: false });
+    ground.renderOrder = -1;
+  }
   ground.onBeforeRender = (_renderer, _scene, camera) => {
     const { offsetX, offsetY, height, fullWidth, fullHeight } = (camera as PerspectiveCamera).view!;
     ground.material.uniforms['frame']!.value.set(offsetX, offsetY + height, fullWidth, fullHeight);

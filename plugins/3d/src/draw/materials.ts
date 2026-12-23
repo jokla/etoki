@@ -42,6 +42,19 @@ const RECIPES: Record<MaterialName, Recipe> = {
   glow: { surface: 'glow', make: () => new MeshStandardMaterial({ color: '#ff9d14', roughness: 1, metalness: 0 }) },
 };
 
+/** What has a pattern of its own is about as light as this; white is only what it is painted on. */
+const PATTERNED: Partial<Record<MaterialName, number>> = { 'circuit-board': 0.55, 'image-sensor': 0.35, glow: 0.95 };
+
+/** How light a piece is as the eye sees it, 0..1, and how much of it hides what is behind. For Styles, which give it a colour of their own. */
+export function valueOf(piece: Mesh): { lightness: number; solid: number } {
+  const own = piece.material as MeshPhysicalMaterial;
+  const { name } = own;
+  const material = isMaterial(name) ? (RECIPES[name].make(1, 1) as MeshPhysicalMaterial) : own;
+  const { r, g, b } = material.color ?? { r: 0.2, g: 0.2, b: 0.2 };
+  const clear = material.transparent || (material.transmission ?? 0) > 0 || name === 'glow';
+  return { lightness: (isMaterial(name) ? PATTERNED[name] : undefined) ?? Math.cbrt(0.2126 * r + 0.7152 * g + 0.0722 * b), solid: clear ? 0.45 : 1 };
+}
+
 /** What a piece is made of, for its shadow: how much light it takes, 0..1. */
 export function shadeOf(piece: Mesh): number {
   const material = piece.material as MeshPhysicalMaterial;

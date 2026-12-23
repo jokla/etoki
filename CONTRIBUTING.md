@@ -26,6 +26,12 @@ npm run etoki -- render examples/frame-scheduling/scripts/frame-scheduling.yaml
 
 The outputs land in `examples/frame-scheduling/out/frame-scheduling/`. The examples name their Plugins by a path into this repo, so `check` suggests installing them by name; here that is as it should be.
 
+`examples/smart-camera` shows a diagram, infographics and a 3D product in one Style. It needs the packages for Parts as code, which `npm install` at the root brings.
+
+## Adding a Style
+
+A Style has two parts ([ADR 0009](docs/adr/0009-styles-applied-by-the-engine.md)): its look (name, colours, fonts) in `src/styles/looks.ts`, and its material, one file in `src/styles/materials/` with a function for each thing that is drawn. How it draws an Assembly is a line of numbers in `plugins/3d/src/drawing.ts`. The tests in `test/styles.test.ts` and `test/infographic.test.ts` then run for it by themselves: that it repeats exactly, stays above the captions, and has tones that can be told apart. Look at it too: `etoki styles examples/smart-camera/scripts/smart-camera.yaml`.
+
 ## Tests
 
 | Command | What it does |

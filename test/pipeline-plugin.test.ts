@@ -56,6 +56,14 @@ describe('the pipeline diagram', () => {
     expect(el(doc, 'diagram.camera-router')!.textContent).toContain('60 fps');
   });
 
+  it('takes icons and tones, and keeps its badges with them', () => {
+    const script = copy((model) => model.replace('id: detector,', 'id: detector, icon: target, tone: 2,'));
+    expect(loadProject(script).scene.icons).toHaveProperty('target');
+    const drawn = frameAt(script, 0.1);
+    expect(STAGES.filter((id) => el(drawn, `diagram.${id}`)!.textContent!.includes('GPU'))).toEqual(['detector', 'tracker', 'anonymizer']);
+    expect(el(drawn, 'diagram.detector')!.querySelector('path')).not.toBeNull();
+  });
+
   it('keeps every label clear of the arrows: rates on connections, stage numbers inside their boxes', () => {
     expect(labelsCrossedByOtherArrows(doc)).toEqual([]);
     const stage = el(doc, 'diagram.compositor')!;

@@ -34,3 +34,21 @@ The leaning is to start with 1, and to move scenes towards the core only if seve
 - Draw our own icons, or use an existing set? If existing, under which licence, and can the display list, which has no curved paths, draw it?
 - How do tones follow from the `theme`?
 - Do the icons stay editable in the `.excalidraw` Snapshots? The prototype did not check this.
+
+## Comments
+
+**22 December 2026, research done.** Report: [docs/research/styles-and-icons.md](../../../docs/research/styles-and-icons.md). Spike: `spike/styles`. Answers to the questions above, as proposals still to be decided:
+
+- **Reliable for the Director:** Components that lay themselves out (`graph` with icons, and an `infographic` for steps, cards, figures and comparisons). Hand-placed scenes are not proposed.
+- **Which icons:** a short list of Etoki's own names mapped to Tabler (MIT), plus the project's `icons/` folder.
+- **Drawing them:** the display list gains a curved `path`.
+- **Tones:** five numbered tones, whose colours come from the style.
+- **Excalidraw:** icons stay editable, as plain lines (checked in the real Excalidraw library with the first version of the spike, not with the second).
+
+**Same day, second version.** The first ten styles were judged average and are replaced by eight, each with its own material, movement and layout that fills the Stage: Diorama, Overprint, Aurora, Papercut, Transit, Watercolour, Bauhaus and Blueprint. A project overrides one in a few lines.
+
+**Same day, two more styles and 3D.** Plain and Sketch bring the styles to ten. Sketch follows research on how a hand moves. The style now also decides how an Assembly is drawn, with one shader for all ten, so 2D and 3D match. `npm run demo -- film` and `-- html` in `spike/styles` make a narrated video and a Presentation with a style switcher. Still a spike: `src/` and `plugins/` are unchanged.
+
+**Same day, after feedback.** Bauhaus is dropped, which leaves nine styles. In 3D, Sketch has no floor shadow, Overprint a light grey one, and Diorama and Papercut have clearer edges. Products can keep the CAD file's own look, for a whole project (`products: original`) or for one Model (`look: original`); see "Keeping the original look" in the report.
+
+**Same day, built.** On the branch `illustrated-styles`, by the [spec](../spec.md): the nine Styles, icons and tones in `graph`, the Component `infographic`, style files, styled Assemblies with `products` and `look`, `etoki styles` and `etoki icons`, with tests and docs. `examples/smart-camera` uses all of it. The spike in `spike/styles` stays as the record of how the Styles were found; `src/styles` is what counts.

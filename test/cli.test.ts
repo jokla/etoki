@@ -10,6 +10,7 @@ import { ALL_FORMATS, BufferSource, Input } from 'mediabunny';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import { loadProject } from '../src/project/load.ts';
+import { STYLE_NAMES } from '../src/styles/look.ts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const repo = join(import.meta.dirname, '..');
@@ -430,6 +431,30 @@ describe('what the Director reads before writing a Script', () => {
     const result = etoki('notes', join(withPlugin, 'scripts/gauge.yaml'));
     expect(result.status).toBe(0);
     expect(result.stdout).toContain('# Gauges');
+  });
+
+  it('etoki notes tells which Style the project has and how to choose one', () => {
+    const none = etoki('notes', oneBeat).stdout;
+    expect(none).toMatch(/## Style/);
+    expect(none).toMatch(/etoki styles/);
+    expect(none).toMatch(/etoki icons/);
+    expect(none).toContain('### infographic');
+  });
+
+  it('etoki styles lists the Styles', () => {
+    const result = etoki('styles');
+    expect(result.status).toBe(0);
+    for (const style of STYLE_NAMES) expect(result.stdout).toMatch(new RegExp(`^  ${style} +\\w`, 'm'));
+  });
+
+  it('etoki icons finds icons by what they are for, and says what to do when there is none', () => {
+    const found = etoki('icons', 'database');
+    expect(found.status).toBe(0);
+    expect(found.stdout).toMatch(/^Etoki's: database/m);
+    expect(found.stdout).toMatch(/^Tabler: tabler:database/m);
+    const none = etoki('icons', 'qqqqqqqq');
+    expect(none.status).toBe(1);
+    expect(none.stdout).toMatch(/No icon for "qqqqqqqq".*icons\/<name>\.svg/);
   });
 
   it('etoki notes on a project without Plugins says there are none', () => {

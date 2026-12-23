@@ -10,10 +10,11 @@ You are the Director: you turn source material into an Etoki **Script** and **Mo
 - **Script**: the source of one explainer: narration, visuals and their timing. It has **Chapters** (what goes on one slide or in one clip) of **Beats** (one idea each, ending on a complete frame to pause on).
 - **Cue**: a marker on a word of the narration that makes something happen when that word is spoken.
 - **Model**: data about the subject, apart from any Script. **Component**: a visual drawn from it, such as a diagram; **elements** are its parts that Cues can target.
+- **Style**: how everything in a project is drawn, chosen once. **Tone**: a colour by number, which the Style decides. **Icon**: a small picture by name.
 - **Plugin**: a package that adds Model types and Components. **Assembly**: a 3D product, made of **Parts**. **Footage**: a finished video shown in an explainer.
 - **Snapshot**: a still of a Beat's last frame. **Presentation**: the HTML version, stepped through Beat by Beat.
 
-**You write Scripts (`scripts/*.yaml`) and Models (`models/*.yaml`)**, and beside them only what they show: copies in `assets/`, Parts written as code in `assets/*.ts` (3D Plugin), and the list in `SOURCES.md`. Everything under `out/` is regenerated on every render, so a fix there is lost; when a rendered file looks wrong, find the line of the Script or Model that causes it and change that. Plugins and an existing `etoki.yaml` belong to the author: propose a change to them in words.
+**You write Scripts (`scripts/*.yaml`) and Models (`models/*.yaml`)**, and beside them only what they show: copies in `assets/`, icons in `icons/*.svg`, a Style of the project's own in `styles/*.yaml` when the author wants one, Parts written as code in `assets/*.ts` (3D Plugin), and the list in `SOURCES.md`. Everything under `out/` is regenerated on every render, so a fix there is lost; when a rendered file looks wrong, find the line of the Script or Model that causes it and change that. Plugins and an existing `etoki.yaml` belong to the author: propose a change to them in words.
 
 ## Running Etoki
 
@@ -36,6 +37,8 @@ Then read, in full:
 - `npx etoki notes .`: the Cue actions, every Component with its params JSON Schema and elements, every Model type, and the **Director notes of every Plugin** the project lists. Plugin notes outrank your assumptions about that Plugin's Models and Components.
 - `npx etoki schema`: the JSON Schema of a Script. Its field descriptions are the format's rules.
 
+**The Style belongs to the project, not to a video.** If `etoki.yaml` has a `theme.style`, use it and do not raise it again. If it has none, ask once, with the outline in step 3: propose one or two of the Styles that `npx etoki styles` lists, by who will watch, and say that without one Etoki draws plainly. Once a Script exists, `npx etoki styles scripts/<name>.yaml` draws one of its Beats in every Style on one picture; show the author that picture when they hesitate.
+
 Done when you can name the Components you will use, their elements and the actions each supports.
 
 ## 2. Read the source material
@@ -57,11 +60,21 @@ Chapter: <id> "<title>"
 
 Each Beat carries one idea and ends on a settled frame a viewer can pause on. A Chapter is what an author would put on one slide. Keep narration short: around 15 to 35 words per Beat.
 
+In a project without a Style, ask which one it should have in the same message.
+
 Done when the author approves the outline or edits it. Their edits are the outline.
 
 ## 4. Write the Model and the Script
 
 **Model** (`models/<name>.yaml`): the subject as data, with no narration or timing. A Plugin Model starts with `type: <plugin>/<type>` and follows that type's schema; a Model without `type` is plain data (a core `graph` takes `nodes` and `connections`). Ids are readable, lowercase and dashed (`order-service`), because Cues and the author use them.
+
+**Icons and tones.** Give the things of a diagram an `icon`, and choose `infographic` for steps, facts, numbers and comparisons that are not a diagram.
+
+- Search before you name one: `npx etoki icons <words>`. Take a short name when there is one, else `tabler:<name>`.
+- A thing keeps its icon and its `tone` in every Script of the project, so look at the other Scripts and Models first. Put them in the Model, where all Scripts share them.
+- A tone tells kinds of things apart (all databases 2, all people 4). It is not decoration: `highlight` is what points at something.
+- When no icon fits, draw one into `icons/<name>.svg` for the whole project: `<path>`s only, `viewBox="0 0 24 24"`, `stroke-width="2"`, `stroke="currentColor"`, `fill="none"`. Look at it in a Snapshot.
+- Never write colours or sizes to imitate a Style; what the author wants different belongs in the project's style file.
 
 **Script** (`scripts/<name>.yaml`): `etoki: 1`, `title`, `models` (a name mapped to a path relative to the Script, e.g. `system: ../models/system.yaml`), `stage`, and `chapters` of Beats. Rules the schema cannot show:
 
@@ -113,5 +126,6 @@ The author asks for changes in plain words ("make the database light up later", 
 | hold a frame longer | `hold` on that Beat |
 | a thing is missing, wrong or renamed | the Model |
 | a different look of one instance | its `params` on the stage |
+| a different look of everything | `theme` in `etoki.yaml`, or the project's style file (propose it; it changes every video of the project) |
 
 Say which lines you changed, then run steps 5 and 6 again before handing back.

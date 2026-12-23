@@ -19,6 +19,9 @@ import { portabilityAdvice } from './portable.ts';
 import { ProjectError } from './problems.ts';
 import { ProjectSettingsSchema, SETTINGS_FILE, type ProjectSettings } from './settings.ts';
 import { DEFAULT_FONT, FONT_FILES, fontFamilyOf } from '../render/fonts.ts';
+import { findIcon } from '../styles/find-icon.ts';
+import { loadStyle, measureLetters, type LoadedStyle } from '../styles/load.ts';
+import { themeOf } from '../styles/style.ts';
 
 /** A Script loaded together with its project, ready to render. */
 export interface Project {
@@ -45,6 +48,10 @@ export interface Project {
   sources: readonly string[];
   /** The theme's font file (absolute), when it names one instead of Inter. */
   fontFile?: string;
+  /** The project's Style, when it has one, with the files it is made from. */
+  style?: LoadedStyle;
+  /** The fields of `theme` that the settings file gives itself. */
+  givenTheme: ReadonlySet<string>;
   /** Suggestions that Components made while checking (`etoki check` prints them). */
   advice: string[];
 }
@@ -72,6 +79,8 @@ export interface ReadProject {
   settings: ProjectSettings | undefined;
   script: Script | undefined;
   fontFile: string | undefined;
+  style: LoadedStyle | undefined;
+  givenTheme: ReadonlySet<string>;
   plugins: LoadedPlugin[];
   /** By the name the Script gives them; those with problems are left out. */
   models: ReadonlyMap<string, ReadModel>;
@@ -97,8 +106,8 @@ export function loadProject(scriptPath: string, options: LoadOptions = {}): Proj
   return finishProject(readProject(scriptPath), options);
 }
 
-/** The first half of loading: read and validate settings, Plugins, Script and Models. */
-export function readProject(scriptPath: string): ReadProject {
+/** The first half of loading: read and validate settings, Plugins, Script and Models. `styleName` takes the place of `theme.style`. */
+export function readProject(scriptPath: string, styleName?: string): ReadProject {
   const absScript = resolve(scriptPath);
   const problems: string[] = [];
   const root = findRoot(dirname(absScript));
@@ -110,6 +119,7 @@ export function readProject(scriptPath: string): ReadProject {
   } else {
     const file = join(root, SETTINGS_FILE);
     settings = parseFile(file, ProjectSettingsSchema, show(file), problems);
+    if (settings !== undefined && styleName !== undefined) settings = { ...settings, theme: { ...settings.theme, style: styleName } };
   }
   const fontFile = root !== undefined && settings !== undefined ? checkFont(root, settings.theme.font, problems) : undefined;
   const plugins = root !== undefined && settings !== undefined ? loadPlugins(root, settings.plugins, SETTINGS_FILE, problems) : [];
@@ -121,6 +131,12 @@ export function readProject(scriptPath: string): ReadProject {
       if (plugin.prepareFile !== undefined) preparers.set(`${plugin.name}/${type}`, { plugin, type });
     }
   }
+
+  const given = root !== undefined && settings !== undefined ? givenTheme(join(root, SETTINGS_FILE)) : new Set<string>();
+  const style =
+    root !== undefined && settings?.theme.style !== undefined
+      ? loadStyle({ root, theme: settings.theme, given, fontFile, plugins: new Map(plugins.map((p) => [p.name, p.definition.style])), fontKinds: Object.keys(FONT_FILES) }, problems)
+      : undefined;
 
   let script: Script | undefined;
   if (!existsSync(absScript)) {
@@ -148,14 +164,14 @@ export function readProject(scriptPath: string): ReadProject {
       if (model !== undefined) models.set(name, { file, shown: show(file), data: model.data, ...(preparedBy !== undefined ? { preparedBy } : {}) });
     }
   }
-  return { scriptPath: absScript, root, settings, script, fontFile, plugins, models, problems };
+  return { scriptPath: absScript, root, settings, script, fontFile, style, givenTheme: given, plugins, models, problems };
 }
 
 const shownFrom = (root: string | undefined, absScript: string) => (file: string) => relative(root ?? dirname(absScript), file) || basename(file);
 
 /** The second half of loading: compile the timeline and resolve the stage, with the voice's timings and the prepared Models. */
 export function finishProject(read: ReadProject, options: LoadOptions = {}, prepared: PreparedModels = { models: new Map(), sources: [] }): Project {
-  const { scriptPath: absScript, root, settings, script, fontFile, plugins } = read;
+  const { scriptPath: absScript, root, settings, script, fontFile, style, plugins } = read;
   const problems = [...read.problems];
   const show = shownFrom(root, absScript);
   const files = new Map<string, string>();
@@ -192,14 +208,17 @@ export function finishProject(read: ReadProject, options: LoadOptions = {}, prep
   const fileProblems = readFiles(script, components, dirname(absScript), show, files, media);
   problems.push(...fileProblems.map((p) => `${show(absScript)}: ${p}`));
   let scene: Scene | undefined;
-  const advice: string[] = root === undefined || settings === undefined || script === undefined ? [] : portabilityAdvice({ root, script: show(absScript), settings, scriptDir: dirname(absScript), models: script.models, footage: files, sources: prepared.sources });
+  const advice: string[] = root === undefined || settings === undefined || script === undefined ? [] : portabilityAdvice({ root, script: show(absScript), settings, scriptDir: dirname(absScript), models: script.models, footage: files, sources: prepared.sources, style: style?.files ?? [] });
+  advice.push(...(style?.advice ?? []));
   if (settings !== undefined && script !== undefined && timeline !== undefined) {
     // Frames name the font by family; a font file gets its own family name.
-    const theme = fontFile === undefined ? settings.theme : { ...settings.theme, font: fontFamilyOf(fontFile) };
+    const { style: _style, products: _products, ...plain } = settings.theme;
+    const theme = style !== undefined ? themeOf(style.look) : fontFile === undefined ? plain : { ...plain, font: fontFamilyOf(fontFile) };
     const showsPicture = (p: LoadedPlugin) => script.stage.some((i) => i.component.startsWith(`${p.name}/`) && components.get(i.component)?.picture !== undefined);
     scene = {
       output: settings.output,
       theme,
+      ...(style !== undefined ? { style: { look: style.look, letters: measureLetters(style.fonts, JSON.stringify([script, models])), products: style.products } } : {}),
       timeline,
       stage: script.stage,
       models,
@@ -208,14 +227,15 @@ export function finishProject(read: ReadProject, options: LoadOptions = {}, prep
       plugins: plugins.map((p) => (p.painters !== undefined && showsPicture(p) ? { ...p.bundle, painters: p.painters } : p.bundle)),
     };
     const stage = resolveStage(scene, components, new Set(script.stage.filter((i) => i.model !== undefined && !Object.hasOwn(models, i.model)).map((i) => i.id)));
-    const found = stage.ok ? [...actionProblems(stage.stage, actions), ...(modelsLoaded ? bandProblems(scene, stage.stage) : []), ...areaProblems(scene, stage.stage), ...(fileProblems.length === 0 ? componentProblems(scene, stage.stage, (a) => advice.push(`${show(absScript)}: ${a}`)) : [])] : stage.problems;
+    const wrongIcons = stage.ok && root !== undefined ? readIcons(scene, stage.stage, root) : [];
+    const found = stage.ok ? [...wrongIcons, ...actionProblems(stage.stage, actions), ...(modelsLoaded ? bandProblems(scene, stage.stage) : []), ...areaProblems(scene, stage.stage), ...(fileProblems.length === 0 ? componentProblems(scene, stage.stage, (a) => advice.push(`${show(absScript)}: ${a}`)) : [])] : stage.problems;
     problems.push(...found.map((p) => `${show(absScript)}: ${p}`));
   }
 
   if (problems.length > 0 || root === undefined || settings === undefined || script === undefined || timeline === undefined || scene === undefined) {
     throw new ProjectError(problems, prepared.sources);
   }
-  return { root, settings, scriptPath: absScript, scriptName: basename(absScript, extname(absScript)), script, timeline, scene, components, plugins, files, sources: prepared.sources, advice, ...(fontFile !== undefined ? { fontFile } : {}) };
+  return { root, settings, scriptPath: absScript, scriptName: basename(absScript, extname(absScript)), script, timeline, scene, components, plugins, files, sources: prepared.sources, advice, givenTheme: read.givenTheme, ...(fontFile !== undefined ? { fontFile } : {}), ...(style !== undefined ? { style } : {}) };
 }
 
 /**
@@ -291,6 +311,26 @@ function readFiles(script: Script | undefined, components: ComponentRegistry, sc
   return problems;
 }
 
+/** Put the icons that the stage names into the Scene; one problem per name there is no icon for. */
+function readIcons(scene: Scene, stage: Stage, root: string): string[] {
+  const problems: string[] = [];
+  const icons: Record<string, readonly string[]> = {};
+  const unknown = new Set<string>();
+  for (const { id, component, params, model } of stage.instances) {
+    for (const name of component.icons?.({ params, model }) ?? []) {
+      if (Object.hasOwn(icons, name) || unknown.has(name)) continue;
+      const found = findIcon(name, root);
+      if (Array.isArray(found)) icons[name] = found;
+      else {
+        unknown.add(name);
+        problems.push(`stage "${id}": ${found.problem}`);
+      }
+    }
+  }
+  if (Object.keys(icons).length > 0) scene.icons = icons;
+  return problems;
+}
+
 /** What the Components themselves find wrong with an instance and its Cues (`Component.check`). */
 function componentProblems(scene: Scene, stage: Stage, advise: (advice: string) => void): string[] {
   const timed = scene.timeline.chapters.flatMap((c) => c.beats);
@@ -304,7 +344,7 @@ function componentProblems(scene: Scene, stage: Stage, advise: (advice: string) 
       settled: settledTime(beat, scene.output.fps),
       cues: cues.filter((cue) => beatOf[cue.order] === beat),
     }));
-    const found = inst.component.check({ params: inst.params, model: inst.model, media: scene.media ?? {}, beats, at: (time) => drawContext(scene, stage, inst, time) });
+    const found = inst.component.check({ params: inst.params, model: inst.model, media: scene.media ?? {}, output: scene.output, beats, at: (time) => drawContext(scene, stage, inst, time) });
     const where = (beat: string | undefined) => (beat === undefined ? `stage "${inst.id}"` : `beat "${beat}": "${inst.id}"`);
     for (const finding of found) if ('advice' in finding) advise(`${where(finding.beat)}: ${finding.advice}`);
     return found.flatMap((finding) => ('problem' in finding ? [`${where(finding.beat)}: ${finding.problem}`] : []));
@@ -423,6 +463,12 @@ function findRoot(from: string): string | undefined {
     if (parent === dir) return undefined;
     dir = parent;
   }
+}
+
+/** The fields of `theme` that the author wrote, which defaults would hide. */
+function givenTheme(settingsFile: string): Set<string> {
+  const { theme } = parseYaml(readFileSync(settingsFile, 'utf8')) as { theme?: Record<string, unknown> };
+  return new Set(Object.keys(theme ?? {}));
 }
 
 function parseYamlFile(file: string, shown: string, problems: string[]): unknown {

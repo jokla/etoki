@@ -1,0 +1,6 @@
+# How products look, for every video of the project: `styled` (drawn in the style) or `original`
+# (the CAD file's own colours and materials). One Model can differ from the rest.
+# Spike: in Etoki, `products` would stand under `theme` in etoki.yaml, and `look` in the Model itself.
+products: styled
+models:
+  camera-original: original

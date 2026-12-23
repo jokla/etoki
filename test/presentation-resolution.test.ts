@@ -5,7 +5,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -26,8 +26,10 @@ afterAll(async () => {
   rmSync(work, { recursive: true, force: true });
 });
 
-function render(name: string, only: string): string {
-  const script = assemblyProject(join(work, name));
+function render(name: string, only: string, { theme, output }: { theme?: string; output?: string } = {}): string {
+  const script = assemblyProject(join(work, name), { ...(theme !== undefined ? { theme } : {}) });
+  const settings = join(work, name, 'etoki.yaml');
+  if (output !== undefined) writeFileSync(settings, readFileSync(settings, 'utf8').replace(/^output:.*$/m, `output: ${output}`));
   const out = join(work, name, 'out');
   const result = spawnSync(process.execPath, ['--no-experimental-strip-types', cli, 'render', script, '--out', out, '--only', only], { encoding: 'utf8' });
   expect(result.stderr).toBe('');
@@ -159,6 +161,38 @@ describe('a picture in the Presentation', () => {
     expect(Math.min(...moving)).toBeGreaterThanOrEqual(320);
     await shown(page);
     expect((await drawn(page)).canvas).toEqual([1280, 720]);
+  }, 60_000);
+
+  it('gets fewer pixels than the frame has in a Style, where it costs more, stays with them until it stops, and is then as sharp as before', async () => {
+    const page = await open(join(render('styled', 'presentation', { theme: '{ style: sketch }', output: '{ width: 1280, height: 720, fps: 10 }' }), 'device.html'), 1, { width: 1280, height: 720 });
+    const picture = () => page.evaluate(() => {
+      const canvas = document.querySelector<HTMLCanvasElement>('[data-etoki-picture]')!;
+      return [...canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data];
+    });
+    const before = await picture();
+    // To the right and back to where it was, a move on every frame.
+    const widths = await page.evaluate(async () => {
+      const stage = document.getElementById('stage')!;
+      const canvas = document.querySelector<HTMLCanvasElement>('[data-etoki-picture]')!;
+      const pointer = (type: string, x: number) => stage.dispatchEvent(new PointerEvent(type, { pointerId: 1, pointerType: 'mouse', button: 0, buttons: 1, clientX: x, clientY: 304, bubbles: true }));
+      const widths: number[] = [];
+      pointer('pointerdown', 640);
+      for (let i = 1; i <= 40; i++) {
+        pointer('pointermove', 640 + (i <= 20 ? i : 40 - i) * 6);
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        widths.push(canvas.width);
+      }
+      pointer('pointerup', 640);
+      return widths;
+    });
+    expect(Math.min(...widths)).toBeLessThan(1280);
+    expect(Math.min(...widths)).toBeGreaterThanOrEqual(640);
+    // Slow frames in between are not taken for rest, after which it would be drawn sharp and slowly again.
+    expect(Math.max(...widths.slice(10))).toBeLessThan(1280);
+    await shown(page);
+    const after = await picture();
+    expect(after.length).toBe(before.length);
+    expect(after.reduce((sum, value, i) => sum + Math.abs(value - before[i]!), 0) / after.length).toBeLessThan(0.5);
   }, 60_000);
 });
 

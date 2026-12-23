@@ -1,0 +1,59 @@
+# Spike: one Script, drawn in every style without a change.
+etoki: 1
+title: How a photo reaches your screen
+stage:
+  - id: steps
+    component: infographic
+    params:
+      layout: steps
+      title: From light to photo
+      items:
+        - { id: light, label: Light, text: bounces off the scene, icon: light, tone: 3 }
+        - { id: lens, label: Lens, text: bends it to a point, icon: lens, tone: 1 }
+        - { id: sensor, label: Sensor, text: counts it pixel by pixel, icon: sensor, tone: 2 }
+        - { id: photo, label: Photo, text: is built from the counts, icon: image, tone: 4 }
+  - id: flow
+    component: graph
+    params:
+      nodes:
+        - { id: camera, label: Camera, note: 60 fps, icon: camera, tone: 1 }
+        - { id: router, label: Router, note: one per frame, icon: router, tone: 5 }
+        - { id: detector, label: Detector, note: 14 ms, icon: target, tone: 2 }
+        - { id: tracker, label: Tracker, note: 5 ms, icon: eye, tone: 3 }
+        - { id: blur, label: Privacy blur, note: 9 ms, icon: shield, tone: 4 }
+        - { id: screen, label: Screen, note: 60 fps, icon: screen, tone: 1 }
+      connections:
+        - { from: camera, to: router }
+        - { from: router, to: detector }
+        - { from: router, to: tracker }
+        - { from: router, to: blur }
+        - { from: detector, to: screen }
+        - { from: tracker, to: screen }
+        - { from: blur, to: screen }
+  - id: numbers
+    component: infographic
+    params:
+      layout: figures
+      title: What one second costs
+      items:
+        - { id: frames, value: "60", label: frames, text: arrive every second, icon: layers, tone: 1 }
+        - { id: budget, value: 16.7 ms, label: per frame, text: to stay in real time, icon: clock, tone: 2 }
+        - { id: saved, value: 33%, label: idle time, text: keeps it from falling behind, icon: bolt, tone: 3 }
+  - id: versus
+    component: infographic
+    params:
+      layout: compare
+      left: One big model
+      right: Three small ones
+      items:
+        - { id: slow, side: left, label: Slower to answer, text: every frame waits for it, icon: clock, tone: 4 }
+        - { id: simple, side: left, label: Simple to run, text: one thing to deploy, icon: rocket, tone: 4 }
+        - { id: fast, side: right, label: Quick per frame, text: each does one job, icon: bolt, tone: 2 }
+        - { id: plan, side: right, label: Needs a plan, text: the router shares the GPU, icon: router, tone: 2 }
+chapters:
+  - id: one
+    beats:
+      - { id: steps-beat, say: "{light appear} Light goes through {lens appear} a lens {sensor appear} to a sensor {photo appear} and becomes a photo." }
+      - { id: flow-beat, say: "{steps hide} Every frame {camera appear} goes {camera-router appear} to {router appear} a router, {router-detector appear} {detector appear} then to one {router-tracker appear} {tracker appear} of three {router-blur appear} {blur appear} models, {detector-screen appear} {tracker-screen appear} {blur-screen appear} and on {screen appear} to the {detector highlight} screen." }
+      - { id: numbers-beat, say: "{flow hide} Sixty {frames appear} frames, {budget appear} with sixteen milliseconds each, {saved appear} leave a third idle." }
+      - { id: versus-beat, say: "{numbers hide} {slow appear} One big model {simple appear} is simple but slow, {fast appear} three small ones {plan appear} need a plan." }

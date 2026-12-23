@@ -1,4 +1,4 @@
-import { z } from 'etoki';
+import { TONES, z } from 'etoki';
 
 const Id = z.string().regex(/^[a-z][a-z0-9-]*$/, 'use lower-case letters, digits and hyphens, starting with a letter');
 
@@ -12,6 +12,10 @@ const StageSchema = z
     latency: z.number().min(0),
     /** Whether the stage runs on the GPU. */
     gpu: z.boolean().default(false),
+    /** What it is, by the name of an icon. */
+    icon: z.string().min(1).optional(),
+    /** Its colour by number, which the project's Style decides. */
+    tone: z.number().int().min(1).max(TONES).optional(),
   })
   .strict();
 

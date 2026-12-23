@@ -1,0 +1,615 @@
+# Written by ../../demo.ts.
+etoki: 1
+title: Nine styles, flat and in 3D
+models:
+  camera: ../models/camera.yaml
+  camera-original: ../models/camera-original.yaml
+stage:
+  - id: camera
+    component: 3d/assembly
+    model: camera
+    area:
+      x: 0
+      y: 0
+      width: 0.64
+      height: 1
+  - id: original
+    component: 3d/assembly
+    model: camera-original
+    area:
+      x: 0
+      y: 0
+      width: 0.64
+      height: 1
+  - id: flat-plain
+    component: styles/infographic
+    params:
+      layout: steps
+      title: Plain
+      items:
+        - id: light
+          label: Light
+          icon: light
+          tone: 3
+        - id: lens
+          label: Lens
+          icon: lens
+          tone: 1
+        - id: sensor
+          label: Sensor
+          icon: sensor
+          tone: 2
+        - id: photo
+          label: Photo
+          icon: image
+          tone: 4
+  - id: list-plain
+    component: styles/infographic
+    area:
+      x: 0.62
+      y: 0.06
+      width: 0.38
+      height: 0.9
+    params:
+      layout: list
+      items:
+        - id: lens
+          label: Lens
+          text: bends the light
+          icon: lens
+          tone: 1
+        - id: sensor
+          label: Sensor
+          text: counts it
+          icon: sensor
+          tone: 2
+        - id: board
+          label: Board
+          text: sends the photo
+          icon: bolt
+          tone: 5
+  - id: flat-sketch
+    component: styles/infographic
+    params:
+      layout: steps
+      title: Sketch
+      items:
+        - id: light
+          label: Light
+          icon: light
+          tone: 3
+        - id: lens
+          label: Lens
+          icon: lens
+          tone: 1
+        - id: sensor
+          label: Sensor
+          icon: sensor
+          tone: 2
+        - id: photo
+          label: Photo
+          icon: image
+          tone: 4
+  - id: list-sketch
+    component: styles/infographic
+    area:
+      x: 0.62
+      y: 0.06
+      width: 0.38
+      height: 0.9
+    params:
+      layout: list
+      items:
+        - id: lens
+          label: Lens
+          text: bends the light
+          icon: lens
+          tone: 1
+        - id: sensor
+          label: Sensor
+          text: counts it
+          icon: sensor
+          tone: 2
+        - id: board
+          label: Board
+          text: sends the photo
+          icon: bolt
+          tone: 5
+  - id: flat-diorama
+    component: styles/infographic
+    params:
+      layout: steps
+      title: Diorama
+      items:
+        - id: light
+          label: Light
+          icon: light
+          tone: 3
+        - id: lens
+          label: Lens
+          icon: lens
+          tone: 1
+        - id: sensor
+          label: Sensor
+          icon: sensor
+          tone: 2
+        - id: photo
+          label: Photo
+          icon: image
+          tone: 4
+  - id: list-diorama
+    component: styles/infographic
+    area:
+      x: 0.62
+      y: 0.06
+      width: 0.38
+      height: 0.9
+    params:
+      layout: list
+      items:
+        - id: lens
+          label: Lens
+          text: bends the light
+          icon: lens
+          tone: 1
+        - id: sensor
+          label: Sensor
+          text: counts it
+          icon: sensor
+          tone: 2
+        - id: board
+          label: Board
+          text: sends the photo
+          icon: bolt
+          tone: 5
+  - id: flat-overprint
+    component: styles/infographic
+    params:
+      layout: steps
+      title: Overprint
+      items:
+        - id: light
+          label: Light
+          icon: light
+          tone: 3
+        - id: lens
+          label: Lens
+          icon: lens
+          tone: 1
+        - id: sensor
+          label: Sensor
+          icon: sensor
+          tone: 2
+        - id: photo
+          label: Photo
+          icon: image
+          tone: 4
+  - id: list-overprint
+    component: styles/infographic
+    area:
+      x: 0.62
+      y: 0.06
+      width: 0.38
+      height: 0.9
+    params:
+      layout: list
+      items:
+        - id: lens
+          label: Lens
+          text: bends the light
+          icon: lens
+          tone: 1
+        - id: sensor
+          label: Sensor
+          text: counts it
+          icon: sensor
+          tone: 2
+        - id: board
+          label: Board
+          text: sends the photo
+          icon: bolt
+          tone: 5
+  - id: flat-aurora
+    component: styles/infographic
+    params:
+      layout: steps
+      title: Aurora
+      items:
+        - id: light
+          label: Light
+          icon: light
+          tone: 3
+        - id: lens
+          label: Lens
+          icon: lens
+          tone: 1
+        - id: sensor
+          label: Sensor
+          icon: sensor
+          tone: 2
+        - id: photo
+          label: Photo
+          icon: image
+          tone: 4
+  - id: list-aurora
+    component: styles/infographic
+    area:
+      x: 0.62
+      y: 0.06
+      width: 0.38
+      height: 0.9
+    params:
+      layout: list
+      items:
+        - id: lens
+          label: Lens
+          text: bends the light
+          icon: lens
+          tone: 1
+        - id: sensor
+          label: Sensor
+          text: counts it
+          icon: sensor
+          tone: 2
+        - id: board
+          label: Board
+          text: sends the photo
+          icon: bolt
+          tone: 5
+  - id: flat-papercut
+    component: styles/infographic
+    params:
+      layout: steps
+      title: Papercut
+      items:
+        - id: light
+          label: Light
+          icon: light
+          tone: 3
+        - id: lens
+          label: Lens
+          icon: lens
+          tone: 1
+        - id: sensor
+          label: Sensor
+          icon: sensor
+          tone: 2
+        - id: photo
+          label: Photo
+          icon: image
+          tone: 4
+  - id: list-papercut
+    component: styles/infographic
+    area:
+      x: 0.62
+      y: 0.06
+      width: 0.38
+      height: 0.9
+    params:
+      layout: list
+      items:
+        - id: lens
+          label: Lens
+          text: bends the light
+          icon: lens
+          tone: 1
+        - id: sensor
+          label: Sensor
+          text: counts it
+          icon: sensor
+          tone: 2
+        - id: board
+          label: Board
+          text: sends the photo
+          icon: bolt
+          tone: 5
+  - id: flat-transit
+    component: styles/infographic
+    params:
+      layout: steps
+      title: Transit
+      items:
+        - id: light
+          label: Light
+          icon: light
+          tone: 3
+        - id: lens
+          label: Lens
+          icon: lens
+          tone: 1
+        - id: sensor
+          label: Sensor
+          icon: sensor
+          tone: 2
+        - id: photo
+          label: Photo
+          icon: image
+          tone: 4
+  - id: list-transit
+    component: styles/infographic
+    area:
+      x: 0.62
+      y: 0.06
+      width: 0.38
+      height: 0.9
+    params:
+      layout: list
+      items:
+        - id: lens
+          label: Lens
+          text: bends the light
+          icon: lens
+          tone: 1
+        - id: sensor
+          label: Sensor
+          text: counts it
+          icon: sensor
+          tone: 2
+        - id: board
+          label: Board
+          text: sends the photo
+          icon: bolt
+          tone: 5
+  - id: flat-watercolour
+    component: styles/infographic
+    params:
+      layout: steps
+      title: Watercolour
+      items:
+        - id: light
+          label: Light
+          icon: light
+          tone: 3
+        - id: lens
+          label: Lens
+          icon: lens
+          tone: 1
+        - id: sensor
+          label: Sensor
+          icon: sensor
+          tone: 2
+        - id: photo
+          label: Photo
+          icon: image
+          tone: 4
+  - id: list-watercolour
+    component: styles/infographic
+    area:
+      x: 0.62
+      y: 0.06
+      width: 0.38
+      height: 0.9
+    params:
+      layout: list
+      items:
+        - id: lens
+          label: Lens
+          text: bends the light
+          icon: lens
+          tone: 1
+        - id: sensor
+          label: Sensor
+          text: counts it
+          icon: sensor
+          tone: 2
+        - id: board
+          label: Board
+          text: sends the photo
+          icon: bolt
+          tone: 5
+  - id: flat-blueprint
+    component: styles/infographic
+    params:
+      layout: steps
+      title: Blueprint
+      items:
+        - id: light
+          label: Light
+          icon: light
+          tone: 3
+        - id: lens
+          label: Lens
+          icon: lens
+          tone: 1
+        - id: sensor
+          label: Sensor
+          icon: sensor
+          tone: 2
+        - id: photo
+          label: Photo
+          icon: image
+          tone: 4
+  - id: list-blueprint
+    component: styles/infographic
+    area:
+      x: 0.62
+      y: 0.06
+      width: 0.38
+      height: 0.9
+    params:
+      layout: list
+      items:
+        - id: lens
+          label: Lens
+          text: bends the light
+          icon: lens
+          tone: 1
+        - id: sensor
+          label: Sensor
+          text: counts it
+          icon: sensor
+          tone: 2
+        - id: board
+          label: Board
+          text: sends the photo
+          icon: bolt
+          tone: 5
+chapters:
+  - id: plain
+    title: Plain
+    beats:
+      - id: plain-flat
+        say: "Plain: {flat-plain.light appear} a colour, {flat-plain.lens appear} a
+          line, {flat-plain.sensor appear} and room {flat-plain.photo appear} to
+          breathe."
+        hold: 0.7s
+      - id: plain-solid
+        say: "{flat-plain hide} {camera assemble 0.1s} {camera view front 0.1s} The
+          {camera appear} same camera in 3D: {camera explode 2.2s} {camera view
+          open 2.2s} its {list-plain.lens appear} lens, its {list-plain.sensor
+          appear} {camera.sensor highlight} sensor, and {camera.sensor highlight
+          off} its {list-plain.board appear} board."
+        hold: 0.8s
+      - id: plain-original
+        say: "{original explode 0.1s} {original view open 0.1s} {camera hide} {original
+          appear} Or with its original look."
+        hold: 1s
+  - id: sketch
+    title: Sketch
+    beats:
+      - id: sketch-flat
+        say: "Sketch: {list-plain hide} {original hide} {flat-sketch.light appear} every
+          line {flat-sketch.lens appear} is the {flat-sketch.sensor appear}
+          movement of {flat-sketch.photo appear} a hand."
+        hold: 0.7s
+      - id: sketch-solid
+        say: "{flat-sketch hide} {camera assemble 0.1s} {camera view front 0.1s} The
+          {camera appear} same camera in 3D: {camera explode 2.2s} {camera view
+          open 2.2s} its {list-sketch.lens appear} lens, its {list-sketch.sensor
+          appear} {camera.sensor highlight} sensor, and {camera.sensor highlight
+          off} its {list-sketch.board appear} board."
+        hold: 0.8s
+      - id: sketch-original
+        say: "{camera hide} {original appear} Or with its original look."
+        hold: 1s
+  - id: diorama
+    title: Diorama
+    beats:
+      - id: diorama-flat
+        say: "Diorama: {list-sketch hide} {original hide} {flat-diorama.light appear}
+          small {flat-diorama.lens appear} solid {flat-diorama.sensor appear}
+          objects, {flat-diorama.photo appear} all in one light."
+        hold: 0.7s
+      - id: diorama-solid
+        say: "{flat-diorama hide} {camera assemble 0.1s} {camera view front 0.1s} The
+          {camera appear} same camera in 3D: {camera explode 2.2s} {camera view
+          open 2.2s} its {list-diorama.lens appear} lens, its
+          {list-diorama.sensor appear} {camera.sensor highlight} sensor, and
+          {camera.sensor highlight off} its {list-diorama.board appear} board."
+        hold: 0.8s
+      - id: diorama-original
+        say: "{camera hide} {original appear} Or with its original look."
+        hold: 1s
+  - id: overprint
+    title: Overprint
+    beats:
+      - id: overprint-flat
+        say: "Overprint: {list-diorama hide} {original hide} {flat-overprint.light
+          appear} three {flat-overprint.lens appear} inks,
+          {flat-overprint.sensor appear} never {flat-overprint.photo appear}
+          quite in register."
+        hold: 0.7s
+      - id: overprint-solid
+        say: "{flat-overprint hide} {camera assemble 0.1s} {camera view front 0.1s} The
+          {camera appear} same camera in 3D: {camera explode 2.2s} {camera view
+          open 2.2s} its {list-overprint.lens appear} lens, its
+          {list-overprint.sensor appear} {camera.sensor highlight} sensor, and
+          {camera.sensor highlight off} its {list-overprint.board appear}
+          board."
+        hold: 0.8s
+      - id: overprint-original
+        say: "{camera hide} {original appear} Or with its original look."
+        hold: 1s
+  - id: aurora
+    title: Aurora
+    beats:
+      - id: aurora-flat
+        say: "Aurora: {list-overprint hide} {original hide} {flat-aurora.light appear}
+          glass, {flat-aurora.lens appear} in {flat-aurora.sensor appear} front
+          {flat-aurora.photo appear} of coloured light."
+        hold: 0.7s
+      - id: aurora-solid
+        say: "{flat-aurora hide} {camera assemble 0.1s} {camera view front 0.1s} The
+          {camera appear} same camera in 3D: {camera explode 2.2s} {camera view
+          open 2.2s} its {list-aurora.lens appear} lens, its {list-aurora.sensor
+          appear} {camera.sensor highlight} sensor, and {camera.sensor highlight
+          off} its {list-aurora.board appear} board."
+        hold: 0.8s
+      - id: aurora-original
+        say: "{camera hide} {original appear} Or with its original look."
+        hold: 1s
+  - id: papercut
+    title: Papercut
+    beats:
+      - id: papercut-flat
+        say: "Papercut: {list-aurora hide} {original hide} {flat-papercut.light appear}
+          sheets {flat-papercut.lens appear} of {flat-papercut.sensor appear}
+          paper, {flat-papercut.photo appear} one above the other."
+        hold: 0.7s
+      - id: papercut-solid
+        say: "{flat-papercut hide} {camera assemble 0.1s} {camera view front 0.1s} The
+          {camera appear} same camera in 3D: {camera explode 2.2s} {camera view
+          open 2.2s} its {list-papercut.lens appear} lens, its
+          {list-papercut.sensor appear} {camera.sensor highlight} sensor, and
+          {camera.sensor highlight off} its {list-papercut.board appear} board."
+        hold: 0.8s
+      - id: papercut-original
+        say: "{camera hide} {original appear} Or with its original look."
+        hold: 1s
+  - id: transit
+    title: Transit
+    beats:
+      - id: transit-flat
+        say: "Transit: {list-papercut hide} {original hide} {flat-transit.light appear}
+          follow the {flat-transit.lens appear} line, like {flat-transit.sensor
+          appear} on a {flat-transit.photo appear} metro map."
+        hold: 0.7s
+      - id: transit-solid
+        say: "{flat-transit hide} {camera assemble 0.1s} {camera view front 0.1s} The
+          {camera appear} same camera in 3D: {camera explode 2.2s} {camera view
+          open 2.2s} its {list-transit.lens appear} lens, its
+          {list-transit.sensor appear} {camera.sensor highlight} sensor, and
+          {camera.sensor highlight off} its {list-transit.board appear} board."
+        hold: 0.8s
+      - id: transit-original
+        say: "{camera hide} {original appear} Or with its original look."
+        hold: 1s
+  - id: watercolour
+    title: Watercolour
+    beats:
+      - id: watercolour-flat
+        say: "Watercolour: {list-transit hide} {original hide} {flat-watercolour.light
+          appear} a wash {flat-watercolour.lens appear} that dried,
+          {flat-watercolour.sensor appear} and then {flat-watercolour.photo
+          appear} a pen."
+        hold: 0.7s
+      - id: watercolour-solid
+        say: "{flat-watercolour hide} {camera assemble 0.1s} {camera view front 0.1s}
+          The {camera appear} same camera in 3D: {camera explode 2.2s} {camera
+          view open 2.2s} its {list-watercolour.lens appear} lens, its
+          {list-watercolour.sensor appear} {camera.sensor highlight} sensor, and
+          {camera.sensor highlight off} its {list-watercolour.board appear}
+          board."
+        hold: 0.8s
+      - id: watercolour-original
+        say: "{camera hide} {original appear} Or with its original look."
+        hold: 1s
+  - id: blueprint
+    title: Blueprint
+    beats:
+      - id: blueprint-flat
+        say: "Blueprint: {list-watercolour hide} {original hide} {flat-blueprint.light
+          appear} a {flat-blueprint.lens appear} working {flat-blueprint.sensor
+          appear} drawing, {flat-blueprint.photo appear} with its hidden edges."
+        hold: 0.7s
+      - id: blueprint-solid
+        say: "{flat-blueprint hide} {camera assemble 0.1s} {camera view front 0.1s} The
+          {camera appear} same camera in 3D: {camera explode 2.2s} {camera view
+          open 2.2s} its {list-blueprint.lens appear} lens, its
+          {list-blueprint.sensor appear} {camera.sensor highlight} sensor, and
+          {camera.sensor highlight off} its {list-blueprint.board appear}
+          board."
+        hold: 0.8s
+      - id: blueprint-original
+        say: "{camera hide} {original appear} Or with its original look."
+        hold: 1s
