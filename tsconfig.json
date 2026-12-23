@@ -13,7 +13,7 @@
     "skipLibCheck": true,
     "paths": { "etoki": ["./src/plugins/api.ts"] }
   },
-  "include": ["src", "test", "plugins", "examples/camera-module/assets", "examples/how-a-camera-sees/assets", "spike", "scripts", "vitest.config.ts"],
+  "include": ["src", "test", "plugins", "examples/what-is-etoki/infographic-plugin", "examples/camera-module/assets", "examples/how-a-camera-sees/assets", "spike", "scripts", "vitest.config.ts"],
   // It has packages of its own, and its own tsconfig.json.
   "exclude": ["**/node_modules", "spike/3d-formats"]
 }

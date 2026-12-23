@@ -1,0 +1,8 @@
+{
+  "name": "etoki-plugin-infographic",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Example Plugin: illustrated scenes of icons joined by curved arrows, drawn from plain shapes.",
+  "etoki": { "plugin": "plugin.ts", "notes": "DIRECTOR.md" }
+}

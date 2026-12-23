@@ -3,6 +3,7 @@
 # "etoki styles" lists, such as papercut, and the logo is drawn in that Style instead.
 etoki: 1
 plugins:
+  - ./infographic-plugin
   - ../../plugins/3d
 theme:
   style: styles/etoki.yaml
