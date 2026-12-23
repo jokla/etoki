@@ -21,7 +21,7 @@ export { infographic, INFOGRAPHIC_ACTIONS } from '../components/infographic.ts';
 export { ACTION_PRESETS, CORE_ACTIONS, DEFAULT_TRANSITION, ease, seenOpacity, transitionLength, type CoreAction, type ElementState, type ResolvedCue } from '../stage/state.ts';
 export { closest } from '../project/closest.ts';
 export type { Theme } from '../project/settings.ts';
-export type { ByHand, OpenFile, OpenPainter, Painter, PictureCanvas, SurfacePicture } from '../picture/painter.ts';
+export type { ByHand, OpenFile, OpenPainter, OwnCanvas, Painter, PictureCanvas, SurfacePicture } from '../picture/painter.ts';
 export type { ModelType, PluginDefinition } from './plugin.ts';
 export type { PrepareContext, PrepareFunction, PrepareResult } from './prepare.ts';
 

@@ -24,7 +24,7 @@ interface Camera {
 }
 interface State {
   camera: Camera;
-  parts: Record<string, { position: Vec3; clear: number }>;
+  parts: Record<string, { pose: number[]; clear: number }>;
 }
 type Corners = { min: Vec3; max: Vec3 };
 
@@ -41,7 +41,7 @@ async function told(say: string, { model = VIEWS, ...options }: AssemblyProject 
   /** Where a Part is at a time. */
   const boxAt = (name: string, time: number): Corners => {
     const { box } = parts.find((p) => p.name === name)!;
-    const { position } = state(time).parts[name]!;
+    const position = state(time).parts[name]!.pose.slice(12, 15) as Vec3;
     return { min: add(box.min, position), max: add(box.max, position) };
   };
   return { cues: project.scene.timeline.chapters[0]!.beats[0]!.cues.map((cue) => cue.time), picture, state, camera: (time: number) => state(time).camera, names: parts.map((p) => p.name), boxAt };
@@ -375,7 +375,7 @@ describe('an Assembly that comes apart', () => {
 
   it('has its Parts viewed where they are at that time', async () => {
     const { cues, state, camera, boxAt } = await told('Now {left view} look at it for a while and {device explode} there.');
-    expect(state(cues[1]! + 3).parts['left']!.position[0]).toBeLessThan(-0.05);
+    expect(state(cues[1]! + 3).parts['left']!.pose[12]).toBeLessThan(-0.05);
     for (const time of [cues[0]! + 1, cues[1]!, cues[1]! + 0.3, cues[1]! + 0.6, cues[1]! + 3]) {
       const { min, max } = boxAt('left', time);
       near(camera(time).target, min.map((low, i) => (low + max[i]!) / 2) as Vec3, 9);
@@ -438,5 +438,78 @@ describe('problems with views', () => {
     ]);
     expect(await problems({ model: 'views: { a: { from: [0, 0, 0] } }\n' })).toEqual([expect.stringMatching(/^models\/device\.yaml: views\.a\.from: .*direction/)]);
     expect(await problems({ model: 'views: { Front: { from: [0, 0, 1] } }\n' })).toEqual([expect.stringMatching(/^models\/device\.yaml: views\.Front: /)]);
+  });
+});
+
+describe('a camera without perspective', () => {
+  /** Two equal blocks, the left one far in front of the right one. From the front, 1 unit wide and 0.4 high in all. */
+  const PAIR: BoxNode[] = [
+    { name: 'near', box: [[-10, -4, 6], [-2, 4, 8]], colour: [0.8, 0.02, 0.02] },
+    { name: 'far', box: [[2, -4, -8], [10, 4, -6]], colour: [0.02, 0.05, 0.8] },
+  ];
+  const flat = { shapes: PAIR, model: `perspective: false\n${VIEWS}` };
+
+  /** The width and height in the picture of the face of a box towards a camera in front. */
+  const frontSize = (box: Corners, { box: area, data }: { box: Box; data: State }) => {
+    const [a, b] = [toArea(data.camera, area, box.min as Vec3)!, toArea(data.camera, area, [box.max[0], box.max[1], box.min[2]])!];
+    return [b.x - a.x, a.y - b.y] as const;
+  };
+
+  it('shows equal Parts at different depths at the same size', async () => {
+    const { picture, boxAt } = await told('{device view front 0s} Look.', flat);
+    const [near_, far] = ['near', 'far'].map((name) => frontSize(boxAt(name, 1), picture(1)));
+    // To a thousandth of their size, less than a pixel at 1080p; with perspective they differ by a fifth.
+    expect(near_![0] / far![0]).toBeCloseTo(1, 2.7);
+    expect(near_![1] / far![1]).toBeCloseTo(1, 2.7);
+    // The whole takes up the share of the picture that it does with perspective.
+    expect((near_![0] * 2.5) / picture(1).box.width).toBeCloseTo(0.86, 2);
+  });
+});
+
+describe('a camera without perspective, moving', () => {
+  const flat = { model: `perspective: false\n${VIEWS}` };
+
+  /** No corner of a Part jumps in the picture from one moment to the next, in shares of its half height. */
+  function expectSteady({ picture, boxAt, names }: Awaited<ReturnType<typeof told>>, from: number, to: number) {
+    const at = (time: number) => {
+      const { box, data } = picture(time);
+      return names.flatMap((name) => corners(boxAt(name, time)).map((c) => lands(c, data.camera, box.width / box.height)));
+    };
+    let last = at(from);
+    for (let time = from + 0.005; time <= to; time += 0.005) {
+      const now = at(time);
+      now.forEach(([x, y], i) => expect(Math.hypot(x - last[i]![0], y - last[i]![1]), `at ${time}`).toBeLessThan(0.05));
+      last = now;
+    }
+  }
+
+  it('turns the product round without standing back from it, and fades nothing for being near', async () => {
+    const shown = await told('Now {device view side 0s} look, and {device orbit half 2s} round.', flat);
+    const { cues, picture, state, boxAt, names } = shown;
+    const start = cues[1]!;
+    for (let time = start; time <= start + 2; time += 0.25) {
+      for (const name of names) expect(state(time).parts[name]!.clear, `${name} at ${time}`).toBe(1);
+      // What is shown keeps its size: the height of a block in the picture, which it has from every side.
+      const { box, data } = picture(time);
+      const { min, max } = boxAt('middle', time);
+      const [x, z] = [(min[0] + max[0]) / 2, (min[2] + max[2]) / 2];
+      const pixels = toArea(data.camera, box, [x, min[1], z])!.y - toArea(data.camera, box, [x, max[1], z])!.y;
+      const { box: then, data: before } = picture(start);
+      const tall = toArea(before.camera, then, [x, min[1], z])!.y - toArea(before.camera, then, [x, max[1], z])!.y;
+      expect(pixels / tall, `at ${time}`).toBeGreaterThan(0.5);
+    }
+    expectSteady(shown, start - 0.1, start + 2.1);
+  });
+
+  it('goes up to a Part, fades what is before it, and labels it where it is drawn', async () => {
+    const shown = await told('Now {device view side 0s} look at {left view} this {left label} one.', flat);
+    const { cues, picture, state, boxAt, names } = shown;
+    const after = cues.at(-1)! + 2;
+    expect(state(after).parts['right']!.clear).toBeLessThan(0.2);
+    expect(state(after).parts['left']!.clear).toBe(1);
+    // Seen from the side, the block is as high as it is deep, and takes up the share a viewed Part does.
+    expect(share(boxAt('left', after), picture(after))).toBeCloseTo(0.6, 2);
+    expectSteady(shown, cues[1]! - 0.1, after);
+    expect(names).toContain('left');
   });
 });

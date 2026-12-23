@@ -47,10 +47,12 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { depthsOf } from '../camera.ts';
 import type { AssemblyState } from '../state.ts';
 import type { Seen } from './canvas.ts';
 import { valueOf } from './materials.ts';
 import type { Built, Way } from './painter.ts';
+import { setPose, spaceOf } from './scene.ts';
 import { screen, type Screen } from './screens.ts';
 import { DRAWING, FULL, PLACED, SEEN } from './styled-shaders.ts';
 
@@ -97,7 +99,7 @@ async function build(renderer: WebGLRenderer, glb: ArrayBuffer, first: AssemblyS
   const screens = new Map<string, Screen>();
   const pieces: Piece[] = [];
 
-  const light = { lightMatrix: { value: new Matrix4() }, lightFrom: { value: new Vector3() }, shadowMap: { value: null as DepthTexture | null }, soft: { value: how.floor.soft }, away: { value: 1 } };
+  const light = { lightMatrix: { value: new Matrix4() }, lightFrom: { value: new Vector3() }, shadowMap: { value: null as DepthTexture | null }, soft: { value: how.floor.soft }, away: { value: 1 }, skip: { value: 0 } };
   const seen = (id: number, shade: number, picture?: CanvasTexture) =>
     new ShaderMaterial({ glslVersion: GLSL3, side: DoubleSide, defines: { ...defines, ...(picture !== undefined ? { PICTURE: '' } : {}) }, uniforms: { ...light, id: { value: id }, shade: { value: shade }, picture: { value: picture ?? null } }, vertexShader: SEEN.vertex, fragmentShader: SEEN.fragment });
   const depthOnly = new ShaderMaterial({ side: DoubleSide, vertexShader: PLACED, fragmentShader: 'void main() { gl_FragColor = vec4(1.0); }' });
@@ -193,15 +195,16 @@ async function build(renderer: WebGLRenderer, glb: ArrayBuffer, first: AssemblyS
     for (const [name, value] of Object.entries(values)) uniforms[name]!.value = value;
   };
 
-  function aim({ camera: { position, target, fov } }: AssemblyState, { whole, x, y, width, height }: Seen): number {
-    const distance = Math.hypot(...position.map((p, i) => p - target[i]!));
+  function aim(state: AssemblyState, { whole, x, y, width, height }: Seen): void {
+    const { position, target, fov } = state.camera;
+    const { near, far, reach, skip } = depthsOf(state.camera);
     camera.position.set(...position);
     camera.lookAt(...target);
-    Object.assign(camera, { fov, near: distance / 100, far: distance * 100, aspect: whole.width / whole.height });
+    Object.assign(camera, { fov, near, far, aspect: whole.width / whole.height });
     camera.setViewOffset(whole.width, whole.height, x - whole.x, y - whole.y, width, height);
     camera.updateMatrixWorld();
-    light.away.value = distance;
-    return distance;
+    light.away.value = reach;
+    light.skip.value = skip;
   }
 
   /** The light comes from the same side of the picture as in everything drawn flat: it stands still, and the product turns. */
@@ -223,14 +226,14 @@ async function build(renderer: WebGLRenderer, glb: ArrayBuffer, first: AssemblyS
   }
 
   /** What the drawing has to know of each Part. Hatching and dots are fastened to where its middle is seen, so they go with it. */
-  function describe(state: AssemblyState, distance: number, width: number, height: number): void {
+  function describe(state: AssemblyState, width: number, height: number): void {
     const data = table.image.data as Float32Array;
     [...parts].forEach(([name, part], i) => {
       const { look } = state.parts[name]!;
       const [r, g, b, covers] = look.tint;
       const [inLight, own, inShade] = state.styling!.colours[name]!.map((colour) => raw(colour).multiplyScalar(1 - covers).add(new Vector3(r, g, b)));
-      const middle = boxes.get(name)!.getCenter(new Vector3()).add(part.position);
-      const near = Math.max(0.01, camera.position.distanceTo(middle) / distance);
+      const middle = boxes.get(name)!.getCenter(new Vector3()).applyMatrix4(part.matrix);
+      const near = Math.max(0.01, (camera.position.distanceTo(middle) - light.skip.value) / light.away.value);
       middle.project(camera);
       data.set([...inLight!, look.highlight, ...own!, 1 / near, ...inShade!, 0, (middle.x * 0.5 + 0.5) * width, (middle.y * 0.5 + 0.5) * height, 0, 0], (FIRST + i) * 16);
     });
@@ -312,23 +315,22 @@ async function build(renderer: WebGLRenderer, glb: ArrayBuffer, first: AssemblyS
       buffer.setSize(width * fine, height * fine);
       hidden.setSize(width, height);
 
-      const around = new Box3();
       const shares = new Map<Piece, number>();
       for (const [name, part] of parts) {
-        const { look, position, clear } = state.parts[name]!;
-        part.position.set(...position);
-        (part.userData['lines'] as Group).position.set(...position);
-        if (look.opacity > 0) around.union(boxes.get(name)!.clone().translate(part.position));
+        const { look, pose, clear } = state.parts[name]!;
+        setPose(part, pose);
+        setPose(part.userData['lines'] as Group, pose);
         const there = look.opacity * clear * (1 - (1 - XRAY) * look.xray);
         for (const piece of pieces) if (piece.part === name) shares.set(piece, there * piece.solid);
       }
+      const around = spaceOf(state, boxes, [...parts.keys()].filter((name) => state.parts[name]!.look.opacity > 0));
       into(null);
       const levels = layersOf([...shares.values()]);
       if (levels.length === 0) return;
 
-      const distance = aim(state, area);
+      aim(state, area);
       shine(around);
-      describe(state, distance, width, height);
+      describe(state, width, height);
       const { since } = state.styling!;
       set({ origin: new Vector2(x - whole.x, whole.height - (y - whole.y) - height), whole: new Vector2(whole.width, whole.height), px: scale, fine, arrive: how.arrive > 0 ? Math.min(1, since / how.arrive) : 1 });
       // The shares of all drawings together are as much as the most solid piece is there.

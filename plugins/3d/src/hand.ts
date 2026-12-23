@@ -1,7 +1,7 @@
 /** What a presenter does to the camera by hand, on top of what the Script tells it, and the way back: plain maths. */
 import { ease } from 'etoki';
 import { add, holds, middle, sub, through, union } from './box.ts';
-import { axesOf, cameraOf, FILL, frame, nearestTurn, plan, sideOf, STEEPEST, type Camera, type Pose } from './camera.ts';
+import { axesOf, cameraOf, FILL, frame, nearestTurn, plan, poseFrom, sideOf, STEEPEST, type Camera, type Pose } from './camera.ts';
 import { smooth } from './change.ts';
 import type { Box3, Vec3 } from './model.ts';
 
@@ -49,11 +49,11 @@ export class Hand {
   camera(told: Told): Camera {
     this.told = told;
     this.pose = this.poseFor(told);
-    return this.pose === undefined ? told.camera : { ...cameraOf(this.pose), fov: told.camera.fov };
+    return this.pose === undefined ? told.camera : cameraOf(this.pose);
   }
 
   private poseFor(told: Told): Pose | undefined {
-    const script = poseOf(told.camera);
+    const script = poseFrom(told.camera);
     if (this.back !== undefined) {
       const { from, share, to = from } = this.back;
       // From where it was a moment ago, for the Script's camera may turn past the point where its angle starts over.
@@ -70,21 +70,21 @@ export class Hand {
     if (offset === undefined) return;
     offset.yaw -= right * HALF_TURN;
     // Not further than straight up or down, so that turning back starts at once.
-    const { pitch } = poseOf(this.told!.camera);
+    const { pitch } = poseFrom(this.told!.camera);
     offset.pitch = clamp(pitch + offset.pitch + down * HALF_TURN, -STEEPEST, STEEPEST) - pitch;
   }
 
   zoom(by: number): void {
     const offset = this.grab();
     if (offset === undefined) return;
-    const { base, nearest } = distances(poseOf(this.told!.camera), offset, this.told!);
+    const { base, nearest } = distances(poseFrom(this.told!.camera), offset, this.told!);
     offset.zoom = clamp(offset.zoom * by, ZOOM.least, Math.max(ZOOM.least, Math.min(ZOOM.most, base / nearest)));
   }
 
   /** How many seconds the way back is to take from here: longer from further away, so that it never rushes. */
   wayBack(): number {
     if (this.told === undefined || this.pose === undefined) return WAY_BACK.least;
-    const script = poseOf(this.told.camera);
+    const script = poseFrom(this.told.camera);
     const { yaw, pitch } = nearestTurn(this.pose, script);
     const turned = Math.hypot(yaw - this.pose.yaw, pitch - this.pose.pitch);
     const zoomed = Math.abs(Math.log(this.pose.distance / script.distance));
@@ -122,7 +122,7 @@ export class Hand {
   private grab(): Offset | undefined {
     if (this.told === undefined) return undefined;
     if (this.back !== undefined) {
-      const script = poseOf(this.told.camera);
+      const script = poseFrom(this.told.camera);
       const { yaw, pitch, target, distance } = this.pose ?? script;
       const offset: Offset = { yaw: yaw - script.yaw, pitch: pitch - script.pitch, target: sub(target, script.target), zoom: 1 };
       this.offset = { ...offset, zoom: distances(script, offset, this.told).base / distance };
@@ -134,12 +134,6 @@ export class Hand {
 }
 
 const clamp = (x: number, least: number, most: number) => Math.min(most, Math.max(least, x));
-
-function poseOf({ position, target }: Camera): Pose {
-  const away = sub(position, target);
-  const distance = Math.hypot(...away);
-  return { ...sideOf(away), target, distance, round: distance };
-}
 
 function offsetPose(script: Pose, offset: Offset, told: Told): Pose {
   const pose = { ...script, yaw: script.yaw + offset.yaw, pitch: clamp(script.pitch + offset.pitch, -STEEPEST, STEEPEST), target: add(script.target, offset.target) };
@@ -158,18 +152,20 @@ function distances(script: Pose, offset: Offset, { aspect, parts }: Told): { bas
   const point: Box3 = { min: target, max: target };
   const { back } = axesOf(side);
   const out = (boxes: readonly Box3[]) => through(union([...boxes, point]), target, back)?.[1] ?? 0;
-  const outside = out(parts);
+  // Without perspective the camera is far from all Parts however it is turned or zoomed.
+  const outside = script.flat ? 0 : out(parts);
 
   const before = axesOf(script).back;
   const angle = Math.acos(clamp(before.reduce((sum, x, i) => sum + x * back[i]!, 0), -1, 1));
   const share = ease(Math.min(1, angle / FAR_TURN));
-  let clear = outside + MARGIN;
+  let clear = script.flat ? 0 : outside + MARGIN;
   if (parts.length > 0) {
     // With the whole Assembly in view, all of it stays in the picture however long it is on that side.
     const all = union(parts);
-    if (Math.hypot(...sub(middle(all), target)) < 0.01) clear = Math.max(clear, frame(all, side, aspect, FILL.whole).distance);
+    if (Math.hypot(...sub(middle(all), target)) < 0.01) clear = Math.max(clear, frame(all, { side, aspect, fill: FILL.whole, flat: script.flat === true }).distance);
   }
   const base = script.distance + Math.max(0, clear - script.distance) * share;
+  if (script.flat) return { base, nearest: 0 };
   const nearest = script.distance > outside ? outside : out(parts.filter((box) => holds(box, target)));
   return { base, nearest: Math.min(script.distance, nearest + NEAR) };
 }

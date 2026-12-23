@@ -23,11 +23,35 @@ export interface Painter<D = any> {
    * saves time. It is drawn again without once it rests. Exports never ask for it.
    */
   draw(ctx: PictureCanvas, box: Box, quick?: boolean): void;
+  /**
+   * Draw the same on a canvas of the painter's own, to be put on the page itself: for a painter that
+   * draws on the graphics card. Some browsers bring a picture from there onto another canvas so
+   * slowly that a large one cannot move smoothly. The frame has `pixels`, and `box` is in them.
+   * The Presentation asks for it while the picture moves; exports never do. Undefined where there is nothing to show.
+   */
+  drawOwn?(pixels: { width: number; height: number }, scale: number, box: Box, quick: boolean): OwnCanvas | undefined;
   /** The picture is not on screen for now: stop anything that runs by itself, and forget what was done by hand. */
   rest?(): void;
   /** Present when a presenter can turn the picture by hand, as the Presentation lets them. Exports never use it. */
   byHand?: ByHand<D>;
   close(): void;
+}
+
+/** A painter's own canvas, always the same one. It has all of the frame's pixels that were asked for. */
+export interface OwnCanvas {
+  canvas: HTMLCanvasElement;
+  /** The part of it that is to be seen, in its pixels. */
+  area: Box;
+  /** A CSS `mask-image` for that part, with which it looks as `draw` draws it, if it needs one. All its layers are to be combined with `intersect`. */
+  mask?: string;
+}
+
+/** A layer that is ready: what draws it. */
+export interface ReadyPicture {
+  /** Onto the frame. */
+  draw(ctx: PictureCanvas, quick?: boolean): void;
+  /** On the painter's own canvas, if it has one: `Painter.drawOwn`, still without the layer's clip and opacity. */
+  own?(pixels: { width: number; height: number }, scale: number, quick: boolean): OwnCanvas | undefined;
 }
 
 /** Another instance's picture, to be drawn on an element of this one, such as Footage on a Part. */
@@ -117,12 +141,12 @@ export class Pictures {
     return this.opened.get(instance)?.byHand;
   }
 
-  /** Get a layer ready, and return what draws it onto the frame. */
-  async ready(layer: PictureLayer, running = false): Promise<(ctx: PictureCanvas, quick?: boolean) => void> {
+  /** Get a layer ready, and return what draws it. */
+  async ready(layer: PictureLayer, running = false): Promise<ReadyPicture> {
     const painter = await this.load(layer);
     const surfaces = await Promise.all((layer.surfaces ?? []).map((surface) => this.surface(surface, running)));
     await painter.ready(layer.data, running, surfaces);
-    return (ctx, quick = false) => {
+    const draw: ReadyPicture['draw'] = (ctx, quick = false) => {
       const { clip } = layer;
       ctx.save();
       ctx.beginPath();
@@ -132,6 +156,9 @@ export class Pictures {
       painter.draw(ctx, layer.box, quick);
       ctx.restore();
     };
+    if (painter.drawOwn === undefined) return { draw };
+    const { x, y, width, height } = layer.box;
+    return { draw, own: (pixels, scale, quick) => painter.drawOwn!(pixels, scale, { x: x * scale, y: y * scale, width: width * scale, height: height * scale }, quick) };
   }
 
   /** Get a picture drawn on another one ready, and say how to draw it there. */

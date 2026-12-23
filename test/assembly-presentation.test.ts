@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sizeWarning } from '../src/presentation/html.ts';
 import { loadProject } from '../src/project/load.ts';
 import { assemblyProject, type AssemblyProject } from './support/assembly.ts';
+import { boxGlb, turnedBy } from './support/glb.ts';
 
 const cli = join(import.meta.dirname, '../dist/etoki.mjs');
 const work = mkdtempSync(join(tmpdir(), 'etoki-assembly-presentation-'));
@@ -502,9 +503,17 @@ describe('pausing a Beat with an Assembly', () => {
     await page.keyboard.press(' ');
     await page.waitForTimeout(400);
     // In one go, so that the way back does not go on in between. So little that it cannot be seen.
-    const before = await page.evaluate(([x, y]) => {
+    const before = await page.evaluate(async ([x, y]) => {
       const canvas = document.querySelector<HTMLCanvasElement>('[data-etoki-picture]')!;
-      const before = canvas.toDataURL();
+      // While it moves, the painter's own canvas shows it, whose pixels can be read only in the frame that drew them.
+      await new Promise(requestAnimationFrame);
+      const own = [...document.querySelectorAll<HTMLCanvasElement>('#stage > canvas')].find((c) => c !== canvas && c.style.visibility !== 'hidden');
+      if (own === undefined) throw new Error('not on its own canvas');
+      const [all, some] = [canvas.getBoundingClientRect(), own.getBoundingClientRect()];
+      const copy = Object.assign(document.createElement('canvas'), { width: 320, height: 180 });
+      const scale = 320 / all.width;
+      copy.getContext('2d')!.drawImage(own, (some.x - all.x) * scale, (some.y - all.y) * scale, some.width * scale, some.height * scale);
+      const before = copy.toDataURL();
       if (canvas.dataset.etokiByHand !== 'back') throw new Error('already back');
       document.getElementById('stage')!.dispatchEvent(new WheelEvent('wheel', { clientX: x, clientY: y, deltaY: 1, cancelable: true }));
       return before;
@@ -512,7 +521,14 @@ describe('pausing a Beat with an Assembly', () => {
     await shown(page);
     expect(await paused(page)).toBe('playing true');
     const held = await picture(page);
-    expect(await difference(page, held, before)).toBeLessThan(0.5);
+    // Without its lowest part, which fades out: on the painter's own canvas CSS does that.
+    const upper = (url: string) =>
+      page.evaluate(async (url) => {
+        const copy = Object.assign(document.createElement('canvas'), { width: 320, height: 138 });
+        copy.getContext('2d')!.drawImage(await createImageBitmap(await (await fetch(url)).blob()), 0, 0);
+        return copy.toDataURL();
+      }, url);
+    expect(await difference(page, await upper(held), await upper(before))).toBeLessThan(0.5);
     expect(await difference(page, held, script)).toBeGreaterThan(2);
     expect(await difference(page, held, turned)).toBeGreaterThan(2);
     await page.waitForTimeout(300);
@@ -830,5 +846,55 @@ describe('labels of an Assembly in the Presentation', () => {
     await shown(page);
     await seen(page, 1);
     expect((await labels(page)).at).toEqual(script.at);
+  }, 60_000);
+});
+
+describe('a Movement in the Presentation', () => {
+  let file: string;
+  beforeAll(() => {
+    const shapes = boxGlb(
+      [{ name: 'case', box: [[-10, 0, -5], [10, 6, 5]], colour: [0.8, 0.02, 0.02] }, { name: 'lid', translation: [-10, 6, 0], box: [[0, 0, -5], [20, 2, 5]], colour: [0.02, 0.05, 0.8] }],
+      [{ name: 'open', channels: [{ node: 'lid', path: 'rotation', times: [0, 3], values: [[0, 0, 0, 1], turnedBy([0, 0, 1], 80)] }] }],
+    );
+    file = presentation('movement', { shapes, beats: ['{ id: closed, say: Look at this. }', '{ id: open, say: "{device play open} Look at this.", hold: 4s }', '{ id: shut, say: "{device play open back 1s} Look at this.", hold: 2s }'] });
+  }, 60_000);
+  const press = (page: Page, key: string) => page.keyboard.press(key);
+  const paused = (page: Page) => page.waitForFunction(() => document.body.dataset.etokiPaused === 'true');
+
+  it('plays live, pauses, is turned by hand, goes on to its end, and going back shows its start', async () => {
+    const page = await open(file);
+    await step(page, 'closed');
+    const closed = await picture(page);
+    await press(page, 'ArrowRight');
+    await page.waitForTimeout(700);
+    await press(page, ' ');
+    await paused(page);
+    await shown(page);
+    const middle = await picture(page);
+    expect(middle).not.toBe(closed);
+    await page.waitForTimeout(300);
+    expect(await picture(page)).toBe(middle);
+
+    await drag(page, PRODUCT, [220, 60]);
+    await page.mouse.up();
+    await shown(page);
+    expect(await picture(page)).not.toBe(middle);
+    await press(page, ' ');
+    // It moves on, and is not at its end at once.
+    await page.waitForFunction(() => document.body.dataset.etokiPaused !== 'true');
+    expect(await page.evaluate(() => document.body.dataset.etokiPhase)).toBe('playing');
+    await page.waitForFunction(() => document.body.dataset.etokiPhase === 'settled');
+    await shown(page);
+    const end = await picture(page);
+    expect(new Set([closed, middle, end]).size).toBe(3);
+
+    await press(page, 'ArrowLeft');
+    await shown(page);
+    expect(await picture(page)).toBe(closed);
+    // Stepped over, it ends in the same picture; and played back, in the one it began with.
+    await step(page, 'open');
+    expect(await picture(page)).toBe(end);
+    await step(page, 'shut');
+    expect(await picture(page)).toBe(closed);
   }, 60_000);
 });

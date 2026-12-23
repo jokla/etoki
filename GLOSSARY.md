@@ -52,6 +52,10 @@ _Avoid_: mesh, body, component, node
 What is left of a Part once everything that cannot be seen from outside it is removed; it can move as one piece but never be opened.
 _Avoid_: hull, skin, envelope, simplified part
 
+**Movement**:
+A named motion of an Assembly's Parts that its file carries, played by a Cue: the Parts move, turn or change size as whole pieces.
+_Avoid_: animation, clip, keyframes, pose
+
 **Footage**:
 A finished video made outside Etoki, such as a recording or a cinematic render, shown as part of an explainer.
 _Avoid_: clip (a Chapter is delivered as a clip), movie, recording

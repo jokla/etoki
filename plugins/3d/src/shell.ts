@@ -1,9 +1,9 @@
 /** What a Script may not do to a Shell, which cannot be opened or seen into. */
 import type { CheckedBeat, CheckFinding, DrawContext, ResolvedCue } from 'etoki';
-import { holds, moved, overlap } from './box.ts';
 import { cuesOn } from './change.ts';
 import { EXPLODE_ACTIONS, sideways } from './explode.ts';
 import type { PreparedAssembly, PreparedPart } from './model.ts';
+import { holdsPoint, meet, solids } from './space.ts';
 import { assemblyAt } from './state.ts';
 import { VIEW_ACTIONS } from './views.ts';
 
@@ -38,16 +38,16 @@ export function checkShells(assembly: PreparedAssembly, beats: readonly CheckedB
   for (const beat of beats) {
     const context = at(beat.settled);
     const state = assemblyAt(context);
-    const boxOf = ({ name, box }: PreparedPart) => moved(box, state.parts[name]!.position);
+    const boxOf = ({ name, box }: PreparedPart) => solids([box], state.parts[name]!.pose)[0]!;
     const seen = (name: string) => state.parts[name]!.look.opacity > 0;
     const shellNamed = (name: string) => assembly.parts.find((part) => part.name === name)!;
     /** The Shell that hides a Part now, if one does. */
-    const hiding = (part: PreparedPart) => (part.inside !== undefined && seen(part.inside) && overlap(boxOf(shellNamed(part.inside)), boxOf(part)) ? part.inside : undefined);
+    const hiding = (part: PreparedPart) => (part.inside !== undefined && seen(part.inside) && meet(boxOf(shellNamed(part.inside)), boxOf(part)) ? part.inside : undefined);
     const inBeat = (part?: string) => context.cues(part).filter((cue) => cue.time > before);
 
     const camera = state.camera.position;
-    for (const part of assembly.parts) if (holds(boxOf(part), camera)) seenInto.add(part.name);
-    const around = shells.find((shell) => seen(shell.name) && holds(boxOf(shell), camera));
+    for (const part of assembly.parts) if (holdsPoint(boxOf(part), camera)) seenInto.add(part.name);
+    const around = shells.find((shell) => seen(shell.name) && holdsPoint(boxOf(shell), camera));
     const view = cuesOn({ cues: inBeat }, assembly.parts.map(({ name }) => name), VIEW_ACTIONS).at(-1);
     if (around !== undefined && view !== undefined) {
       const subject = view.part ?? 'the Assembly';

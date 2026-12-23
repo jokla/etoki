@@ -31,16 +31,28 @@ export function softened(picture: HTMLCanvasElement, into: CanvasRenderingContex
   return into.canvas;
 }
 
+/** The same fading as a CSS `mask-image`, of layers to be combined with `intersect`, for a picture that is shown itself. */
+export function softMask({ width, height }: { width: number; height: number }, edges: Record<'left' | 'top' | 'right' | 'bottom', boolean>): string | undefined {
+  const reach = FADE * Math.min(width, height);
+  const stops = (along: number) => Array.from({ length: 9 }, (_, i) => `rgb(0 0 0 / ${(i / 8) ** 2 * (3 - i / 4)}) ${((i / 8) * reach * 100) / along}%`).join(',');
+  const layers = (['left', 'top', 'right', 'bottom'] as const).filter((edge) => edges[edge]).map((edge) => `linear-gradient(to ${{ left: 'right', top: 'bottom', right: 'left', bottom: 'top' }[edge]},${stops(edge === 'left' || edge === 'right' ? width : height)})`);
+  return layers.length === 0 ? undefined : layers.join(',');
+}
+
 /** The pixels of a canvas that show some of a box, and all of that box in the same pixels. */
 export type Seen = Box & { whole: Box };
 
 /** The whole pixels of the canvas that show some of `box`, and all of the box (`whole`) in the same pixels. Drawing only these keeps a close-up as quick as the rest. */
 export function visible(ctx: CanvasRenderingContext2D, box: Box): Seen | undefined {
   const { a: sx, d: sy, e: dx, f: dy } = ctx.getTransform();
-  const whole = { x: box.x * sx + dx, y: box.y * sy + dy, width: box.width * sx, height: box.height * sy };
+  return within(ctx.canvas, { x: box.x * sx + dx, y: box.y * sy + dy, width: box.width * sx, height: box.height * sy });
+}
+
+/** The same for a box that is given in the canvas's pixels. */
+export function within(canvas: { width: number; height: number }, whole: Box): Seen | undefined {
   const x = Math.max(0, Math.floor(whole.x));
   const y = Math.max(0, Math.floor(whole.y));
-  const width = Math.min(ctx.canvas.width, Math.ceil(whole.x + whole.width)) - x;
-  const height = Math.min(ctx.canvas.height, Math.ceil(whole.y + whole.height)) - y;
+  const width = Math.min(canvas.width, Math.ceil(whole.x + whole.width)) - x;
+  const height = Math.min(canvas.height, Math.ceil(whole.y + whole.height)) - y;
   return width > 0 && height > 0 ? { whole, x, y, width, height } : undefined;
 }

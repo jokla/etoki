@@ -30,8 +30,8 @@ async function told(shapes: readonly BoxNode[], say: string, parts: Record<strin
   const layers = layerRenderer(project.scene);
   const closed = Object.fromEntries((project.scene.models['device'] as { parts: (Box & { name: string; box: Box })[] }).parts.map(({ name, box }) => [name, box]));
   const positions = (time: number) => {
-    const state = layers(time).find((l): l is PictureLayer => l.kind === 'picture')!.data as { parts: Record<string, { position: Vec3 }> };
-    return Object.fromEntries(Object.entries(state.parts).map(([name, { position }]) => [name, position]));
+    const state = layers(time).find((l): l is PictureLayer => l.kind === 'picture')!.data as { parts: Record<string, { pose: number[] }> };
+    return Object.fromEntries(Object.entries(state.parts).map(([name, { pose }]) => [name, pose.slice(12, 15) as Vec3]));
   };
   /** Where each Part is at a time. */
   const boxes = (time: number): Record<string, Box> =>

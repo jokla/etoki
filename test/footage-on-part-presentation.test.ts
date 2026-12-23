@@ -164,11 +164,12 @@ describe('Footage on a Part in the Presentation', () => {
     /** The number of the frame on the Part. */
     const frame = async () => (await bits(page, places['played']!)).reduce((n: number, bit, k) => n + (bit === 1 ? 2 ** k : 0), 0);
     await page.keyboard.press('Space');
-    // Past the start, frame 11, so the video is on its way to frame 38.
-    await expect.poll(frame, { interval: 20 }).toBeGreaterThan(14);
+    // Past the start, frame 11, so the video is on its way to frame 38. The picture's canvas gets it only at rest.
+    await expect.poll(() => page.evaluate(() => (window as unknown as { seen: { videos: HTMLVideoElement[] } }).seen.videos[0]!.currentTime * 30), { interval: 20 }).toBeGreaterThan(16);
     await page.keyboard.press('Space');
     await shown(page);
     const paused = await frame();
+    expect(paused).toBeGreaterThan(14);
     expect(paused).toBeLessThan(38);
     expect(await page.evaluate(() => (window as unknown as { seen: { videos: HTMLVideoElement[] } }).seen.videos[0]!.paused)).toBe(true);
     await page.waitForTimeout(1500);

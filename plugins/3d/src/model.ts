@@ -73,6 +73,7 @@ export const AssemblyModel = z
     up: z.enum(['y', 'z']).optional().describe('The axis of the file that points up: by default z in a STEP file or code and y in a GLB'),
     keep: Keep.default('all').describe('For Parts that do not say otherwise, and for shapes that no Part claims; with "shell" those become one Part, "rest", whose Shell is taken as a whole'),
     look: z.enum(['styled', 'original'], 'expected styled (drawn in the project\'s Style) or original (its own materials and colours)').optional().describe('In a project with a Style: "styled" draws the product in it, "original" keeps the materials and colours it has in the file. By default `theme.products` in etoki.yaml decides for all products'),
+    perspective: z.boolean('expected true or false; false shows Parts at different depths at the same size').optional().describe('false: a camera without perspective, so that Parts at different depths come out at the same size; true by default'),
     parts: z
       .record(z.string(), PartModel)
       .default({})
@@ -99,6 +100,8 @@ export const AssemblyModel = z
 export type AssemblyFile = z.infer<typeof AssemblyModel>;
 
 export type Vec3 = [number, number, number];
+/** A turn: x, y, z, w, as in glTF. */
+export type Quaternion = [number, number, number, number];
 
 /** A box along the axes of the Assembly. */
 export interface Box3 {
@@ -117,6 +120,8 @@ export interface PreparedPart {
   box: Box3;
   /** Where its surface is within that, as a few boxes: what is between them is empty. */
   surface: Box3[];
+  /** Its outermost points, all around: enough to know how far it reaches in any direction, however it is turned. Only for Parts that a Movement turns. */
+  outermost?: Vec3[];
   /** Points on its surface, spread over all of it: the boxes hold some empty space too. */
   points: Vec3[];
   /** The middle of its box is on or behind its surface from every side, as in a block, and not in a frame or an L. */
@@ -167,10 +172,42 @@ export interface PreparedAssembly {
   file: string;
   /** What the Model says about being drawn in the project's Style. */
   look?: 'styled' | 'original';
+  /** The camera has none. */
+  perspective?: false;
   parts: PreparedPart[];
   views: Record<string, AssemblyFile['views'][string]>;
   /** How many turns it takes to open; no Part's `order` is higher. */
   steps: number;
+  /** The Movements its file carries, by the ids that Cues name them by; absent when there are none. */
+  movements?: Record<string, Movement | BrokenMovement>;
+}
+
+/** A named motion of the Parts, which starts where the closed Assembly has them. */
+export interface Movement {
+  /** In seconds, as the file has it. */
+  length: number;
+  /** The Parts that it moves, by id. */
+  parts: Record<string, PartMotion>;
+}
+
+/** An animation in the file that cannot be played, and why, written for the author. */
+export interface BrokenMovement {
+  problem: string;
+}
+
+/** How a Part moves: where it is at some times, and evenly from each to the next. */
+export interface PartMotion {
+  /** The point of the closed Part that it turns and grows around: `places` says where that goes. */
+  about: Vec3;
+  /** The axes that `sizes` are along, as a turn; those of the Assembly by default. */
+  axes?: Quaternion;
+  /** In seconds from the start, which is the first. */
+  times: number[];
+  places: Vec3[];
+  /** Against how the closed Assembly has it; absent if it never turns. */
+  turns?: Quaternion[];
+  /** 1 is as large as in the closed Assembly; absent if it keeps its size. */
+  sizes?: Vec3[];
 }
 
 /** What the prepared GLB is called. */

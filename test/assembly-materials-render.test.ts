@@ -161,7 +161,7 @@ describe('rendering with materials', () => {
       expect(status).toBe(0);
       return err;
     });
-    expect(lens).toMatch(/^Warning: drawing in software was slow \(0\.\d× real time\), because "device" has refracting lenses \(front\).*--gpu/);
+    expect(lens).toMatch(/^Warning: drawing in software was slow \(0\.\d+× real time\), because "device" has refracting lenses \(front\).*--gpu/);
     expect(glass).toBe('');
   }, 180_000);
 });

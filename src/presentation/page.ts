@@ -160,14 +160,22 @@ function stillFor(instance: string): number | undefined {
 function showLayers(layers: FrameLayer[]): void {
   const canvases = pictures.show(layers.filter((l) => l.kind === 'picture'), beatClock(position), stillFor);
   let next = 0;
-  stage.replaceChildren(
-    ...layers.map((layer) => {
-      if (layer.kind === 'picture') return canvases[next++]!;
+  // A canvas that is there already stays where it is, as does a painter's own one after it (pictures.ts):
+  // taken out and put in again, some browsers take a while to show it.
+  for (const child of [...stage.children]) if (!(child instanceof HTMLCanvasElement) || (child.dataset.etokiPicture !== undefined && !canvases.includes(child))) child.remove();
+  let at = stage.firstChild;
+  for (const layer of layers) {
+    let node: Element;
+    if (layer.kind === 'picture') node = canvases[next++]!;
+    else {
       const holder = document.createElement('template');
       holder.innerHTML = layer.svg;
-      return holder.content.firstElementChild!;
-    }),
-  );
+      node = holder.content.firstElementChild!;
+    }
+    if (node === at) at = at.nextSibling;
+    else stage.insertBefore(node, at);
+    while (at instanceof HTMLCanvasElement && at.dataset.etokiPicture === undefined) at = at.nextSibling;
+  }
   pictures.draw();
 }
 
@@ -316,7 +324,7 @@ function followVoice(before: Position, natural: boolean): void {
   // A Beat can play on after its speech has ended, and audio told to play at its end starts over.
   if (audio !== undefined && started && !(position.elapsed >= audio.duration)) {
     speaking = audio;
-    heard = { at: -1, still: 0 };
+    heard = { at: -1, still: 0, ahead: 0 };
     audio.currentTime = position.elapsed;
     const playback = ++playbacks;
     audio.play().catch(() => {
@@ -327,19 +335,44 @@ function followVoice(before: Position, natural: boolean): void {
 
 /** Seconds that speech may stand still, as while a phone opens its loudspeaker, before the Beat goes on without it. */
 const STALLED = 3;
-/** Where the speech was when it last moved, and for how many seconds it has stood still since. */
-let heard = { at: -1, still: 0 };
+/** Some browsers tell where the speech is only every 40 ms. When it has not moved for this many seconds, it does stand still. */
+const TOLD = 0.12;
+/** So many seconds before its end, speech that stands still has come to it. */
+const ENDING = 0.3;
+/** So many seconds away from the speech, the Beat jumps to it, or waits for it. */
+const ASTRAY = 0.15;
+/** Closer than that, it only goes this share faster or slower until it is with it again, which cannot be seen. */
+const CATCH_UP = 0.1;
+/** Where the speech was when it last moved, for how many seconds it has stood still since, and how far ahead of the Beat it then was. */
+let heard = { at: -1, still: 0, ahead: 0 };
 
-/** Seconds the clock moves on: the audio's own time while the Beat is being spoken, so the two never drift. */
+/**
+ * Seconds the clock moves on. While the Beat is being spoken it stays with the speech, so the two
+ * never drift; but it goes evenly from frame to frame, for the audio's own time comes in steps in
+ * some browsers, and what moves would stop and jump with it.
+ */
 function clockStep(seconds: number): number {
   const audio = speaking;
   if (audio === undefined || audio.paused || audio.ended || position.phase !== 'playing') return seconds;
-  heard = audio.currentTime === heard.at ? { at: heard.at, still: heard.still + seconds } : { at: audio.currentTime, still: 0 };
-  if (heard.still > STALLED) {
+  const at = audio.currentTime;
+  // The first look says where it starts, not that it has moved.
+  if (heard.at < 0) heard = { at, still: TOLD, ahead: 0 };
+  else if (at === heard.at) heard.still += seconds;
+  else heard = { at, still: 0, ahead: at - (position.elapsed + seconds) };
+  if (heard.still - TOLD > STALLED) {
     stopVoice();
     return seconds;
   }
-  return Math.max(0, audio.currentTime - position.elapsed);
+  // At its end it stands still too, a moment before the browser says that it has ended.
+  if (heard.still >= TOLD) return at >= audio.duration - ENDING ? seconds : 0;
+  if (Math.abs(heard.ahead) > ASTRAY) {
+    const jump = Math.max(0, seconds + heard.ahead);
+    heard.ahead += seconds - jump;
+    return jump;
+  }
+  const by = Math.max(-CATCH_UP * seconds, Math.min(CATCH_UP * seconds, heard.ahead));
+  heard.ahead -= by;
+  return seconds + by;
 }
 
 /** Apply a step by the presenter (a key or a click), then redraw. What was turned by hand goes back, whatever is still held. */

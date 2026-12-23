@@ -63,7 +63,7 @@ describe.skipIf(!modelReady)('the Presentation of a voiced project', () => {
     expect(render.status).toBe(0);
     expect(render.stdout).toMatch(/Spoke 2 Beats/);
     const html = readFileSync(file, 'utf8').replace(/(<script[^>]*>)[\s\S]*?<\/script>/g, '$1</script>');
-    expect(html).not.toMatch(/\b(src|href)\s*=/i);
+    expect(html).not.toMatch(/\b(src|href)\s*=(?!\s*["']?data:)/i);
     expect(html).not.toMatch(/@import|url\((?!\s*["']?data:)/i);
   });
 
@@ -334,6 +334,89 @@ describe.skipIf(!modelReady)('the Presentation of a voiced project', () => {
     }
   }, 180_000);
 
+  it('moves on with every frame while it speaks, in step with the speech, though the browser tells where that is only 25 times a second', async () => {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      // As Firefox does.
+      await page.addInitScript(() => {
+        const time = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime')!;
+        Object.defineProperty(HTMLMediaElement.prototype, 'exactly', { get: time.get });
+        Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', { ...time, get(this: HTMLMediaElement) { return Math.floor(time.get!.call(this) * 25) / 25; } });
+      });
+      await page.goto(pathToFileURL(file).href);
+      await page.waitForFunction(() => document.body.dataset.etokiBeat === 'hello');
+      await page.keyboard.press('Space');
+      await page.waitForFunction(() => document.querySelector<HTMLAudioElement>('audio[data-etoki-beat="hello"]')!.currentTime > 0.2);
+      const seen = await page.evaluate(async () => {
+        const audio = document.querySelector<HTMLAudioElement & { exactly: number }>('audio[data-etoki-beat="hello"]')!;
+        const bar = document.querySelector<HTMLElement>('#outline .current .bar span')!;
+        const seen: { shown: number; spoken: number }[] = [];
+        while (seen.length < 50 && !audio.ended) {
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+          seen.push({ shown: parseFloat(bar.style.width), spoken: audio.exactly });
+        }
+        return seen;
+      });
+      expect(seen.length).toBeGreaterThan(30);
+      const steps = seen.slice(1).map(({ shown }, i) => shown - seen[i]!.shown);
+      expect(steps.filter((step) => step <= 0).length, steps.map((step) => step.toFixed(2)).join(' ')).toBeLessThanOrEqual(2);
+      // The bar is in shares of the Beat's length: the same share of a second for each second spoken, throughout.
+      const mean = (list: number[]) => list.reduce((sum, value) => sum + value, 0) / list.length;
+      const [shown, spoken] = [mean(seen.map((s) => s.shown)), mean(seen.map((s) => s.spoken))];
+      const pace = mean(seen.map((s) => (s.shown - shown) * (s.spoken - spoken))) / mean(seen.map((s) => (s.spoken - spoken) ** 2));
+      const astray = seen.map((s) => Math.abs((s.shown - shown) / pace - (s.spoken - spoken)));
+      expect(Math.max(...astray)).toBeLessThan(0.08);
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+
+  it('does not stop where the speech ends, though the browser says so only a moment later', async () => {
+    const longer = join(work, 'longer');
+    cpSync(project, longer, { recursive: true });
+    const longerScript = join(longer, 'scripts/voiced-presentation.yaml');
+    writeFileSync(longerScript, readFileSync(longerScript, 'utf8').replace('{note appear}', '{note appear +6s}').replace('- id: hello\n', '- id: hello\n        hold: 10s\n'));
+    expect(etoki('render', longerScript, '--out', join(longer, 'out'), '--only', 'presentation').status).toBe(0);
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      await page.addInitScript(() => {
+        const { get } = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'ended')!;
+        const since = new WeakMap<HTMLMediaElement, number>();
+        // Half a second late. The Beat goes on for longer than that.
+        Object.defineProperty(HTMLMediaElement.prototype, 'ended', {
+          get(this: HTMLMediaElement) {
+            if (get!.call(this) !== true) return false;
+            if (!since.has(this)) since.set(this, performance.now());
+            return performance.now() - since.get(this)! > 500;
+          },
+        });
+        const paused = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'paused')!;
+        Object.defineProperty(HTMLMediaElement.prototype, 'paused', { ...paused, get(this: HTMLMediaElement) { return paused.get!.call(this) && !(get!.call(this) === true && !this.ended); } });
+      });
+      await page.goto(pathToFileURL(join(longer, 'out/voiced-presentation.html')).href);
+      await page.waitForFunction(() => document.body.dataset.etokiBeat === 'hello');
+      await page.keyboard.press('Space');
+      const still = await page.evaluate(async () => {
+        const audio = document.querySelector<HTMLAudioElement>('audio[data-etoki-beat="hello"]')!;
+        const bar = document.querySelector<HTMLElement>('#outline .current .bar span')!;
+        while (!(audio.currentTime >= audio.duration - 0.4)) await new Promise(requestAnimationFrame);
+        let [still, last] = [0, -1];
+        for (const until = performance.now() + 1000; performance.now() < until; ) {
+          const shown = parseFloat(bar.style.width);
+          if (shown === last) still++;
+          last = shown;
+          await new Promise(requestAnimationFrame);
+        }
+        return still;
+      });
+      expect(still).toBeLessThanOrEqual(2);
+    } finally {
+      await browser.close();
+    }
+  }, 180_000);
+
   it('waits for the narration with autoplay and the voice on', async () => {
     const browser = await chromium.launch();
     try {
@@ -392,10 +475,10 @@ describe.skipIf(!modelReady)('the Presentation of a voiced project', () => {
   it('plays on after a frame that could not be drawn', async () => {
     const problems = await playsThrough(() => {
       let draws = 0;
-      const { replaceChildren } = Element.prototype;
-      Element.prototype.replaceChildren = function (...nodes) {
-        if (this.id === 'stage' && ++draws === 20) throw new Error('one bad frame');
-        replaceChildren.apply(this, nodes);
+      const { insertBefore } = Node.prototype;
+      Node.prototype.insertBefore = function <T extends Node>(this: Node, node: T, before: Node | null): T {
+        if (this instanceof Element && this.id === 'stage' && ++draws === 20) throw new Error('one bad frame');
+        return insertBefore.call(this, node, before) as T;
       };
     });
     expect(problems).toEqual(['one bad frame']);

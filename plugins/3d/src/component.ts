@@ -4,6 +4,7 @@ import { checkLabel, LABEL_ACTIONS, labelsOf } from './labels.ts';
 import { LIGHT_ACTIONS, LIGHT_CHECKS } from './light.ts';
 import { LOOK_ACTIONS, LOOK_CHECKS } from './look.ts';
 import type { PreparedAssembly } from './model.ts';
+import { checkMovements, checkPlay, MOVEMENT_ACTIONS, playLengthOf } from './movement.ts';
 import { checkShellCue, checkShells } from './shell.ts';
 import { assemblyAt, type AssemblyState } from './state.ts';
 import { checkView, PART_VIEW_ACTIONS, VIEW_ACTIONS, viewLength } from './views.ts';
@@ -24,6 +25,7 @@ const ASSEMBLY_ACTIONS = [
   ...ACTION_PRESETS.instance,
   ...LIGHT_ACTIONS,
   ...EXPLODE_ACTIONS,
+  ...MOVEMENT_ACTIONS,
   ...VIEW_ACTIONS,
   ...LABEL_ACTIONS,
 ];
@@ -53,12 +55,13 @@ export const assembly = defineComponent<AssemblyParams, AssemblyState>({
     const shell = checkShellCue(model, element, action);
     if (shell !== undefined) return shell;
     if (EXPLODE_ACTIONS.includes(action)) return checkExplode(model, element, action, args);
+    if (MOVEMENT_ACTIONS.includes(action)) return checkPlay(model, args);
     if (VIEW_ACTIONS.includes(action)) return checkView(cue, model);
     if (LABEL_ACTIONS.includes(action)) return checkLabel(element, args);
     return element === undefined ? LIGHT_CHECKS[action]?.(args) : LOOK_CHECKS[action]?.(element, args);
   },
-  check: ({ model, beats, at }) => checkShells(model as PreparedAssembly, beats, at),
-  cueLength: (cue) => (VIEW_ACTIONS.includes(cue.action) ? viewLength(cue) : cueLengthOf(cue.model as PreparedAssembly, cue.element, cue.action, cue.args)),
+  check: ({ model, beats, at }) => [...checkMovements(at(0).id, model as PreparedAssembly, beats, at), ...checkShells(model as PreparedAssembly, beats, at)],
+  cueLength: (cue) => (VIEW_ACTIONS.includes(cue.action) ? viewLength(cue) : playLengthOf(cue.model as PreparedAssembly, cue.action, cue.args) ?? cueLengthOf(cue.model as PreparedAssembly, cue.element, cue.action, cue.args)),
   surface({ element, model }) {
     const parts = (model as PreparedAssembly).parts;
     const part = parts.find((p) => p.name === element);

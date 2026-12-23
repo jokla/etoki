@@ -288,7 +288,7 @@ describe('etoki render: Presentation', () => {
   it('is one self-contained file with no external references', () => {
     // Markup and styles only: the bundled code's own strings are not references the browser follows.
     const html = readFileSync(file, 'utf8').replace(/(<script[^>]*>)[\s\S]*?<\/script>/g, '$1</script>');
-    expect(html).not.toMatch(/\b(src|href)\s*=/i);
+    expect(html).not.toMatch(/\b(src|href)\s*=(?!\s*["']?data:)/i);
     expect(html).not.toMatch(/@import|url\((?!\s*["']?data:)/i);
     expect(html).toContain('data:font/woff2;base64,');
   });

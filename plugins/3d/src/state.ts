@@ -6,11 +6,15 @@
 import type { DrawContext } from 'etoki';
 import type { Camera } from './camera.ts';
 import { mixNumbers } from './change.ts';
-import { positionOf } from './explode.ts';
 import { lightOf, type Light } from './light.ts';
 import { lookOf, type Look } from './look.ts';
+import { posedBy } from './movement.ts';
+import { union } from './box.ts';
 import { stylingOf, type Styling } from './drawing.ts';
-import type { Face, PreparedAssembly, Vec3 } from './model.ts';
+import type { Box3, Face, PreparedAssembly } from './model.ts';
+import { onlySlid, type PartPose } from './pose.ts';
+import { boxNow } from './space.ts';
+import { aroundAt, sweepAt } from './sweep.ts';
 import { viewAt } from './views.ts';
 
 export interface AssemblyState {
@@ -22,6 +26,8 @@ export interface AssemblyState {
   accent: string;
   camera: Camera;
   light: Light;
+  /** The space that the floor lies under and the light shines on, while a Movement plays; else it is the box around the Parts. */
+  around?: Box3;
   /** By the Parts' ids. */
   parts: Record<string, PartState>;
   /** The faces that pictures are drawn on, by Part id; absent when there are none. */
@@ -35,32 +41,40 @@ export interface AssemblyState {
 /** One Part. What each of these is worked out from has its own file. */
 export interface PartState {
   look: Look;
-  /** How far it is from its place in the closed Assembly. */
-  position: Vec3;
+  /** Where it is, how it is turned and how large, against the closed Assembly. */
+  pose: PartPose;
+  /** The box around it where it is; absent when it only slid, for then it is its box in the closed Assembly, slid along. */
+  box?: Box3;
   /** 0..1, how much of it is left to be seen: less while it stands in front of the Part in view. */
   clear: number;
 }
 
-/** How far each Part is from its place at the context's time, in the Model's order. The context may be of an earlier time than the one drawn, or of Infinity, when all has come to rest. */
-const positionsAt = (context: DrawContext<unknown>): Vec3[] => (context.model as PreparedAssembly).parts.map((part) => positionOf(context, part));
+/** The pose of each Part at the context's time, in the Model's order. The context may be of an earlier time than the one drawn, or of Infinity, when all has come to rest. */
+const posesAt = (context: DrawContext<unknown>): PartPose[] => (context.model as PreparedAssembly).parts.map((part) => posedBy(context, part));
 
 export function assemblyAt(context: DrawContext<unknown>): AssemblyState {
   const { theme } = context;
   const { file, parts } = context.model as PreparedAssembly;
-  const { camera, clear } = viewAt(context, positionsAt);
-  const positions = positionsAt(context);
+  const { camera, clear } = viewAt(context, posesAt);
+  const poses = posesAt(context);
   const styling = stylingOf(context);
+  const looks = parts.map(({ name }) => lookOf(context, name));
+  const sweep = sweepAt(context);
+  // In a Style, what is hidden throws no shadow and needs no floor under it.
+  const there = parts.flatMap((_, i) => (styling === undefined || looks[i]!.opacity > 0 ? [i] : []));
+  const boxes = parts.map((part, i) => boxNow(part, poses[i]!));
   return {
     file,
     background: theme.background,
     accent: theme.accent,
     camera,
     light: lightOf(context),
+    ...(sweep !== undefined && there.length > 0 ? { around: aroundAt(sweep, there, union(there.map((i) => boxes[i]!))) } : {}),
     parts: Object.fromEntries(
       parts.map(({ name }, i) => {
-        const look = lookOf(context, name);
+        const look = looks[i]!;
         // What xray lets one see through is not in the way.
-        return [name, { look, position: positions[i]!, clear: mixNumbers(clear[name]!, 1, look.xray) }];
+        return [name, { look, pose: poses[i]!, ...(onlySlid(poses[i]!) ? {} : { box: boxes[i]! }), clear: mixNumbers(clear[name]!, 1, look.xray) }];
       }),
     ),
     ...(context.surfaces.length > 0 ? { screens: Object.fromEntries(context.surfaces.map((name) => [name, parts.find((part) => part.name === name)!.face!])) } : {}),

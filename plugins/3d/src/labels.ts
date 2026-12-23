@@ -5,12 +5,15 @@
  * explosion and are drawn without a browser.
  */
 import { textWidth, type Box, type DisplayNode, type DrawContext, type Theme } from 'etoki';
-import { add, corners, holds, middle, moved, sub } from './box.ts';
+import { corners, middle, sub, union } from './box.ts';
 import { project, type Camera } from './camera.ts';
 import { changeTo, cuesOn, extraWord, mixNumbers, valueAt } from './change.ts';
 import type { Box3, PreparedAssembly, Vec3 } from './model.ts';
+import { placed, pointAt } from './pose.ts';
 import { isBefore } from './sight.ts';
+import { boxNow, holdsPoint, solids, type Solid } from './space.ts';
 import type { AssemblyState } from './state.ts';
+import { beside, sweepAt, type Sweep } from './sweep.ts';
 
 export const LABEL_ACTIONS = ['label'];
 
@@ -35,8 +38,8 @@ export function checkLabel(part: string | undefined, args: readonly string[]): s
 /** A Part as its label sees it. */
 interface Labelled {
   text: string;
-  /** Where the Part is now. */
-  box: Box3;
+  /** Where the middle of its box is now. */
+  centre: Vec3;
   /** 0..1: how far its label is shown, times how far the Part itself is. */
   shown: number;
 }
@@ -65,41 +68,42 @@ export function labelsOf(context: DrawContext<unknown>, stateOf: (time: number) 
 /** Where each shown label goes. `rest` is the state the picture is on its way to: it decides on which sides labels are, so that they do not change over and back while the camera moves. */
 export function placeLabels(context: DrawContext<unknown>, state: AssemblyState, shown = labelsShown(context), rest = state): PlacedLabel[] {
   const { columns, anchored, product } = anchorsOf(context, rest, shown);
-  const now = rest === state ? { anchored, product } : anchorsOf(context, state, shown);
+  const sweep = sweepAt(context);
+  const now = rest === state && sweep === undefined ? { anchored, product } : anchorsOf(context, state, shown, sweep);
   // Every labelled Part may be out of the picture or behind others.
   if (now.anchored.length === 0) return [];
   // None may be left to be seen in the end, as when the camera goes elsewhere.
   return layOut(now.anchored, now.product, context.area, anchored.length === 0 ? inColumns(now.anchored, now.product, context.area) : columns);
 }
 
-/** The labels that can be shown in a state of the picture, where they point, and whether they fit in columns better than in rows. */
-function anchorsOf(context: DrawContext<unknown>, state: AssemblyState, shown: Record<string, number>): { anchored: Anchored[]; product: Box; columns: boolean } {
+/** The labels that can be shown in a state of the picture, where they point, and whether they fit in columns better than in rows. `sweep`: the Movement that plays in that state. */
+function anchorsOf(context: DrawContext<unknown>, state: AssemblyState, shown: Record<string, number>, sweep?: Sweep): { anchored: Anchored[]; product: Box; columns: boolean } {
   const { area } = context;
   const { parts } = context.model as PreparedAssembly;
-  const boxes = parts.map(({ name, box }) => moved(box, state.parts[name]!.position));
-  const surfaces = parts.map(({ name, surface }) => surface.map((box) => moved(box, state.parts[name]!.position)));
+  const surfaces = parts.map(({ name, surface }) => solids(surface, state.parts[name]!.pose));
   // Only Parts that are there and not seen through hide others.
   const solid = parts.map(({ name }) => {
     const { look, clear } = state.parts[name]!;
     return look.opacity * clear * (1 - look.xray) > SOLID;
   });
-  const visible = parts.flatMap(({ name }, i) => (state.parts[name]!.look.opacity > 0 ? [boxes[i]!] : []));
-  const labelled: (Labelled & { index: number })[] = parts.flatMap(({ name, label }, i) => {
-    const { look, clear } = state.parts[name]!;
+  const visible = parts.flatMap(({ name }, i) => (state.parts[name]!.look.opacity > 0 ? [i] : []));
+  const labelled: (Labelled & { index: number })[] = parts.flatMap(({ name, label, box }, i) => {
+    const { look, clear, pose } = state.parts[name]!;
     const share = shown[name]! * look.opacity * clear;
-    return share > 0 ? [{ text: label, box: boxes[i]!, shown: share, index: i }] : [];
+    return share > 0 ? [{ text: label, centre: middle(placed(box, pose)), shown: share, index: i }] : [];
   });
   const anchored = labelled.flatMap((part) => {
     const blockers = surfaces.flatMap((surface, i) => (i !== part.index && solid[i] ? surface : []));
     const { name, points, filled = false } = parts[part.index]!;
-    const anchor = anchorOf(state.camera, area, middle(part.box), filled, points.map((point) => add(point, state.parts[name]!.position)), blockers);
+    const anchor = anchorOf(state.camera, area, part.centre, filled, points.map((point) => pointAt(state.parts[name]!.pose, point)), blockers);
     if (anchor === undefined) return [];
     // Fades as its Part leaves the picture, rather than vanish at its edge.
     const inside = Math.min(anchor[0] - area.x, area.x + area.width - anchor[0], anchor[1] - area.y, area.y + area.height - anchor[1]);
     const opacity = part.shown * Math.min(1, Math.max(0, inside / (FONT * area.height)));
     return opacity > 0 ? [{ text: part.text, anchor, opacity }] : [];
   });
-  const product = silhouette(state.camera, area, visible);
+  const seen = (boxes: readonly Box3[]) => silhouette(state.camera, area, visible.map((i) => boxes[i]!));
+  const product = sweep === undefined ? seen(parts.map((part) => boxNow(part, state.parts[part.name]!.pose))) : outlineBeside(sweep, seen);
   return { anchored, product, columns: anchored.length > 0 && inColumns(anchored, product, area) };
 }
 
@@ -108,7 +112,7 @@ function anchorsOf(context: DrawContext<unknown>, state: AssemblyState, shown: R
  * point of its surface that can, and is nearest to it in the picture. Undefined when none can be
  * seen, or the Part is behind the camera.
  */
-function anchorOf(camera: Camera, area: Box, centre: Vec3, filled: boolean, points: readonly Vec3[], blockers: readonly Box3[]): [number, number] | undefined {
+function anchorOf(camera: Camera, area: Box, centre: Vec3, filled: boolean, points: readonly Vec3[], blockers: readonly Solid[]): [number, number] | undefined {
   const hiding = (point: Vec3) => {
     const along = sub(point, camera.position);
     return blockers.filter((other) => isBefore(other, camera.position, along));
@@ -124,7 +128,15 @@ function anchorOf(camera: Camera, area: Box, centre: Vec3, filled: boolean, poin
     .sort((a, b) => a.distance - b.distance);
   const clear = byDistance.find(({ point }) => hiding(point).length === 0);
   // Boxes are rough: one that holds the point does not tell which is in front, as with lenses in their rims.
-  return (clear ?? byDistance.find(({ point }) => hiding(point).every((other) => holds(other, point))))?.at;
+  return (clear ?? byDistance.find(({ point }) => hiding(point).every((other) => holdsPoint(other, point))))?.at;
+}
+
+/** The outline of the product while a Movement plays, so that labels make room for it once, and not again with every turn of a Part. */
+function outlineBeside({ share, boxes }: Sweep, seen: (boxes: readonly Box3[]) => Box): Box {
+  const [start, end, all] = [boxes[0]!, boxes.at(-1)!, boxes[0]!.map((_, i) => union(boxes.map((each) => each[i]!)))].map(seen) as [Box, Box, Box];
+  const [left, top] = [beside(share, start.x, end.x, all.x), beside(share, start.y, end.y, all.y)];
+  const [right, bottom] = [beside(share, start.x + start.width, end.x + end.width, all.x + all.width), beside(share, start.y + start.height, end.y + end.height, all.y + all.height)];
+  return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
 /** The box around the Parts that are there, in the picture, cut to its area. */
@@ -160,6 +172,11 @@ function inColumns(labels: readonly Anchored[], product: Box, area: Box): boolea
   return Math.max(room.columns, room.rows) < 1 ? spread(1) > spread(0) : room.columns >= room.rows;
 }
 
+/** Whether a place comes before another one. Exactly in the middle it never does: rounding must not send a label from side to side.
+ * The `.excalidraw` file is made in Node and the PNG in a browser, whose sums differ in the last digits: without this rule such
+ * labels could be on the left in one and on the right in the other. */
+const isBelow = (place: number, middle: number) => place < middle - 1e-6;
+
 /**
  * Lays labels out beside the product, in a column on its left and right or a row above and below,
  * none overlapping another. In a close-up they go over its edges. Each goes to the side its Part is on, as near
@@ -182,7 +199,7 @@ function layOut(labels: readonly Anchored[], product: Box, area: Box, columns: b
   const fontSize = base * Math.min(1, (length - 2 * margin) / need(base));
   const gap = gapOf(fontSize);
   const sizes = sizeAt(fontSize);
-  const items = labels.map((label, i) => ({ ...label, ...sizes[i]!, side: (label.anchor[1 - along]! < centre[1 - along]! ? 0 : 1) as 0 | 1, at: 0 }));
+  const items = labels.map((label, i) => ({ ...label, ...sizes[i]!, side: (isBelow(label.anchor[1 - along]!, centre[1 - along]!) ? 0 : 1) as 0 | 1, at: 0 }));
 
   // Too many on one side: those nearest the other side go over to it.
   const fill = (side: 0 | 1) => items.filter((item) => item.side === side).reduce((sum, item) => sum + (columns ? item.height : item.width) + gap, 0);
@@ -213,7 +230,7 @@ function layOut(labels: readonly Anchored[], product: Box, area: Box, columns: b
         const from = across(item);
         let want = item.anchor[along]!;
         // A label over its own Part stands aside, towards the middle, so as not to cover where its line ends.
-        if (item.anchor[1 - along]! > from - base && item.anchor[1 - along]! < from + thick + base) want += (want < middleOf ? 1 : -1) * (size / 2 + base);
+        if (item.anchor[1 - along]! > from - base && item.anchor[1 - along]! < from + thick + base) want += (isBelow(want, middleOf) ? 1 : -1) * (size / 2 + base);
         return { item, want, size };
       })
       .sort((a, b) => a.want - b.want);

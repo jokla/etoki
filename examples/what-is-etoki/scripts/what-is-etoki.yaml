@@ -1,0 +1,25 @@
+# What Etoki is: so far only the opening, a Chapter of its own. The logo is a small submarine until it opens into the name.
+etoki: 1
+title: What is Etoki?
+models:
+  sensui: ../models/sensui.yaml
+stage:
+  - { id: logo, component: 3d/assembly, model: sensui, visible: true }
+
+chapters:
+  - id: opening
+    title: Etoki
+    beats:
+      # The icon, still. The first focus shows it smaller than it could be, with room around it to open into.
+      - id: closed
+        say: >
+          {logo view front 0s} {logo focus 0s} Some ideas are hard to describe.
+        snapshot: true
+      # The Movement takes 3.3 s, and the letters come together on the name. While the camera stands back to keep
+      # all pieces in the picture, "all focus" comes nearer by as much, so that the submarine does not shrink.
+      - id: opens
+        say: >
+          {logo play open} {all focus 0.7s -0.1s} {logo view open 1s +0.3s} {logo view word 1.1s +1.6s}
+          Open them up, piece by piece, with Etoki.
+        hold: 2s
+        snapshot: etoki
