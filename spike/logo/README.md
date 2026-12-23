@@ -7,6 +7,7 @@
 | | |
 | --- | --- |
 | [`sensui/`](sensui) | The logo. Open [`sensui.html`](sensui/sensui.html) to play it; the SVG files are in [`svg/`](sensui/svg). |
+| [`sensui/round-2/`](sensui/round-2) | Four new drawings beside the first one, and four colour pairs, for the author to pick from. Open [`drawings.html`](sensui/round-2/drawings.html); `node spike/logo/sensui/round-2/src/build.mjs` makes it, `check.mjs` beside it checks it. |
 | [The idea](../../.scratch/logo/issues/01-sensui.md) | What comes next: how to refine it, how to show it in Etoki, where to use it, and what is still open |
 | [`deprecated/`](deprecated) | All the other logos that were tried, kept as a record. Only their README is in the repo. Do not build on them. |
 
