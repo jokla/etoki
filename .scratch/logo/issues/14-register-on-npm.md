@@ -16,3 +16,5 @@ Publishing is public and can hardly be undone, so the author does it and no agen
 ## Comments
 
 **23 December 2026:** both names were still free. The placeholders are in `out/npm-names/` (not in git), a `package.json` and a README each; `npm pack --dry-run` lists nothing else. Now the author publishes them.
+
+**Later that day, the author:** not ready to publish yet, and not with their own email address, which npm shows with every package. The ticket stays open. Before publishing: an npm account with another address, and both names looked up again.
