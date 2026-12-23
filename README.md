@@ -90,6 +90,7 @@ The smallest `etoki.yaml` is:
 etoki: 1
 ```
 
+[What is Etoki?](examples/what-is-etoki) is an explainer of Etoki itself, and shows most of what it can do.
 This repo has bigger [examples](examples); [CONTRIBUTING.md](CONTRIBUTING.md) says how to run them.
 
 ## Writing a Script
@@ -339,7 +340,7 @@ plugins:
   - ../pipeline-plugin
 ```
 
-A Plugin is a folder with a `package.json` whose `etoki` field names its entry file and its Director notes. See [examples/pipeline-plugin](examples/pipeline-plugin) for one with a Model, three Components and a scheduler simulator.
+A Plugin is a folder with a `package.json` whose `etoki` field names its entry file and its Director notes. See [examples/pipeline-plugin](examples/pipeline-plugin) for one with a Model, three Components and a scheduler simulator, and [examples/what-is-etoki](examples/what-is-etoki) for one that draws scenes with its own icons. In a Style, a filled box is drawn the Style's way and loses its `stroke`: draw an outline that must stay as a second box with `fill: 'none'`.
 
 Three more modules are optional, for a Plugin that shows something made from a file, such as a CAD model. [test/fixtures/plugins/stencil](test/fixtures/plugins/stencil) is a small one that uses the first two; [plugins/3d](plugins/3d) uses all three.
 

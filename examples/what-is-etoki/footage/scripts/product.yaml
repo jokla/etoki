@@ -1,0 +1,10 @@
+# A product, opened and slowly turning. Seen in every Style by ../make.mjs.
+etoki: 1
+title: A product
+models: { camera: ../../../smart-camera/models/camera.yaml }
+stage:
+  - { id: device, component: 3d/assembly, model: camera, visible: true }
+chapters:
+  - id: only
+    beats:
+      - { id: turns, duration: 9s, say: "{device view front 0s} {device explode 0s} {device orbit left quarter 9s}" }

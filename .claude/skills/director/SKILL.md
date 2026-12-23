@@ -1,6 +1,6 @@
 ---
 name: director
-description: Direct an Etoki explainer. Use when the author wants an explainer, video, Presentation or Snapshots made from source material (code, Markdown, any document), or asks to change an existing Etoki Script ("make X light up later", "add a Beat about Y").
+description: Direct an Etoki explainer. Use when the author wants an explainer, video, Presentation or Snapshots made from source material (code, Markdown, any document, photos, videos), or asks to change an existing Etoki Script ("make X light up later", "add a Beat about Y").
 ---
 
 # Director
@@ -44,6 +44,27 @@ Done when you can name the Components you will use, their elements and the actio
 ## 2. Read the source material
 
 Read everything the author points at. Pick out the **subject** (the things and how they connect: services, states, steps, data) and the **story** (the few ideas a viewer must leave with, in the order they build on each other). Ask the author about the audience or the point when the material leaves it open.
+
+**Photos** (a whiteboard, a product, a screenshot): open each with your image-reading tool. Tell the author what you read in it, names and arrows above all, and ask about whatever is unclear: a wrong word on a whiteboard becomes a wrong Script. Etoki cannot show a photo yet, so what is in it is drawn: as a diagram, an infographic, an Assembly or an icon. Say so if the author expects to see the photo itself.
+
+**Videos** (a screen recording, somebody showing how a thing works): look at stills of it, which Etoki makes. In the project, write `scripts/stills.yaml` with the video as Footage (`file` may point outside the project here), a Mark every few seconds, and a Beat for each Mark:
+
+```yaml
+etoki: 1
+title: Stills
+stage:
+  - { id: clip, component: footage, visible: true, params: { file: ../../recording.mp4, marks: { a: 2s, b: 4s } } }
+chapters:
+  - id: stills
+    beats:
+      - { id: at-0, duration: 0.5s, say: "" }
+      - { id: at-2, duration: 2.5s, say: "{clip play a}" }
+      - { id: at-4, duration: 2.5s, say: "{clip play b}" }
+```
+
+Run `npx etoki snapshot scripts/stills.yaml --every-beat`, open the PNGs in order, and add Marks where something happens between two of them. Then delete `scripts/stills.yaml` and `out/stills/`. Etoki reads MP4 with H.264; ask the author for that when `check` refuses the file, and do not install a converter. You do not hear what is said in a video: ask the author for the words that matter, or for a transcript. To show the video itself, copy it into `assets/` and use it as Footage.
+
+Etoki sends none of this anywhere. You are the one who reads it, so what the author shows you goes where the rest of your conversation goes; say so when a photo or a video looks confidential.
 
 **Copy only what is shown.** A video, CAD file or font that the explainer uses goes into `assets/`, so that the project still works when it is moved; ask first when a file is over 25 MB. Documents and code you only read stay where they are.
 

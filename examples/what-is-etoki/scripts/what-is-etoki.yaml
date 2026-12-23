@@ -4,6 +4,8 @@ etoki: 1
 title: What is Etoki?
 models:
   sensui: ../models/sensui.yaml
+  camera: ../models/camera.yaml
+  pixels: ../models/pixels.yaml
 stage:
   - id: topics
     component: infographic/scene
@@ -51,6 +53,21 @@ stage:
         - { from: videos, to: assistant, bend: -0.04 }
         - { from: you, to: assistant, bend: -0.1, label: Make it shorter }
         - { from: assistant, to: draft }
+
+  - { id: rig, component: 3d/assembly, model: camera }
+  - { id: on-sensor, component: footage, on: rig.sensor, turn: 180, params: { file: ../assets/sensor.mp4 } }
+  - { id: on-monitor, component: footage, on: rig.screen, params: { file: ../assets/develop.mp4, start: 2s, marks: { clear: 6.4s } } }
+  - { id: chip, component: 3d/assembly, model: pixels }
+
+  # Footage of the same three things in five Styles: footage/make.mjs. The line under them is the one that changes.
+  - { id: products, component: footage, area: { x: 0.02, y: 0.17, width: 0.31, height: 0.52 }, params: { file: ../assets/styles-product.mp4 } }
+  - { id: pipelines, component: footage, area: { x: 0.345, y: 0.17, width: 0.31, height: 0.52 }, params: { file: ../assets/styles-pipeline.mp4 } }
+  - { id: cards, component: footage, area: { x: 0.67, y: 0.17, width: 0.31, height: 0.52 }, params: { file: ../assets/styles-cards.mp4 } }
+  - { id: line-sketch, component: callout, area: { x: 0.37, y: 0.74, width: 0.26, height: 0.14 }, params: { text: 'style: sketch', width: 1 } }
+  - { id: line-aurora, component: callout, area: { x: 0.37, y: 0.74, width: 0.26, height: 0.14 }, params: { text: 'style: aurora', width: 1 } }
+  - { id: line-diorama, component: callout, area: { x: 0.37, y: 0.74, width: 0.26, height: 0.14 }, params: { text: 'style: diorama', width: 1 } }
+  - { id: line-blueprint, component: callout, area: { x: 0.37, y: 0.74, width: 0.26, height: 0.14 }, params: { text: 'style: blueprint', width: 1 } }
+  - { id: line-papercut, component: callout, area: { x: 0.37, y: 0.74, width: 0.26, height: 0.14 }, params: { text: 'style: papercut', width: 1 } }
 
   - id: rendering
     component: infographic/scene
@@ -155,12 +172,46 @@ chapters:
           and changes what {you appear} {you-assistant appear} {you-assistant flow 0.9s} you ask.
         snapshot: true
 
+  - id: three-d
+    title: In 3D
+    beats:
+      - id: product
+        say: >
+          {directing hide 0.3s} {light hide 0s} {infrared hide 0s} {filter hide 0s} {led colour red 0s} {rig view scene 0s} {rig appear 0.5s +0.2s}
+          Etoki does 3D, too. {rig explode 1.8s} Take a camera apart, and {housing hide 0.8s} {led hide 0.8s} {barrel hide 0.8s} {grip hide 0.8s} {rig view light 1.6s} {light appear 1s +0.3s} follow the light
+          through its {rims label} lenses to the {sensor label} sensor.
+        hold: 1s
+        snapshot: true
+      - id: pixels
+        say: >
+          {rig label off} {light hide 0.5s} {on-sensor appear 0.4s} {rig view sensor 1.2s} Go down
+          {rig hide 0.5s} {chip view tilted 0s} {light-red hide 0s} {light-green hide 0s} {light-blue hide 0s} {charge hide 0s} {chip appear 0.5s} {chip explode 1.4s}
+          {light-red colour red 0s} {light-green colour green 0s} {light-blue colour blue 0s}
+          to a single pixel, {light-red appear} {light-green appear} {light-blue appear} and watch the
+          {chip hide 0.4s +0.3s} {on-sensor hide 0s +0.3s} {rig view monitor 0s +0.3s} {back hide 0s +0.3s} {rig appear 0.4s +0.5s} {on-monitor appear 0s +0.5s} {on-monitor play clear +0.8s} picture appear.
+        hold: 5s
+        snapshot: true
+
+  - id: many-styles
+    title: In many Styles
+    beats:
+      - id: styles
+        say: >
+          {rig hide 0.3s} {products appear 0.4s} Products, {pipelines appear 0.4s} pipelines, {cards appear 0.4s} cards: {products play} {pipelines play} {cards play} {line-sketch appear 0.2s}
+          {line-sketch hide 0s +1.5s} {line-aurora appear 0s +1.5s}
+          {line-aurora hide 0s +3.0s} {line-diorama appear 0s +3.0s}
+          {line-diorama hide 0s +4.5s} {line-blueprint appear 0s +4.5s}
+          {line-blueprint hide 0s +6.0s} {line-papercut appear 0s +6.0s}
+          one line changes the look of them all.
+        hold: 6.5s
+        snapshot: true
+
   - id: why
     title: Why use it
     beats:
       - id: edit
         say: >
-          {directing hide 0.3s} When the {text appear} subject changes, edit the {text play 1.4s} text
+          {products hide 0.3s} {pipelines hide 0.3s} {cards hide 0.3s} {line-papercut hide 0.3s} When the {text appear} subject changes, edit the {text play 1.4s} text
           and {text-render appear} {text-render flow 0.7s} {render appear} {render play 2s} render
           {render-film appear} {render-film flow 0.7s} {film appear} {film play 2.5s} again.
           No {editor appear} video editor, no {recorder appear} new recording.
