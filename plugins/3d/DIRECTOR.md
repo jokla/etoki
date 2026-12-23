@@ -20,6 +20,7 @@ views:                          # places for the camera: {device view front}
   motor: { from: [1, 0.3, 0.5], look: drive }
 ```
 
+- **`perspective: false`** takes the camera's perspective away: Parts at different depths come out at the same size, as in a technical drawing. Leave it out, unless sizes must be compared by eye, or the product seen from the front must look exactly like a flat drawing of it, such as a logo or an icon. A product looks flatter and less real without perspective, above all from a corner; give it views straight from the front, side or top (`from: [0, 0, 1]`). Views, `orbit`, labels and turning by hand work as with it. Nothing dissolves for being near the camera, so Parts in front of a viewed one fade only where they hide it.
 - **Parts** are what Cues can address. Name the ones the narration talks about; you need not list the rest.
 - **`from`** names shapes or groups at any depth of the file, exactly as written there, capitals included. `*` matches any text within a name. `Frame/Motor` is the `Motor` directly inside `Frame`. A pattern that begins with `/` only matches at the top of the file: where every servo holds a `Screw:1`, `/Screw*` takes only the screws that stand alone. Everything under a name goes with it.
 - Shapes that no Part claims become Parts by themselves, one per outermost name in the file. Their ids are those names in lowercase with dashes: `Body_0437` is `body-0437`. `etoki check` lists all ids when a Cue names one that does not exist.

@@ -48,7 +48,8 @@ function once<T>(kept: WeakMap<ResolvedCue, T>, cue: ResolvedCue, make: () => T)
 
 export function viewAt(context: DrawContext<unknown>, posesAt: PosesAt): View {
   const { area, time } = context;
-  const { parts } = context.model as PreparedAssembly;
+  const { parts, perspective } = context.model as PreparedAssembly;
+  const flat = perspective === false;
   const aspect = area.width / area.height;
   const { first, moves } = movesOf(context);
 
@@ -58,7 +59,7 @@ export function viewAt(context: DrawContext<unknown>, posesAt: PosesAt): View {
   const boxesIn = (poses: readonly PartPose[]): Box3[] => parts.map(({ box }, i) => placed(box, poses[i]!));
   const show = ({ look, yaw, pitch }: Aim, boxes: readonly Box3[]): Pose => {
     const viewed = boxes.filter((_, i) => look.includes(parts[i]!.name));
-    return frame(union(viewed.length === 0 ? boxes : viewed), { yaw, pitch }, aspect, viewed.length === 1 ? FILL.part : FILL.whole);
+    return frame(union(viewed.length === 0 ? boxes : viewed), { yaw, pitch }, aspect, viewed.length === 1 ? FILL.part : FILL.whole, flat);
   };
 
   /** The camera after the first `count` moves, at a time when no other has begun. */

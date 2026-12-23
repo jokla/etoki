@@ -2,6 +2,7 @@
 import { Box3, Color, Group, Matrix4, Mesh, PerspectiveCamera, Scene, Vector3, type WebGLRenderer } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { depthsOf } from '../camera.ts';
 import type { Face } from '../model.ts';
 import type { PartPose } from '../pose.ts';
 import type { AssemblyState } from '../state.ts';
@@ -92,12 +93,12 @@ export async function buildScene(renderer: WebGLRenderer, glb: ArrayBuffer, face
     show(state) {
       background.set(state.background);
       const { position, target, fov } = state.camera;
-      const distance = Math.hypot(...position.map((p, i) => p - target[i]!));
+      const { near, far } = depthsOf(state.camera);
       camera.position.set(...position);
       camera.lookAt(...target);
       camera.fov = fov;
-      camera.near = distance / 100;
-      camera.far = distance * 100;
+      camera.near = near;
+      camera.far = far;
 
       for (const [name, part] of parts) setPose(part, state.parts[name]!.pose);
       // See-through Parts are drawn over what is behind them. By their nearest corner, so that one around another comes after it.

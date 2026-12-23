@@ -19,7 +19,7 @@ export const SEEN = {
     #ifdef PICTURES
     layout(location = 2) out vec4 shown;
     #endif
-    uniform sampler2D shadowMap, picture; uniform vec3 lightFrom; uniform float id, shade, away, soft;
+    uniform sampler2D shadowMap, picture; uniform vec3 lightFrom; uniform float id, shade, away, skip, soft;
     in vec3 facing; in vec3 facingWorld; in vec4 inLight; in vec3 toEye; in vec2 place;
     void main() {
       vec3 n = normalize(facing), w = normalize(facingWorld), e = normalize(toEye);
@@ -32,7 +32,8 @@ export const SEEN = {
         for (int i = -2; i <= 2; i += 2) for (int j = -2; j <= 2; j += 2) open_ += step(s.z - 0.0022, texture(shadowMap, s.xy + vec2(i, j) * soft / 2048.0).r);
         if (open_ > 0.5 && open_ < 8.5) { open_ = 0.0; for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) open_ += step(s.z - 0.0022, texture(shadowMap, s.xy + vec2(i, j) * soft / 2048.0).r); open_ /= 25.0; } else open_ = step(4.5, open_);
       }
-      where = vec4(n.xy, id, length(toEye) / away);
+      // How far it is, in shares of how far the camera counts as standing: 1 is what it looks at.
+      where = vec4(n.xy, id, (length(toEye) - skip) / away);
       lit = vec4(max(0.0, dot(w, lightFrom)), shade, w.y * 0.5 + 0.5, open_);
       #ifdef PICTURES
       shown = vec4(0.0);

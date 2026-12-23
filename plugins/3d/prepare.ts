@@ -39,6 +39,7 @@ export default definePrepare<AssemblyFile>(async ({ model, source, openPage }) =
   const data: PreparedAssembly = {
     file: ASSEMBLY_FILE,
     ...(model.look !== undefined ? { look: model.look } : {}),
+    ...(model.perspective === false ? { perspective: false as const } : {}),
     parts: parts.map((part, i) => ({
       name: part.name,
       label: part.label,

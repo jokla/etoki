@@ -9,6 +9,8 @@ export interface Camera {
   target: Vec3;
   /** The vertical field of view, in degrees. */
   fov: number;
+  /** Without perspective: it stands very far away, and its angle is as narrow as that takes. */
+  flat?: true;
 }
 
 /**
@@ -26,10 +28,18 @@ export interface Pose extends Side {
   distance: number;
   /** How far away it must be to keep what it shows in the picture from every side, at this pitch. */
   round: number;
+  flat?: true;
 }
 
 /** Narrow, like a product photo: Parts far away do not look much smaller. */
 const FOV = 28;
+/** Half the height that is seen at a distance of 1. */
+const TALL = Math.tan((FOV * Math.PI) / 360);
+/**
+ * How far a camera without perspective stands. A pose's distance then only says how much it shows,
+ * and Parts at different depths differ in size by their depth in thousandths.
+ */
+const FAR = 1000;
 /** The share of the picture that the whole Assembly takes up, and a Part, which is seen with some of what is around it. */
 export const FILL = { whole: 0.86, part: 0.6 };
 /** Straight up or down there is no telling where up on the screen is, so the camera stays this close to it. */
@@ -51,22 +61,48 @@ export function axesOf({ yaw, pitch }: Side): { back: Vec3; right: Vec3; up: Vec
 }
 
 /** The pose that shows `box` from a side, as near as it can be while the box takes up no more than the share `fill` of the picture's width and height. */
-export function frame(box: Box3, side: Side, aspect: number, fill: number): Pose {
+export function frame(box: Box3, side: Side, aspect: number, fill: number, flat?: boolean): Pose {
   const target = middle(box);
-  const tall = Math.tan((FOV * Math.PI) / 360) * fill;
+  const tall = TALL * fill;
   const wide = tall * aspect;
   const points = corners(box).map((corner) => sub(corner, target));
   const distanceFrom = (side: Side) => {
     const { back, right, up } = axesOf(side);
-    return Math.max(...points.map((p) => dot(p, back) + Math.max(Math.abs(dot(p, right)) / wide, Math.abs(dot(p, up)) / tall)));
+    // Without perspective, what is nearer looks no larger.
+    return Math.max(...points.map((p) => (flat ? 0 : dot(p, back)) + Math.max(Math.abs(dot(p, right)) / wide, Math.abs(dot(p, up)) / tall)));
   };
   const around = Array.from({ length: 72 }, (_, i) => distanceFrom({ yaw: side.yaw + (i * Math.PI) / 36, pitch: side.pitch }));
-  return { ...side, target, distance: distanceFrom(side), round: Math.max(...around) };
+  return { ...side, target, distance: distanceFrom(side), round: Math.max(...around), ...(flat ? { flat } : {}) };
 }
 
 const positionOf = (pose: Pose): Vec3 => add(pose.target, scale(axesOf(pose).back, pose.distance));
 
-export const cameraOf = (pose: Pose): Camera => ({ position: positionOf(pose), target: pose.target, fov: FOV });
+export function cameraOf(pose: Pose): Camera {
+  const { target, distance, flat } = pose;
+  if (!flat) return { position: positionOf(pose), target, fov: FOV };
+  return { position: positionOf({ ...pose, distance: FAR }), target, fov: (Math.atan((TALL * distance) / FAR) * 360) / Math.PI, flat };
+}
+
+/** The distance of the pose a camera stands at. */
+const distanceOf = ({ position, target, fov, flat }: Camera): number => (flat ? (FAR * Math.tan((fov * Math.PI) / 360)) / TALL : Math.hypot(...sub(position, target)));
+
+export function poseOf(camera: Camera): Pose {
+  const { position, target, flat } = camera;
+  const distance = distanceOf(camera);
+  return { ...sideOf(sub(position, target)), target, distance, round: distance, ...(flat ? { flat } : {}) };
+}
+
+/**
+ * What a renderer needs to know of depth. `near` and `far` are the planes it draws between; far
+ * from the product they are close around it, or the depth would be too coarse. `reach` is how far the
+ * camera counts as standing from what it looks at, and `skip` how much further it stands than that.
+ */
+export function depthsOf(camera: Camera): { near: number; far: number; reach: number; skip: number } {
+  const stands = Math.hypot(...sub(camera.position, camera.target));
+  if (!camera.flat) return { near: stands / 100, far: stands * 100, reach: stands, skip: 0 };
+  const reach = distanceOf(camera);
+  return { near: stands - FAR / 10, far: stands + FAR / 10, reach, skip: stands - reach };
+}
 
 /** The same side as `to`, by the shortest way round from `from`. */
 export function nearestTurn(from: Side, to: Side): Side {
@@ -118,6 +154,7 @@ function between(from: Pose, to: Pose, p: number, { back, ramp, around, even }: 
   const mix = (a: number, b: number) => a + (b - a) * p;
   const mixDistance = even ? (a: number, b: number) => a * (b / a) ** p : mix;
   const pose: Pose = {
+    ...(from.flat ? { flat: true as const } : {}),
     yaw: mix(from.yaw, to.yaw),
     pitch: mix(from.pitch, to.pitch),
     target: from.target.map((x, i) => mix(x, to.target[i]!)) as Vec3,
@@ -127,8 +164,9 @@ function between(from: Pose, to: Pose, p: number, { back, ramp, around, even }: 
   const reached = Math.min(1, Math.min(p, 1 - p) / ramp);
   const share = back * reached * reached * (3 - 2 * reached);
   // What is around the product and the point looked at, so that the way out changes smoothly.
-  const out = through(union([around, { min: pose.target, max: pose.target }]), pose.target, axesOf(pose).back)?.[1] ?? 0;
-  const far = Math.max(pose.distance, pose.round, out + MARGIN);
+  // A camera without perspective is far from everything already, so it only has to keep it all in the picture.
+  const out = () => (through(union([around, { min: pose.target, max: pose.target }]), pose.target, axesOf(pose).back)?.[1] ?? 0) + MARGIN;
+  const far = Math.max(pose.distance, pose.round, pose.flat ? 0 : out());
   return { ...pose, distance: pose.distance + (far - pose.distance) * share };
 }
 
