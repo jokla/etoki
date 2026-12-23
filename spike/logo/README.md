@@ -1,0 +1,13 @@
+# Spike: a logo for Etoki
+
+**Sensui passed the spike.** The author chose it on 23 December 2026: a small submarine that opens into the name ETOKi and closes again.
+
+![Sensui opens](sensui/moments.png)
+
+| | |
+| --- | --- |
+| [`sensui/`](sensui) | The logo. Open [`sensui.html`](sensui/sensui.html) to play it; the SVG files are in [`svg/`](sensui/svg). |
+| [The idea](../../.scratch/logo/issues/01-sensui.md) | What comes next: how to refine it, how to show it in Etoki, where to use it, and what is still open |
+| [`deprecated/`](deprecated) | All the other logos that were tried, kept as a record. Only their README is in the repo. Do not build on them. |
+
+It is not final yet. Its weak points are in the idea, and nobody has searched for similar logos or trademarks.
