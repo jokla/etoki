@@ -1,48 +1,49 @@
 /** Movements: named motion of the Parts that the Assembly's file carries, and what the `play` Cue does with it. */
 import { closest, transitionLength, type CheckedBeat, type CheckFinding, type DrawContext, type ResolvedCue } from 'etoki';
-import { cuesOn, isDuration } from './change.ts';
+import { cuesOn, isDuration, type Moment } from './change.ts';
 import { cueLengthOf, EXPLODE_ACTIONS, positionOf } from './explode.ts';
 import type { Movement, PartMotion, PreparedAssembly, PreparedPart, Quaternion, Vec3 } from './model.ts';
-import { after, compose, IN_PLACE, slid, turnBetween, type PartPose } from './pose.ts';
+import { after, compose, IN_PLACE, NO_TURN, slid, turnBetween, type PartPose } from './pose.ts';
 
 export const MOVEMENT_ACTIONS = ['play'];
 
-type Moment = Pick<DrawContext<unknown>, 'model' | 'cues' | 'time'>;
-
 const BACK = 'back';
 /** The Movement a Cue names, unless there is none or it cannot be played. */
-function movementOf({ movements = {} }: PreparedAssembly, args: readonly string[]): Movement | undefined {
+function movementNamed({ movements = {} }: PreparedAssembly, args: readonly string[]): Movement | undefined {
   const found = args[0] !== undefined && Object.hasOwn(movements, args[0]) ? movements[args[0]]! : undefined;
   return found === undefined || 'problem' in found ? undefined : found;
 }
 
 /** Where a Part is, by all that Cues do to it: a Movement, or `explode` and `assemble`. */
-export function poseOf(moment: Moment, part: PreparedPart): PartPose {
+export function posedBy(moment: Moment, part: PreparedPart): PartPose {
   const offset = positionOf(moment, part);
   const played = playedPose(moment, part.name);
   return offset.every((x) => x === 0) ? played : after(slid(offset), played);
 }
 
-/** The `play` that moves the Parts at this moment: which share of its time is gone. Undefined between Movements. */
-export function playingAt({ model, cues, time }: Moment): { cue: ResolvedCue; length: number; share: number; movement: Movement } | undefined {
+/** The last `play` so far, and which share of its time is gone: 1 once it is over. The one before makes no difference any more, for every Movement starts where the file puts the Parts. */
+function lastPlayed({ model, cues, time }: Moment): { cue: ResolvedCue; length: number; share: number; movement: Movement } | undefined {
   const cue = cues().findLast((cue) => MOVEMENT_ACTIONS.includes(cue.action) && cue.time <= time);
-  const movement = cue && movementOf(model as PreparedAssembly, cue.args);
+  const movement = cue && movementNamed(model as PreparedAssembly, cue.args);
   if (cue === undefined || movement === undefined) return undefined;
   const length = playLength(movement, cue.args);
-  return time < cue.time + length ? { cue, length, share: (time - cue.time) / length, movement } : undefined;
+  return { cue, length, share: time < cue.time + length ? (time - cue.time) / length : 1, movement };
 }
 
-/** Where the last `play` has a Part. Every Movement starts where the file puts the Parts, so those before it make no difference. */
-function playedPose({ model, cues, time }: Moment, part: string): PartPose {
-  const cue = cues().findLast((cue) => MOVEMENT_ACTIONS.includes(cue.action) && cue.time <= time);
-  const movement = cue && movementOf(model as PreparedAssembly, cue.args);
-  const motion = movement?.parts[part];
-  if (cue === undefined || movement === undefined || motion === undefined) return IN_PLACE;
-  const length = playLength(movement, cue.args);
-  const gone = time >= cue.time + length ? 1 : (time - cue.time) / length;
-  const share = cue.args.includes(BACK) ? 1 - gone : gone;
+/** The `play` that moves the Parts at this moment; undefined between Movements. */
+export function playingAt(moment: Moment): ReturnType<typeof lastPlayed> {
+  const played = lastPlayed(moment);
+  return played !== undefined && played.share < 1 ? played : undefined;
+}
+
+/** Where the last `play` has a Part. */
+function playedPose(moment: Moment, part: string): PartPose {
+  const played = lastPlayed(moment);
+  const motion = played?.movement.parts[part];
+  if (played === undefined || motion === undefined) return IN_PLACE;
+  const share = played.cue.args.includes(BACK) ? 1 - played.share : played.share;
   // Exactly there, so that the picture is the same as before the Movement.
-  return share === 0 ? IN_PLACE : poseIn(motion, share * movement.length);
+  return share === 0 ? IN_PLACE : poseIn(motion, share * played.movement.length);
 }
 
 /** The index of the last of these times, which are in order, that is not after `time`; -1 if all are. There can be many thousands, so it does not go through them. */
@@ -71,13 +72,11 @@ export function poseIn({ about, axes, times, places, turns, sizes }: PartMotion,
   return after(after(compose(mixed(places), turn), compose([0, 0, 0], axes)), after(compose([0, 0, 0], NO_TURN, size), after(straight, back)));
 }
 
-const NO_TURN: Quaternion = [0, 0, 0, 1];
-
 const playLength = ({ length }: Movement, args: readonly string[]): number => (args.some(isDuration) ? transitionLength(args) : length);
 
 /** How long a `play` Cue takes; undefined for other actions. */
 export function playLengthOf(assembly: PreparedAssembly, action: string, args: readonly string[]): number | undefined {
-  const movement = MOVEMENT_ACTIONS.includes(action) ? movementOf(assembly, args) : undefined;
+  const movement = MOVEMENT_ACTIONS.includes(action) ? movementNamed(assembly, args) : undefined;
   return movement && playLength(movement, args);
 }
 
@@ -122,7 +121,7 @@ export function checkMovements(id: string, assembly: PreparedAssembly, beats: re
 
   for (const { part, cue } of cuesOn(context, names, [...MOVEMENT_ACTIONS, ...EXPLODE_ACTIONS])) {
     const plays = MOVEMENT_ACTIONS.includes(cue.action);
-    const movement = plays ? movementOf(assembly, cue.args) : undefined;
+    const movement = plays ? movementNamed(assembly, cue.args) : undefined;
     // Wrong in itself, which has been said.
     if (plays && movement === undefined) continue;
     const beat = (beats.find(({ cues }) => cues.some(({ order }) => order === cue.order)) ?? beats.find(({ settled }) => cue.time <= settled) ?? last).id;

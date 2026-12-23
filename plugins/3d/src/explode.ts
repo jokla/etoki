@@ -1,7 +1,7 @@
 /** What Cues do to where a Part is: `explode` and `assemble`, on the whole Assembly or on one Part. */
-import { transitionLength, type DrawContext, type ResolvedCue } from 'etoki';
+import { transitionLength, type ResolvedCue } from 'etoki';
 import { longestAxis, moved, union } from './box.ts';
-import { cuesOn, extraWord, isDuration, mixNumbers, valueAt, type Change } from './change.ts';
+import { cuesOn, extraWord, isDuration, mixNumbers, valueAt, type Change, type Moment } from './change.ts';
 import type { Box3, PreparedAssembly, PreparedPart, Vec3 } from './model.ts';
 
 export const EXPLODE_ACTIONS = ['explode', 'assemble'];
@@ -9,9 +9,6 @@ export const EXPLODE_ACTIONS = ['explode', 'assemble'];
 /** How long one Part takes when the Cue does not say, and the longest the whole Assembly then takes, in seconds. */
 const PART_LENGTH = 0.8;
 const LONGEST = 2;
-
-/** What it takes to know where the Parts are. With another `time`, they are where the same Cues have them then. */
-type Moment = Pick<DrawContext<unknown>, 'model' | 'cues' | 'time'>;
 
 /** The box the Assembly takes up at that moment, its hidden Parts included, as far as `explode` and `assemble` go: Movements are not in it. */
 export function boxAt(moment: Moment): Box3 {

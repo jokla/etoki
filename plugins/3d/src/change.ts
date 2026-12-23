@@ -1,6 +1,9 @@
 /** Values that Cues change over time. */
 import { ease, transitionLength, type DrawContext, type ResolvedCue } from 'etoki';
 
+/** What it takes to know what Cues have done to the Parts. With another `time`, it is what the same Cues have done by then. */
+export type Moment = Pick<DrawContext<unknown>, 'model' | 'cues' | 'time'>;
+
 /** A Cue with the Part it is aimed at; undefined for the whole Assembly. */
 export interface AimedCue {
   part: string | undefined;

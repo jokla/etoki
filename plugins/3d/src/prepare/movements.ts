@@ -6,7 +6,7 @@ import type { Animation, AnimationSampler, Document, Node } from '@gltf-transfor
 import { corners, cross, dot, sub } from '../box.ts';
 import type { BrokenMovement, Movement, PartMotion, Quaternion, Vec3 } from '../model.ts';
 import { lastBy, poseIn } from '../movement.ts';
-import { after, columns, compose, IN_PLACE, inverse, pointAt, turnBetween, type PartPose } from '../pose.ts';
+import { after, columns, compose, IN_PLACE, inverse, NO_TURN, pointAt, turnBetween, type PartPose } from '../pose.ts';
 import { newId, pathOf, type PartShapes } from './parts.ts';
 import type { Shape } from './shapes.ts';
 import { boxOf } from './size.ts';
@@ -31,7 +31,7 @@ export function movementsOf(document: Document, parts: readonly PartShapes[], to
     animations.map((animation) => {
       const id = newId(animation.getName(), ids, 'movement');
       try {
-        return [id, movementOf(animation, parts, toUnit)];
+        return [id, readMovement(animation, parts, toUnit)];
       } catch (error) {
         if (!(error instanceof Unplayable)) throw error;
         return [id, { problem: error.message }];
@@ -47,7 +47,7 @@ type Path = 'translation' | 'rotation' | 'scale';
 /** What an animation changes of each node. */
 type Moving = ReadonlyMap<Node, Partial<Record<Path, AnimationSampler>>>;
 
-function movementOf(animation: Animation, parts: readonly PartShapes[], toUnit: PartPose): Movement {
+function readMovement(animation: Animation, parts: readonly PartShapes[], toUnit: PartPose): Movement {
   const moving = new Map<Node, Partial<Record<Path, AnimationSampler>>>();
   const bent = new Set<Node>();
   const samplers = new Set<AnimationSampler>();
@@ -223,7 +223,6 @@ function valueAt(sampler: AnimationSampler, time: number, turns: boolean): numbe
   return turns ? turnBetween(unit(from) as Quaternion, unit(to) as Quaternion, p) : from.map((x, i) => x + (to[i]! - x) * p);
 }
 
-const NO_TURN: Quaternion = [0, 0, 0, 1];
 /** Seven digits are finer than anything drawn, and shorter to store. Adding 0 makes -0 a plain 0. */
 const tidy = (x: number) => Math.round(x * 1e7) / 1e7 + 0;
 

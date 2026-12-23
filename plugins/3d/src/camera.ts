@@ -60,13 +60,24 @@ export function axesOf({ yaw, pitch }: Side): { back: Vec3; right: Vec3; up: Vec
   return { back: [sy * cp, sp, cy * cp], right: [cy, 0, -sy], up: [-sy * sp, cp, -cy * sp] };
 }
 
-/** How far from `target` the camera must stand on a side, for `box` to take up no more than the share `fill` of the picture's width and height. */
-export function reachFrom(box: Box3, target: Vec3, side: Side, aspect: number, fill: number, flat?: boolean): number {
-  return distanceFor(corners(box).map((corner) => sub(corner, target)), side, aspect, fill, flat);
+/** How something is to be shown, whatever it is. */
+export interface Shot {
+  side: Side;
+  /** The picture's width in shares of its height. */
+  aspect: number;
+  /** The share of the picture's width and height that it may take up at most. */
+  fill: number;
+  /** Without perspective. */
+  flat: boolean;
+}
+
+/** How far from `target` the camera must stand to show `box` like this. */
+export function reachFrom(box: Box3, target: Vec3, shot: Shot): number {
+  return distanceFor(corners(box).map((corner) => sub(corner, target)), shot);
 }
 
 /** The same for points given from the target. */
-function distanceFor(points: readonly Vec3[], side: Side, aspect: number, fill: number, flat?: boolean): number {
+function distanceFor(points: readonly Vec3[], { side, aspect, fill, flat }: Shot): number {
   const tall = TALL * fill;
   const wide = tall * aspect;
   const { back, right, up } = axesOf(side);
@@ -74,12 +85,13 @@ function distanceFor(points: readonly Vec3[], side: Side, aspect: number, fill: 
   return Math.max(...points.map((p) => (flat ? 0 : dot(p, back)) + Math.max(Math.abs(dot(p, right)) / wide, Math.abs(dot(p, up)) / tall)));
 }
 
-/** The pose that shows `box` from a side, as near as it can be while the box takes up no more than the share `fill` of the picture's width and height. */
-export function frame(box: Box3, side: Side, aspect: number, fill: number, flat?: boolean): Pose {
+/** The pose that shows `box` like this, as near as it can be. */
+export function frame(box: Box3, shot: Shot): Pose {
+  const { yaw, pitch } = shot.side;
   const target = middle(box);
   const points = corners(box).map((corner) => sub(corner, target));
-  const around = Array.from({ length: 72 }, (_, i) => distanceFor(points, { yaw: side.yaw + (i * Math.PI) / 36, pitch: side.pitch }, aspect, fill, flat));
-  return { ...side, target, distance: distanceFor(points, side, aspect, fill, flat), round: Math.max(...around), ...(flat ? { flat } : {}) };
+  const around = Array.from({ length: 72 }, (_, i) => distanceFor(points, { ...shot, side: { yaw: yaw + (i * Math.PI) / 36, pitch } }));
+  return { yaw, pitch, target, distance: distanceFor(points, shot), round: Math.max(...around), ...(shot.flat ? { flat: true } : {}) };
 }
 
 const positionOf = (pose: Pose): Vec3 => add(pose.target, scale(axesOf(pose).back, pose.distance));
@@ -93,7 +105,8 @@ export function cameraOf(pose: Pose): Camera {
 /** The distance of the pose a camera stands at. */
 const distanceOf = ({ position, target, fov, flat }: Camera): number => (flat ? (FAR * Math.tan((fov * Math.PI) / 360)) / TALL : Math.hypot(...sub(position, target)));
 
-export function poseOf(camera: Camera): Pose {
+/** The pose that puts the camera where this one is. */
+export function poseFrom(camera: Camera): Pose {
   const { position, target, flat } = camera;
   const distance = distanceOf(camera);
   return { ...sideOf(sub(position, target)), target, distance, round: distance, ...(flat ? { flat } : {}) };

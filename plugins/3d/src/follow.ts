@@ -4,7 +4,7 @@
  * between. If they followed the Parts at each moment, every turn of a wheel would shake the picture.
  */
 import { union } from './box.ts';
-import { frame, reachFrom, type Pose, type Side } from './camera.ts';
+import { frame, reachFrom, type Pose, type Shot } from './camera.ts';
 import { mixNumbers, smooth } from './change.ts';
 import type { Box3, Movement } from './model.ts';
 
@@ -32,9 +32,9 @@ export function looks({ length }: Movement): number[] {
  * `wanted` for a stretch in the middle, and nowhere lower than `needed`; both are given at evenly spaced
  * moments of the `length` seconds it takes. Of the curves that go hardly higher than that, it takes the calmest.
  *
- * What gives way when a Movement is abrupt, so that no such curve is as high as needed at every moment, is
- * `needed`: standing far back throughout, or getting there at a jump, would be worse than a Part that is outside for a
- * moment. The curve still makes room as early, and keeps it as long, as `QUICKEST` lets it.
+ * When a Movement is so abrupt that no such curve is high enough at every moment, it is `needed` that gives way: to stand
+ * far back throughout, or to get there at a jump, would be worse than a Part that is outside for a moment. Of the curves
+ * that take their time (`UNHURRIED`), it is then one that lacks the least.
  */
 function rise(wanted: readonly number[], needed: readonly number[], length: number): (p: number) => number {
   const shape = (p: number, [out, back]: readonly [number, number]) => smooth(Math.min(p / out, (1 - p) / back));
@@ -47,20 +47,24 @@ function rise(wanted: readonly number[], needed: readonly number[], length: numb
       const shapes = needed.map((_, i) => shape(i / (needed.length - 1), ramps));
       const heights = needed.map((need, i) => (need <= 0 || i === 0 || i === needed.length - 1 ? 0 : need / shapes[i]!));
       const height = Math.min(Math.max(most, ...heights), most * HIGHER);
+      // Summed over all moments, how much lower it is than needed.
       return { ramps, height, lacks: needed.reduce((sum, need, i) => sum + Math.max(0, need - height * shapes[i]!), 0) };
     });
   };
   const jolt = ({ ramps, height }: ReturnType<typeof curves>[number]) => height / Math.min(...ramps) + height * 1e-3 / Math.max(...ramps);
   const enough = curves(HURRIED).filter(({ lacks }) => lacks <= most * 1e-9);
-  const calm = curves(UNHURRIED);
-  const fewest = Math.min(...calm.map(({ lacks }) => lacks));
-  const { ramps, height } = (enough.length > 0 ? enough : calm.filter(({ lacks }) => lacks <= fewest * 1.1)).reduce((best, curve) => (jolt(curve) < jolt(best) ? curve : best));
+  const nearly = () => {
+    const slow = curves(UNHURRIED);
+    const least = Math.min(...slow.map(({ lacks }) => lacks));
+    return slow.filter(({ lacks }) => lacks <= least * 1.1);
+  };
+  const { ramps, height } = (enough.length > 0 ? enough : nearly()).reduce((best, curve) => (jolt(curve) < jolt(best) ? curve : best));
   return (p) => height * shape(p, ramps);
 }
 
-/** The camera's way beside a Movement, seen from one side: the pose at each share of its time. `boxes` are those of the Parts to show, at each of the moments of `looks`; `length` is how long it plays, in seconds. */
-export function follow(boxes: readonly (readonly Box3[])[], side: Side, aspect: number, fill: number, flat: boolean, length: number): (p: number) => Pose {
-  const [from, to] = [frame(union(boxes[0]!), side, aspect, fill, flat), frame(union(boxes.at(-1)!), side, aspect, fill, flat)];
+/** The camera's way beside a Movement, as this shot has it: the pose at each share of its time. `boxes` are those of the Parts to show, at each of the moments of `looks`; `length` is how long it plays, in seconds. */
+export function follow(boxes: readonly (readonly Box3[])[], shot: Shot, length: number): (p: number) => Pose {
+  const [from, to] = [frame(union(boxes[0]!), shot), frame(union(boxes.at(-1)!), shot)];
   const between = (p: number): Pose => {
     const share = smooth(p);
     return {
@@ -75,9 +79,9 @@ export function follow(boxes: readonly (readonly Box3[])[], side: Side, aspect: 
     boxes.map((parts, i) => {
       const { target, distance } = between(i / (boxes.length - 1));
       // Each by itself: seen from a corner, the box around all of them is mostly empty.
-      return Math.max(...parts.map((box) => reachFrom(box, target, side, aspect, fill, flat))) / distance - 1;
+      return Math.max(...parts.map((box) => reachFrom(box, target, { ...shot, fill }))) / distance - 1;
     });
-  const back = rise(further(fill), further(INSIDE), length);
+  const back = rise(further(shot.fill), further(INSIDE), length);
   return (p) => {
     const pose = between(p);
     const by = 1 + back(p);

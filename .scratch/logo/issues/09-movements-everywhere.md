@@ -40,3 +40,9 @@
 ## Comments
 
 **23 December 2026:** the author saw the sheet of nine Styles and approves it.
+
+**23 December 2026, after the review of the branch.**
+
+- `hull` is now called `outermost`, for the glossary keeps "hull" from being mixed up with Shell.
+- A Movement may also begin while the camera is on its way to a view. The place it comes from then makes room as well (`leaves` in `views.ts`).
+- When a Part goes out so fast that even hurrying (0.15 s) would not keep it in the picture, the camera now takes at least 0.3 s, and the Part may be outside for that long. Before, it stood back up to ten times too far for the whole Movement (`rise` in `follow.ts`).

@@ -172,7 +172,9 @@ function inColumns(labels: readonly Anchored[], product: Box, area: Box): boolea
   return Math.max(room.columns, room.rows) < 1 ? spread(1) > spread(0) : room.columns >= room.rows;
 }
 
-/** Whether a place comes before another one. Exactly in the middle it never does: rounding must not send a label from side to side. */
+/** Whether a place comes before another one. Exactly in the middle it never does: rounding must not send a label from side to side.
+ * The `.excalidraw` file is made in Node and the PNG in a browser, whose sums differ in the last digits: without this rule such
+ * labels could be on the left in one and on the right in the other. */
 const isBelow = (place: number, middle: number) => place < middle - 1e-6;
 
 /**

@@ -1,7 +1,7 @@
 /** What the `view` and `orbit` Cues do: where the camera is, and which Parts fade to let it see the one it looks at. */
 import { closest, ease, transitionLength, type DrawContext, type ResolvedCue } from 'etoki';
 import { add, sub, union } from './box.ts';
-import { cameraOf, DEFAULT_SIDE, FILL, frame, nearestTurn, plan, sideOf, type Camera, type Pose, type Side } from './camera.ts';
+import { cameraOf, DEFAULT_SIDE, FILL, frame, nearestTurn, plan, sideOf, type Camera, type Pose, type Shot, type Side } from './camera.ts';
 import { cuesOn, extraWord, isDuration, mixNumbers, smooth, valueAt, type Change } from './change.ts';
 import { cueLengthOf, EXPLODE_ACTIONS } from './explode.ts';
 import { follow } from './follow.ts';
@@ -72,9 +72,10 @@ export function viewAt(context: DrawContext<unknown>, posesAt: PosesAt): View {
     const viewed = boxes.filter((_, i) => look.includes(parts[i]!.name));
     return { viewed: viewed.length === 0 ? boxes : viewed, fill: viewed.length === 1 ? FILL.part : FILL.whole };
   };
+  const shotOf = ({ yaw, pitch }: Aim, fill: number): Shot => ({ side: { yaw, pitch }, aspect, fill, flat });
   const show = (aim: Aim, boxes: readonly Box3[]): Pose => {
     const { viewed, fill } = viewedIn(aim, boxes);
-    return frame(union(viewed), { yaw: aim.yaw, pitch: aim.pitch }, aspect, fill, flat);
+    return frame(union(viewed), shotOf(aim, fill));
   };
   /** Where the camera is for an aim at a time when it is not on its way to it. */
   const stand = (aim: Aim, time: number): Pose => {
@@ -83,7 +84,7 @@ export function viewAt(context: DrawContext<unknown>, posesAt: PosesAt): View {
     const [ways, key] = [once(followed, playing.cue, () => new Map()), JSON.stringify([aim, aspect])];
     if (!ways.has(key)) {
       const seen = playing.boxes.map((boxes) => viewedIn(aim, boxes));
-      ways.set(key, follow(seen.map(({ viewed }) => viewed), { yaw: aim.yaw, pitch: aim.pitch }, aspect, seen[0]!.fill, flat, playing.length));
+      ways.set(key, follow(seen.map(({ viewed }) => viewed), shotOf(aim, seen[0]!.fill), playing.length));
     }
     return ways.get(key)!(playing.share);
   };

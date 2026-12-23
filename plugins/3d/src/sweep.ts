@@ -1,13 +1,11 @@
 /** Where a Movement takes the Parts from its start to its end, looked at once for all of it, and what goes along with it calmly. */
-import type { DrawContext, ResolvedCue } from 'etoki';
+import type { ResolvedCue } from 'etoki';
 import { union } from './box.ts';
-import { smooth } from './change.ts';
+import { smooth, type Moment } from './change.ts';
 import { calm, looks } from './follow.ts';
 import type { Box3, PreparedAssembly, Vec3 } from './model.ts';
-import { playingAt, poseOf } from './movement.ts';
+import { playingAt, posedBy } from './movement.ts';
 import { boxNow } from './space.ts';
-
-type Moment = Pick<DrawContext<unknown>, 'model' | 'cues' | 'time'>;
 
 export interface Sweep {
   cue: ResolvedCue;
@@ -32,7 +30,7 @@ export function sweepAt(moment: Moment): Sweep | undefined {
   if (boxes === undefined) {
     const { parts } = moment.model as PreparedAssembly;
     const before = { model: moment.model, cues: (id?: string) => moment.cues(id).filter((other) => other.time <= cue.time) };
-    boxes = looks(movement).map((share) => parts.map((part) => boxNow(part, poseOf({ ...before, time: cue.time + share * length }, part))));
+    boxes = looks(movement).map((share) => parts.map((part) => boxNow(part, posedBy({ ...before, time: cue.time + share * length }, part))));
     sweeps.set(cue, boxes);
   }
   return { cue, length, share, boxes };
