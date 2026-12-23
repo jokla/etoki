@@ -90,18 +90,44 @@ export function pointsOn(shapes: readonly Shape[]): Vec3[] {
   return kept.map((point) => point.map((x) => Math.round(x * 1e4) / 1e4 || 0) as Vec3);
 }
 
+/** In how many directions the outermost point is looked for: of a round Part, those missed reach a third of a percent further at most. */
+const DIRECTIONS = 512;
+
+/** The shapes' outermost points, all around: the corners of a block, and enough of a round shape's. */
+export function hullOf(shapes: readonly Shape[]): Vec3[] {
+  const axes: Vec3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  const spread = Array.from({ length: DIRECTIONS / 2 }, (_, i) => evenly(i, DIRECTIONS / 2));
+  // Each line both ways.
+  const found = [...axes, ...spread].map((line) => ({ line, least: Infinity, most: -Infinity, first: line, last: line }));
+  for (const { attributes } of shapes) {
+    const { values } = attributes.get('POSITION')!;
+    for (let i = 0; i < values.length; i += 3) {
+      const [x, y, z] = [values[i]!, values[i + 1]!, values[i + 2]!];
+      for (const side of found) {
+        const far = x * side.line[0] + y * side.line[1] + z * side.line[2];
+        if (far < side.least) [side.least, side.first] = [far, [x, y, z]];
+        if (far > side.most) [side.most, side.last] = [far, [x, y, z]];
+      }
+    }
+  }
+  const points = found.flatMap(({ first, last }) => [first, last]).map((point) => point.map((x) => Math.round(x * 1e6) / 1e6 + 0) as Vec3);
+  return [...new Map(points.map((point) => [point.join(), point])).values()];
+}
+
+/** The `i`th of `count` directions spread evenly over half a ball: from the other side each is the same line. */
+function evenly(i: number, count: number): Vec3 {
+  const [up, turn] = [(i + 0.5) / count, i * Math.PI * (3 - Math.sqrt(5))];
+  const out = Math.sqrt(1 - up * up);
+  return [out * Math.cos(turn), up, out * Math.sin(turn)];
+}
+
 /** From how many sides the middle is looked at. */
 const SIDES = 100;
 
 /** Whether the shapes' surface is met from every side on the line through the middle of their box. */
 export function isFilled(shapes: readonly Shape[]): boolean {
   const centre = middle(boxOf(shapes));
-  // Evenly spread over half a ball: from the other side each is the same line.
-  let open = Array.from({ length: SIDES }, (_, i): Vec3 => {
-    const [up, turn] = [(i + 0.5) / SIDES, i * Math.PI * (3 - Math.sqrt(5))];
-    const out = Math.sqrt(1 - up * up);
-    return [out * Math.cos(turn), up, out * Math.sin(turn)];
-  });
+  let open = Array.from({ length: SIDES }, (_, i) => evenly(i, SIDES));
   for (const [a, b, c] of trianglesOf(shapes)) {
     const [p, q, r] = [sub(a, centre), sub(b, centre), sub(c, centre)];
     const [n0, n1, n2] = [cross(p, q), cross(q, r), cross(r, p)];

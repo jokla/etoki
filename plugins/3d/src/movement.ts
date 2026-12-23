@@ -23,6 +23,15 @@ export function poseOf(moment: Moment, part: PreparedPart): PartPose {
   return offset.every((x) => x === 0) ? played : after(slid(offset), played);
 }
 
+/** The `play` that moves the Parts at this moment: which share of its time is gone. Undefined between Movements. */
+export function playingAt({ model, cues, time }: Moment): { cue: ResolvedCue; length: number; share: number; movement: Movement } | undefined {
+  const cue = cues().findLast((cue) => MOVEMENT_ACTIONS.includes(cue.action) && cue.time <= time);
+  const movement = cue && movementOf(model as PreparedAssembly, cue.args);
+  if (cue === undefined || movement === undefined) return undefined;
+  const length = playLength(movement, cue.args);
+  return time < cue.time + length ? { cue, length, share: (time - cue.time) / length, movement } : undefined;
+}
+
 /** Where the last `play` has a Part. Every Movement starts where the file puts the Parts, so those before it make no difference. */
 function playedPose({ model, cues, time }: Moment, part: string): PartPose {
   const cue = cues().findLast((cue) => MOVEMENT_ACTIONS.includes(cue.action) && cue.time <= time);

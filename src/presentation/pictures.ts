@@ -37,6 +37,8 @@ interface Shown {
   key: string;
   /** It does not show all of this yet. */
   changed: boolean;
+  /** That is because it shows something else than before, not only because the Beat started or stopped. */
+  moves: boolean;
   /** It was last shown by a painter that lets a presenter turn it, not as a still. */
   turnable: boolean;
   /** Counts what the canvas was asked to show, so that a picture that is late does not replace a newer one. */
@@ -123,10 +125,12 @@ export class StagePictures {
     this.shown = new Map(
       layers.map((layer) => {
         const standIn = still(layer.instance);
-        const key = JSON.stringify([layer.data, layer.surfaces, layer.box, layer.clip, layer.opacity, clock === 'running', standIn]);
-        const shown = before.get(layer.instance) ?? { canvas: this.canvasFor(layer.instance), layer, clock, still: standIn, key: '', changed: true, turnable: false, asked: 0, pixels: { ...this.scene.output }, drawnAt: -Infinity, drawnIn: -Infinity, blurred: false, over: new OverPicture(layer.instance, this.drawOver) };
+        const key = JSON.stringify([layer.data, layer.surfaces, layer.box, layer.clip, layer.opacity, standIn]);
+        const shown = before.get(layer.instance) ?? { canvas: this.canvasFor(layer.instance), layer, clock, still: standIn, key: '', changed: true, moves: true, turnable: false, asked: 0, pixels: { ...this.scene.output }, drawnAt: -Infinity, drawnIn: -Infinity, blurred: false, over: new OverPicture(layer.instance, this.drawOver) };
+        // A painter is told whether the Beat runs, so the picture is drawn again; but it is the same one, and has not moved.
+        if ((shown.clock === 'running') !== (clock === 'running') && !shown.changed) Object.assign(shown, { changed: true, moves: false });
         shown.clock = clock;
-        if (shown.key !== key) Object.assign(shown, { layer, still: standIn, key, changed: true });
+        if (shown.key !== key) Object.assign(shown, { layer, still: standIn, key, changed: true, moves: true });
         return [layer.instance, shown];
       }),
     );
@@ -149,9 +153,10 @@ export class StagePictures {
       // The time that drawing took does not count, or what is slow would seem to rest between any two frames.
       // Drawn in the last frame too, however long ago that was, it is moving.
       const still = (now - shown.drawnAt) / 1000 >= STILL + this.lag && shown.drawnIn < this.draws - 1;
+      const rests = still || !shown.moves;
       if (shown.changed) {
-        this.fill(shown, still ? 1 : this.moving, now, !still && this.quick);
-        moved ||= !still;
+        this.fill(shown, rests ? 1 : this.moving, now, !rests && this.quick);
+        moved ||= !rests;
         drew = true;
       } else if (shown.blurred && still) {
         this.fill(shown, 1, now);
@@ -278,7 +283,7 @@ export class StagePictures {
     const fewer = Math.min(1, Math.max(share, styled ? Math.min(LEAST, frame) : frame));
     const rough = fewer < 1 || quick;
     const pixels = fewer < 1 ? { width: Math.round(shown.pixels.width * fewer), height: Math.round(shown.pixels.height * fewer) } : shown.pixels;
-    Object.assign(shown, { changed: false, drawnAt: now, drawnIn: this.draws, blurred: rough });
+    Object.assign(shown, { changed: false, moves: true, drawnAt: now, drawnIn: this.draws, blurred: rough });
     const turn = ++shown.asked;
     canvas.dataset.etokiReady = 'false';
     const show = (state: 'true' | 'still' | 'error', draw: (ctx: CanvasRenderingContext2D) => void) => {

@@ -1,6 +1,8 @@
 /** What stands between the camera and what it looks at. */
 import { through } from './box.ts';
-import type { Box3, Vec3 } from './model.ts';
+import type { Vec3 } from './model.ts';
+import { pointAt } from './pose.ts';
+import { lineTo, type Solid } from './space.ts';
 
 /** Points looked for on each side of the box that faces the camera, along each of its edges. */
 const GRID = 5;
@@ -13,7 +15,7 @@ const SLIVER = 0.05;
  * Which of `others` hide the box `seen` from `eye`: indices into `others`. Each is given as the
  * boxes its surface is in, so a case around `seen` is in front of it, and a frame around it is not.
  */
-export function inFront(eye: Vec3, seen: Box3, others: readonly (readonly Box3[])[]): Set<number> {
+export function inFront(eye: Vec3, seen: Solid, others: readonly (readonly Solid[])[]): Set<number> {
   const hides = others.map(() => 0);
   let [hidden, whole] = [0, 0];
   for (const { point, size } of facing(eye, seen)) {
@@ -32,14 +34,15 @@ export function inFront(eye: Vec3, seen: Box3, others: readonly (readonly Box3[]
 }
 
 /** Whether a box is on the way from `eye` to the point `along` further on, up to the point itself: what touches it from behind does not hide it. */
-export function isBefore(box: Box3, eye: Vec3, along: Vec3): boolean {
-  const stretch = through(box, eye, along);
+export function isBefore(box: Solid, eye: Vec3, along: Vec3): boolean {
+  const stretch = through(box, ...lineTo(box, eye, along));
   // Surfaces are given to a ten thousandth, so what lies against the point may seem to reach a little past it.
   return stretch !== undefined && stretch[1] > 0 && stretch[0] < 1 - 3e-4 / Math.hypot(...along);
 }
 
 /** Points all over the sides of a box that face `eye`, each with the size it is seen at. */
-function facing(eye: Vec3, { min, max }: Box3): { point: Vec3; size: number }[] {
+function facing(from: Vec3, { min, max, turned }: Solid): { point: Vec3; size: number }[] {
+  const eye = turned === undefined ? from : pointAt(turned.back, from);
   return [0, 1, 2].flatMap((axis) => {
     const at = eye[axis]! > max[axis]! ? max[axis]! : eye[axis]! < min[axis]! ? min[axis]! : undefined;
     if (at === undefined) return [];
@@ -51,7 +54,7 @@ function facing(eye: Vec3, { min, max }: Box3): { point: Vec3; size: number }[] 
       point[u] = min[u]! + ((max[u]! - min[u]!) * ((i % GRID) + 0.5)) / GRID;
       point[v] = min[v]! + ((max[v]! - min[v]!) * (Math.floor(i / GRID) + 0.5)) / GRID;
       const distance = Math.hypot(...point.map((x, j) => x - eye[j]!));
-      return { point, size: (area * Math.abs(eye[axis]! - at)) / distance ** 3 };
+      return { point: turned === undefined ? point : pointAt(turned.pose, point), size: (area * Math.abs(eye[axis]! - at)) / distance ** 3 };
     });
   });
 }

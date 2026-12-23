@@ -6,7 +6,7 @@ import type { Animation, AnimationSampler, Document, Node } from '@gltf-transfor
 import { corners, cross, dot, sub } from '../box.ts';
 import type { BrokenMovement, Movement, PartMotion, Quaternion, Vec3 } from '../model.ts';
 import { poseIn } from '../movement.ts';
-import { after, compose, IN_PLACE, pointAt, turnBetween, type PartPose } from '../pose.ts';
+import { after, columns, compose, IN_PLACE, inverse, pointAt, turnBetween, type PartPose } from '../pose.ts';
 import { newId, pathOf, type PartShapes } from './parts.ts';
 import type { Shape } from './shapes.ts';
 import { boxOf } from './size.ts';
@@ -215,18 +215,6 @@ function valueAt(sampler: AnimationSampler, time: number, turns: boolean): numbe
 const NO_TURN: Quaternion = [0, 0, 0, 1];
 /** Seven digits are finer than anything drawn, and shorter to store. Adding 0 makes -0 a plain 0. */
 const tidy = (x: number) => Math.round(x * 1e7) / 1e7 + 0;
-
-const columns = (m: PartPose): [Vec3, Vec3, Vec3] => [[m[0]!, m[1]!, m[2]!], [m[4]!, m[5]!, m[6]!], [m[8]!, m[9]!, m[10]!]];
-
-/** The matrix that undoes another; undefined for one that makes everything flat. */
-function inverse(m: PartPose): PartPose | undefined {
-  const [a, b, c] = columns(m);
-  const volume = dot(a, cross(b, c));
-  if (!(Math.abs(volume) > 1e-9 * Math.hypot(...a) * Math.hypot(...b) * Math.hypot(...c))) return undefined;
-  const rows = [cross(b, c), cross(c, a), cross(a, b)].map((row) => row.map((x) => x / volume));
-  const turned = [0, 1, 2].flatMap((axis) => [...rows.map((row) => row[axis]!), 0]);
-  return after([...turned, 0, 0, 0, 1], [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -m[12]!, -m[13]!, -m[14]!, 1]);
-}
 
 /** The turn and the size in a matrix; undefined if it is skewed or inside out. */
 function partsOf(m: PartPose): { turn: Quaternion; size: Vec3 } | undefined {

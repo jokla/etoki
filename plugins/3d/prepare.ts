@@ -13,7 +13,7 @@ import { shareRepeats } from './src/prepare/repeats.ts';
 import { readAssemblyFile } from './src/prepare/read.ts';
 import { insideShells, keepShells, shellNotes } from './src/prepare/shell.ts';
 import { boxOf, toUnitSize } from './src/prepare/size.ts';
-import { isFilled, pointsOn, surfaceOf } from './src/prepare/surface.ts';
+import { hullOf, isFilled, pointsOn, surfaceOf } from './src/prepare/surface.ts';
 import { countTriangles } from './src/prepare/triangles.ts';
 import { writeGlb } from './src/prepare/write.ts';
 
@@ -25,6 +25,7 @@ export default definePrepare<AssemblyFile>(async ({ model, source, openPage }) =
   const sized = toUnitSize(parts);
   // Before writing, which clears the document.
   const movements = movementsOf(document, parts, after(sized, stood));
+  const turning = new Set(Object.values(movements ?? {}).flatMap((movement) => ('problem' in movement ? [] : Object.entries(movement.parts).flatMap(([name, { turns, axes }]) => (turns !== undefined || axes !== undefined ? [name] : [])))));
   const given = giveMaterials(document, parts, model);
   const shells = new Set(parts.filter(({ name }) => (model.parts[name]?.keep ?? model.keep) === 'shell').map(({ name }) => name));
   // Repeats first, so that a Shell is worked out once for all Parts alike.
@@ -46,6 +47,7 @@ export default definePrepare<AssemblyFile>(async ({ model, source, openPage }) =
       ...(model.parts[part.name]?.tone !== undefined ? { tone: model.parts[part.name]!.tone! } : {}),
       box: boxes[i]!,
       surface: surfaceOf(part.shapes),
+      ...(turning.has(part.name) ? { hull: hullOf(part.shapes) } : {}),
       points: pointsOn(part.shapes),
       ...(isFilled(part.shapes) ? { filled: true as const } : {}),
       ...(model.parts[part.name]?.material === 'glow' ? { glows: true as const } : {}),

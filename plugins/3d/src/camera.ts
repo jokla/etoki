@@ -60,19 +60,26 @@ export function axesOf({ yaw, pitch }: Side): { back: Vec3; right: Vec3; up: Vec
   return { back: [sy * cp, sp, cy * cp], right: [cy, 0, -sy], up: [-sy * sp, cp, -cy * sp] };
 }
 
+/** How far from `target` the camera must stand on a side, for `box` to take up no more than the share `fill` of the picture's width and height. */
+export function reachFrom(box: Box3, target: Vec3, side: Side, aspect: number, fill: number, flat?: boolean): number {
+  return distanceFor(corners(box).map((corner) => sub(corner, target)), side, aspect, fill, flat);
+}
+
+/** The same for points given from the target. */
+function distanceFor(points: readonly Vec3[], side: Side, aspect: number, fill: number, flat?: boolean): number {
+  const tall = TALL * fill;
+  const wide = tall * aspect;
+  const { back, right, up } = axesOf(side);
+  // Without perspective, what is nearer looks no larger.
+  return Math.max(...points.map((p) => (flat ? 0 : dot(p, back)) + Math.max(Math.abs(dot(p, right)) / wide, Math.abs(dot(p, up)) / tall)));
+}
+
 /** The pose that shows `box` from a side, as near as it can be while the box takes up no more than the share `fill` of the picture's width and height. */
 export function frame(box: Box3, side: Side, aspect: number, fill: number, flat?: boolean): Pose {
   const target = middle(box);
-  const tall = TALL * fill;
-  const wide = tall * aspect;
   const points = corners(box).map((corner) => sub(corner, target));
-  const distanceFrom = (side: Side) => {
-    const { back, right, up } = axesOf(side);
-    // Without perspective, what is nearer looks no larger.
-    return Math.max(...points.map((p) => (flat ? 0 : dot(p, back)) + Math.max(Math.abs(dot(p, right)) / wide, Math.abs(dot(p, up)) / tall)));
-  };
-  const around = Array.from({ length: 72 }, (_, i) => distanceFrom({ yaw: side.yaw + (i * Math.PI) / 36, pitch: side.pitch }));
-  return { ...side, target, distance: distanceFrom(side), round: Math.max(...around), ...(flat ? { flat } : {}) };
+  const around = Array.from({ length: 72 }, (_, i) => distanceFor(points, { yaw: side.yaw + (i * Math.PI) / 36, pitch: side.pitch }, aspect, fill, flat));
+  return { ...side, target, distance: distanceFor(points, side, aspect, fill, flat), round: Math.max(...around), ...(flat ? { flat } : {}) };
 }
 
 const positionOf = (pose: Pose): Vec3 => add(pose.target, scale(axesOf(pose).back, pose.distance));
@@ -130,10 +137,10 @@ const MARGIN = 0.15;
  * The way from one pose to another without flying through any of `obstacles` (Parts that the camera
  * is in at either end cannot be avoided). When it turns far it stands back meanwhile, which also
  * keeps what it goes around in the picture. The result gives the pose at the share `p` of the way;
- * its `to` may differ a little from the planned one, for what is viewed can be moving. With `even`,
+ * its `to` may differ a little from the planned one, for what is viewed can be moving, and so may its `from`. With `even`,
  * the product grows or shrinks at an even pace; without, faster the nearer the camera is.
  */
-export function plan(from: Pose, to: Pose, obstacles: readonly Box3[], even = false): (to: Pose, p: number) => Pose {
+export function plan(from: Pose, to: Pose, obstacles: readonly Box3[], even = false): (to: Pose, p: number, from?: Pose) => Pose {
   const turn = Math.hypot(to.yaw - from.yaw, to.pitch - from.pitch);
   const around = union(obstacles);
   const ends = [positionOf(from), positionOf(to)];
@@ -143,7 +150,7 @@ export function plan(from: Pose, to: Pose, obstacles: readonly Box3[], even = fa
   // Standing back sooner helps where the way leads past a corner close to either end.
   const wider = RAMPS.filter((ramp) => ramp <= plain.ramp).map((ramp): Detour => ({ even, back: 1, ramp, around }));
   const detour = [plain, ...wider].find(free) ?? wider.at(-1)!;
-  return (to, p) => between(from, to, p, detour);
+  return (to, p, start = from) => between(start, to, p, detour);
 }
 
 /** Where to look whether a way is free, close together at its ends, as the camera is slow there. */
