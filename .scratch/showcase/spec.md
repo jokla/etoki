@@ -1,4 +1,4 @@
-Status: ready-for-human
+Status: ready-for-agent
 
 # Spec: the showcase, "What is Etoki?"
 

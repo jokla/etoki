@@ -4,8 +4,8 @@
 
 **Blocked by:** none
 
-**Status:** ready-for-human
+**Status:** resolved
 
-- [ ] The narration, above all of the new Beats
-- [ ] The word, open, waits in the top right corner
-- [ ] About 95 seconds is fine
+- [x] The narration, above all of the new Beats
+- [x] The word, open, waits in the top right corner
+- [x] About 95 seconds is fine
