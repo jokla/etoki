@@ -9,7 +9,7 @@
 - [ ] Video and Presentation on a computer and a phone, also backwards and turned by hand
 - [x] Which Style should the showcase have?
 - [x] README on GitHub, light and dark; the tab icon among others
-- [ ] The author says how the showcase goes on, for a spec of its own
+- [x] The author says how the showcase goes on, for a spec of its own: [the showcase](../../showcase/spec.md)
 
 ## Comments
 
