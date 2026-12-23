@@ -30,7 +30,7 @@ Times are measured with the local voice (`af_heart`), Cues not counted. The narr
 | `product` | Etoki does 3D, too. Take a camera apart, and follow the light through its lenses to the sensor. | The camera of `how-a-camera-sees` opens, and light goes through it | 39 s |
 | `pixels` | Go down to a single pixel, and watch the picture appear. | Its pixels come apart; then the pinwheel's picture appears on the monitor | 46 s |
 | **Styles** | | | |
-| `styles` | And one line changes the look of it all: products, pipelines, cards. | A product, a pipeline and cards side by side, changing Style together | 52 s |
+| `styles` | Products, pipelines, cards: one line changes the look of them all. | A product, a pipeline and cards side by side, changing Style together | 52 s |
 | **Why use it** | | | |
 | `edit` | When the subject changes, edit the text and render again. No video editor, no new recording. | Original Beat 4 | 59 s |
 | `local-first` | The voice and the rendering run on your own computer. | Original Beat 5 | 67 s |

@@ -46,7 +46,7 @@ async function open(file: string, { from = browser, ready, asItIs = false, ...op
   const page = await context.newPage();
   page.on('pageerror', (error) => expect.fail(error.message));
   await page.addInitScript(() => {
-    const seen = { draws: 0, pictures: 0, contexts: [] as WebGL2RenderingContext[] };
+    const seen = { draws: 0, pictures: 0, programs: 0, contexts: [] as WebGL2RenderingContext[] };
     Object.assign(window, { seen });
     const { getContext } = HTMLCanvasElement.prototype;
     HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: Parameters<typeof getContext>) {
@@ -60,6 +60,11 @@ async function open(file: string, { from = browser, ready, asItIs = false, ...op
       if (seen.contexts.some((c) => c.canvas === args[0])) seen.pictures++;
       return (drawImage as (...a: unknown[]) => void).apply(this, args);
     } as typeof drawImage;
+    const { linkProgram } = WebGL2RenderingContext.prototype;
+    WebGL2RenderingContext.prototype.linkProgram = function (...args) {
+      seen.programs++;
+      linkProgram.apply(this, args);
+    };
     const { drawElements } = WebGL2RenderingContext.prototype;
     WebGL2RenderingContext.prototype.drawElements = function (...args) {
       seen.draws++;
@@ -955,5 +960,34 @@ describe('an Assembly moved to another place in the Presentation', () => {
     await shown(page);
     // Drawn once as the Beat starts, and once as it ends; each says that it is on its way and that it is there.
     expect(await page.evaluate(() => (window as unknown as { asked: number }).asked)).toBeLessThanOrEqual(4);
+  }, 60_000);
+});
+
+// In Firefox each stopped the Presentation for half a second, in the middle of its first moving frames.
+describe('an Assembly that comes later in the Presentation', () => {
+  it.each([
+    ['as the product looks', '{ background: "#20486c" }'],
+    ['in a Style', '{ style: papercut }'],
+  ])('has all it is drawn with before it appears, fading and solid: %s', async (_, theme) => {
+    const file = presentation(
+      `later-${theme.length}`,
+      { theme, stage: ['visible: true'], beats: ['{ id: look, say: Look at this. }', '{ id: later, say: "{device hide 0.2s} {late appear 0.4s +0.3s} Here is another one.", hold: 1s }'] },
+      (script) => script.replace('chapters:', '  - { id: late, component: 3d/assembly, model: device }\nchapters:'),
+    );
+    const page = await open(file);
+    await step(page, 'look');
+    const programs = () => page.evaluate(() => (window as unknown as { seen: { programs: number } }).seen.programs);
+    // Opened in the background: until nothing more is made.
+    for (let before = -1, now = await programs(); now !== before; ) {
+      await page.waitForTimeout(700);
+      [before, now] = [now, await programs()];
+    }
+    const before = await programs();
+    expect(before).toBeGreaterThan(0);
+    // Played, not skipped through, so that it is also seen half there.
+    await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(() => document.body.dataset.etokiBeat === 'later' && document.body.dataset.etokiPhase === 'settled');
+    await shown(page);
+    expect(await programs()).toBe(before);
   }, 60_000);
 });

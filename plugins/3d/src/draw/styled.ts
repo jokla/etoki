@@ -55,6 +55,7 @@ import type { Built, Way } from './painter.ts';
 import { setPose, spaceOf } from './scene.ts';
 import { screen, type Screen } from './screens.ts';
 import { DRAWING, FULL, PLACED, SEEN } from './styled-shaders.ts';
+import { warmStates, WARM } from './warm.ts';
 
 /** Pixels along a side of what the light sees. */
 const SHADOW = 2048;
@@ -305,7 +306,7 @@ async function build(renderer: WebGLRenderer, glb: ArrayBuffer, first: AssemblyS
     renderer.setScissorTest(false);
   }
 
-  return {
+  const built: Built = {
     boxes,
     screens,
     render(state, area, scale, quick) {
@@ -343,6 +344,8 @@ async function build(renderer: WebGLRenderer, glb: ArrayBuffer, first: AssemblyS
       levels.forEach((level, i) => draw(shares, level.least, level.share - (levels[i + 1]?.share ?? 0), place));
     },
   };
+  for (const state of warmStates(first)) built.render(state, WARM, 1, true);
+  return built;
 }
 
 /**
