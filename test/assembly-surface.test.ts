@@ -2,6 +2,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Document } from '@gltf-transform/core';
 import { afterAll, describe, expect, it } from 'vitest';
 import { frameRenderer, layerRenderer, type PictureLayer } from '../src/frame/frame.ts';
 import { loadVoicedProject } from '../src/voice/project.ts';
@@ -117,7 +118,7 @@ function inPicture({ min, max }: Box3, camera: Camera, area: PictureLayer['box']
 }
 
 describe('the boxes that follow a surface', () => {
-  const shape = (positions: number[]): Shape => ({ path: ['a'], material: null, attributes: new Map([['POSITION', { size: 3, values: new Float64Array(positions) }]]), indices: Uint32Array.from({ length: positions.length / 3 }, (_, i) => i) });
+  const shape = (positions: number[]): Shape => ({ path: ['a'], node: new Document().createNode(), material: null, attributes: new Map([['POSITION', { size: 3, values: new Float64Array(positions) }]]), indices: Uint32Array.from({ length: positions.length / 3 }, (_, i) => i) });
 
   it('hold a large flat triangle tightly, wherever it is', () => {
     const boxes = surfaceOf([shape([-0.5, -0.5, 0.1, 0.5, -0.5, 0.1, 0.5, 0.5, 0.1])]);

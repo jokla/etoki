@@ -18,6 +18,8 @@ export interface Attribute {
 export interface Shape {
   /** The names of the nodes that lead to it, outermost first, without a root that holds everything. Never empty. */
   path: string[];
+  /** The node of the file that holds it, whose animations move it. */
+  node: Node;
   /** Shapes that look the same share it. */
   material: Material | null;
   /** By glTF name. Every shape has POSITION and NORMAL. */
@@ -60,12 +62,12 @@ function topNodes(nodes: Node[]): Node[] {
 
 function shapesUnder(node: Node, parents: string[], unnamed: string): Shape[] {
   const path = [...parents, node.getName() || node.getMesh()?.getName() || unnamed];
-  const own = (node.getMesh()?.listPrimitives() ?? []).flatMap((primitive) => toShape(primitive, node.getWorldMatrix(), path) ?? []);
+  const own = (node.getMesh()?.listPrimitives() ?? []).flatMap((primitive) => toShape(primitive, node, path) ?? []);
   return [...own, ...node.listChildren().flatMap((child, i) => shapesUnder(child, path, `shape-${i + 1}`))];
 }
 
-/** A primitive as a shape, moved by the node's matrix (column by column). Nothing for lines, points and empty ones. */
-function toShape(primitive: Primitive, matrix: readonly number[], path: string[]): Shape | undefined {
+/** A primitive as a shape, moved by the node's matrix. Nothing for lines, points and empty ones. */
+function toShape(primitive: Primitive, node: Node, path: string[]): Shape | undefined {
   const { TRIANGLES, TRIANGLE_STRIP, TRIANGLE_FAN } = Primitive.Mode;
   const mode = primitive.getMode();
   if (mode === TRIANGLE_STRIP || mode === TRIANGLE_FAN) convertPrimitiveToTriangles(primitive);
@@ -78,7 +80,7 @@ function toShape(primitive: Primitive, matrix: readonly number[], path: string[]
   const kept = primitive.listSemantics().filter((name) => name === 'POSITION' || name === 'NORMAL' || name === 'COLOR_0' || textured.has(name));
   const flat = !kept.includes('NORMAL');
 
-  const [a, b, c, , d, e, f, , g, h, i, , x, y, z] = matrix as [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
+  const [a, b, c, , d, e, f, , g, h, i, , x, y, z] = node.getWorldMatrix() as [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
   // Normals turn by the cofactors, which also hold for uneven scales.
   const turn = [e * i - f * h, f * g - d * i, d * h - e * g, c * h - b * i, a * i - c * g, b * g - a * h, b * f - c * e, c * d - a * f, a * e - b * d] as const;
   const mirrored = a * turn[0] + b * turn[1] + c * turn[2] < 0;
@@ -120,7 +122,7 @@ function toShape(primitive: Primitive, matrix: readonly number[], path: string[]
     attributes.set(name, { size, values });
   }
   if (flat) attributes.set('NORMAL', { size: 3, values: flatNormals(attributes.get('POSITION')!.values) });
-  return { path, material, attributes, indices };
+  return { path, node, material, attributes, indices };
 }
 
 /** The normals of triangles that share no vertices. */

@@ -1,8 +1,9 @@
 /** The three.js scene of an Assembly: built once from its GLB, then set to any state. */
-import { Box3, Color, Group, Mesh, PerspectiveCamera, Scene, Vector3, type WebGLRenderer } from 'three';
+import { Box3, Color, Group, Matrix4, Mesh, PerspectiveCamera, Scene, Vector3, type WebGLRenderer } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { Face } from '../model.ts';
+import type { PartPose } from '../pose.ts';
 import type { AssemblyState } from '../state.ts';
 import { floor, type Caster } from './floor.ts';
 import { light } from './lighting.ts';
@@ -14,7 +15,7 @@ import { throwShadow } from './shadow.ts';
 export interface AssemblyScene {
   scene: Scene;
   camera: PerspectiveCamera;
-  /** The Parts by name. Each stands at the origin while the Assembly is closed; moving it moves the Part. */
+  /** The Parts by name. Each stands at the origin while the Assembly is closed; its matrix is the Part's pose. */
   parts: ReadonlyMap<string, Group>;
   /** The box around each Part while the Assembly is closed. */
   boxes: ReadonlyMap<string, Box3>;
@@ -98,10 +99,10 @@ export async function buildScene(renderer: WebGLRenderer, glb: ArrayBuffer, face
       camera.near = distance / 100;
       camera.far = distance * 100;
 
-      for (const [name, part] of parts) part.position.set(...state.parts[name]!.position);
+      for (const [name, part] of parts) setPose(part, state.parts[name]!.pose);
       // See-through Parts are drawn over what is behind them. By their nearest corner, so that one around another comes after it.
       const forward = camera.getWorldDirection(new Vector3());
-      const depth = new Map([...boxes].map(([name, box]) => [name, nearest(box, forward) + forward.dot(parts.get(name)!.position)]));
+      const depth = new Map([...boxes].map(([name, box]) => [name, nearest(box, forward, parts.get(name)!.matrix)]));
       [...parts.keys()]
         .sort((a, b) => depth.get(b)! - depth.get(a)!)
         .forEach((name, order) => {
@@ -110,14 +111,25 @@ export async function buildScene(renderer: WebGLRenderer, glb: ArrayBuffer, face
         });
 
       const around = new Box3();
-      for (const [name, box] of boxes) around.union(box.clone().translate(parts.get(name)!.position));
+      for (const [name, box] of boxes) around.union(box.clone().applyMatrix4(parts.get(name)!.matrix));
       for (const set of shadows) set(state);
       ground.show(around, lights.show(state.light, around), background);
     },
   };
 }
 
-/** How far along `direction` the first corner of a box is. */
-function nearest({ min, max }: Box3, direction: Vector3): number {
-  return Math.min(min.x * direction.x, max.x * direction.x) + Math.min(min.y * direction.y, max.y * direction.y) + Math.min(min.z * direction.z, max.z * direction.z);
+/** Put a Part's group where its pose says. */
+export function setPose(part: Group, pose: PartPose): void {
+  part.matrixAutoUpdate = false;
+  part.matrix.fromArray(pose);
+  part.matrixWorldNeedsUpdate = true;
+}
+
+/** How far along `forward` the first corner of a Part's box is, with the Part placed by `matrix`. */
+function nearest({ min, max }: Box3, forward: Vector3, matrix: Matrix4): number {
+  const [x, y, z, place] = [new Vector3(), new Vector3(), new Vector3(), new Vector3().setFromMatrixPosition(matrix)];
+  matrix.extractBasis(x, y, z);
+  // As seen from the Part itself.
+  const direction = new Vector3(forward.dot(x), forward.dot(y), forward.dot(z));
+  return Math.min(min.x * direction.x, max.x * direction.x) + Math.min(min.y * direction.y, max.y * direction.y) + Math.min(min.z * direction.z, max.z * direction.z) + forward.dot(place);
 }

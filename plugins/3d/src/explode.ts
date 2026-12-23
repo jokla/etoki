@@ -13,7 +13,7 @@ const LONGEST = 2;
 /** What it takes to know where the Parts are. With another `time`, they are where the same Cues have them then. */
 type Moment = Pick<DrawContext<unknown>, 'model' | 'cues' | 'time'>;
 
-/** The box the Assembly takes up at that moment, its hidden Parts included. */
+/** The box the Assembly takes up at that moment, its hidden Parts included, as far as `explode` and `assemble` go: Movements are not in it. */
 export function boxAt(moment: Moment): Box3 {
   return union((moment.model as PreparedAssembly).parts.map((part) => moved(part.box, positionOf(moment, part))));
 }
