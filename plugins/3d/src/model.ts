@@ -73,6 +73,7 @@ export const AssemblyModel = z
     up: z.enum(['y', 'z']).optional().describe('The axis of the file that points up: by default z in a STEP file or code and y in a GLB'),
     keep: Keep.default('all').describe('For Parts that do not say otherwise, and for shapes that no Part claims; with "shell" those become one Part, "rest", whose Shell is taken as a whole'),
     look: z.enum(['styled', 'original'], 'expected styled (drawn in the project\'s Style) or original (its own materials and colours)').optional().describe('In a project with a Style: "styled" draws the product in it, "original" keeps the materials and colours it has in the file. By default `theme.products` in etoki.yaml decides for all products'),
+    perspective: z.boolean('expected true or false; false shows Parts at different depths at the same size').optional().describe('false: a camera without perspective, so that Parts at different depths come out at the same size; true by default'),
     parts: z
       .record(z.string(), PartModel)
       .default({})
@@ -167,6 +168,8 @@ export interface PreparedAssembly {
   file: string;
   /** What the Model says about being drawn in the project's Style. */
   look?: 'styled' | 'original';
+  /** The camera has none. */
+  perspective?: false;
   parts: PreparedPart[];
   views: Record<string, AssemblyFile['views'][string]>;
   /** How many turns it takes to open; no Part's `order` is higher. */

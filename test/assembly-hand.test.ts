@@ -1,7 +1,7 @@
 /** Turning an Assembly by hand and its way back (`plugins/3d/src/hand.ts`), as plain maths. */
 import { describe, expect, it } from 'vitest';
 import { sub } from '../plugins/3d/src/box.ts';
-import type { Camera } from '../plugins/3d/src/camera.ts';
+import { cameraOf, frame, poseOf, project, type Camera } from '../plugins/3d/src/camera.ts';
 import { Hand, type Told } from '../plugins/3d/src/hand.ts';
 
 const TOLD: Told = { camera: { position: [0, 0.5, 2.5], target: [0, 0, 0], fov: 28 }, aspect: 16 / 9, parts: [{ min: [-0.5, -0.2, -0.2], max: [0.5, 0.2, 0.2] }] };
@@ -50,5 +50,38 @@ describe('the way back of an Assembly turned by hand', () => {
     const { cameras, seconds } = wayBack(0.4, 0.1, 0.4, told);
     expect(Math.max(...steps(cameras))).toBeLessThan(0.05);
     expect(cameras.at(-1)!.position[0]).toBeGreaterThan(0.6 * seconds);
+  });
+});
+
+describe('an Assembly without perspective turned by hand', () => {
+  const parts = [{ min: [-0.5, -0.2, -0.2] as [number, number, number], max: [0.5, 0.2, 0.2] as [number, number, number] }];
+  const told: Told = { camera: cameraOf(frame(parts[0]!, { yaw: 0, pitch: 0 }, 16 / 9, 0.86, true)), aspect: 16 / 9, parts };
+  const area = { x: 0, y: 0, width: 1600, height: 900 };
+  /** How high the middle of the end of the box nearer the front comes out. */
+  const tall = (camera: Camera) => project(camera, area, [0, -0.2, 0])!.y - project(camera, area, [0, 0.2, 0])!.y;
+
+  it('keeps its size while turned, without perspective, and zooms as far as any', () => {
+    const hand = new Hand();
+    hand.camera(told);
+    hand.turn(0.25, 0);
+    const turned = hand.camera(told);
+    expect(turned.flat).toBe(true);
+    expect(tall(turned) / tall(told.camera)).toBeCloseTo(1, 3);
+    hand.zoom(2);
+    expect(tall(hand.camera(told)) / tall(told.camera)).toBeCloseTo(2, 3);
+    hand.zoom(100);
+    expect(tall(hand.camera(told)) / tall(told.camera)).toBeCloseTo(8, 2);
+  });
+
+  it('comes back to the Script’s camera', () => {
+    const hand = new Hand();
+    hand.camera(told);
+    hand.turn(0.4, 0.1);
+    hand.zoom(0.5);
+    hand.camera(told);
+    hand.release(0.5);
+    expect(poseOf(hand.camera(told)).distance).toBeGreaterThan(poseOf(told.camera).distance);
+    hand.release(1);
+    expect(hand.camera(told)).toEqual(told.camera);
   });
 });
