@@ -90,7 +90,8 @@ export async function openAssembly(first: AssemblyState, openFile: OpenFile, cha
     },
     drawOwn(pixels, scale, box, quick) {
       const seen = within(pixels, box);
-      if (seen === undefined || !paint(seen, scale, quick)) return undefined;
+      // On all of the frame, though only this part of it is shown: the box grows and shrinks with a zoom, and new memory on the graphics card for every frame of that would make them late.
+      if (seen === undefined || !paint({ whole: box, x: 0, y: 0, width: pixels.width, height: pixels.height }, scale, quick)) return undefined;
       const mask = softMask(seen, inside(seen, pixels));
       return { canvas, area: { x: seen.x, y: seen.y, width: seen.width, height: seen.height }, ...(mask !== undefined ? { mask } : {}) };
     },

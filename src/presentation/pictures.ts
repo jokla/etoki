@@ -335,21 +335,30 @@ export class StagePictures {
     const box = canvas.getBoundingClientRect();
     // As `object-fit: contain` places the picture's canvas, in the pixels of CSS.
     const css = Math.min(box.width / pixels.width, box.height / pixels.height);
-    const [left, top] = [(box.width - pixels.width * css) / 2 + area.x * css, (box.height - pixels.height * css) / 2 + area.y * css];
+    const px = (...lengths: number[]) => lengths.map((length) => `${length * css}px`).join(' ');
     const scale = pixels.width / this.scene.output.width;
-    const cut = [clip.y * scale - area.y, area.x + area.width - (clip.x + clip.width) * scale, area.y + area.height - (clip.y + clip.height) * scale, clip.x * scale - area.x];
+    const cut = [
+      Math.max(area.y, clip.y * scale),
+      pixels.width - Math.min(area.x + area.width, (clip.x + clip.width) * scale),
+      pixels.height - Math.min(area.y + area.height, (clip.y + clip.height) * scale),
+      Math.max(area.x, clip.x * scale),
+    ].map((by) => (by > 0.01 ? by : 0));
+    const masked = mask !== '';
     const style: Partial<CSSStyleDeclaration> = {
       visibility: '',
       placeSelf: 'start',
       aspectRatio: 'auto',
       objectFit: 'fill',
-      width: `${area.width * css}px`,
-      height: `${area.height * css}px`,
-      transform: `translate(${left}px,${top}px)`,
+      width: px(pixels.width),
+      height: px(pixels.height),
+      transform: `translate(${(box.width - pixels.width * css) / 2}px,${(box.height - pixels.height * css) / 2}px)`,
       opacity: opacity === 1 ? '' : String(opacity),
-      clipPath: cut.some((by) => by > 0.01) ? `inset(${cut.map((by) => `${Math.max(0, by) * css}px`).join(' ')})` : '',
+      clipPath: cut.some((by) => by > 0) ? `inset(${px(...cut)})` : '',
       maskImage: mask,
-      maskComposite: mask === '' ? '' : 'intersect',
+      maskComposite: masked ? 'intersect' : '',
+      maskRepeat: masked ? 'no-repeat' : '',
+      maskPosition: masked ? px(area.x, area.y) : '',
+      maskSize: masked ? px(area.width, area.height) : '',
     };
     for (const [name, value] of Object.entries(style)) if (this.styles.get(own)?.[name] !== value) Object.assign(own.style, { [name]: value });
     this.styles.set(own, style as Record<string, string>);
