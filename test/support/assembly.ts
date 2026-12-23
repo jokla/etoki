@@ -25,14 +25,16 @@ export interface AssemblyProject {
   model?: string;
   /** More fields of the stage instance `device`, e.g. "area: { x: 0, width: 0.5 }". It is visible unless they say so. */
   stage?: string[];
+  /** The size of the frame; default 320×180. */
+  size?: readonly [number, number];
   /** The Beats, as YAML list items; default one with a Snapshot. */
   beats?: string[];
 }
 
-/** Write a 320×180 project showing the Assembly as `device`. Returns the Script. */
-export function assemblyProject(root: string, { shapes = BLOCKS, file = 'device.glb', plugin = plugin3d, theme = '{ background: "#20486c" }', model = '', stage = [], beats = ['{ id: look, say: Look at this., snapshot: true }'] }: AssemblyProject = {}): string {
+/** Write a small project showing the Assembly as `device`. Returns the Script. */
+export function assemblyProject(root: string, { shapes = BLOCKS, file = 'device.glb', plugin = plugin3d, theme = '{ background: "#20486c" }', model = '', stage = [], size: [width, height] = [320, 180], beats = ['{ id: look, say: Look at this., snapshot: true }'] }: AssemblyProject = {}): string {
   for (const dir of ['assets', 'models', 'scripts']) mkdirSync(join(root, dir), { recursive: true });
-  writeFileSync(join(root, 'etoki.yaml'), `etoki: 1\nplugins: [${JSON.stringify(plugin)}]\ntheme: ${theme}\noutput: { width: 320, height: 180, fps: 10 }\n`);
+  writeFileSync(join(root, 'etoki.yaml'), `etoki: 1\nplugins: [${JSON.stringify(plugin)}]\ntheme: ${theme}\noutput: { width: ${width}, height: ${height}, fps: 10 }\n`);
   writeFileSync(join(root, 'assets', file), shapes instanceof Uint8Array ? shapes : boxGlb(shapes));
   writeFileSync(join(root, 'models/device.yaml'), `type: 3d/assembly\nfile: ../assets/${file}\n${model}`);
   const script = join(root, 'scripts/device.yaml');

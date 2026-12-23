@@ -24,7 +24,8 @@ export const SEEN = {
     void main() {
       vec3 n = normalize(facing), w = normalize(facingWorld), e = normalize(toEye);
       if (dot(n, e) < 0.0) { n = -n; w = -w; }
-      float open_ = 0.0; vec3 s = inLight.xyz;
+      // Further than the light sees is as far as it sees, which is where it found nothing: not in shadow, unless something is in between.
+      float open_ = 0.0; vec3 s = vec3(inLight.xy, min(inLight.z, 1.0));
       if (s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0) open_ = 1.0;
       else {
         // Where the corners and the middle agree, so does what is between them: most of a picture.
