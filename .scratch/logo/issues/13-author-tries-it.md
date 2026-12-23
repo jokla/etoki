@@ -8,7 +8,7 @@
 
 - [ ] Video and Presentation on a computer and a phone, also backwards and turned by hand
 - [ ] Which Style should the showcase have?
-- [ ] README on GitHub, light and dark; the tab icon among others
+- [x] README on GitHub, light and dark; the tab icon among others
 - [ ] The author says how the showcase goes on, for a spec of its own
 
 ## Comments
@@ -22,3 +22,5 @@
 **The cause, in the end:** the author still saw it when they opened the file, but not in the automatic runs. Those had no sound. While the voice speaks, the Beat went by the audio's own time, which Firefox tells only every 40 ms, so what moves stood still for a frame or two and then jumped: 127 of 231 frames of the opening. The Beat now goes evenly from frame to frame and is steered towards the speech (`clockStep` in `src/presentation/page.ts`): 0 of 220 in a visible Firefox with sound. Measure the Presentation with sound on.
 
 **23 December 2026, the author:** smooth now in their Firefox.
+
+**Also:** the opening on the author's phone, the logo in the README in light and dark mode, and the tab icon are all fine.
