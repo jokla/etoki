@@ -9,6 +9,7 @@ import { chromium } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startPreview, type Preview } from '../src/preview/server.ts';
 import { writeProject } from './support/project.ts';
+import { drawnTabIcon } from './support/tab-icon.ts';
 
 const repo = join(import.meta.dirname, '..');
 const work = mkdtempSync(join(tmpdir(), 'etoki-preview-'));
@@ -45,6 +46,31 @@ describe('etoki preview', () => {
     const html = await get(preview.url);
     expect(html).toContain('Changed point.');
     expect(html).not.toContain('First point.');
+  });
+
+  it("shows Etoki's icon in the tab without asking for it, also while the project has problems", async () => {
+    const root = join(work, 'icon');
+    const good = 'etoki: 1\ntitle: Icon\nstage:\n  - { id: note, component: callout, visible: true, params: { text: Hi } }\nchapters: [{ id: one, beats: [{ id: b, say: Look. }] }]\n';
+    const file = writeProject(root, { script: good });
+    const preview = await startPreview(file, { pageScript, port: 0 });
+    previews.push(preview);
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      const icon = async () => {
+        await page.goto(preview.url);
+        return drawnTabIcon(page);
+      };
+      const shown = await icon();
+      expect(preview.problems).toEqual([]);
+      expect(shown.url).toMatch(/^data:image\/svg\+xml,/);
+      expect(shown.inked).toBeGreaterThan(60);
+      writeFileSync(file, good.replace('component: callout', 'component: nothing'));
+      expect(await icon()).toEqual(shown);
+      expect(preview.problems).not.toEqual([]);
+    } finally {
+      await browser.close();
+    }
   });
 
   it('tells an open page to reload when a project file is saved', async () => {

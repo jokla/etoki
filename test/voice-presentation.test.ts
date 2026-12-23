@@ -63,7 +63,7 @@ describe.skipIf(!modelReady)('the Presentation of a voiced project', () => {
     expect(render.status).toBe(0);
     expect(render.stdout).toMatch(/Spoke 2 Beats/);
     const html = readFileSync(file, 'utf8').replace(/(<script[^>]*>)[\s\S]*?<\/script>/g, '$1</script>');
-    expect(html).not.toMatch(/\b(src|href)\s*=/i);
+    expect(html).not.toMatch(/\b(src|href)\s*=(?!\s*["']?data:)/i);
     expect(html).not.toMatch(/@import|url\((?!\s*["']?data:)/i);
   });
 

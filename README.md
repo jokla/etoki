@@ -1,4 +1,9 @@
-# Etoki
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="logo/word-dark.svg">
+    <img src="logo/word.svg" alt="Etoki" height="88">
+  </picture>
+</h1>
 
 Explainer videos as code, directed with AI.
 
