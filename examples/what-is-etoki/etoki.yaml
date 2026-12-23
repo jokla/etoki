@@ -1,0 +1,12 @@
+# The showcase of Etoki. So far it has only its opening: the logo, Sensui, and how it opens into the name.
+# styles/etoki.yaml holds the logo's own colours. Change the one line "style:" to any name that
+# "etoki styles" lists, such as papercut, and the logo is drawn in that Style instead.
+etoki: 1
+plugins:
+  - ../../plugins/3d
+theme:
+  style: styles/etoki.yaml
+voice:
+  name: af_heart
+  pronounce:
+    Etoki: /ˈɛtoʊki/
