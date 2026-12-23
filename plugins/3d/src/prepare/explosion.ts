@@ -43,7 +43,9 @@ export function explosion(parts: readonly { box: Box3; explode: Correction | fal
     }
   }
 
-  const last = Math.max(...[...corrected.values()].map(({ order }) => order));
+  // Once every Part that moves is given its turn, those are all the turns: the others would be time in which nothing moves.
+  const given = parts.every(({ explode }) => explode === false || explode?.order !== undefined);
+  const last = given ? 0 : Math.max(...[...corrected.values()].map(({ order }) => order));
   // Turns after the last one come one by one, whatever their numbers.
   const later = [...new Set(parts.flatMap(({ explode }) => (explode && explode.order !== undefined && explode.order > last ? [explode.order] : [])))].sort((a, b) => a - b);
   return {

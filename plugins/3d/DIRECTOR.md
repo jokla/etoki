@@ -213,7 +213,7 @@ Shows the whole Assembly from the front, slightly above and to the right, as lar
 | `{device label}` | shows the label of every Part; `{device label off}` hides them all |
 
 - While the Assembly opens, the camera backs off to keep all of it in the picture; a Part in view is followed.
-- `{device explode}` and `{device assemble}` open and close the whole Assembly. They take up to 2 seconds, more with more Parts, unless the Cue says how long: `{device explode 3s}`. Put the Cue early enough in its Beat, or give the Beat a longer `hold`, so that the Beat ends with all Parts settled.
+- `{device explode}` and `{device assemble}` open and close the whole Assembly. They take up to 2 seconds, more with more Parts, unless the Cue says how long: `{device explode 3s}`. Put the Cue early enough in its Beat, or give the Beat a longer `hold`, so that the Beat ends with all Parts settled. Parts with the same `order` move together. Once every Part has an `order` or `explode: false`, those are all the turns, and they fill the time the Cue gives.
 - The Part in the middle does not move, so `explode` on it is an error until the Model gives it an `axis`.
 - Each takes an optional duration at the end: `{drive xray 1s}`.
 - A view takes 1 s and a full orbit 8 s (a quarter 2 s), unless the Cue gives a time: `{device orbit full 12s}`. Leave the Beat as long, or give it a `hold`. To open the Script on a view, put `{device view side 0s}` before its first word.

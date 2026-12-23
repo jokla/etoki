@@ -235,6 +235,12 @@ describe('a correction in the Model', () => {
     expect(last!['e']![1]).toBeGreaterThan(0.5);
   });
 
+  it('of the order of every Part that moves gives all the turns there are, and they fill the time', async () => {
+    const parts = { a: '{ order: 1 }', b: '{ order: 1 }', d: '{ order: 5 }', e: '{ order: 5 }', c: 'false' };
+    const { spans: [open] } = await turns('{device explode 3s} Look at this.', parts);
+    expect(open).toEqual({ a: [0, 2], b: [0, 2], d: [1, 3], e: [1, 3] });
+  });
+
   it('of the axis sends that Part another way, clear of all others, and nothing else', async () => {
     const plain = await opened(ROW);
     const up = await opened(ROW, { d: '{ axis: y }' });
