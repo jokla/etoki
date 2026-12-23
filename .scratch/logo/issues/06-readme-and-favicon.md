@@ -6,6 +6,7 @@
 
 **Status:** ready-for-agent
 
+- [ ] The chosen drawing, First, gets what it lacks: a drawing for 16 px in which K and E can still be told, and a word spaced by eye with an O no darker than its neighbours. The icon itself does not change
 - [ ] `logo/` holds icon, small icon and word, each in colour, for dark backgrounds and in one colour, with the source they are made from and one command that makes them
 - [ ] The README shows the word on a light and on a dark GitHub page (`<picture>`), with a text alternative
 - [ ] Presentation and preview have the small icon as favicon, inside the HTML file: no request, and it works offline

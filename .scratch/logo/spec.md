@@ -33,7 +33,8 @@ By the author, on 23 December 2026:
 - **The logo is Sensui.** What it must do, and the author's remarks on its movement, are in [the idea](issues/01-sensui.md) and hold for every ticket.
 - **Where it goes:** README, favicon, and the start of the showcase, with its animation. **Never in anyone else's videos:** Etoki adds no logo or intro to what a user renders, not by default and not as a setting. That would annoy users.
 - **The fish:** try to make it read less like one, and accept that some people see it anyway.
-- **Colours are open.** Teal and pink are one candidate; the author chooses from a few pairs. Whether they are also the colours of Etoki beyond the logo is open too, and nothing here needs it.
+- **The drawing is First**, the one of the spike, chosen over four new ones of [round 2](../../spike/logo/sensui/round-2) because its K and E can be seen best. Its icon stays as it is; it only gets a drawing for 16 px and a word spaced by eye.
+- **The colours are teal and pink.** Whether they are also the colours of Etoki beyond the logo is open, and nothing here needs it.
 - **The showcase starts from the author's original** `what-is-etoki` (in the author's own project, `~/my-video`: the Script is `scripts/what-is-etoki.yaml`), not from the later one with the riddle logo. It becomes a new explainer in `examples/`. Its first part is only the opening: the logo, and how it opens.
 
 ## Design
