@@ -1,0 +1,17 @@
+# The logo's own colours, teal and pink, for this explainer. Made from logo/style.yaml: the light is softer here,
+# so that the ball keeps its pink, and tones 2 and 5 can be told apart by colour-blind viewers.
+# The letters are tone 1 and the ball is tone 4 (../models/sensui.yaml).
+extends: plain
+paper: "#ffffff"
+ink: "#0b5876"
+accent: "#e23f6a"
+tones: ["#0b5876", "#2694ba", "#e39a2d", "#e23f6a", "#945ce1"]
+3d:
+  light: [0.7, 0.8, 0.45]         # from the right, so that a face seen from the front has exactly its colour
+  contrast: 2.2
+  range: [0.11, 0]                # sides are a little lighter; more would make the ball pale. Nothing is darker: closed, it is a flat drawing
+  material: 0
+  line: [0, 1.6]                  # edges only, in white
+  ink: "#ffffff"
+  lineTone: 0
+  floor: { share: 0 }
