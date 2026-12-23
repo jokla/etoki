@@ -37,3 +37,5 @@
 - For `etoki parts`: `movements` in the prepared Model holds each `length`, or the `problem` with it.
 
 ## Comments
+
+**23 December 2026, after the review of the branch.** One Snapshot of a Model without Movements did change: the `.excalidraw` file, where the label of a Part is exactly in the middle. It is made in Node, the PNG in a browser, and rounding could put such a label on the left in one and on the right in the other. Since the tie rule in `labels.ts` (`isBelow`) both have it on the same side, that of the PNG, so the new file is the right one. `test/assembly-unchanged-render.test.ts` pins the MP4 and the PNGs, not this file.

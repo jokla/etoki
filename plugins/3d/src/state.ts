@@ -8,7 +8,7 @@ import type { Camera } from './camera.ts';
 import { mixNumbers } from './change.ts';
 import { lightOf, type Light } from './light.ts';
 import { lookOf, type Look } from './look.ts';
-import { poseOf } from './movement.ts';
+import { posedBy } from './movement.ts';
 import { union } from './box.ts';
 import { stylingOf, type Styling } from './drawing.ts';
 import type { Box3, Face, PreparedAssembly } from './model.ts';
@@ -50,7 +50,7 @@ export interface PartState {
 }
 
 /** The pose of each Part at the context's time, in the Model's order. The context may be of an earlier time than the one drawn, or of Infinity, when all has come to rest. */
-const posesAt = (context: DrawContext<unknown>): PartPose[] => (context.model as PreparedAssembly).parts.map((part) => poseOf(context, part));
+const posesAt = (context: DrawContext<unknown>): PartPose[] => (context.model as PreparedAssembly).parts.map((part) => posedBy(context, part));
 
 export function assemblyAt(context: DrawContext<unknown>): AssemblyState {
   const { theme } = context;

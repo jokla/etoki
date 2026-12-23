@@ -5,8 +5,8 @@
 import type { Animation, AnimationSampler, Document, Node } from '@gltf-transform/core';
 import { corners, cross, dot, sub } from '../box.ts';
 import type { BrokenMovement, Movement, PartMotion, Quaternion, Vec3 } from '../model.ts';
-import { poseIn } from '../movement.ts';
-import { after, columns, compose, IN_PLACE, inverse, pointAt, turnBetween, type PartPose } from '../pose.ts';
+import { lastBy, poseIn } from '../movement.ts';
+import { after, columns, compose, IN_PLACE, inverse, NO_TURN, pointAt, turnBetween, type PartPose } from '../pose.ts';
 import { newId, pathOf, type PartShapes } from './parts.ts';
 import type { Shape } from './shapes.ts';
 import { boxOf } from './size.ts';
@@ -31,7 +31,7 @@ export function movementsOf(document: Document, parts: readonly PartShapes[], to
     animations.map((animation) => {
       const id = newId(animation.getName(), ids, 'movement');
       try {
-        return [id, movementOf(animation, parts, toUnit)];
+        return [id, readMovement(animation, parts, toUnit)];
       } catch (error) {
         if (!(error instanceof Unplayable)) throw error;
         return [id, { problem: error.message }];
@@ -47,7 +47,7 @@ type Path = 'translation' | 'rotation' | 'scale';
 /** What an animation changes of each node. */
 type Moving = ReadonlyMap<Node, Partial<Record<Path, AnimationSampler>>>;
 
-function movementOf(animation: Animation, parts: readonly PartShapes[], toUnit: PartPose): Movement {
+function readMovement(animation: Animation, parts: readonly PartShapes[], toUnit: PartPose): Movement {
   const moving = new Map<Node, Partial<Record<Path, AnimationSampler>>>();
   const bent = new Set<Node>();
   const samplers = new Set<AnimationSampler>();
@@ -67,7 +67,9 @@ function movementOf(animation: Animation, parts: readonly PartShapes[], toUnit: 
     // Just before a step it is still where it was.
     return sampler.getInterpolation() === 'STEP' ? times.flatMap((time, i) => (i === 0 ? [time] : [time - STEP, time])) : times;
   });
-  const [start, end] = [Math.min(...keys), Math.max(...keys)];
+  // One by one: recorded motion has more key times than a function takes as arguments.
+  let [start, end] = [Infinity, -Infinity];
+  for (const key of keys) [start, end] = [Math.min(start, key), Math.max(end, key)];
   const length = end - start;
   const every = Array.from({ length: Math.ceil(Math.max(0, length) * RATE) }, (_, i) => start + i / RATE);
   const times = [...new Set([...keys, ...every])].filter((time) => time >= start).sort((a, b) => a - b);
@@ -143,13 +145,15 @@ function motionOf({ name, shapes }: PartShapes, moving: Moving, times: readonly 
   });
   const even = samples.every(({ size: [x, y, z] }) => Math.abs(x - y) <= TINY && Math.abs(y - z) <= TINY);
   const turned = Math.abs(along[3]) < 1 - 1e-12;
+  const turns = samples.some(({ turn }) => Math.abs(turn[3]) <= 1 - 1e-12);
+  const sizes = samples.some(({ size }) => size.some((x) => Math.abs(x - 1) > TINY));
   const motion = (kept: readonly Sample[]): PartMotion => ({
     about: about.map(tidy) as Vec3,
     ...(even || !turned ? {} : { axes: along.map(tidy) as Quaternion }),
     times: kept.map(({ time }) => tidy(time)),
     places: kept.map(({ place }) => place.map(tidy) as Vec3),
-    ...(samples.every(({ turn }) => Math.abs(turn[3]) > 1 - 1e-12) ? {} : { turns: kept.map(({ turn }) => turn.map(tidy) as Quaternion) }),
-    ...(samples.every(({ size }) => size.every((x) => Math.abs(x - 1) <= TINY)) ? {} : { sizes: kept.map(({ size }) => size.map(tidy) as Vec3) }),
+    ...(!turns ? {} : { turns: kept.map(({ turn }) => turn.map(tidy) as Quaternion) }),
+    ...(!sizes ? {} : { sizes: kept.map(({ size }) => size.map(tidy) as Vec3) }),
   });
   return motion(needed(samples, (from, to, at) => apart(poseIn(motion([samples[from]!, samples[to]!]), samples[at]!.time), poses[at]!)));
 }
@@ -161,16 +165,23 @@ interface Sample {
   size: Vec3;
 }
 
+/** At least one in this many samples is kept, for a long recording takes too long to look at in one piece. */
+const STRETCH = 4096;
+
 /** Only the samples that those around them do not already lead through: of an even turn, the first and the last. `off` is how far from a sample the way between two others passes. */
 function needed(samples: readonly Sample[], off: (from: number, to: number, at: number) => number): Sample[] {
   const kept = new Set([0, samples.length - 1]);
-  const open: [number, number][] = [[0, samples.length - 1]];
+  for (let i = STRETCH; i < samples.length - 1; i += STRETCH) kept.add(i);
+  const ends = [...kept].sort((a, b) => a - b);
+  const open = ends.slice(1).map((to, i): [number, number] => [ends[i]!, to]);
   for (let stretch; (stretch = open.pop()) !== undefined; ) {
     const [from, to] = stretch;
     let [worst, most] = [-1, EXACT];
+    const fromMiddle = (i: number) => Math.abs(i - (from + to) / 2);
     for (let i = from + 1; i < to; i++) {
       const by = off(from, to, i);
-      if (by > most) [worst, most] = [i, by];
+      // Of a motion that repeats itself, not always the first, or it would take ages to get to its end.
+      if (by > most || (by === most && worst !== -1 && fromMiddle(i) < fromMiddle(worst))) [worst, most] = [i, by];
     }
     if (worst === -1) continue;
     kept.add(worst);
@@ -197,9 +208,9 @@ function valueAt(sampler: AnimationSampler, time: number, turns: boolean): numbe
   // A cubic one has three values for each time: the slope before it, the value, the slope after it.
   const value = (i: number, slope: -1 | 0 | 1 = 0) => output.getElement(kind === 'CUBICSPLINE' ? 3 * i + 1 + slope : i, []) as number[];
   const unit = (v: number[]) => (turns ? v.map((x) => x / (Math.hypot(...v) || 1)) : v);
-  const next = times.findIndex((t: number) => t > time);
+  const next = lastBy(times, time) + 1;
   if (next === 0) return unit(value(0));
-  if (next === -1) return unit(value(times.length - 1));
+  if (next === times.length) return unit(value(times.length - 1));
   const [from, to] = [value(next - 1), value(next)];
   if (kind === 'STEP') return unit(from);
   const long = times[next]! - times[next - 1]!;
@@ -212,7 +223,6 @@ function valueAt(sampler: AnimationSampler, time: number, turns: boolean): numbe
   return turns ? turnBetween(unit(from) as Quaternion, unit(to) as Quaternion, p) : from.map((x, i) => x + (to[i]! - x) * p);
 }
 
-const NO_TURN: Quaternion = [0, 0, 0, 1];
 /** Seven digits are finer than anything drawn, and shorter to store. Adding 0 makes -0 a plain 0. */
 const tidy = (x: number) => Math.round(x * 1e7) / 1e7 + 0;
 

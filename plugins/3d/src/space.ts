@@ -4,14 +4,14 @@ import type { Box3, PreparedPart, Vec3 } from './model.ts';
 import { inverse, onlySlid, placed, pointAt, type PartPose } from './pose.ts';
 
 /** The box around a Part where it is. Of a round one that spins in place it is always the same. */
-export function boxNow({ box, hull }: Pick<PreparedPart, 'box' | 'hull'>, pose: PartPose): Box3 {
-  if (hull === undefined || onlySlid(pose)) return placed(box, pose);
+export function boxNow({ box, outermost }: Pick<PreparedPart, 'box' | 'outermost'>, pose: PartPose): Box3 {
+  if (outermost === undefined || onlySlid(pose)) return placed(box, pose);
   // Asked for every Part at every moment of a Movement, so it makes no arrays on the way.
   const [min, max]: [Vec3, Vec3] = [[0, 0, 0], [0, 0, 0]];
   for (const row of [0, 1, 2] as const) {
     const [x, y, z, place] = [pose[row]!, pose[4 + row]!, pose[8 + row]!, pose[12 + row]!];
     let [least, most] = [Infinity, -Infinity];
-    for (const point of hull) {
+    for (const point of outermost) {
       const at = x * point[0] + y * point[1] + z * point[2];
       if (at < least) least = at;
       if (at > most) most = at;

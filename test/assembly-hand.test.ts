@@ -1,7 +1,7 @@
 /** Turning an Assembly by hand and its way back (`plugins/3d/src/hand.ts`), as plain maths. */
 import { describe, expect, it } from 'vitest';
 import { sub } from '../plugins/3d/src/box.ts';
-import { cameraOf, frame, poseOf, project, type Camera } from '../plugins/3d/src/camera.ts';
+import { cameraOf, frame, poseFrom, project, type Camera } from '../plugins/3d/src/camera.ts';
 import { Hand, type Told } from '../plugins/3d/src/hand.ts';
 
 const TOLD: Told = { camera: { position: [0, 0.5, 2.5], target: [0, 0, 0], fov: 28 }, aspect: 16 / 9, parts: [{ min: [-0.5, -0.2, -0.2], max: [0.5, 0.2, 0.2] }] };
@@ -55,7 +55,7 @@ describe('the way back of an Assembly turned by hand', () => {
 
 describe('an Assembly without perspective turned by hand', () => {
   const parts = [{ min: [-0.5, -0.2, -0.2] as [number, number, number], max: [0.5, 0.2, 0.2] as [number, number, number] }];
-  const told: Told = { camera: cameraOf(frame(parts[0]!, { yaw: 0, pitch: 0 }, 16 / 9, 0.86, true)), aspect: 16 / 9, parts };
+  const told: Told = { camera: cameraOf(frame(parts[0]!, { side: { yaw: 0, pitch: 0 }, aspect: 16 / 9, fill: 0.86, flat: true })), aspect: 16 / 9, parts };
   const area = { x: 0, y: 0, width: 1600, height: 900 };
   /** How high the middle of the end of the box nearer the front comes out. */
   const tall = (camera: Camera) => project(camera, area, [0, -0.2, 0])!.y - project(camera, area, [0, 0.2, 0])!.y;
@@ -80,7 +80,7 @@ describe('an Assembly without perspective turned by hand', () => {
     hand.zoom(0.5);
     hand.camera(told);
     hand.release(0.5);
-    expect(poseOf(hand.camera(told)).distance).toBeGreaterThan(poseOf(told.camera).distance);
+    expect(poseFrom(hand.camera(told)).distance).toBeGreaterThan(poseFrom(told.camera).distance);
     hand.release(1);
     expect(hand.camera(told)).toEqual(told.camera);
   });

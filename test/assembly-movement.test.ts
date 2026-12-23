@@ -138,6 +138,18 @@ describe('a Movement', () => {
     expect(Object.keys(movements['open-lid']!.parts)).toEqual(['lid']);
   });
 
+  it('can have any number of key times, as recorded motion does', async () => {
+    // Forty minutes at 60 a second: more than a function takes as arguments. The lid shakes, so that none of the first ones can be left out.
+    const times = Array.from({ length: 150_000 }, (_, i) => i / 60);
+    const recorded: Animation = { name: 'recorded', channels: [{ node: 'lid', path: 'rotation', times, values: times.map((_, i) => turnedBy(Z, i > 6000 ? 0 : 5 * Math.abs((i % 4) - 2) % 10)) }] };
+    const { at, cues: [start] } = await told(CASE, [OPEN, recorded], 'Now {device play open} look at this.');
+    expect(at(start! + 2, 'lid', EDGE)).toEqual(near([-0.6, 1, 0.25]));
+    const { at: then, cues: [begin] } = await told(CASE, [recorded], 'Now {device play recorded} look at this.');
+    const [x, y] = [Math.cos(Math.PI / 36), Math.sin(Math.PI / 36)];
+    // An odd key time, at which it is 5 degrees up.
+    expect(then(begin! + 4001 / 60, 'lid', EDGE)).toEqual(near([-0.5 + x - 0.1 * y, y + 0.1 * x, 0.25]));
+  });
+
   it('is not in what is prepared from a file that has none', async () => {
     const { project } = await load({ shapes: CASE });
     expect(project.scene.models['device']).not.toHaveProperty('movements');

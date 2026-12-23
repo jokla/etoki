@@ -94,7 +94,7 @@ export function pointsOn(shapes: readonly Shape[]): Vec3[] {
 const DIRECTIONS = 512;
 
 /** The shapes' outermost points, all around: the corners of a block, and enough of a round shape's. */
-export function hullOf(shapes: readonly Shape[]): Vec3[] {
+export function outermostOf(shapes: readonly Shape[]): Vec3[] {
   const axes: Vec3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
   const spread = Array.from({ length: DIRECTIONS / 2 }, (_, i) => evenly(i, DIRECTIONS / 2));
   // Each line both ways.

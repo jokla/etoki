@@ -1,7 +1,7 @@
 /** What the `view` and `orbit` Cues do: where the camera is, and which Parts fade to let it see the one it looks at. */
 import { closest, ease, transitionLength, type DrawContext, type ResolvedCue } from 'etoki';
-import { sub, union } from './box.ts';
-import { cameraOf, DEFAULT_SIDE, FILL, frame, nearestTurn, plan, sideOf, type Camera, type Pose, type Side } from './camera.ts';
+import { add, sub, union } from './box.ts';
+import { cameraOf, DEFAULT_SIDE, FILL, frame, nearestTurn, plan, sideOf, type Camera, type Pose, type Shot, type Side } from './camera.ts';
 import { cuesOn, extraWord, isDuration, mixNumbers, smooth, valueAt, type Change } from './change.ts';
 import { cueLengthOf, EXPLODE_ACTIONS } from './explode.ts';
 import { follow } from './follow.ts';
@@ -58,6 +58,10 @@ export function viewAt(context: DrawContext<unknown>, posesAt: PosesAt): View {
   const flat = perspective === false;
   const aspect = area.width / area.height;
   const { first, moves } = movesOf(context);
+  const plays = cuesOn(context, [], MOVEMENT_ACTIONS).flatMap(({ cue }) => {
+    const length = playLengthOf(context.model as PreparedAssembly, cue.action, cue.args);
+    return length === undefined ? [] : [{ cue, time: cue.time, length }];
+  });
 
   /** Where the Parts are at `time`, or where they come to rest (Infinity), if no Cue fires after `told`. */
   const boxesAt = (time: number, told: number): Box3[] => boxesIn(posesFor(time, told));
@@ -68,9 +72,10 @@ export function viewAt(context: DrawContext<unknown>, posesAt: PosesAt): View {
     const viewed = boxes.filter((_, i) => look.includes(parts[i]!.name));
     return { viewed: viewed.length === 0 ? boxes : viewed, fill: viewed.length === 1 ? FILL.part : FILL.whole };
   };
+  const shotOf = ({ yaw, pitch }: Aim, fill: number): Shot => ({ side: { yaw, pitch }, aspect, fill, flat });
   const show = (aim: Aim, boxes: readonly Box3[]): Pose => {
     const { viewed, fill } = viewedIn(aim, boxes);
-    return frame(union(viewed), { yaw: aim.yaw, pitch: aim.pitch }, aspect, fill, flat);
+    return frame(union(viewed), shotOf(aim, fill));
   };
   /** Where the camera is for an aim at a time when it is not on its way to it. */
   const stand = (aim: Aim, time: number): Pose => {
@@ -79,25 +84,34 @@ export function viewAt(context: DrawContext<unknown>, posesAt: PosesAt): View {
     const [ways, key] = [once(followed, playing.cue, () => new Map()), JSON.stringify([aim, aspect])];
     if (!ways.has(key)) {
       const seen = playing.boxes.map((boxes) => viewedIn(aim, boxes));
-      ways.set(key, follow(seen.map(({ viewed }) => viewed), { yaw: aim.yaw, pitch: aim.pitch }, aspect, seen[0]!.fill, flat));
+      ways.set(key, follow(seen.map(({ viewed }) => viewed), shotOf(aim, seen[0]!.fill), playing.length));
     }
     return ways.get(key)!(playing.share);
   };
 
-  /** The camera after the first `count` moves, at a time when no other has begun. */
-  const poseAt = (count: number, time: number): Pose => {
+  /** The camera after the first `count` moves, at a time when no other has begun. With `gone`, it is only as far on its way as it was then, while the Parts are where they are at `time`. */
+  const poseAt = (count: number, time: number, gone = time): Pose => {
     const move = moves[count - 1];
     if (move === undefined) return stand(first, time);
     const to = stand(move.aim, time);
-    if (time >= move.time + move.length) return to;
+    if (gone >= move.time + move.length) return to;
     // Planned once for the whole move, around where the Parts are and where they are going, so that it does not change on the way.
     const playing = sweepAt({ ...context, time: move.time });
     const way = once(ways, move.cue, () => {
       const [now, then] = [boxesAt(move.time, move.time), boxesAt(Infinity, move.time)];
       return plan(poseAt(count - 1, move.time), show(move.aim, then), now.map((box, i) => union([box, then[i]!, ...(playing?.boxes ?? []).map((boxes) => boxes[i]!)])));
     });
-    // Beside a Movement the camera was moving already, and must not stop dead: it leaves from where it would be without this Cue.
-    return way(to, ease((time - move.time) / move.length), playing === undefined ? undefined : poseAt(count - 1, time));
+    return way(to, ease((gone - move.time) / move.length), leaves(count, time));
+  };
+  /** Where the last of the first `count` moves leaves from, if a Movement plays beside it: from that place it makes room as well. Undefined for where the camera was as the move began. */
+  const leaves = (count: number, time: number): Pose | undefined => {
+    const { time: begun } = moves[count - 1]!;
+    // The camera was moving already, and must not stop dead: it leaves from where it would be without this Cue.
+    if (sweepAt({ ...context, time: begun }) !== undefined) return poseAt(count - 1, time);
+    const play = plays.find((play) => play.time > begun && play.time <= time);
+    if (play === undefined) return undefined;
+    const [from, before, now] = [poseAt(count - 1, begun), poseAt(count - 1, play.time, begun), poseAt(count - 1, time, begun)];
+    return { ...from, target: add(from.target, sub(now.target, before.target)), distance: (from.distance * now.distance) / before.distance, round: (from.round * now.round) / before.round };
   };
 
   /** How clear the Parts are to be once all that was told by `told` has come to rest. */
@@ -119,10 +133,6 @@ export function viewAt(context: DrawContext<unknown>, posesAt: PosesAt): View {
   const names = parts.map(({ name }) => name);
   const shifts = cuesOn(context, names, EXPLODE_ACTIONS).map(({ part, cue }) => ({ cue, time: cue.time, length: cueLengthOf(context.model as PreparedAssembly, part, cue.action, cue.args)! }));
   const comings = cuesOn(context, names, ['appear', 'hide']).map(({ cue }) => ({ cue, time: cue.time, length: transitionLength(cue.args) }));
-  const plays = cuesOn(context, [], MOVEMENT_ACTIONS).flatMap(({ cue }) => {
-    const length = playLengthOf(context.model as PreparedAssembly, cue.action, cue.args);
-    return length === undefined ? [] : [{ cue, time: cue.time, length }];
-  });
   const events = [...moves, ...shifts, ...plays, ...comings].sort((a, b) => a.time - b.time);
   // Those before the last by which all were finished in time make no difference any more.
   const settled = events.findLastIndex((_, i) => events.slice(0, i + 1).every((event) => event.time + event.length <= (events[i + 1]?.time ?? time)));

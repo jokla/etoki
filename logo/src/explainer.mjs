@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 import { chromium } from 'playwright';
 const at = (path) => new URL(`../../${path}`, import.meta.url).pathname;
 
-/** The Cues that open the logo as its page does, for the first word of a Beat; ticket 12 begins from them. */
+/** The Cues that open the logo as its page does, for the first word of a Beat. The showcase, examples/what-is-etoki, has the same, with more for its size. */
 export const OPEN = '{logo play open} {logo view open 1s +0.3s} {logo view word 1.1s +1.6s}';
 
 /** Runs `how` (render or snapshot) on a Script with these Beats, each [id, say, hold], and returns the folder of what came out. */

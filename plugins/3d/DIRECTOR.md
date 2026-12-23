@@ -113,7 +113,7 @@ A GLB can carry named animations: a hinge that opens, a wheel or a gear that tur
 
 - Leave the Beat time for it: give it a `hold` as long as what is left of the Movement after the words.
 - **Use it for how the product itself moves.** To take a product apart, use `explode`, which needs nothing in the file.
-- The camera keeps all of it in the picture: it goes evenly from what the start takes up to what the end does, and stands further back in between where the Movement reaches further. It does not shake with a Part that spins. `view` and `orbit` may come at any time beside it. When the camera has gone up to one Part (`{lid view}`), only that Part is sure to stay in the picture.
+- The camera keeps all of it in the picture: it goes evenly from what the start takes up to what the end does, and stands further back in between where the Movement reaches further. It does not shake with a Part that spins. If a Part goes far out within a fraction of a second, it may be out of the picture for a moment, until the camera has caught up; let it take longer if it matters. `view` and `orbit` may come at any time beside it, and it may begin while they are under way. When the camera has gone up to one Part (`{lid view}`), only that Part is sure to stay in the picture.
 - Labels, Footage on a Part, Shells and the fading in front of a viewed Part go by where the Movement has put the Parts. Which Parts fade is worked out for its end, so a Part that only passes in front of the viewed one does not fade. The label of a Part that others keep passing in front of changes its place each time; label it before or after.
 - The name in the Cue is the animation's, in lowercase with dashes: "Open Lid" is `open-lid`.
 

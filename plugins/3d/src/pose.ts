@@ -12,6 +12,9 @@ export type PartPose = readonly number[];
 /** Where the closed Assembly has the Part. Whatever has come all the way back has this one. */
 export const IN_PLACE: PartPose = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
+/** Not turned at all. */
+export const NO_TURN: Quaternion = [0, 0, 0, 1];
+
 /** A Part that only slid. */
 export const slid = ([x, y, z]: Vec3): PartPose => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
 

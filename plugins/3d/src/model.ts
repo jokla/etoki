@@ -121,7 +121,7 @@ export interface PreparedPart {
   /** Where its surface is within that, as a few boxes: what is between them is empty. */
   surface: Box3[];
   /** Its outermost points, all around: enough to know how far it reaches in any direction, however it is turned. Only for Parts that a Movement turns. */
-  hull?: Vec3[];
+  outermost?: Vec3[];
   /** Points on its surface, spread over all of it: the boxes hold some empty space too. */
   points: Vec3[];
   /** The middle of its box is on or behind its surface from every side, as in a block, and not in a frame or an L. */
