@@ -898,3 +898,62 @@ describe('a Movement in the Presentation', () => {
     expect(await picture(page)).toBe(closed);
   }, 60_000);
 });
+
+describe('an Assembly moved to another place in the Presentation', () => {
+  const settled = (page: Page) => page.waitForFunction(() => document.body.dataset.etokiPhase === 'settled');
+
+  it('is company there: a Pause does not offer to turn it, only a drag that starts on it does, and stepping back brings it home', async () => {
+    const file = presentation('aside', {
+      stage: ['places: { corner: { x: 0.75, y: 0, width: 0.25, height: 0.25 } }'],
+      beats: ['{ id: look, say: Look at this. }', '{ id: aside, say: "{device move corner 0.3s} {all focus +2.5s} It waits there while something else is explained.", hold: 3s }'],
+    });
+    const page = await open(file);
+    const home = await picture(page);
+    expect(await productWidth(page)).toBeGreaterThan(200);
+    await step(page, 'look');
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(700);
+    await page.keyboard.press(' ');
+    await page.waitForFunction(() => document.body.dataset.etokiPaused === 'true');
+    await shown(page);
+    expect(await page.locator('#paused').textContent()).toBe('❚❚ Paused');
+    const small = await picture(page);
+    expect(await productWidth(page)).toBeLessThanOrEqual(80);
+    // Where nothing is, a drag turns nothing.
+    await drag(page, [100, 100], [160, 100]);
+    await page.mouse.up();
+    await shown(page);
+    expect(await picture(page)).toBe(small);
+    // On it, it does.
+    await drag(page, [280, 19], [310, 30]);
+    await page.mouse.up();
+    await shown(page);
+    expect(await picture(page)).not.toBe(small);
+    await page.keyboard.press(' ');
+    await settled(page);
+    await shown(page);
+    expect(await picture(page)).toBe(small);
+    await page.keyboard.press('ArrowLeft');
+    await shown(page);
+    expect(await picture(page)).toBe(home);
+  }, 60_000);
+
+  it('is not drawn again while it rests there and something else moves', async () => {
+    const file = presentation(
+      'rests',
+      { stage: ['places: { corner: { x: 0.75, y: 0, width: 0.25, height: 0.25 } }'], beats: ['{ id: aside, say: "{device move corner 0s} It waits there." }', '{ id: other, say: "{big appear 0s} {big orbit 2s} Something else is explained.", hold: 2s }'] },
+      (script) => script.replace('chapters:', '  - { id: big, component: 3d/assembly, model: device }\nchapters:'),
+    );
+    const page = await open(file);
+    await step(page, 'aside');
+    await page.evaluate(() => {
+      const watched = Object.assign(window, { asked: 0 });
+      new MutationObserver(() => watched.asked++).observe(document.querySelector('[data-etoki-picture="device"]')!, { attributeFilter: ['data-etoki-ready'] });
+    });
+    await page.keyboard.press('ArrowRight');
+    await settled(page);
+    await shown(page);
+    // Drawn once as the Beat starts, and once as it ends; each says that it is on its way and that it is there.
+    expect(await page.evaluate(() => (window as unknown as { asked: number }).asked)).toBeLessThanOrEqual(4);
+  }, 60_000);
+});

@@ -30,6 +30,9 @@ export const AreaSchema = z
 
 export type Area = z.infer<typeof AreaSchema>;
 
+/** The place every instance has: its own area. `{logo move home}` brings it back. */
+export const HOME = 'home';
+
 /** One Component instance on the stage. */
 export const StageInstanceSchema = z
   .object({
@@ -41,6 +44,8 @@ export const StageInstanceSchema = z
     params: z.record(z.string(), z.unknown()).default({}),
     /** Where on the stage the instance lays out, as fractions of the stage; the whole stage by default, none with `on`. */
     area: AreaSchema.optional(),
+    /** Other places on the stage, by name, that a Cue can move the instance to: `{logo move corner}`. It goes there whole, as large as fits. `home` is its own area. */
+    places: z.record(Id, AreaSchema).optional(),
     /** Draw the instance's picture on an element of another instance that offers a surface, such as a Part, instead of in an area: "device.monitor". */
     on: z
       .string()
@@ -53,6 +58,8 @@ export const StageInstanceSchema = z
   })
   .strict()
   .refine((i) => i.on === undefined || i.area === undefined, { path: ['area'], message: 'an instance drawn "on" another one has no area of its own; leave out one of them' })
+  .refine((i) => i.on === undefined || i.places === undefined, { path: ['places'], message: 'an instance drawn "on" another one goes where that goes; leave out one of them' })
+  .refine((i) => i.places?.[HOME] === undefined, { path: ['places', HOME], message: `"${HOME}" is always the instance's own area; choose another name` })
   .refine((i) => i.turn === undefined || i.on !== undefined, { path: ['turn'], message: 'only turns a picture drawn "on" another instance; to turn one in an area, turn the video itself' })
   // The whole stage, unless the instance is drawn on another one.
   .transform((i) => (i.on === undefined && i.area === undefined ? { ...i, area: { x: 0, y: 0, width: 1, height: 1 } } : i));

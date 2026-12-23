@@ -112,7 +112,7 @@ chapters:
   it('exports the new fields in the JSON Schema', () => {
     const schema = scriptJsonSchema() as { properties: { models: { type: string }; stage: { items: { properties: object } } } };
     expect(schema.properties.models.type).toBe('object');
-    expect(Object.keys(schema.properties.stage.items.properties).sort()).toEqual(['area', 'component', 'id', 'model', 'on', 'params', 'turn', 'visible']);
+    expect(Object.keys(schema.properties.stage.items.properties).sort()).toEqual(['area', 'component', 'id', 'model', 'on', 'params', 'places', 'turn', 'visible']);
   });
 
   it('exports a JSON Schema for editors and the Director', () => {
