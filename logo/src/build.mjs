@@ -8,7 +8,7 @@ for (const [name, svg] of Object.entries(files)) writeFileSync(new URL(`../${nam
 writeFileSync(
   new URL('../../src/presentation/favicon.ts', import.meta.url),
   `// Made by logo/src/build.mjs; change the logo there.
-/** Etoki's small icon for the browser tab, inside the page: nothing is requested, and it works offline. */
+/** Etoki's icon for the browser tab, inside the page: nothing is requested, and it works offline. */
 export const FAVICON = \`<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,${encodeURIComponent(favicon).replace(/'/g, '%27')}">\`;
 `,
 );

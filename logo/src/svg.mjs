@@ -1,10 +1,7 @@
-// The logo as SVG markup: the icon closed (icon.mjs), the small icon for 16 px, and the word.
-import { letters, hull, O, ball, row, small, colours as c } from './shapes.mjs';
+// The logo as SVG markup: the icon closed (icon.mjs) and the word.
+import { letters, hull, O, ball, row, colours as c } from './shapes.mjs';
 import { icon } from './icon.mjs';
 const n = (v) => String(+v.toFixed(3));
-
-/** The icon for 16 px. */
-const smallIcon = (ink, accent) => `<g fill="${ink}"><path fill-rule="evenodd" d="${small.O}"/>${['T', 'K', 'E'].map((k) => `<path d="${small[k]}"/>`).join('')}</g><circle fill="${accent}" cx="${small.ball[0]}" cy="${small.ball[1]}" r="${small.ball[2]}"/>`;
 
 /** The word as it stands when open: [width, height, markup]. */
 const word = (ink, accent) => {
@@ -20,10 +17,9 @@ export const files = Object.fromEntries([['', c.ink, c.accent], ['-dark', c.nigh
   const [w, h, m] = word(ink, accent);
   return [
     [`icon${look}.svg`, svg('0 0 100 100', icon(ink, accent))],
-    [`icon-16px${look}.svg`, svg('0 0 16 16', smallIcon(ink, accent))],
     [`word${look}.svg`, svg(`-4 -4 ${n(w + 8)} ${h + 8}`, m)],
   ];
 }));
 
-/** The icon of a browser tab: the small icon, in the colours for dark where the browser is dark. */
-export const favicon = svg('0 0 16 16', `<style>.i{fill:${c.ink}}.b{fill:${c.accent}}@media(prefers-color-scheme:dark){.i{fill:${c.night}}.b{fill:${c.nightAccent}}}</style>${smallIcon('', '').replace('fill=""', 'class="i"').replace('fill=""', 'class="b"')}`);
+/** The icon of a browser tab: the icon, in the colours for dark where the browser is dark. */
+export const favicon = svg('0 0 100 100', `<style>.i{fill:${c.ink}}.b{fill:${c.accent}}@media(prefers-color-scheme:dark){.i{fill:${c.night}}.b{fill:${c.nightAccent}}}</style>${icon('', '').replace('fill=""', 'class="i"').replace('fill=""', 'class="b"')}`);

@@ -6,7 +6,7 @@
 
 **Status:** resolved
 
-- [ ] The chosen drawing, First, gets what it lacks: a drawing for 16 px in which K and E can still be told, and a word spaced by eye with an O no darker than its neighbours. The icon itself does not change
+- [x] The word of the chosen drawing, First, is spaced by eye. The icon does not change, at 16 px neither (changed by the author, see Comments)
 - [x] `logo/` holds icon, small icon and word, each in colour, for dark backgrounds and in one colour, with the source they are made from and one command that makes them
 - [x] The README shows the word on a light and on a dark GitHub page (`<picture>`), with a text alternative
 - [x] Presentation and preview have the small icon as favicon, inside the HTML file: no request, and it works offline
@@ -32,3 +32,5 @@ A Presentation belongs to whoever made it, so its tab showing Etoki's icon is a 
 Not tried: the README on GitHub itself, and the tab icon in Firefox or Safari.
 
 ## Comments
+
+**23 December 2026, the author:** the word is fine, but the drawing for 16 px is too different, so the plain icon is used at 16 px too. The small drawing and its three SVG files are gone, and the favicon is the icon itself. The O stays as dark as the K.

@@ -7,7 +7,7 @@
 **Status:** ready-for-human
 
 - [ ] The icon was shown, without its name, to someone who does not know it, and what they saw is written here
-- [x] Icon, word and colour pair are chosen (the 16 px drawing is still to be made, in 06), or another round of 04 is asked for
+- [x] Icon, word and colour pair are chosen (at 16 px it is the plain icon, see 06), or another round of 04 is asked for
 - [x] The spec says what was chosen
 
 ## Answer

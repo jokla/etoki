@@ -33,7 +33,8 @@ By the author, on 23 December 2026:
 - **The logo is Sensui.** What it must do, and the author's remarks on its movement, are in [the idea](issues/01-sensui.md) and hold for every ticket.
 - **Where it goes:** README, favicon, and the start of the showcase, with its animation. **Never in anyone else's videos:** Etoki adds no logo or intro to what a user renders, not by default and not as a setting. That would annoy users.
 - **The fish:** try to make it read less like one, and accept that some people see it anyway.
-- **The drawing is First**, the one of the spike, chosen over four new ones of [round 2](../../spike/logo/sensui/round-2) because its K and E can be seen best. Its icon stays as it is; it only gets a drawing for 16 px and a word spaced by eye.
+- **The drawing is First**, the one of the spike, chosen over four new ones of [round 2](../../spike/logo/sensui/round-2) because its K and E can be seen best. Its icon stays as it is, at 16 px too: a drawing made for that size was too different. Only the word is spaced by eye.
+- **The name stays Etoki**, knowing what [the search](../../docs/research/logo-look-alikes.md) found. It is registered on npm once the rest is done (ticket 14).
 - **The colours are teal and pink.** Whether they are also the colours of Etoki beyond the logo is open, and nothing here needs it.
 - **The showcase starts from the author's original** `what-is-etoki` (in the author's own project, `~/my-video`: the Script is `scripts/what-is-etoki.yaml`), not from the later one with the riddle logo. It becomes a new explainer in `examples/`. Its first part is only the opening: the logo, and how it opens.
 
@@ -120,5 +121,6 @@ The camera keeps the whole Movement in the picture, and does not twitch with eve
 | 11 | [Sensui as an Assembly](issues/11-sensui-as-an-assembly.md) | 07, 09, 10 |
 | 12 | [The opening of the showcase](issues/12-opening-of-the-showcase.md) | 11 |
 | 13 | [The author tries it](issues/13-author-tries-it.md) | 06, 12 |
+| 14 | [Register the name on npm](issues/14-register-on-npm.md) | 13 |
 
 Two lines can go on at the same time: the logo (02 to 07) and the 3D Plugin (08 to 10). They meet in 11.

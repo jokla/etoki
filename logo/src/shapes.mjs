@@ -38,13 +38,4 @@ export const row = (() => {
   return at;
 })();
 
-/** The same creature for 16 px, drawn on a grid of 16 x 16: the letters sit on whole pixels, and the ball is larger. */
-export const small = {
-  O: circle(9.5, 8, 4.8) + circle(11, 8, 1.9),
-  T: 'M4 0H10V2H8V4H6V2H4Z',
-  K: 'M0 3H3L6 7V9L3 13H0L3 8Z',
-  E: 'M6 12H13V16H11V13H10V15H9V13H8V16H6Z',
-  ball: [14.1, 1.9, 1.9],
-};
-
 export const colours = { ink: '#0b5876', accent: '#e23f6a', night: '#6cc6e6', nightAccent: '#ff6f93' };
