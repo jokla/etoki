@@ -5,6 +5,7 @@ import type { Browser, Page } from 'playwright';
 import { launchBrowser } from '../browser.ts';
 import type { SnapshotPicture } from '../frame/excalidraw.ts';
 import type { Scene } from '../frame/scene.ts';
+import { oneCoreArgs, usableCores, useCores } from './cores.ts';
 import { FILES_PATH } from './files.ts';
 import { GraphicsError, isSoftwareRenderer, rendererArgs, webglRenderer, type Renderer } from './renderer.ts';
 import type { PictureStillsRequest, PictureStillsResult, StillsRequest, StillsResult, VideoRequest, VideoResult, VoiceClipsResult, VoiceTrackRequest } from './page.ts';
@@ -21,6 +22,8 @@ export interface RenderSession {
   voiceClips(voice: VoiceTrackRequest): Promise<Uint8Array[]>;
   /** The browser's own name for what it draws with (WebGL's unmasked renderer), when it has WebGL. */
   readonly graphics: string | undefined;
+  /** Whether the video encoder counts one core whatever the machine has, so that videos of any size are the same bytes everywhere. */
+  readonly oneCore: boolean;
   close(): Promise<void>;
 }
 
@@ -38,6 +41,7 @@ export interface SessionOptions {
  * `files` are the files pictures are drawn from (`Project.files`), served under their names.
  * `renderer` software is chosen explicitly, never left to the browser. With gpu the session is refused unless
  * the browser reports a graphics card: it never falls back to software silently.
+ * In software the page's process starts on one core (cores.ts), so that the machine's number of cores cannot change a video.
  * `pageScript` is the bundled `dist/page.js`, which sits next to the bundled CLI.
  */
 export async function openRenderSession(fontFaceCss: string, files: ReadonlyMap<string, string> = new Map(), pageScript = readFileSync(new URL('./page.js', import.meta.url), 'utf8'), { renderer = 'software', chromiumArgs }: SessionOptions = {}): Promise<RenderSession> {
@@ -57,7 +61,8 @@ export async function openRenderSession(fontFaceCss: string, files: ReadonlyMap<
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   let browser: Browser | undefined;
   try {
-    browser = await launchBrowser({ args: chromiumArgs ?? rendererArgs(renderer) });
+    const cores = renderer === 'software' ? usableCores() : undefined;
+    browser = await launchBrowser({ args: [...(chromiumArgs ?? rendererArgs(renderer)), ...(cores !== undefined ? oneCoreArgs(cores) : [])] });
     const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     const context = await browser.newContext();
     // Everything a render needs is in the page; nothing is fetched from elsewhere (workers included).
@@ -69,6 +74,9 @@ export async function openRenderSession(fontFaceCss: string, files: ReadonlyMap<
     await page.waitForFunction(() => typeof window.etoki?.renderStills === 'function').catch(() => {
       throw new Error(`the render page did not start${errors.length > 0 ? `: ${errors.join('; ')}` : ''}`);
     });
+    // The count the encoder uses too.
+    const oneCore = (await page.evaluate(() => navigator.hardwareConcurrency)) === 1;
+    if (cores !== undefined) await useCores(browser, cores);
     const graphics = await page.evaluate(webglRenderer);
     if (renderer === 'gpu' && (graphics === undefined || isSoftwareRenderer(graphics))) {
       throw new GraphicsError(graphics);
@@ -76,6 +84,7 @@ export async function openRenderSession(fontFaceCss: string, files: ReadonlyMap<
     const opened = browser;
     return {
       graphics,
+      oneCore,
       async video(scene, range) {
         const request: VideoRequest = { scene, ...range, fontFaceCss, renderer };
         const result: VideoResult = await page.evaluate((r) => window.etoki.renderVideo(r), request);

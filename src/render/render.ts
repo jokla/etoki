@@ -7,6 +7,7 @@ import { buildPresentation, sizeWarning, type PresentationFile, type Presentatio
 import type { Project } from '../project/load.ts';
 import { projectFontFaceCss } from './fonts.ts';
 import { chapterClips } from './chapters.ts';
+import { dependsOnCores } from './cores.ts';
 import { ProjectError } from '../project/problems.ts';
 import { openRenderSession, type RenderSession } from './browser.ts';
 import type { Renderer } from './renderer.ts';
@@ -137,6 +138,10 @@ export async function renderProject(project: Project, options: RenderOptions = {
   const session = wanted.has('video') || wanted.has('clips') || wanted.has('snapshots') || voicedPresentation || stillPictures.length > 0 ? await openRenderSession(projectFontFaceCss(project), project.files, undefined, { renderer }) : undefined;
   if (session !== undefined && renderer === 'gpu') {
     warnings.push(`rendered on the graphics card (${session.graphics}): these files are not reproducible on another machine; render without --gpu for files that are`);
+  }
+  const { width, height } = project.settings.output;
+  if (session !== undefined && renderer === 'software' && !session.oneCore && (wanted.has('video') || wanted.has('clips')) && dependsOnCores(width, height)) {
+    warnings.push('the bytes of these videos depend on this machine\'s number of processor cores, and can differ from one render to the next; for videos that are always the same, render on Linux with "taskset" (util-linux) installed');
   }
   try {
     if (session !== undefined && wanted.has('video')) {
