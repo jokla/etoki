@@ -23,7 +23,7 @@ interface Camera {
 }
 interface State {
   camera: Camera;
-  parts: Record<string, { position: Vec3; clear: number; look: { opacity: number; xray: number } }>;
+  parts: Record<string, { pose: number[]; clear: number; look: { opacity: number; xray: number } }>;
 }
 type Corners = { min: Vec3; max: Vec3 };
 
@@ -59,7 +59,7 @@ async function told(say: string, { hold = '12s', ...options }: AssemblyProject &
   const { parts } = project.scene.models['device'] as { parts: { name: string; label: string; box: Corners }[] };
   const boxAt = (name: string, time: number): Corners => {
     const { box } = parts.find((p) => p.name === name)!;
-    const { position } = picture(time)!.data.parts[name]!;
+    const position = picture(time)!.data.parts[name]!.pose.slice(12, 15) as Vec3;
     return { min: add(box.min, position), max: add(box.max, position) };
   };
   const beat = project.scene.timeline.chapters[0]!.beats[0]!;

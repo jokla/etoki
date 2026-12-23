@@ -68,7 +68,7 @@ export function everyPart(shapes: readonly Shape[], { file, parts, keep }: Assem
   ];
 }
 
-const pathOf = (shape: Shape) => shape.path.join('/');
+export const pathOf = (shape: Shape) => shape.path.join('/');
 
 /** How many names a message lists. */
 const LISTED = 8;
@@ -93,10 +93,10 @@ function toPattern(pattern: string): RegExp {
   return new RegExp(`${top ? '^' : '(^|/)'}${names.join('[^/]*')}(/|$)`);
 }
 
-/** An id for a name in the file ("Body_0437" gives "body-0437"), unlike those in `taken`, which it joins. */
-function newId(name: string, taken: Set<string>): string {
+/** An id for a name in the file ("Body_0437" gives "body-0437"), unlike those in `taken`, which it joins. `kind` begins it where the name begins with no letter. */
+export function newId(name: string, taken: Set<string>, kind = 'part'): string {
   const plain = name.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  const base = /^[a-z]/.test(plain) ? plain : `part-${plain}`.replace(/-$/, '');
+  const base = /^[a-z]/.test(plain) ? plain : `${kind}-${plain}`.replace(/-$/, '');
   let id = base;
   for (let i = 2; taken.has(id); i++) id = `${base}-${i}`;
   taken.add(id);

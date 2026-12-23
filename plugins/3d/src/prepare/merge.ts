@@ -3,7 +3,7 @@ import type { Material } from '@gltf-transform/core';
 import type { Attribute, Shape } from './shapes.ts';
 
 /** All triangles of one Part that have one material. */
-export type Piece = Omit<Shape, 'path'>;
+export type Piece = Omit<Shape, 'path' | 'node'>;
 
 /** The shapes of a Part as one piece per material, in the order the materials first come. */
 export function merge(shapes: readonly Shape[]): Piece[] {

@@ -5,10 +5,11 @@
  * explosion and are drawn without a browser.
  */
 import { textWidth, type Box, type DisplayNode, type DrawContext, type Theme } from 'etoki';
-import { add, corners, holds, middle, moved, sub } from './box.ts';
+import { corners, holds, middle, sub } from './box.ts';
 import { project, type Camera } from './camera.ts';
 import { changeTo, cuesOn, extraWord, mixNumbers, valueAt } from './change.ts';
 import type { Box3, PreparedAssembly, Vec3 } from './model.ts';
+import { placed, pointAt } from './pose.ts';
 import { isBefore } from './sight.ts';
 import type { AssemblyState } from './state.ts';
 
@@ -76,8 +77,8 @@ export function placeLabels(context: DrawContext<unknown>, state: AssemblyState,
 function anchorsOf(context: DrawContext<unknown>, state: AssemblyState, shown: Record<string, number>): { anchored: Anchored[]; product: Box; columns: boolean } {
   const { area } = context;
   const { parts } = context.model as PreparedAssembly;
-  const boxes = parts.map(({ name, box }) => moved(box, state.parts[name]!.position));
-  const surfaces = parts.map(({ name, surface }) => surface.map((box) => moved(box, state.parts[name]!.position)));
+  const boxes = parts.map(({ name, box }) => placed(box, state.parts[name]!.pose));
+  const surfaces = parts.map(({ name, surface }) => surface.map((box) => placed(box, state.parts[name]!.pose)));
   // Only Parts that are there and not seen through hide others.
   const solid = parts.map(({ name }) => {
     const { look, clear } = state.parts[name]!;
@@ -92,7 +93,7 @@ function anchorsOf(context: DrawContext<unknown>, state: AssemblyState, shown: R
   const anchored = labelled.flatMap((part) => {
     const blockers = surfaces.flatMap((surface, i) => (i !== part.index && solid[i] ? surface : []));
     const { name, points, filled = false } = parts[part.index]!;
-    const anchor = anchorOf(state.camera, area, middle(part.box), filled, points.map((point) => add(point, state.parts[name]!.position)), blockers);
+    const anchor = anchorOf(state.camera, area, middle(part.box), filled, points.map((point) => pointAt(state.parts[name]!.pose, point)), blockers);
     if (anchor === undefined) return [];
     // Fades as its Part leaves the picture, rather than vanish at its edge.
     const inside = Math.min(anchor[0] - area.x, area.x + area.width - anchor[0], anchor[1] - area.y, area.y + area.height - anchor[1]);

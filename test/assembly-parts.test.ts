@@ -136,7 +136,7 @@ async function told(say: string, stage: string[] = []) {
   const { project } = await load(assemblyProject(newRoot(), { stage, beats: [`{ id: beat, say: ${JSON.stringify(say)}, hold: 2s }`] }));
   const cues = project.scene.timeline.chapters[0]!.beats[0]!.cues.map((cue) => cue.time);
   const layers = layerRenderer(project.scene);
-  const state = (time: number) => (layers(time).find((l): l is PictureLayer => l.kind === 'picture')!.data as { parts: Record<string, { look: Look; position: Vec3 }> }).parts;
+  const state = (time: number) => (layers(time).find((l): l is PictureLayer => l.kind === 'picture')!.data as { parts: Record<string, { look: Look; pose: number[] }> }).parts;
   return { cues, look: (part: string, time: number) => state(time)[part]!.look, state };
 }
 const wrong = (cue: string) => problems({ beats: [`{ id: beat, say: ${JSON.stringify(`${cue} Look.`)} }`] });
@@ -149,7 +149,7 @@ const close = (actual: readonly number[], expected: readonly number[]) => actual
 describe('the state of a Part', () => {
   it('is as the file has it until a Cue says otherwise', async () => {
     const { state } = await told('Just look at this.');
-    const part = { look: PLAIN, position: [0, 0, 0] };
+    const part = { look: PLAIN, pose: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] };
     expect(state(0)).toMatchObject({ left: part, middle: part, right: part });
   });
 

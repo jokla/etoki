@@ -19,6 +19,9 @@ import type { AssemblyState } from '../../../plugins/3d/src/state.ts';
 import type { Solid } from '../materials.ts';
 import { DRAWING, FULL, SEEN } from './shaders.ts';
 
+/** How far a Part slid; what a Movement does besides is not in this spike. */
+const placeOf = (pose: readonly number[]) => pose.slice(12, 15) as [number, number, number];
+
 /** What the styled Component adds to an Assembly's state. */
 export interface StyledState extends AssemblyState {
   solid: Required<Solid>;
@@ -76,7 +79,7 @@ export async function openStyled(first: StyledState, openFile: OpenFile, changed
     camera.position.copy(eye); camera.lookAt(look); Object.assign(camera, { fov, near: distance / 60, far: distance * 60, aspect: whole.width / whole.height }); camera.setViewOffset(whole.width, whole.height, part.x - whole.x, part.y - whole.y, width, height); camera.updateMatrixWorld();
 
     const around = new Box3(); const share = new Map<string, number>();
-    for (const [name, group] of parts) { const p = at.parts[name]!; group.position.set(...p.position); wires.get(name)!.position.set(...p.position); share.set(name, p.look.opacity * p.clear * (1 - 0.86 * p.look.xray)); if (p.look.opacity > 0) around.union(boxes.get(name)!.clone().translate(group.position)); }
+    for (const [name, group] of parts) { const p = at.parts[name]!; group.position.set(...placeOf(p.pose)); wires.get(name)!.position.set(...placeOf(p.pose)); share.set(name, p.look.opacity * p.clear * (1 - 0.86 * p.look.xray)); if (p.look.opacity > 0) around.union(boxes.get(name)!.clone().translate(group.position)); }
     // The light comes from the upper left of the picture, as in everything that is drawn flat: it stands still and the product turns.
     const right = new Vector3().setFromMatrixColumn(camera.matrixWorld, 0).setY(0).normalize(), front = new Vector3(right.z, 0, -right.x).negate(); const [lx, ly, lz] = solid.light;
     light.from.value.copy(right).multiplyScalar(lx!).addScaledVector(new Vector3(0, 1, 0), ly!).addScaledVector(front, lz!).normalize(); light.soft.value = solid.soft;
@@ -111,7 +114,7 @@ export async function openStyled(first: StyledState, openFile: OpenFile, changed
     draw(ctx, box) {
       const { a: sx, d: sy, e: dx, f: dy } = ctx.getTransform(); const whole = { x: box.x * sx + dx, y: box.y * sy + dy, width: box.width * sx, height: box.height * sy };
       const x = Math.max(0, Math.floor(whole.x)), y = Math.max(0, Math.floor(whole.y)); const width = Math.min(ctx.canvas.width, Math.ceil(whole.x + whole.width)) - x, height = Math.min(ctx.canvas.height, Math.ceil(whole.y + whole.height)) - y; if (width <= 0 || height <= 0) return;
-      const there = [...boxes].flatMap(([name, { min, max }]) => (state.parts[name]!.look.opacity > 0 ? [moved({ min: min.toArray(), max: max.toArray() }, state.parts[name]!.position)] : []));
+      const there = [...boxes].flatMap(([name, { min, max }]) => (state.parts[name]!.look.opacity > 0 ? [moved({ min: min.toArray(), max: max.toArray() }, placeOf(state.parts[name]!.pose))] : []));
       const shown = { ...state, camera: hand.camera({ camera: state.camera, aspect: whole.width / whole.height, parts: there }) }; turned = shown.camera === state.camera ? undefined : shown;
       render(shown, whole, { x, y, width, height }, sy);
       ctx.save(); ctx.resetTransform(); ctx.drawImage(canvas, x, y); ctx.restore();

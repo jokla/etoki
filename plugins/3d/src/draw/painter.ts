@@ -1,8 +1,8 @@
 /** Draws an Assembly with three.js, in the page. The only state it keeps between frames is what it has loaded, and what a presenter did by hand. */
 import type { OpenFile, Painter, SurfacePicture } from 'etoki';
 import { WebGLRenderer, type Box3 } from 'three';
-import { moved } from '../box.ts';
 import { Hand } from '../hand.ts';
+import { placed } from '../pose.ts';
 import type { AssemblyState } from '../state.ts';
 import { softened, visible, type Seen } from './canvas.ts';
 import { openLifelike } from './lifelike.ts';
@@ -68,8 +68,8 @@ export async function openAssembly(first: AssemblyState, openFile: OpenFile, cha
       if (canvas.width !== width || canvas.height !== height) renderer.setSize(width, height, false);
       const aspect = whole.width / whole.height;
       const parts = [...boxes].flatMap(([name, { min, max }]) => {
-        const { look, position } = state.parts[name]!;
-        return look.opacity > 0 ? [moved({ min: min.toArray(), max: max.toArray() }, position)] : [];
+        const { look, pose } = state.parts[name]!;
+        return look.opacity > 0 ? [placed({ min: min.toArray(), max: max.toArray() }, pose)] : [];
       });
       const drawn = { ...state, camera: hand.camera({ camera: state.camera, aspect, parts }) };
       turned = drawn.camera === state.camera ? undefined : drawn;

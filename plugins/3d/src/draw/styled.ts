@@ -51,6 +51,7 @@ import type { AssemblyState } from '../state.ts';
 import type { Seen } from './canvas.ts';
 import { valueOf } from './materials.ts';
 import type { Built, Way } from './painter.ts';
+import { setPose } from './scene.ts';
 import { screen, type Screen } from './screens.ts';
 import { DRAWING, FULL, PLACED, SEEN } from './styled-shaders.ts';
 
@@ -229,7 +230,7 @@ async function build(renderer: WebGLRenderer, glb: ArrayBuffer, first: AssemblyS
       const { look } = state.parts[name]!;
       const [r, g, b, covers] = look.tint;
       const [inLight, own, inShade] = state.styling!.colours[name]!.map((colour) => raw(colour).multiplyScalar(1 - covers).add(new Vector3(r, g, b)));
-      const middle = boxes.get(name)!.getCenter(new Vector3()).add(part.position);
+      const middle = boxes.get(name)!.getCenter(new Vector3()).applyMatrix4(part.matrix);
       const near = Math.max(0.01, camera.position.distanceTo(middle) / distance);
       middle.project(camera);
       data.set([...inLight!, look.highlight, ...own!, 1 / near, ...inShade!, 0, (middle.x * 0.5 + 0.5) * width, (middle.y * 0.5 + 0.5) * height, 0, 0], (FIRST + i) * 16);
@@ -315,10 +316,10 @@ async function build(renderer: WebGLRenderer, glb: ArrayBuffer, first: AssemblyS
       const around = new Box3();
       const shares = new Map<Piece, number>();
       for (const [name, part] of parts) {
-        const { look, position, clear } = state.parts[name]!;
-        part.position.set(...position);
-        (part.userData['lines'] as Group).position.set(...position);
-        if (look.opacity > 0) around.union(boxes.get(name)!.clone().translate(part.position));
+        const { look, pose, clear } = state.parts[name]!;
+        setPose(part, pose);
+        setPose(part.userData['lines'] as Group, pose);
+        if (look.opacity > 0) around.union(boxes.get(name)!.clone().applyMatrix4(part.matrix));
         const there = look.opacity * clear * (1 - (1 - XRAY) * look.xray);
         for (const piece of pieces) if (piece.part === name) shares.set(piece, there * piece.solid);
       }

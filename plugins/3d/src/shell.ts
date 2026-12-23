@@ -1,9 +1,10 @@
 /** What a Script may not do to a Shell, which cannot be opened or seen into. */
 import type { CheckedBeat, CheckFinding, DrawContext, ResolvedCue } from 'etoki';
-import { holds, moved, overlap } from './box.ts';
+import { holds, overlap } from './box.ts';
 import { cuesOn } from './change.ts';
 import { EXPLODE_ACTIONS, sideways } from './explode.ts';
 import type { PreparedAssembly, PreparedPart } from './model.ts';
+import { placed } from './pose.ts';
 import { assemblyAt } from './state.ts';
 import { VIEW_ACTIONS } from './views.ts';
 
@@ -38,7 +39,7 @@ export function checkShells(assembly: PreparedAssembly, beats: readonly CheckedB
   for (const beat of beats) {
     const context = at(beat.settled);
     const state = assemblyAt(context);
-    const boxOf = ({ name, box }: PreparedPart) => moved(box, state.parts[name]!.position);
+    const boxOf = ({ name, box }: PreparedPart) => placed(box, state.parts[name]!.pose);
     const seen = (name: string) => state.parts[name]!.look.opacity > 0;
     const shellNamed = (name: string) => assembly.parts.find((part) => part.name === name)!;
     /** The Shell that hides a Part now, if one does. */

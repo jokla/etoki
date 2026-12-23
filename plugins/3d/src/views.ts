@@ -1,14 +1,15 @@
 /** What the `view` and `orbit` Cues do: where the camera is, and which Parts fade to let it see the one it looks at. */
 import { closest, ease, transitionLength, type DrawContext, type ResolvedCue } from 'etoki';
-import { moved, sub, union } from './box.ts';
+import { sub, union } from './box.ts';
 import { cameraOf, DEFAULT_SIDE, FILL, frame, nearestTurn, plan, sideOf, type Camera, type Pose, type Side } from './camera.ts';
 import { cuesOn, extraWord, isDuration, mixNumbers, smooth, valueAt, type Change } from './change.ts';
 import { cueLengthOf, EXPLODE_ACTIONS } from './explode.ts';
 import type { Box3, PreparedAssembly, Vec3 } from './model.ts';
+import { placed, type PartPose } from './pose.ts';
 import { inFront } from './sight.ts';
 
-/** How far every Part is from its place at the context's time, in the order of the Model's Parts. */
-export type PositionsAt = (context: DrawContext<unknown>) => readonly Vec3[];
+/** The pose of every Part at the context's time, in the order of the Model's Parts. */
+export type PosesAt = (context: DrawContext<unknown>) => readonly PartPose[];
 
 /** The opacity left to a Part in front of the viewed one. */
 const IN_FRONT = 0.12;
@@ -45,18 +46,16 @@ function once<T>(kept: WeakMap<ResolvedCue, T>, cue: ResolvedCue, make: () => T)
   return kept.get(cue)!;
 }
 
-export function viewAt(context: DrawContext<unknown>, positionsAt: PositionsAt): View {
+export function viewAt(context: DrawContext<unknown>, posesAt: PosesAt): View {
   const { area, time } = context;
   const { parts } = context.model as PreparedAssembly;
   const aspect = area.width / area.height;
   const { first, moves } = movesOf(context);
 
   /** Where the Parts are at `time`, or where they come to rest (Infinity), if no Cue fires after `told`. */
-  const boxesAt = (time: number, told: number): Box3[] => {
-    const cues = (id?: string) => context.cues(id).filter((cue) => cue.time <= told);
-    const positions = positionsAt({ ...context, time, cues });
-    return parts.map(({ box }, i) => moved(box, positions[i]!));
-  };
+  const boxesAt = (time: number, told: number): Box3[] => boxesIn(posesFor(time, told));
+  const posesFor = (time: number, told: number) => posesAt({ ...context, time, cues: (id?: string) => context.cues(id).filter((cue) => cue.time <= told) });
+  const boxesIn = (poses: readonly PartPose[]): Box3[] => parts.map(({ box }, i) => placed(box, poses[i]!));
   const show = ({ look, yaw, pitch }: Aim, boxes: readonly Box3[]): Pose => {
     const viewed = boxes.filter((_, i) => look.includes(parts[i]!.name));
     return frame(union(viewed.length === 0 ? boxes : viewed), { yaw, pitch }, aspect, viewed.length === 1 ? FILL.part : FILL.whole);
@@ -80,11 +79,12 @@ export function viewAt(context: DrawContext<unknown>, positionsAt: PositionsAt):
   const clearAfter = (told: number): number[] => {
     const aim = moves.findLast((move) => move.time <= told)?.aim ?? first;
     if (aim.look.length === 0) return parts.map(() => 1);
-    const boxes = boxesAt(Infinity, told);
-    const surfaces = parts.map(({ name, box, surface, glows }, i) => {
+    const poses = posesFor(Infinity, told);
+    const boxes = boxesIn(poses);
+    const surfaces = parts.map(({ name, surface, glows }, i) => {
       // Light is not in the way, and neither is what is hidden or about to be.
       const absent = glows || ['hidden', 'hiding'].includes(context.state(name, told).visibility);
-      return absent || aim.look.includes(name) ? [] : surface.map((b) => moved(b, sub(boxes[i]!.min, box.min)));
+      return absent || aim.look.includes(name) ? [] : surface.map((b) => placed(b, poses[i]!));
     });
     const eye = cameraOf(show(aim, boxes)).position;
     const hiding = boxes.filter((_, i) => aim.look.includes(parts[i]!.name)).map((box) => inFront(eye, box, surfaces));
@@ -99,15 +99,15 @@ export function viewAt(context: DrawContext<unknown>, positionsAt: PositionsAt):
   const settled = events.findLastIndex((_, i) => events.slice(0, i + 1).every((event) => event.time + event.length <= (events[i + 1]?.time ?? time)));
   const changes = events.slice(Math.max(0, settled)).map(({ cue, time, length }) => ({ time, length, to: once(clears, cue, () => clearAfter(time)) }));
   const camera = cameraOf(poseAt(moves.length, time));
-  const now = boxesAt(time, time);
+  const poses = posesFor(time, time);
+  const now = boxesIn(poses);
   // Where the camera is told to stand, from the last move that was not cut short on.
   const stands = [{ time: 0, length: 0, aim: first }, ...moves];
   const there = stands.findLastIndex((move, i) => (stands[i + 1]?.time ?? time) >= move.time + move.length);
   const seen = stands.slice(there).map(({ time, length, aim }) => ({ time, length, look: aim.look, camera: cameraOf(show(aim, now)) }));
-  const clear = parts.map(({ name, box, surface }, i) => {
+  const clear = parts.map(({ name, surface }, i) => {
     const byLook = clearAt(changes.map(({ time, length, to }) => ({ time, length, to: to[i]! })), time);
-    const by = sub(now[i]!.min, box.min);
-    const around = surface.map((b) => moved(b, by));
+    const around = surface.map((b) => placed(b, poses[i]!));
     const leaves = seen.map(({ time, length, look, camera }) => ({ time, length, to: look.length === 0 || look.includes(name) ? 1 / distanceTo(camera, around) : 0 }));
     const [distance, leave] = [distanceTo(camera, around), valueAt(leaves[0]!.to, leaves.slice(1), time, mixNumbers)];
     return byLook * mixNumbers(between(NEAR, distance / reachOf(camera)), 1, between(LEAVE, distance * leave));

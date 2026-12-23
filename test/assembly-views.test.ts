@@ -24,7 +24,7 @@ interface Camera {
 }
 interface State {
   camera: Camera;
-  parts: Record<string, { position: Vec3; clear: number }>;
+  parts: Record<string, { pose: number[]; clear: number }>;
 }
 type Corners = { min: Vec3; max: Vec3 };
 
@@ -41,7 +41,7 @@ async function told(say: string, { model = VIEWS, ...options }: AssemblyProject 
   /** Where a Part is at a time. */
   const boxAt = (name: string, time: number): Corners => {
     const { box } = parts.find((p) => p.name === name)!;
-    const { position } = state(time).parts[name]!;
+    const position = state(time).parts[name]!.pose.slice(12, 15) as Vec3;
     return { min: add(box.min, position), max: add(box.max, position) };
   };
   return { cues: project.scene.timeline.chapters[0]!.beats[0]!.cues.map((cue) => cue.time), picture, state, camera: (time: number) => state(time).camera, names: parts.map((p) => p.name), boxAt };
@@ -375,7 +375,7 @@ describe('an Assembly that comes apart', () => {
 
   it('has its Parts viewed where they are at that time', async () => {
     const { cues, state, camera, boxAt } = await told('Now {left view} look at it for a while and {device explode} there.');
-    expect(state(cues[1]! + 3).parts['left']!.position[0]).toBeLessThan(-0.05);
+    expect(state(cues[1]! + 3).parts['left']!.pose[12]).toBeLessThan(-0.05);
     for (const time of [cues[0]! + 1, cues[1]!, cues[1]! + 0.3, cues[1]! + 0.6, cues[1]! + 3]) {
       const { min, max } = boxAt('left', time);
       near(camera(time).target, min.map((low, i) => (low + max[i]!) / 2) as Vec3, 9);

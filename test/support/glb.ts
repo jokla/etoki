@@ -21,8 +21,36 @@ export interface BoxNode {
   /** false leaves the normals out, which means flat shading. */
   normals?: boolean;
   translation?: Vec3;
+  /** A quaternion: x, y, z, w. */
+  rotation?: Vec4;
   scale?: Vec3;
   children?: BoxNode[];
+  /** The mesh bends with this node as its only bone. */
+  bone?: string;
+  /** The mesh has a second shape that it can take on (a morph target), the same as the first. */
+  morph?: boolean;
+}
+
+export type Vec4 = [number, number, number, number];
+
+/** How one node moves in an animation: a value per time, in seconds (with CUBICSPLINE three: the slope in, the value, the slope out). */
+export interface Channel {
+  node: string;
+  path: 'translation' | 'rotation' | 'scale' | 'weights';
+  times: number[];
+  values: number[][];
+  interpolation?: 'LINEAR' | 'STEP' | 'CUBICSPLINE';
+}
+
+export interface Animation {
+  name?: string;
+  channels: Channel[];
+}
+
+/** The turn by `degrees` around an axis of length 1. */
+export function turnedBy([x, y, z]: Vec3, degrees: number): Vec4 {
+  const half = (degrees * Math.PI) / 360;
+  return [x * Math.sin(half), y * Math.sin(half), z * Math.sin(half), Math.cos(half)];
 }
 
 /** Per face: the outward axis, its sign, and the corners counter-clockwise seen from outside. */
@@ -40,7 +68,7 @@ const FACES = ([0, 1, 2] as const).flatMap((axis) =>
   }),
 );
 
-export function boxGlb(roots: readonly BoxNode[]): Buffer {
+export function boxGlb(roots: readonly BoxNode[], animations: readonly Animation[] = []): Buffer {
   const chunks: Buffer[] = [];
   let length = 0;
   const json = {
@@ -53,15 +81,19 @@ export function boxGlb(roots: readonly BoxNode[]): Buffer {
     accessors: [] as object[],
     bufferViews: [] as object[],
     buffers: [] as object[],
+    ...(animations.length > 0 ? { animations: [] as object[] } : {}),
   };
-  const accessor = (values: number[], type: 'SCALAR' | 'VEC3') => {
-    const bytes = Buffer.from(type === 'SCALAR' ? new Uint32Array(values).buffer : new Float32Array(values).buffer);
+  const named = new Map<string, number>();
+  const bones: { node: object; bone: string }[] = [];
+  const accessor = (values: number[], type: 'SCALAR' | 'VEC3') => add(type, values, type === 'SCALAR' ? 5125 : 5126);
+  const add = (type: 'SCALAR' | 'VEC3' | 'VEC4', values: number[], componentType: 5125 | 5126) => {
+    const bytes = Buffer.from(componentType === 5125 ? new Uint32Array(values).buffer : new Float32Array(values).buffer);
     json.bufferViews.push({ buffer: 0, byteOffset: length, byteLength: bytes.length });
     chunks.push(bytes);
     length += bytes.length;
     const columns = type === 'VEC3' ? [0, 1, 2].map((i) => values.filter((_, j) => j % 3 === i)) : [];
-    const range = type === 'VEC3' ? { min: columns.map((c) => Math.fround(Math.min(...c))), max: columns.map((c) => Math.fround(Math.max(...c))) } : {};
-    return json.accessors.push({ bufferView: json.bufferViews.length - 1, componentType: type === 'SCALAR' ? 5125 : 5126, count: type === 'SCALAR' ? values.length : values.length / 3, type, ...range }) - 1;
+    const range = type === 'SCALAR' && componentType === 5126 ? { min: [Math.fround(Math.min(...values))], max: [Math.fround(Math.max(...values))] } : type === 'VEC3' ? { min: columns.map((c) => Math.fround(Math.min(...c))), max: columns.map((c) => Math.fround(Math.max(...c))) } : {};
+    return json.accessors.push({ bufferView: json.bufferViews.length - 1, componentType, count: values.length / { SCALAR: 1, VEC3: 3, VEC4: 4 }[type], type, ...range }) - 1;
   };
   const mesh = ({ box, colour, material: materialName, opacity = 1, faces, ball, normals = true }: BoxNode) => {
     const [min, max] = box!;
@@ -94,19 +126,35 @@ export function boxGlb(roots: readonly BoxNode[]): Buffer {
     });
     return json.meshes.push({ primitives }) - 1;
   };
-  const add = (node: BoxNode): number => {
-    const { name, translation, scale, children } = node;
+  const place = (node: BoxNode): number => {
+    const { name, translation, rotation, scale, children } = node;
     const index = json.nodes.push({}) - 1;
     json.nodes[index] = {
       ...(name !== undefined ? { name } : {}),
       ...(translation !== undefined ? { translation } : {}),
+      ...(rotation !== undefined ? { rotation } : {}),
       ...(scale !== undefined ? { scale } : {}),
       ...(node.box !== undefined ? { mesh: mesh(node) } : {}),
-      ...(children !== undefined ? { children: children.map(add) } : {}),
+      ...(children !== undefined ? { children: children.map(place) } : {}),
     };
+    if (name !== undefined) named.set(name, index);
+    if (node.bone !== undefined) bones.push({ node: json.nodes[index]!, bone: node.bone });
+    if (node.morph === true) {
+      const { mesh } = json.nodes[index] as { mesh: number };
+      const { primitives } = json.meshes[mesh] as { primitives: { attributes: { POSITION: number }; targets?: object[] }[] };
+      for (const primitive of primitives) primitive.targets = [{ POSITION: primitive.attributes.POSITION }];
+    }
     return index;
   };
-  json.scenes[0]!.nodes = roots.map(add);
+  json.scenes[0]!.nodes = roots.map(place);
+  if (bones.length > 0) Object.assign(json, { skins: bones.map(({ node, bone }, skin) => (Object.assign(node, { skin }), { joints: [named.get(bone)!] })) });
+  for (const { name, channels } of animations) {
+    json.animations!.push({
+      ...(name !== undefined ? { name } : {}),
+      samplers: channels.map(({ path, times, values, interpolation = 'LINEAR' }) => ({ input: add('SCALAR', times, 5126), output: add(({ rotation: 'VEC4', weights: 'SCALAR' } as const)[path as 'rotation'] ?? 'VEC3', values.flat(), 5126), interpolation })),
+      channels: channels.map(({ node, path }, sampler) => ({ sampler, target: { node: named.get(node)!, path } })),
+    });
+  }
   json.buffers.push({ byteLength: length });
 
   const chunk = (type: number, bytes: Buffer, pad: string) => {

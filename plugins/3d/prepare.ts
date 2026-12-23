@@ -5,6 +5,8 @@ import { largestFlatFace } from './src/prepare/faces.ts';
 import { explosion } from './src/prepare/explosion.ts';
 import { giveMaterials, refracts, seeThrough } from './src/prepare/materials.ts';
 import { merge } from './src/prepare/merge.ts';
+import { movementsOf } from './src/prepare/movements.ts';
+import { after } from './src/pose.ts';
 import { checkLooks } from './src/prepare/looks.ts';
 import { groupShapes } from './src/prepare/parts.ts';
 import { shareRepeats } from './src/prepare/repeats.ts';
@@ -17,10 +19,12 @@ import { writeGlb } from './src/prepare/write.ts';
 
 /** From the author's file (a GLB, STEP or code that runs here) to what the page draws: read its shapes, group them into Parts, keep only the Shells of those that ask for it, and write those merged and compressed. */
 export default definePrepare<AssemblyFile>(async ({ model, source, openPage }) => {
-  const { document, shapes } = await readAssemblyFile(model, source);
+  const { document, shapes, stood } = await readAssemblyFile(model, source);
   const parts = groupShapes(shapes, model);
   checkLooks(model.views, parts.map(({ name }) => name));
-  toUnitSize(parts);
+  const sized = toUnitSize(parts);
+  // Before writing, which clears the document.
+  const movements = movementsOf(document, parts, after(sized, stood));
   const given = giveMaterials(document, parts, model);
   const shells = new Set(parts.filter(({ name }) => (model.parts[name]?.keep ?? model.keep) === 'shell').map(({ name }) => name));
   // Repeats first, so that a Shell is worked out once for all Parts alike.
@@ -53,6 +57,7 @@ export default definePrepare<AssemblyFile>(async ({ model, source, openPage }) =
     })),
     views: model.views,
     steps,
+    ...(movements !== undefined ? { movements } : {}),
   };
   return { data, files: { [ASSEMBLY_FILE]: await writeGlb(document, placed, given) }, ...shellNotes(repeated, placed, reports) };
 });
