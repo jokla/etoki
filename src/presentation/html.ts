@@ -1,3 +1,4 @@
+import { FAVICON } from './favicon.ts';
 import type { Scene } from '../frame/scene.ts';
 import type { PresentationData } from './page.ts';
 
@@ -107,7 +108,7 @@ export function buildPresentation({ scene, pageScript, fontFaceCss, voice, files
   if (stills !== undefined && stills.images.length > 0) data.stills = { images: stills.images.map((image) => Buffer.from(image).toString('base64')), beats: stills.beats };
   return (
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
-    `<title>${scene.timeline.title.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</title>` +
+    `<title>${scene.timeline.title.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</title>${FAVICON}` +
     `<style>${fontFaceCss}${STYLE}</style></head><body>` +
     `<nav id="outline" aria-label="Beats"></nav><main id="stage" style="--etoki-frame:${scene.output.width}/${scene.output.height}"></main><div id="paused" role="status">❚❚ Paused</div>` +
     `<div id="controls"><button class="restart" aria-label="Restart from the beginning">↺</button><button class="play">▶ Play</button><button class="beats" aria-label="Beat outline">☰</button></div>` +

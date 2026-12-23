@@ -14,6 +14,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { preparedLine } from '../plugins/prepare.ts';
+import { FAVICON } from '../presentation/favicon.ts';
 import { buildPresentation } from '../presentation/html.ts';
 import { ProjectError } from '../project/problems.ts';
 import { SETTINGS_FILE } from '../project/settings.ts';
@@ -102,7 +103,7 @@ function fingerprint(root: string, { folders, files }: Used): string {
 
 function problemsPage(title: string, problems: string[]): string {
   return (
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>` +
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>${FAVICON}` +
     `<style>body{margin:0;padding:24px;background:#111;color:#eee;font:15px/1.5 Inter,sans-serif}h1{font-size:20px;color:#f88}li{margin:6px 0;font-family:ui-monospace,monospace;font-size:13px}</style></head>` +
     `<body><h1>${problems.length} problem${problems.length === 1 ? '' : 's'} to fix before this can be shown</h1>` +
     `<ul data-etoki-problems>${problems.map((p) => `<li>${escapeHtml(p)}</li>`).join('')}</ul>` +
