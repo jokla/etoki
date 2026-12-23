@@ -52,7 +52,7 @@ import type { AssemblyState } from '../state.ts';
 import type { Seen } from './canvas.ts';
 import { valueOf } from './materials.ts';
 import type { Built, Way } from './painter.ts';
-import { setPose } from './scene.ts';
+import { setPose, spaceOf } from './scene.ts';
 import { screen, type Screen } from './screens.ts';
 import { DRAWING, FULL, PLACED, SEEN } from './styled-shaders.ts';
 
@@ -315,16 +315,15 @@ async function build(renderer: WebGLRenderer, glb: ArrayBuffer, first: AssemblyS
       buffer.setSize(width * fine, height * fine);
       hidden.setSize(width, height);
 
-      const around = new Box3();
       const shares = new Map<Piece, number>();
       for (const [name, part] of parts) {
         const { look, pose, clear } = state.parts[name]!;
         setPose(part, pose);
         setPose(part.userData['lines'] as Group, pose);
-        if (look.opacity > 0) around.union(boxes.get(name)!.clone().applyMatrix4(part.matrix));
         const there = look.opacity * clear * (1 - (1 - XRAY) * look.xray);
         for (const piece of pieces) if (piece.part === name) shares.set(piece, there * piece.solid);
       }
+      const around = spaceOf(state, boxes, [...parts.keys()].filter((name) => state.parts[name]!.look.opacity > 0));
       into(null);
       const levels = layersOf([...shares.values()]);
       if (levels.length === 0) return;

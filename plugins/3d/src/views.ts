@@ -4,12 +4,13 @@ import { sub, union } from './box.ts';
 import { cameraOf, DEFAULT_SIDE, FILL, frame, nearestTurn, plan, sideOf, type Camera, type Pose, type Side } from './camera.ts';
 import { cuesOn, extraWord, isDuration, mixNumbers, smooth, valueAt, type Change } from './change.ts';
 import { cueLengthOf, EXPLODE_ACTIONS } from './explode.ts';
-import { follow, looks } from './follow.ts';
+import { follow } from './follow.ts';
 import type { Box3, PreparedAssembly } from './model.ts';
-import { MOVEMENT_ACTIONS, playingAt, playLengthOf } from './movement.ts';
+import { MOVEMENT_ACTIONS, playLengthOf } from './movement.ts';
 import type { PartPose } from './pose.ts';
 import { inFront } from './sight.ts';
 import { boxNow, distanceFrom, solids, type Solid } from './space.ts';
+import { sweepAt } from './sweep.ts';
 
 /** The pose of every Part at the context's time, in the order of the Model's Parts. */
 export type PosesAt = (context: DrawContext<unknown>) => readonly PartPose[];
@@ -43,8 +44,7 @@ export interface View {
  */
 const ways = new WeakMap<ResolvedCue, ReturnType<typeof plan>>();
 const clears = new WeakMap<ResolvedCue, number[]>();
-/** Where a Movement has the Parts, at each of the moments of `looks`, and the camera's way beside it by what it shows. */
-const sweeps = new WeakMap<ResolvedCue, Box3[][]>();
+/** The camera's ways beside a Movement, by what it shows. */
 const followed = new WeakMap<ResolvedCue, Map<string, ReturnType<typeof follow>>>();
 
 function once<T>(kept: WeakMap<ResolvedCue, T>, cue: ResolvedCue, make: () => T): T {
@@ -72,15 +72,13 @@ export function viewAt(context: DrawContext<unknown>, posesAt: PosesAt): View {
     const { box, fill } = viewedIn(aim, boxes);
     return frame(box, { yaw: aim.yaw, pitch: aim.pitch }, aspect, fill, flat);
   };
-  type Playing = NonNullable<ReturnType<typeof playingAt>>;
-  const sweepOf = ({ cue, length, movement }: Playing) => once(sweeps, cue, () => looks(movement).map((share) => boxesAt(cue.time + share * length, cue.time)));
   /** Where the camera is for an aim at a time when it is not on its way to it. */
   const stand = (aim: Aim, time: number): Pose => {
-    const playing = playingAt({ ...context, time });
+    const playing = sweepAt({ ...context, time });
     if (playing === undefined) return show(aim, boxesAt(time, time));
     const [ways, key] = [once(followed, playing.cue, () => new Map()), JSON.stringify([aim, aspect])];
     if (!ways.has(key)) {
-      const seen = sweepOf(playing).map((boxes) => viewedIn(aim, boxes));
+      const seen = playing.boxes.map((boxes) => viewedIn(aim, boxes));
       ways.set(key, follow(seen.map(({ box }) => box), { yaw: aim.yaw, pitch: aim.pitch }, aspect, seen[0]!.fill, flat));
     }
     return ways.get(key)!(playing.share);
@@ -93,11 +91,10 @@ export function viewAt(context: DrawContext<unknown>, posesAt: PosesAt): View {
     const to = stand(move.aim, time);
     if (time >= move.time + move.length) return to;
     // Planned once for the whole move, around where the Parts are and where they are going, so that it does not change on the way.
-    const playing = playingAt({ ...context, time: move.time });
+    const playing = sweepAt({ ...context, time: move.time });
     const way = once(ways, move.cue, () => {
       const [now, then] = [boxesAt(move.time, move.time), boxesAt(Infinity, move.time)];
-      const meanwhile = playing === undefined ? [] : sweepOf(playing);
-      return plan(poseAt(count - 1, move.time), show(move.aim, then), now.map((box, i) => union([box, then[i]!, ...meanwhile.map((boxes) => boxes[i]!)])));
+      return plan(poseAt(count - 1, move.time), show(move.aim, then), now.map((box, i) => union([box, then[i]!, ...(playing?.boxes ?? []).map((boxes) => boxes[i]!)])));
     });
     // Beside a Movement the camera was moving already, and must not stop dead: it leaves from where it would be without this Cue.
     return way(to, ease((time - move.time) / move.length), playing === undefined ? undefined : poseAt(count - 1, time));

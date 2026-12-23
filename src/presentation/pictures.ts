@@ -212,7 +212,7 @@ export class StagePictures {
       shown.over.moved();
       shown.hand = 'turned';
       shown.canvas.dataset.etokiByHand = 'turned';
-      shown.changed = true;
+      Object.assign(shown, { changed: true, moves: true });
     };
     return {
       turn: (right, down) => {
@@ -241,7 +241,7 @@ export class StagePictures {
   private goBack(shown: Shown, share: number, seconds: number): void {
     this.pictures.byHand(shown.layer.instance)?.back(share);
     shown.over.moved();
-    shown.changed = true;
+    Object.assign(shown, { changed: true, moves: true });
     if (share < 1) {
       shown.hand = { share, seconds };
       shown.canvas.dataset.etokiByHand = 'back';

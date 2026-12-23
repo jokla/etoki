@@ -4,7 +4,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { assemblyProject } from './support/assembly.ts';
+import { assemblyProject, BLOCKS } from './support/assembly.ts';
+import { boxGlb } from './support/glb.ts';
 
 const cli = join(import.meta.dirname, '../dist/etoki.mjs');
 const work = mkdtempSync(join(tmpdir(), 'etoki-sheet-test-'));
@@ -32,6 +33,18 @@ describe('etoki parts', () => {
     expect(existsSync(join(root, 'out/parts/device/parts.md'))).toBe(true);
     // Nothing of the sheet is in what is drawn from a Script.
     expect(etoki('parts', join(root, 'models/device.yaml')).stdout).toContain('(from the cache)');
+  });
+
+  it('lists the Movements of the file with their lengths, and what is wrong with one that cannot be played', () => {
+    const root = join(work, 'c');
+    const slide = (name: string, node: string, seconds: number, from = 0) => ({ name, channels: [{ node, path: 'translation' as const, times: [0, seconds], values: [[from, 0, 0], [0, 5, 0]] }] });
+    assemblyProject(root, { shapes: boxGlb(BLOCKS, [slide('Open Lid', 'left', 2.5), slide('jump', 'right', 1, 3)]) });
+    const { stdout, stderr } = etoki('parts', join(root, 'models/device.yaml'));
+    expect(stderr).toBe('');
+    expect(stdout).toMatch(/Movements in the file, for the Cue "play"[^\n]*:\n- open-lid: 2\.5 s\n- jump: cannot be played: the Part "right" would jump as it starts/);
+    const none = join(work, 'd');
+    assemblyProject(none);
+    expect(etoki('parts', join(none, 'models/device.yaml')).stdout).not.toContain('Movements');
   });
 
   it('says what is wrong with a Model instead of writing a sheet', () => {

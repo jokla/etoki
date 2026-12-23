@@ -3,7 +3,7 @@ import { Box3, Color, Group, Matrix4, Mesh, PerspectiveCamera, Scene, Vector3, t
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { depthsOf } from '../camera.ts';
-import type { Face } from '../model.ts';
+import type { Box3 as Space, Face } from '../model.ts';
 import type { PartPose } from '../pose.ts';
 import type { AssemblyState } from '../state.ts';
 import { floor, type Caster } from './floor.ts';
@@ -111,13 +111,25 @@ export async function buildScene(renderer: WebGLRenderer, glb: ArrayBuffer, face
           looks.get(name)!.show({ ...look, opacity: look.opacity * clear }, state.accent, order);
         });
 
-      const around = new Box3();
-      for (const [name, box] of boxes) around.union(box.clone().applyMatrix4(parts.get(name)!.matrix));
+      const around = spaceOf(state, boxes, [...boxes.keys()]);
       for (const set of shadows) set(state);
       ground.show(around, lights.show(state.light, around), background);
     },
   };
 }
+
+/** The box around some of the Parts where a state has them, or, while a Movement plays, the calmer one that the state gives. */
+export function spaceOf(state: AssemblyState, boxes: ReadonlyMap<string, Box3>, names: readonly string[]): Box3 {
+  if (state.around !== undefined) return toBox3(state.around);
+  const around = new Box3();
+  for (const name of names) {
+    const { pose, box } = state.parts[name]!;
+    around.union(box !== undefined ? toBox3(box) : boxes.get(name)!.clone().applyMatrix4(new Matrix4().fromArray(pose)));
+  }
+  return around;
+}
+
+const toBox3 = ({ min, max }: Space) => new Box3(new Vector3(...min), new Vector3(...max));
 
 /** Put a Part's group where its pose says. */
 export function setPose(part: Group, pose: PartPose): void {

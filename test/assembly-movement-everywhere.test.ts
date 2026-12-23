@@ -19,7 +19,7 @@ const problems = (options: AssemblyProject) => load(options).then(() => [], (err
 
 const WHITE: Vec3 = [1, 1, 1];
 const Z: Vec3 = [0, 0, 1];
-type State = { camera: Camera; ground?: number; parts: Record<string, { pose: number[]; clear: number }> };
+type State = { camera: Camera; around?: Corners; parts: Record<string, { pose: number[]; clear: number }> };
 type Corners = { min: Vec3; max: Vec3 };
 
 /** An animation of one node that turns it evenly around an axis, by this many degrees in this many seconds. */
@@ -48,7 +48,10 @@ async function told(shapes: readonly BoxNode[], animations: readonly Animation[]
     return Math.max(...seen.map(({ x, y }) => Math.max(Math.abs(x - box.x - box.width / 2) / (box.width / 2), Math.abs(y - box.y - box.height / 2) / (box.height / 2))));
   };
   const beat = project.scene.timeline.chapters[0]!.beats[0]!;
-  return { layers, picture, cornersAt, reach, state: (time: number) => picture(time).data, cues: beat.cues.map((cue) => cue.time) };
+  /** Where the leader line of each label starts, by the label's words. */
+  const labels = (time: number): Record<string, [number, number]> =>
+    Object.fromEntries([...(layers(time).at(-1) as { svg: string }).svg.matchAll(/<g data-etoki-role="part-label"[^>]*>.*?<polyline points="([\d.-]+),([\d.-]+) .*?<text[^>]*>(.*?)<\/text>/g)].map(([, x, y, text]) => [text!, [Number(x), Number(y)]]));
+  return { layers, labels, picture, cornersAt, reach, state: (time: number) => picture(time).data, cues: beat.cues.map((cue) => cue.time) };
 }
 
 const FPS = 60;
@@ -96,6 +99,8 @@ describe('the camera while a Movement plays', () => {
     for (const time of times) expect(reach(time), `at ${time - start!}`).toBeLessThan(1);
     const cameras = times.map((time) => state(time).camera);
     expectCalm((time) => state(time).camera, start! - 0.2, start! + 4.2);
+    // Not further than it takes: at its highest, the blade nearly fills what it may of the picture.
+    expect(Math.max(...during(start! + 1, start! + 3).map((time) => reach(time)))).toBeGreaterThan(0.75);
     // Out and in again, once: not with every turn.
     const sizes = cameras.map(sizeOf);
     const ways = sizes.slice(1).map((size, i) => Math.sign(Math.round((size - sizes[i]!) * 1e7))).filter((way) => way !== 0);
@@ -133,5 +138,77 @@ describe('the camera while a Movement plays', () => {
     const { state, reach, cues: [, start] } = await told(FAN, [spin('blade', 1080, 4)], '{blade view 0s} Now {device play spin} look at this.', FLAT);
     expectCalm((time) => state(time).camera, start! - 0.1, start! + 4.1);
     for (const time of during(start!, start! + 4)) expect(reach(time, ['blade'])).toBeLessThan(1);
+  });
+});
+
+/** A small core, a plate in front of it that turns out of the way in its own plane, and an arm above both that comes down to a slant beside the core. */
+const COVERED: BoxNode[] = [
+  { name: 'core', box: [[-2, -2, -2], [2, 2, 2]], colour: WHITE },
+  { name: 'plate', translation: [-6, 6, 6], box: [[0, -12, 0], [12, 0, 1]], colour: WHITE },
+  { name: 'arm', translation: [-15, 8, 8], box: [[0, 0, 0], [30, 1, 1]], colour: WHITE },
+];
+const UNCOVER: Animation = { name: 'uncover', channels: [...spin('plate', 90, 2).channels, ...spin('arm', -45, 2).channels] };
+
+/** How often a number turns back, but for the tiniest steps. */
+const turnsBack = (values: readonly number[]) => values.slice(1).map((value, i) => Math.sign(Math.round((value - values[i]!) * 1e5))).filter((way) => way !== 0).filter((way, i, ways) => i > 0 && way !== ways[i - 1]).length;
+
+describe('beside a Part that spins', () => {
+  it('the floor and the light keep room for all of it, and go down and up only once', async () => {
+    const { state, cornersAt, cues: [, start] } = await told(FAN, [spin('blade', 1440, 4)], '{device view front 0s} Now {device play spin} look at this.', FLAT);
+    const times = during(start!, start! + 3.99);
+    for (const time of times) {
+      const { min, max } = state(time).around!;
+      for (const corner of cornersAt('blade', time)) corner.forEach((x, i) => {
+        expect(x).toBeGreaterThan(min[i]! - 1e-5);
+        expect(x).toBeLessThan(max[i]! + 1e-5);
+      });
+    }
+    expect(turnsBack(times.map((time) => state(time).around!.min[1]))).toBeLessThanOrEqual(3);
+    expect(state(start! + 4)).not.toHaveProperty('around');
+  });
+
+  it('labels make room for it once', async () => {
+    const { layers, cues: [, , start] } = await told([FAN[0]!, { ...FAN[1]!, translation: [0, 0, -5] }], [spin('blade', 1440, 4)], '{device view front 0s} {post label 0s} Now {device play spin} look at this.', FLAT);
+    const boxes = during(start! - 0.1, start! + 4.1).map((time) => /data-etoki-role="part-label".*?<rect x="([\d.-]+)" y="([\d.-]+)"/.exec((layers(time).at(-1) as { svg: string }).svg)!.slice(1).map(Number) as [number, number]);
+    // That of the post, which does not move and is not covered.
+    for (const axis of [0, 1] as const) boxes.slice(1).forEach((box, i) => expect(Math.abs(box[axis] - boxes[i]![axis]), `frame ${i}`).toBeLessThan(8));
+    expect(turnsBack(boxes.map(([, y]) => y))).toBeLessThanOrEqual(3);
+  });
+});
+
+describe('what stands in front of a Part', () => {
+  it('is judged by where a Movement has put it, not by the box around it', async () => {
+    const { state, cues: [, , start] } = await told(COVERED, [UNCOVER], '{device view front 0s} {core view 0s} Now {device play uncover} look at this.', FLAT);
+    const clear = (time: number) => Object.fromEntries(Object.entries(state(time).parts).map(([name, part]) => [name, part.clear]));
+    expect(clear(start!)).toEqual({ core: 1, plate: expect.closeTo(0.12, 5), arm: 1 });
+    expect(clear(start! + 2.1)).toEqual({ core: 1, plate: 1, arm: 1 });
+  });
+
+  it('hides a Part from its label only where it really is, and a label points at the moved Part', async () => {
+    const { labels, picture, cornersAt, cues: [, , start] } = await told(COVERED, [UNCOVER], '{device view front 0s} {device label 0s} Now {device play uncover} look at this.', FLAT);
+    expect(Object.keys(labels(start!)).sort()).toEqual(['arm', 'plate']);
+    const after = labels(start! + 2.1);
+    expect(Object.keys(after).sort()).toEqual(['arm', 'core', 'plate']);
+    for (const name of ['arm', 'core', 'plate']) {
+      const corners = cornersAt(name, start! + 2.1);
+      const middle = [0, 1, 2].map((i) => corners.reduce((sum, corner) => sum + corner[i]!, 0) / 8) as Vec3;
+      const { box, data } = picture(start! + 2.1);
+      const { x, y } = toArea(data.camera, box, middle)!;
+      expect(Math.hypot(after[name]![0] - x, after[name]![1] - y), name).toBeLessThan(1);
+    }
+  });
+});
+
+describe('a Shell that a Movement turns', () => {
+  /** A long case with a chip in it; it turns up around its left end and leaves the chip behind, in the corner of the box around it. */
+  const CASED: BoxNode[] = [
+    { name: 'chip', box: [[2, -1, -1], [4, 1, 1]], colour: WHITE },
+    { name: 'case', translation: [-15, 0, 0], box: [[0, -2, -2], [30, 2, 2]], colour: WHITE },
+  ];
+  const wrong = (say: string) => problems({ shapes: boxGlb(CASED, [{ ...spin('case', 45, 1), name: 'open' }]), model: 'parts: { case: { from: [case], keep: shell } }\n', beats: ['{ id: open, say: "{device play open} Look at this.", hold: 1s }', `{ id: beat, say: "${say}", hold: 1s }`] });
+
+  it('hides what is inside it only until it has moved away', async () => {
+    expect(await wrong('Look at the {chip highlight} chip.')).toEqual([]);
+    expect(await wrong('Look at the {device play open back} {chip highlight} chip.')).toEqual([expect.stringMatching(/"chip", which is inside the Shell "case"/)]);
   });
 });

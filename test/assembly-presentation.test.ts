@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sizeWarning } from '../src/presentation/html.ts';
 import { loadProject } from '../src/project/load.ts';
 import { assemblyProject, type AssemblyProject } from './support/assembly.ts';
+import { boxGlb, turnedBy } from './support/glb.ts';
 
 const cli = join(import.meta.dirname, '../dist/etoki.mjs');
 const work = mkdtempSync(join(tmpdir(), 'etoki-assembly-presentation-'));
@@ -830,5 +831,55 @@ describe('labels of an Assembly in the Presentation', () => {
     await shown(page);
     await seen(page, 1);
     expect((await labels(page)).at).toEqual(script.at);
+  }, 60_000);
+});
+
+describe('a Movement in the Presentation', () => {
+  let file: string;
+  beforeAll(() => {
+    const shapes = boxGlb(
+      [{ name: 'case', box: [[-10, 0, -5], [10, 6, 5]], colour: [0.8, 0.02, 0.02] }, { name: 'lid', translation: [-10, 6, 0], box: [[0, 0, -5], [20, 2, 5]], colour: [0.02, 0.05, 0.8] }],
+      [{ name: 'open', channels: [{ node: 'lid', path: 'rotation', times: [0, 3], values: [[0, 0, 0, 1], turnedBy([0, 0, 1], 80)] }] }],
+    );
+    file = presentation('movement', { shapes, beats: ['{ id: closed, say: Look at this. }', '{ id: open, say: "{device play open} Look at this.", hold: 4s }', '{ id: shut, say: "{device play open back 1s} Look at this.", hold: 2s }'] });
+  }, 60_000);
+  const press = (page: Page, key: string) => page.keyboard.press(key);
+  const paused = (page: Page) => page.waitForFunction(() => document.body.dataset.etokiPaused === 'true');
+
+  it('plays live, pauses, is turned by hand, goes on to its end, and going back shows its start', async () => {
+    const page = await open(file);
+    await step(page, 'closed');
+    const closed = await picture(page);
+    await press(page, 'ArrowRight');
+    await page.waitForTimeout(700);
+    await press(page, ' ');
+    await paused(page);
+    await shown(page);
+    const middle = await picture(page);
+    expect(middle).not.toBe(closed);
+    await page.waitForTimeout(300);
+    expect(await picture(page)).toBe(middle);
+
+    await drag(page, PRODUCT, [220, 60]);
+    await page.mouse.up();
+    await shown(page);
+    expect(await picture(page)).not.toBe(middle);
+    await press(page, ' ');
+    // It moves on, and is not at its end at once.
+    await page.waitForFunction(() => document.body.dataset.etokiPaused !== 'true');
+    expect(await page.evaluate(() => document.body.dataset.etokiPhase)).toBe('playing');
+    await page.waitForFunction(() => document.body.dataset.etokiPhase === 'settled');
+    await shown(page);
+    const end = await picture(page);
+    expect(new Set([closed, middle, end]).size).toBe(3);
+
+    await press(page, 'ArrowLeft');
+    await shown(page);
+    expect(await picture(page)).toBe(closed);
+    // Stepped over, it ends in the same picture; and played back, in the one it began with.
+    await step(page, 'open');
+    expect(await picture(page)).toBe(end);
+    await step(page, 'shut');
+    expect(await picture(page)).toBe(closed);
   }, 60_000);
 });

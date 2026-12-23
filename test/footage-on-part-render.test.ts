@@ -8,9 +8,9 @@ import { layerRenderer, type PictureLayer } from '../src/frame/frame.ts';
 import { settledTime } from '../src/frame/scene.ts';
 import { loadVoicedProject } from '../src/voice/project.ts';
 import { project as toArea, type Camera } from '../plugins/3d/src/camera.ts';
-import type { Vec3 } from './support/glb.ts';
+import { boxGlb, turnedBy, type Vec3 } from './support/glb.ts';
 import { imagePixelsAt, pixelsAt, type Rgb } from './support/pixels.ts';
-import { screenProject } from './support/screen.ts';
+import { MONITOR, screenProject } from './support/screen.ts';
 
 const work = mkdtempSync(join(tmpdir(), 'etoki-footage-on-part-render-test-'));
 afterAll(() => rmSync(work, { recursive: true, force: true }));
@@ -43,15 +43,17 @@ const grey = ([r, g, b]: Rgb) => [r, g, b].every((c) => c > 90 && c < 170);
  */
 function places({ box, data }: Seen, part: string, turn: 0 | 90): [number, number][] {
   const { normal, right, size } = data.screens[part]!;
-  // Where the Part has moved to, it takes its face along.
-  const centre = data.screens[part]!.centre.map((x, i) => x + data.parts[part]!.pose[12 + i]!);
+  const { centre } = data.screens[part]!;
+  // Where the Part has moved to, turned and sized, it takes its face along.
+  const m = data.parts[part]!.pose;
+  const now = ([x, y, z]: Vec3) => [0, 1, 2].map((i) => m[i]! * x + m[4 + i]! * y + m[8 + i]! * z + m[12 + i]!) as Vec3;
   const up = [normal[1] * right[2] - normal[2] * right[1], normal[2] * right[0] - normal[0] * right[2], normal[0] * right[1] - normal[1] * right[0]];
   // In shares of the picture: along its width from the left, and down from its middle.
   const at = (x: number, y: number): [number, number] => {
     // The picture is 16:9 like the face; turned, it fits the face's height.
     const [u, v] = turn === 0 ? [(x - 0.5) * size[0], -y * size[1]] : [-y * size[1] * (9 / 16), (0.5 - x) * size[1]];
     const point = [0, 1, 2].map((i) => centre[i]! + u * right[i]! + v * up[i]!) as Vec3;
-    const { x: px, y: py } = toArea(data.camera, box, point)!;
+    const { x: px, y: py } = toArea(data.camera, box, now(point))!;
     return [Math.round(px), Math.round(py)];
   };
   const bits = Array.from({ length: 8 }, (_, k) => at((k + 0.5) / 8, -0.25));
@@ -109,6 +111,18 @@ describe('Footage on a Part, in two Assemblies at once', () => {
     expect(svg.match(/data-etoki-picture="[^"]+"/g)).toEqual(['data-etoki-picture="device"', 'data-etoki-picture="other"']);
   });
 });
+
+it.each([['original', '{ background: "#20486c" }'], ['styled', '{ style: diorama }']])('Footage goes along with a Part that a Movement turns and sizes (%s)', async (name, theme) => {
+  const root = join(work, `turned-${name}`);
+  const tilt = { name: 'tilt', channels: [{ node: 'Monitor', path: 'rotation' as const, times: [0, 1], values: [[0, 0, 0, 1], turnedBy([0.6, 0, 0.8], 50)] }, { node: 'Monitor', path: 'scale' as const, times: [0, 1], values: [[1, 1, 1], [0.8, 0.8, 0.8]] }] };
+  const script = screenProject(root, { theme, size: [640, 360], shapes: boxGlb(MONITOR, [tilt]), model: 'views: { front: { from: [0, 0, 1], look: monitor } }\n', params: MARKS, beats: ['{ id: tilted, say: "{device view front 0s} {device play tilt} Look at the screen.", hold: 1s, snapshot: true }'] });
+  expect(etoki('snapshot', script, '--out', join(root, 'out')).err).toBe('');
+  const { project } = await loadVoicedProject(script, { openEngine: async () => expect.fail('opened a voice engine') });
+  const layer = layerRenderer(project.scene)(settledTime(project.scene.timeline.chapters[0]!.beats[0]!, project.scene.output.fps)).find((l) => l.kind === 'picture') as Seen;
+  expect(layer.data.parts['monitor']!.pose[1]).toBeGreaterThan(0.3);
+  const colours = await imagePixelsAt(join(root, 'out/snapshots/tilted.png'), places(layer, 'monitor', 0));
+  expect(colours.slice(0, 8).map(bitOf)).toEqual(STILL);
+}, 60_000);
 
 describe('Footage on a Part that moves, fades, xrays and hides', () => {
   const BEATS = {
