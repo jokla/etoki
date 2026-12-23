@@ -7,7 +7,7 @@
 **Status:** ready-for-human
 
 - [ ] Video and Presentation on a computer and a phone, also backwards and turned by hand
-- [ ] Which Style should the showcase have?
+- [x] Which Style should the showcase have?
 - [x] README on GitHub, light and dark; the tab icon among others
 - [ ] The author says how the showcase goes on, for a spec of its own
 
@@ -24,3 +24,5 @@
 **23 December 2026, the author:** smooth now in their Firefox.
 
 **Also:** the opening on the author's phone, the logo in the README in light and dark mode, and the tab icon are all fine.
+
+**The look of the showcase:** the author saw the opening in all nine Styles and keeps the logo's own colours.
