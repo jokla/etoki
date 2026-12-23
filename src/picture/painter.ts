@@ -37,12 +37,12 @@ export interface Painter<D = any> {
   close(): void;
 }
 
-/** A painter's own canvas, and where it goes: always the same canvas. */
+/** A painter's own canvas, always the same one. It has all of the frame's pixels that were asked for. */
 export interface OwnCanvas {
   canvas: HTMLCanvasElement;
-  /** The part of the frame that it covers, in the pixels asked for. */
+  /** The part of it that is to be seen, in its pixels. */
   area: Box;
-  /** A CSS `mask-image` with which it looks as `draw` draws it, if it needs one. All its layers are to be combined with `intersect`. */
+  /** A CSS `mask-image` for that part, with which it looks as `draw` draws it, if it needs one. All its layers are to be combined with `intersect`. */
   mask?: string;
 }
 

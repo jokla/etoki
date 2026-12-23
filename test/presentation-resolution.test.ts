@@ -31,8 +31,8 @@ afterAll(async () => {
   rmSync(work, { recursive: true, force: true });
 });
 
-function render(name: string, only: string, { theme, output }: { theme?: string; output?: string } = {}): string {
-  const script = assemblyProject(join(work, name), { ...(theme !== undefined ? { theme } : {}) });
+function render(name: string, only: string, { theme, output, beats }: { theme?: string; output?: string; beats?: string[] } = {}): string {
+  const script = assemblyProject(join(work, name), { ...(theme !== undefined ? { theme } : {}), ...(beats !== undefined ? { beats } : {}) });
   const settings = join(work, name, 'etoki.yaml');
   if (output !== undefined) writeFileSync(settings, readFileSync(settings, 'utf8').replace(/^output:.*$/m, `output: ${output}`));
   const out = join(work, name, 'out');
@@ -245,6 +245,26 @@ describe('a picture in the Presentation', () => {
     expect(widths.length, widths.join(', ')).toBeLessThanOrEqual(4);
     await shown(page);
     expect((await drawn(page)).canvas).toEqual([1280, 720]);
+  }, 60_000);
+
+  it('keeps one size on the graphics card while the room it is given grows, as in a Beat that zooms in', async () => {
+    const page = await open(join(render('grows', 'presentation', { theme: '{ style: papercut }', beats: ['{ id: look, say: "{device focus 0s} Look at this." }', '{ id: closer, say: "{all focus 0.8s} Now closer." }'] }), 'device.html'), 1, { width: 640, height: 360 });
+    const sizes = await page.evaluate(async () => {
+      const { contexts } = window as unknown as { contexts: WebGL2RenderingContext[] };
+      const sizes = new Set<string>();
+      let now = performance.now();
+      performance.now = () => now;
+      // The Script's own zoom: every frame gives the picture a larger box.
+      for (let i = 0; i < 3; i++) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+      for (let i = 0; i < 90; i++) {
+        now += 1000 / 60;
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        const own = [...document.querySelectorAll<HTMLCanvasElement>('#stage > canvas')].find((c) => c.dataset.etokiPicture === undefined && c.style.visibility !== 'hidden');
+        if (own !== undefined) sizes.add(`${contexts[0]!.drawingBufferWidth} x ${contexts[0]!.drawingBufferHeight}`);
+      }
+      return [...sizes];
+    });
+    expect(sizes).toEqual(['640 x 360']);
   }, 60_000);
 
   it('gets fewer pixels than the frame has in a Style, where it costs more, stays with them until it stops, and is then as sharp as before', async () => {
