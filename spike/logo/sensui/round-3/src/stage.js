@@ -2,7 +2,7 @@
 import { letters, O, ball } from '../../../../../logo/src/shapes.mjs';
 import { sensui } from '../../src/sensui.js';
 import { Piece, Ball, plate } from '../../src/engine.js';
-import { PARTS, THICK, refined } from './movement.mjs';
+import { PARTS, THICK, refined } from '../../../../../logo/src/movement.mjs';
 
 const onStage = (m) => ({
   ...m, colours: sensui.colours,

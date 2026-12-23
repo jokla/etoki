@@ -1,7 +1,9 @@
-// The movement of Sensui, refined. `pose(t)` depends on nothing but the time: it gives the place, the turn and the
-// size of every Part, so that a page can draw it and a file can hold samples of it. Units: the icon is 100 wide, 0 is
-// its middle, y points up, z to the viewer. A Part's own origin is that of its outline in logo/src/shapes.mjs.
-import { letters, hull, closed, row, ball as BALL } from '../../../../../logo/src/shapes.mjs';
+// The movement of Sensui, the one the author picked: Refined, of spike/logo/sensui/round-3, whose page plays it from
+// here. `pose(t)` depends on nothing but the time: it gives the place, the turn and the size of every Part, so that a
+// page can draw it and a file can hold samples of it (glb.mjs). Units: the icon is 100 wide, 0 is its middle, y points
+// up, z to the viewer. A Part's own origin is that of its outline in shapes.mjs.
+// `view` is the camera of the page; an explainer moves its own with Cues (../sensui.yaml).
+import { letters, hull, closed, row, ball as BALL } from './shapes.mjs';
 import { ease, ramp, mix, rad, bump, flow, way, speed, after, turned, towards } from './timing.mjs';
 
 export const THICK = { letters: 9, hull: 15 };

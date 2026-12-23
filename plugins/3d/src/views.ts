@@ -64,13 +64,13 @@ export function viewAt(context: DrawContext<unknown>, posesAt: PosesAt): View {
   const posesFor = (time: number, told: number) => posesAt({ ...context, time, cues: (id?: string) => context.cues(id).filter((cue) => cue.time <= told) });
   const boxesIn = (poses: readonly PartPose[]): Box3[] => parts.map((part, i) => boxNow(part, poses[i]!));
   /** What an aim shows of the Parts, and which share of the picture that is to take up. */
-  const viewedIn = ({ look }: Aim, boxes: readonly Box3[]): { box: Box3; fill: number } => {
+  const viewedIn = ({ look }: Aim, boxes: readonly Box3[]): { viewed: readonly Box3[]; fill: number } => {
     const viewed = boxes.filter((_, i) => look.includes(parts[i]!.name));
-    return { box: union(viewed.length === 0 ? boxes : viewed), fill: viewed.length === 1 ? FILL.part : FILL.whole };
+    return { viewed: viewed.length === 0 ? boxes : viewed, fill: viewed.length === 1 ? FILL.part : FILL.whole };
   };
   const show = (aim: Aim, boxes: readonly Box3[]): Pose => {
-    const { box, fill } = viewedIn(aim, boxes);
-    return frame(box, { yaw: aim.yaw, pitch: aim.pitch }, aspect, fill, flat);
+    const { viewed, fill } = viewedIn(aim, boxes);
+    return frame(union(viewed), { yaw: aim.yaw, pitch: aim.pitch }, aspect, fill, flat);
   };
   /** Where the camera is for an aim at a time when it is not on its way to it. */
   const stand = (aim: Aim, time: number): Pose => {
@@ -79,7 +79,7 @@ export function viewAt(context: DrawContext<unknown>, posesAt: PosesAt): View {
     const [ways, key] = [once(followed, playing.cue, () => new Map()), JSON.stringify([aim, aspect])];
     if (!ways.has(key)) {
       const seen = playing.boxes.map((boxes) => viewedIn(aim, boxes));
-      ways.set(key, follow(seen.map(({ box }) => box), { yaw: aim.yaw, pitch: aim.pitch }, aspect, seen[0]!.fill, flat));
+      ways.set(key, follow(seen.map(({ viewed }) => viewed), { yaw: aim.yaw, pitch: aim.pitch }, aspect, seen[0]!.fill, flat));
     }
     return ways.get(key)!(playing.share);
   };

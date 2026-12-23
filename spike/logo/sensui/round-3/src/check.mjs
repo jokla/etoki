@@ -4,7 +4,7 @@ import { icon } from '../../src/icon.mjs';
 import { colours as c, row } from '../../../../../logo/src/shapes.mjs';
 import { openPage } from './open-page.mjs';
 import { cover } from './cover.mjs';
-import { refined as m, PARTS } from './movement.mjs';
+import { refined as m, PARTS } from '../../../../../logo/src/movement.mjs';
 const say = (ok, text) => { console.log(`${ok ? 'ok  ' : 'FAIL'}  ${text}`); if (!ok) process.exitCode = 1; };
 
 // ---- the poses, without a page ----

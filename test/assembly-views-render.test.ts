@@ -134,4 +134,13 @@ describe('a camera without perspective', () => {
     const face = across[0]!;
     expect(Math.max(...across.map((colour) => Math.hypot(...colour.map((x, i) => x - face[i]!))))).toBeGreaterThan(60);
   }, 120_000);
+
+  it('draws a flat face without lines on it, however thin its triangles are, in a Style', async () => {
+    const plate: BoxNode[] = [{ name: 'plate', slivers: 1500, box: [[-10, -6, -2], [10, 6, 2]], colour: [0.5, 0.5, 0.5] }];
+    const file = still('flat-slivers', { shapes: plate, model: 'perspective: false\nviews: { front: { from: [0.62, 0.39, 0.68] } }\n', theme: '{ style: plain }' });
+    // Every pixel of a square on the front face, which is to the left as the plate is seen from the right.
+    const face = await imagePixelsAt(file, Array.from({ length: 100 * 100 }, (_, i) => [230 + (i % 100), 110 + Math.floor(i / 100)]));
+    const odd = face.filter((colour) => Math.max(...colour.map((x, i) => Math.abs(x - face[0]![i]!))) > 3);
+    expect(odd).toEqual([]);
+  }, 120_000);
 });

@@ -172,6 +172,9 @@ function inColumns(labels: readonly Anchored[], product: Box, area: Box): boolea
   return Math.max(room.columns, room.rows) < 1 ? spread(1) > spread(0) : room.columns >= room.rows;
 }
 
+/** Whether a place comes before another one. Exactly in the middle it never does: rounding must not send a label from side to side. */
+const isBelow = (place: number, middle: number) => place < middle - 1e-6;
+
 /**
  * Lays labels out beside the product, in a column on its left and right or a row above and below,
  * none overlapping another. In a close-up they go over its edges. Each goes to the side its Part is on, as near
@@ -194,7 +197,7 @@ function layOut(labels: readonly Anchored[], product: Box, area: Box, columns: b
   const fontSize = base * Math.min(1, (length - 2 * margin) / need(base));
   const gap = gapOf(fontSize);
   const sizes = sizeAt(fontSize);
-  const items = labels.map((label, i) => ({ ...label, ...sizes[i]!, side: (label.anchor[1 - along]! < centre[1 - along]! ? 0 : 1) as 0 | 1, at: 0 }));
+  const items = labels.map((label, i) => ({ ...label, ...sizes[i]!, side: (isBelow(label.anchor[1 - along]!, centre[1 - along]!) ? 0 : 1) as 0 | 1, at: 0 }));
 
   // Too many on one side: those nearest the other side go over to it.
   const fill = (side: 0 | 1) => items.filter((item) => item.side === side).reduce((sum, item) => sum + (columns ? item.height : item.width) + gap, 0);
@@ -225,7 +228,7 @@ function layOut(labels: readonly Anchored[], product: Box, area: Box, columns: b
         const from = across(item);
         let want = item.anchor[along]!;
         // A label over its own Part stands aside, towards the middle, so as not to cover where its line ends.
-        if (item.anchor[1 - along]! > from - base && item.anchor[1 - along]! < from + thick + base) want += (want < middleOf ? 1 : -1) * (size / 2 + base);
+        if (item.anchor[1 - along]! > from - base && item.anchor[1 - along]! < from + thick + base) want += (isBelow(want, middleOf) ? 1 : -1) * (size / 2 + base);
         return { item, want, size };
       })
       .sort((a, b) => a.want - b.want);

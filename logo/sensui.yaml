@@ -1,0 +1,16 @@
+# Sensui, the logo of Etoki, as an Assembly: closed it is a small submarine, and `play open` turns it into the name.
+# For Etoki's own explainers only. sensui.glb is made by logo/src/build.mjs; change the logo there, not here.
+type: 3d/assembly
+file: sensui.glb
+perspective: false                # closed and seen from the front, it is the icon
+parts:
+  e: { from: [E], tone: 1 }       # the keel
+  t: { from: [T], tone: 1 }       # the periscope
+  o: { from: [O], tone: 1 }       # the hull
+  k: { from: [K], tone: 1 }       # the screw
+  i: { from: [i], tone: 1 }       # behind the hull
+  ball: { from: [ball], tone: 4 } # an air bubble, and the dot of the i
+views:
+  front: { from: [0, 0, 1] }
+  open: { from: [0.62, 0.39, 0.68] }  # while the pieces are out: 42 degrees round and 23 up
+  word: { from: [0.22, 0.16, 0.96] }  # the word: 13 degrees round and 9 up

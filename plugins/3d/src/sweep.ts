@@ -52,7 +52,7 @@ export function aroundAt({ cue, share, boxes }: Sweep, parts: readonly number[],
 }
 
 /** Over this share of a Movement's time, at both ends, room is made for all that it reaches in between. */
-const ROOM_WITHIN = 0.2;
+const ROOM_WITHIN = 0.12;
 
 /** A number that goes along with a Movement: from what its start has to what its end has, and meanwhile out to what all of it takes. */
 export function beside(share: number, start: number, end: number, all: number): number {

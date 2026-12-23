@@ -1,0 +1,16 @@
+# The logo's own colours, as a style file for an explainer that shows it (theme: { style: ... } in its etoki.yaml).
+# Letters are tone 1 and the ball is tone 4, as in sensui.yaml. The colours are those of src/shapes.mjs; src/check.mjs compares them.
+extends: plain
+paper: "#ffffff"
+ink: "#0b5876"
+accent: "#e23f6a"
+tones: ["#0b5876", "#3c93b4", "#e39a2d", "#e23f6a", "#8d6bc4"]
+3d:
+  light: [0.7, 0.8, 0.45]         # from the right, so that a face seen from the front has exactly its colour
+  contrast: 2.6
+  range: [0.22, 0]                # sides are lighter, and nothing is darker: closed, it is a flat drawing
+  material: 0
+  line: [0, 1.6]                  # edges only, in white
+  ink: "#ffffff"
+  lineTone: 0
+  floor: { share: 0 }
