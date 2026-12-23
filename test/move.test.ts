@@ -1,5 +1,5 @@
 /** Moving an instance to another place on the stage (`{note move corner}`), as SVG and as reported problems. */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DOMParser } from 'linkedom';
@@ -126,5 +126,11 @@ describe('check and moving', () => {
     expect(onto[0]).toMatch(/"note" was moved onto "flow\.\w+"/);
     // Where it has not moved, areas count as ever.
     expect(problemsOf(script('      - { id: go, duration: 3s, say: "{flow appear} Off." }')).join()).toContain('their areas overlap');
+  });
+
+  it('sees something without elements as one thing', () => {
+    const path = script('      - { id: go, duration: 3s, say: "{note move corner 0s} {other appear} Off." }', { places: 'places: { corner: { x: 0.1, y: 0.1, width: 0.8, height: 0.8 } }' });
+    writeFileSync(path, readFileSync(path, 'utf8').replace('  - id: flow', '  - { id: other, component: callout, params: { text: Other } }\n  - id: flow'));
+    expect(problemsOf(path)).toEqual([expect.stringContaining('"note" was moved onto "other"')]);
   });
 });

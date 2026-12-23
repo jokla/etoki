@@ -416,7 +416,9 @@ function areaProblems(scene: Scene, stage: Stage): string[] {
           const [mover, other] = away(a, time) ? [a, b] : away(b, time) ? [b, a] : [];
           if (mover !== undefined && other !== undefined) {
             const boxes = elementBoxes(scene, stage, time);
-            const covered = other.elements.map((el) => `${other.id}.${el.id}`).find((key) => other.component.picture === undefined && stage.stateAt(key, time).visibility !== 'hidden' && overlap(boxes.get(key), boxes.get(mover.id)));
+            // One without elements, such as a callout, is a single thing.
+            const things = other.component.picture !== undefined ? [] : other.elements.length === 0 ? [other.id] : other.elements.map((el) => `${other.id}.${el.id}`);
+            const covered = things.find((key) => stage.stateAt(key, time).visibility !== 'hidden' && overlap(boxes.get(key), boxes.get(mover.id)));
             if (covered === undefined) continue;
             reported.add(pair);
             problems.push(`beat "${beat.id}": "${mover.id}" was moved onto "${covered}"; give that place another "area" of the stage, make it smaller, or hide one of them`);

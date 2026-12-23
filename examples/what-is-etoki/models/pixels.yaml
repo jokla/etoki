@@ -10,7 +10,7 @@ parts:
   green: { from: ["filter/green-*"], label: Colour filters, explode: { axis: +y, distance: 0.2, order: 2 } }
   blue: { from: ["filter/blue-*"], label: Blue filters, explode: { axis: +y, distance: 0.2, order: 2 } }
   silicon: { from: ["silicon"], label: Silicon, explode: false }
-  charge: { from: ["charge"], label: Electric charge, material: glow, explode: false }
+  charge: { from: ["charge"], label: Electric charge, keep: none }
   light-red: { from: ["light/red"], material: glow, explode: false }
   light-green: { from: ["light/green"], material: glow, explode: false }
   light-blue: { from: ["light/blue"], material: glow, explode: false }

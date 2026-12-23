@@ -177,7 +177,7 @@ chapters:
     beats:
       - id: product
         say: >
-          {directing hide 0.3s} {light hide 0s} {infrared hide 0s} {filter hide 0s} {led colour red 0s} {rig view scene 0s} {rig appear 0.5s +0.2s}
+          {directing hide 0.3s} {light hide 0s} {led colour red 0s} {rig view scene 0s} {rig appear 0.5s +0.2s}
           Etoki does 3D, too. {rig explode 1.8s} Take a camera apart, and {housing hide 0.8s} {led hide 0.8s} {barrel hide 0.8s} {grip hide 0.8s} {rig view light 1.6s} {light appear 1s +0.3s} follow the light
           through its {rims label} lenses to the {sensor label} sensor.
         hold: 1s
@@ -185,7 +185,7 @@ chapters:
       - id: pixels
         say: >
           {rig label off} {light hide 0.5s} {on-sensor appear 0.4s} {rig view sensor 1.2s} Go down
-          {rig hide 0.5s} {chip view tilted 0s} {light-red hide 0s} {light-green hide 0s} {light-blue hide 0s} {charge hide 0s} {chip appear 0.5s} {chip explode 1.4s}
+          {rig hide 0.5s} {chip view tilted 0s} {light-red hide 0s} {light-green hide 0s} {light-blue hide 0s} {chip appear 0.5s} {chip explode 1.4s}
           {light-red colour red 0s} {light-green colour green 0s} {light-blue colour blue 0s}
           to a single pixel, {light-red appear} {light-green appear} {light-blue appear} and watch the
           {chip hide 0.4s +0.3s} {on-sensor hide 0s +0.3s} {rig view monitor 0s +0.3s} {back hide 0s +0.3s} {rig appear 0.4s +0.5s} {on-monitor appear 0s +0.5s} {on-monitor play clear +0.8s} picture appear.
@@ -235,7 +235,7 @@ chapters:
         snapshot: true
       - id: close
         say: >
-          {outputs hide 0.3s} This video is one {open appear +0.2s} {open play 1.2s +0.2s} Script too.
+          {outputs hide 0.3s} {open appear +0.3s} This video is one {open play 1.2s} Script too.
           Open it, {open-change appear} {change appear} change a line,
           and {change-make appear} {make appear} {make play 2.5s} render your own.
         snapshot: true
