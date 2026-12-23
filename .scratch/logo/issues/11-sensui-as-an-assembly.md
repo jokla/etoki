@@ -55,3 +55,5 @@ The Beat must go on for 3.3 s after that word. To close: `{logo play open back} 
 Not tried: a Presentation of it, on a phone or otherwise, and playing the video at full speed. The motion was judged from frames 0.1 s apart.
 
 ## Comments
+
+**23 December 2026, after the review of the branch.** `logo/` no longer needs the spike. `sheet.mjs page` is now `node spike/logo/sensui/round-3/src/beside.mjs`, and the checks of the movement itself moved from the spike to `logo/src/check.mjs`.

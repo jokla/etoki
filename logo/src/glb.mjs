@@ -7,7 +7,7 @@ import { ball, colours, hull, letters } from './shapes.mjs';
 import { PARTS, refined, THICK } from './movement.mjs';
 
 const UNIT = 1 / 100;
-/** Samples a second. Between two of them no Part turns by more than 45 degrees (spike/logo/sensui/round-3/src/check.mjs). */
+/** Samples a second. Between two of them no Part turns by more than 45 degrees (check.mjs). */
 const RATE = 60;
 /** Sides of the hull's circles, and of the ball: less than a third of a pixel from round at 1080p, and few enough that Etoki does not call either Part heavy. */
 const ROUND = 120, BALL = [32, 16];
