@@ -181,7 +181,7 @@ export class StagePictures {
           this.inMovement = true;
           // It may be known beforehand, so that the movement need not begin with late frames.
           if (shown.sharp.times >= 2) this.moving = SHARES.find((share) => share <= this.moving && shown.sharp.least * share ** 2 <= BUSY) ?? SHARES.at(-1)!;
-          this.sizedIn = this.draws;
+          if (this.moving < 1) this.sizedIn = this.draws;
         }
         this.fill(shown, rests ? 1 : this.moving, now, !rests && this.quick);
         moved ||= !rests;
