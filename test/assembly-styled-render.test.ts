@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SHIPPED_STYLES } from '../src/styles/looks.ts';
 import { toneOf } from '../src/styles/look.ts';
 import { assemblyProject } from './support/assembly.ts';
+import type { BoxNode } from './support/glb.ts';
 import { imagePixelsAt, type Rgb } from './support/pixels.ts';
 import { screenProject } from './support/screen.ts';
 
@@ -77,6 +78,35 @@ describe('blocks in a Style', () => {
     expect(green[1]).toBeGreaterThan(green[0] + 50);
     expect(blue[2]).toBeGreaterThan(blue[0] + 80);
     expect(distance(beside, rgb(look.paper))).toBeLessThan(12);
+  });
+});
+
+// Larger than the others: in a frame 180 high, lines are too thin to look past the edge of what is drawn.
+describe('a tall product that opens upwards', () => {
+  const block = (name: string, low: number, high: number): BoxNode => ({ name, box: [[-6, low, -6], [6, high, 6]], colour: [0.5, 0.5, 0.5] });
+  const beats = ['{ id: closed, say: "{device view near 0s} Look at this.", hold: 1s, snapshot: true }', '{ id: open, say: "{device view all 0s} {device explode} It opens.", hold: 2s, snapshot: true }'];
+  const model = 'parts:\n  base: { from: [base], explode: false }\n  middle: { from: [middle], explode: { axis: y, distance: 1 } }\n  top: { from: [top], explode: { axis: y, distance: 2 } }\nviews:\n  near: { from: [0.6, 0.28, 1] }\n  all: { from: [0.6, 0.28, 1] }\n';
+  const still = async (name: string, ...only: string[]) => {
+    const script = assemblyProject(join(work, name), { shapes: [block('base', 0, 4), block('middle', 4, 8), block('top', 8, 12)], beats, model, theme: '{ style: diorama }', size: [640, 360] });
+    const result = await etoki('snapshot', script, ...only, '--out', join(work, name, 'out'));
+    expect(result.err).toBe('');
+    return join(work, name, 'out/snapshots/open.png');
+  };
+  let [alone, after] = ['', ''];
+  beforeAll(async () => {
+    [alone, after] = await Promise.all([still('open-alone', 'open'), still('open-after')]);
+  }, 120_000);
+
+  it('is the same bytes whether or not another Beat was drawn before', () => {
+    expect(readFileSync(after).equals(readFileSync(alone))).toBe(true);
+  });
+
+  it('has a shadow behind it, and none on the floor beyond what the light sees', async () => {
+    // In the shadow, on the floor far to the right of it, and on the paper above both.
+    const [shadow, far, further, paper] = (await imagePixelsAt(alone, [[415, 210], [480, 206], [526, 212], [480, 176]])) as [Rgb, Rgb, Rgb, Rgb];
+    expect(distance(shadow, paper)).toBeGreaterThan(30);
+    expect(distance(far, paper)).toBeLessThan(10);
+    expect(distance(further, paper)).toBeLessThan(10);
   });
 });
 

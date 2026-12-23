@@ -259,9 +259,15 @@ async function build(renderer: WebGLRenderer, glb: ArrayBuffer, first: AssemblyS
     return new Vector4(left, bottom, Math.max(0, right - left), Math.max(0, top - bottom));
   }
 
+  /** Draw into this from now on, with nothing in it: not even outside where will be drawn, as lines look a little past that. */
   const into = (target: WebGLRenderTarget | null) => {
+    const within = target?.scissorTest ?? false;
+    if (target !== null) target.scissorTest = false;
     renderer.setRenderTarget(target);
     renderer.clear();
+    if (target === null || !within) return;
+    target.scissorTest = true;
+    renderer.setRenderTarget(target);
   };
   /** Draw what is there at least this much, and add this share of it to the picture. */
   function draw(shares: ReadonlyMap<Piece, number>, least: number, share: number, place: Vector4 | undefined): void {
