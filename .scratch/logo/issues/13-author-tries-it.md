@@ -20,3 +20,5 @@
 **After that:** in the author's Firefox it still stuck for a moment in the same place. From 0.5 to 0.9 s of the opening the camera comes nearer, and the 3D Plugin's canvas grew with every frame; each new size takes new memory on the graphics card. Counting the page's frames had not shown it: a picture was ready up to 58 ms after its frame began, not 18. The canvas now has the size of the whole frame, and CSS shows the picture's part of it. In that half second 6 and 7 pictures took more than 30 ms before, and 1, 0 and 0 now.
 
 **The cause, in the end:** the author still saw it when they opened the file, but not in the automatic runs. Those had no sound. While the voice speaks, the Beat went by the audio's own time, which Firefox tells only every 40 ms, so what moves stood still for a frame or two and then jumped: 127 of 231 frames of the opening. The Beat now goes evenly from frame to frame and is steered towards the speech (`clockStep` in `src/presentation/page.ts`): 0 of 220 in a visible Firefox with sound. Measure the Presentation with sound on.
+
+**23 December 2026, the author:** smooth now in their Firefox.
