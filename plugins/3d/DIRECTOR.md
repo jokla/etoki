@@ -44,6 +44,7 @@ file: ../assets/device.step
 - Page 1 shows the whole product from the front, right and above, with a number on each entry. Below it every entry has a tile of its own, enlarged and alone, under the same number as in the list, with its name, size and triangles. Small things are readable in their tile; a small picture beside it shows where it sits. Entries that cannot be seen from the front are listed under the picture: find them by their tile.
 - The list has one line per entry: its number, name, whether it is a Part the Model already names or an unclaimed shape, its size in the file's units (millimetres for STEP files and code, metres for a GLB; width, height, depth after `up`) and its triangles. Below it are the shapes inside the entries, written as `from` names them.
 - An unclaimed entry is an outermost name of the file. When the file has few of those it is split one level further, one level at a time, so that something can be told apart. If everything is in one entry, the names inside are in the shapes list.
+- Below that are the file's **Movements**, if it has any, each with its length in seconds, or with what is wrong with it: see [Movements](#movements).
 - A Part with `keep: none` is on the sheet too, marked "left out", so you can see what you removed.
 
 From the sheet:
@@ -99,6 +100,30 @@ parts:
 - What you leave out stays automatic, and other Parts keep their places. Only `false` can move them, if they would end up in that Part.
 - A flat product, such as a stack of layers, opens along its longest side too, which is rarely right. Give every Part the `axis` across the layers.
 - Parts side by side, such as four feet, come out one after the other. Group them into one Part to keep them together.
+
+### Movements
+
+A GLB can carry named animations: a hinge that opens, a wheel or a gear that turns, a piece that grows. Etoki calls each a **Movement** and plays it on a Cue. `etoki parts` lists them with their lengths.
+
+| Cue on the Assembly | What it does |
+| --- | --- |
+| `{device play open}` | plays the Movement `open` once, at the length it has in the file, and stays at its end |
+| `{device play open 2s}` | the same, in 2 seconds |
+| `{device play open back}` | plays it backwards, from its end to its start |
+
+- Leave the Beat time for it: give it a `hold` as long as what is left of the Movement after the words.
+- **Use it for how the product itself moves.** To take a product apart, use `explode`, which needs nothing in the file.
+- The camera keeps all of it in the picture: it goes evenly from what the start takes up to what the end does, and stands further back in between where the Movement reaches further. It does not shake with a Part that spins. `view` and `orbit` may come at any time beside it. When the camera has gone up to one Part (`{lid view}`), only that Part is sure to stay in the picture.
+- Labels, Footage on a Part, Shells and the fading in front of a viewed Part go by where the Movement has put the Parts. Which Parts fade is worked out for its end, so a Part that only passes in front of the viewed one does not fade. The label of a Part that others keep passing in front of changes its place each time; label it before or after.
+- The name in the Cue is the animation's, in lowercase with dashes: "Open Lid" is `open-lid`.
+
+What a Movement cannot do:
+
+- It moves whole Parts. If the shapes of one Part move differently, make them Parts of their own; the error names them. Bones (skinned meshes) and morph targets are not supported.
+- It starts where the file puts the Parts; save the file with the animation at its first frame. A Part cannot start at size 0, so let it start very small.
+- One thing moves the Parts at a time: `play` one Movement `back` before another, and before `explode` or `assemble`; and `assemble` before you `play`. `etoki check` says so.
+- It cannot loop, play from the middle, or play for one Part only. For a wheel that keeps turning, make the animation in the file as long as needed.
+- Movements are not written in Etoki: make them where the file is made, e.g. in Blender, and export a GLB with its animations. STEP files and Parts as code have none.
 
 ### Shells
 
@@ -183,6 +208,7 @@ Shows the whole Assembly from the front, slightly above and to the right, as lar
 | Cue on the Assembly | What it does |
 | --- | --- |
 | `{device view front}` | goes to a view of the Model; `{device view}` goes back to where the camera began |
+| `{device play open}` | plays the Movement `open` of the file; see [Movements](#movements) |
 | `{device orbit}` | goes a quarter of the way round what is in view, to the right; `{device orbit left half}` as far as it says (`quarter`, `half` or `full`) and to the left |
 | `{device label}` | shows the label of every Part; `{device label off}` hides them all |
 

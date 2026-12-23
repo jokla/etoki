@@ -1,5 +1,5 @@
 /** What the Part sheet numbers: each Part of the Model and each group of shapes nobody claimed, with its size and triangles. */
-import type { AssemblyFile } from '../model.ts';
+import type { AssemblyFile, PreparedAssembly } from '../model.ts';
 import { everyPart } from '../prepare/parts.ts';
 import type { Shape } from '../prepare/shapes.ts';
 import { boxOf } from '../prepare/size.ts';
@@ -96,4 +96,10 @@ export function sheetText(entries: readonly SheetEntry[], unit: string): string 
     lines.push(`- ${entry.number}: ${shown}${entry.paths.length > SHAPES_LISTED ? `, and ${entry.paths.length - SHAPES_LISTED} more` : ''}`);
   }
   return lines.join('\n');
+}
+
+/** The Movements that the file carries, by the ids that Cues name, each with its length or why it cannot be played. */
+export function movementsText(movements: NonNullable<PreparedAssembly['movements']>): string {
+  const lines = Object.entries(movements).map(([id, movement]) => `- ${id}: ${'problem' in movement ? `cannot be played: ${movement.problem}` : `${Math.round(movement.length * 100) / 100} s`}`);
+  return ['Movements in the file, for the Cue "play" on the Assembly:', ...lines].join('\n');
 }

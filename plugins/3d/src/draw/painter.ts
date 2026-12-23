@@ -68,8 +68,8 @@ export async function openAssembly(first: AssemblyState, openFile: OpenFile, cha
       if (canvas.width !== width || canvas.height !== height) renderer.setSize(width, height, false);
       const aspect = whole.width / whole.height;
       const parts = [...boxes].flatMap(([name, { min, max }]) => {
-        const { look, pose } = state.parts[name]!;
-        return look.opacity > 0 ? [placed({ min: min.toArray(), max: max.toArray() }, pose)] : [];
+        const { look, pose, box } = state.parts[name]!;
+        return look.opacity > 0 ? [box ?? placed({ min: min.toArray(), max: max.toArray() }, pose)] : [];
       });
       const drawn = { ...state, camera: hand.camera({ camera: state.camera, aspect, parts }) };
       turned = drawn.camera === state.camera ? undefined : drawn;

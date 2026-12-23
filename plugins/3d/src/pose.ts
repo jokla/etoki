@@ -1,4 +1,5 @@
 /** Where a Part is, how it is turned and how large, as one piece of plain data: a matrix. */
+import { cross, dot } from './box.ts';
 import type { Box3, Quaternion, Vec3 } from './model.ts';
 
 /**
@@ -13,6 +14,9 @@ export const IN_PLACE: PartPose = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 
 
 /** A Part that only slid. */
 export const slid = ([x, y, z]: Vec3): PartPose => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
+
+/** Whether a Part is as the closed Assembly has it but for its place: neither turned nor sized. */
+export const onlySlid = (pose: PartPose): boolean => pose === IN_PLACE || IN_PLACE.every((x, i) => (i > 11 && i < 15) || pose[i] === x);
 
 /** First `b`, then `a`. */
 export function after(a: PartPose, b: PartPose): PartPose {
@@ -39,6 +43,19 @@ export function placed({ min, max }: Box3, m: PartPose): Box3 {
     }
   }
   return { min: low, max: high };
+}
+
+/** Where a matrix puts the three axes. */
+export const columns = (m: PartPose): [Vec3, Vec3, Vec3] => [[m[0]!, m[1]!, m[2]!], [m[4]!, m[5]!, m[6]!], [m[8]!, m[9]!, m[10]!]];
+
+/** The matrix that undoes another; undefined for one that makes everything flat. */
+export function inverse(m: PartPose): PartPose | undefined {
+  const [a, b, c] = columns(m);
+  const volume = dot(a, cross(b, c));
+  if (!(Math.abs(volume) > 1e-9 * Math.hypot(...a) * Math.hypot(...b) * Math.hypot(...c))) return undefined;
+  const rows = [cross(b, c), cross(c, a), cross(a, b)].map((row) => row.map((x) => x / volume));
+  const turned = [0, 1, 2].flatMap((axis) => [...rows.map((row) => row[axis]!), 0]);
+  return after([...turned, 0, 0, 0, 1], [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -m[12]!, -m[13]!, -m[14]!, 1]);
 }
 
 /** The matrix that sizes, then turns, then moves. */

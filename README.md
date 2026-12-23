@@ -188,7 +188,7 @@ Run `etoki schema` for the full JSON Schema of a Script. Run `etoki notes <proje
 | `etoki notes <project>` | Prints what the project offers a Script author. |
 | `etoki styles [script.yaml]` | Lists the Styles. With a Script, draws one of its Beats in each, all on one picture, into `out/styles/<script>/` (`--beat <id>` chooses the Beat). |
 | `etoki icons [words]` | Finds icons by name or by what they are for. |
-| `etoki parts <model.yaml>` | Writes a sheet of a Model, made by its Plugin (for a 3D Assembly, a Part sheet: a numbered picture of its Parts and a list with names, sizes, triangles and unclaimed shapes), into `out/parts/<model>/`. |
+| `etoki parts <model.yaml>` | Writes a sheet of a Model, made by its Plugin (for a 3D Assembly, a Part sheet: a numbered picture of its Parts and a list with names, sizes, triangles, unclaimed shapes and the Movements in the file), into `out/parts/<model>/`. |
 
 `render` options:
 - `--out <folder>`: write somewhere else.
@@ -393,7 +393,7 @@ parts:
 
 `keep: shell` removes what cannot be seen from outside a Part while preparing, so the HTML is smaller and those insides are in no output. It is not a protection scheme: what can be seen, through an opening too, stays, and the author decides whether the result may be shared.
 
-Cues then address a Part like any element: `{drive appear}`, `{drive highlight}`, `{drive dim}`, `{drive colour red}`, `{drive xray}`. `{drive view}` goes up to a Part and fades what is in front of it, `{device view front}` goes to a view that the Model names, and `{device orbit}` goes around. `{device explode}` takes the whole Assembly apart and `{device assemble}` puts it back together; Etoki works out where each Part goes, and `explode` in the Model corrects it. `material: brushed-aluminium` in the Model says what a Part is made of, and `{device light dark}` changes the light. The Plugin's [Director notes](plugins/3d/DIRECTOR.md) explain them.
+Cues then address a Part like any element: `{drive appear}`, `{drive highlight}`, `{drive dim}`, `{drive colour red}`, `{drive xray}`. `{drive view}` goes up to a Part and fades what is in front of it, `{device view front}` goes to a view that the Model names, and `{device orbit}` goes around. `{device explode}` takes the whole Assembly apart and `{device assemble}` puts it back together; Etoki works out where each Part goes, and `explode` in the Model corrects it. Where a GLB file carries named animations, such as a lid that opens or gears that turn, `{device play open}` plays one, in its own time or in the `2s` you say, and `{device play open back}` plays it backwards. They move whole Parts; bones, morph targets, loops and STEP files are not supported. `material: brushed-aluminium` in the Model says what a Part is made of, and `{device light dark}` changes the light. The Plugin's [Director notes](plugins/3d/DIRECTOR.md) explain them.
 
 Etoki prepares the file once: it merges each Part's shapes by material and compresses them. Drawing is in software, so the same Script always gives the same video.
 
