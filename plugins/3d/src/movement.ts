@@ -45,10 +45,20 @@ function playedPose({ model, cues, time }: Moment, part: string): PartPose {
   return share === 0 ? IN_PLACE : poseIn(motion, share * movement.length);
 }
 
+/** The index of the last of these times, which are in order, that is not after `time`; -1 if all are. There can be many thousands, so it does not go through them. */
+export function lastBy(times: ArrayLike<number>, time: number): number {
+  let [low, high] = [0, times.length];
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (times[middle]! <= time) low = middle + 1;
+    else high = middle;
+  }
+  return low - 1;
+}
+
 /** Where a motion has its Part, `time` seconds from its start. */
 export function poseIn({ about, axes, times, places, turns, sizes }: PartMotion, time: number): PartPose {
-  const next = times.findIndex((t) => t > time);
-  const i = next === -1 ? times.length - 1 : Math.max(0, next - 1);
+  const i = Math.max(0, lastBy(times, time));
   const j = Math.min(i + 1, times.length - 1);
   const p = i === j ? 0 : Math.max(0, (time - times[i]!) / (times[j]! - times[i]!));
   const mixed = (values: readonly Vec3[]) => values[i]!.map((x, axis) => x + (values[j]![axis]! - x) * p) as Vec3;

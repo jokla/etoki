@@ -94,7 +94,7 @@ export function boxGlb(roots: readonly BoxNode[], animations: readonly Animation
     chunks.push(bytes);
     length += bytes.length;
     const columns = type === 'VEC3' ? [0, 1, 2].map((i) => values.filter((_, j) => j % 3 === i)) : [];
-    const range = type === 'SCALAR' && componentType === 5126 ? { min: [Math.fround(Math.min(...values))], max: [Math.fround(Math.max(...values))] } : type === 'VEC3' ? { min: columns.map((c) => Math.fround(Math.min(...c))), max: columns.map((c) => Math.fround(Math.max(...c))) } : {};
+    const range = type === 'SCALAR' && componentType === 5126 ? { min: [Math.fround(values.reduce((a, b) => Math.min(a, b)))], max: [Math.fround(values.reduce((a, b) => Math.max(a, b)))] } : type === 'VEC3' ? { min: columns.map((c) => Math.fround(Math.min(...c))), max: columns.map((c) => Math.fround(Math.max(...c))) } : {};
     return json.accessors.push({ bufferView: json.bufferViews.length - 1, componentType, count: values.length / { SCALAR: 1, VEC3: 3, VEC4: 4 }[type], type, ...range }) - 1;
   };
   const mesh = ({ box, colour, material: materialName, opacity = 1, faces, ball, slivers, normals = true }: BoxNode) => {
