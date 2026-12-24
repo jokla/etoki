@@ -2,13 +2,16 @@
 
 24 December 2026. Answers [the ticket](../../.scratch/similar-projects/issues/01-learn-from-similar-projects.md). Libraries were already compared in [rendering-stack.md](rendering-stack.md); this is about using whole tools and the videos that come out.
 
-**Method:** the same 37 s explainer, "What a queue is for", made with five other tools and with Etoki, then the same sentence changed in each.
+**Method:** first, the same 37 s explainer, "What a queue is for", made with five other tools and with Etoki, then the same sentence changed in each. Second, a closer look at their other features, a test of recording a real app, and a search for tools that only do that.
 
-**Answer:** Etoki's foundation holds up: it needed the least work to change a sentence (level with explainroo), its Presentation played without a dropped frame, and one Script gives a video, clips, Snapshots and a Presentation. Of the others, only HyperFrames also has a way to present **[R]**. It is behind in three places:
+**Answer:** Etoki's foundation holds up: it needed the least work to change a sentence (level with explainroo), its Presentation played without a dropped frame, and one Script gives a video, clips, Snapshots and a Presentation. Of the others, only HyperFrames also has a way to present **[R]**. It is behind in four places:
 
 1. **The picture.** With core Components only, Etoki made a handsome diagram in which nothing happens. No orders pile up, no line gets shorter, and the crash is just another highlight. Every other video shows these things. Etoki could too, but only with a 195-line Plugin.
 2. **Checks.** I planted faults: `etoki check` said "No problems found" about labels at a 22 px font size, and about a 12 s video whose stage stays empty. Most of the others have a check that looks at the picture itself.
 3. **Render time.** Drawing in software, Etoki took 18 s for the video, against 5 to 11 s for three of the others. With one Chapter it also renders the same video twice.
+4. **What it can show.** Etoki has no Component for code, a terminal, a chart, an app's screens or even a picture. It says it explains "a piece of code", and cannot show one.
+
+**What could set it apart** is not one more kind of animation; HyperFrames has over 200 blocks. It is *explainers that stay true*: made from the real app, code and data, and failing a check when those change. See [below](#what-would-set-etoki-apart).
 
 Marks: **[T]** tested here, **[R]** read in the code or docs, **[C]** only claimed by the project.
 
@@ -98,6 +101,11 @@ Standing still is not bad in itself: Etoki settles at the end of each Beat on pu
 | Captions | Yes, word by word **[T]** | Subtitle files **[T]**; in the picture on tall videos **[R]** | By hand | By hand or template **[R]** | Yes **[T]** | By hand |
 | Music, effects | No | Yes, local **[T]** | Finds, checks and mixes them **[R]** | Yes **[R]** | Yes, generated locally **[T]** | No |
 | 3D | Real CAD, by Plugin | No | By hand | By hand **[R]** | By hand, three.js **[T]** | Yes **[C]** |
+| Code | **No** | Yes, with animated changes **[R]** | By hand | Yes, several blocks **[R]** | By hand | Yes **[C]** |
+| Terminal | **No** | Yes, typed by hand **[R]** | By hand | One block **[R]** | By hand | By hand |
+| Charts | Figures only | Bars, lines, pie **[R]** | By hand | Yes **[R]** | By hand | Yes **[C]** |
+| Records a real app | No; plays a finished video | **Yes [T]** | No **[R]** | Captures stills of a website; no recording of steps found **[R]** | No **[R]** | No |
+| Other languages | English only | 8 with a local voice **[R]** | Bring your own | Not checked | Not checked | Bring your own |
 | Vertical video | Size can be set; not tried | Yes **[R]** | Not checked | Yes **[R]** | Yes **[C]** | Not checked |
 | Visual feedback | Editor | Preview | **Notes pinned on frames [R]** | Studio **[R]** | | |
 | Check of the picture | Areas and caption band only **[T]** | Text, contrast; any MP4 **[T]** | Motion, text size **[T]** | Text, contrast, overlap **[T]** | Text, blank, frozen **[T]** | None **[T]** |
@@ -154,9 +162,96 @@ All five are free and open source, and made their video offline once installed *
 
 - **HyperFrames:** telemetry is on by default outside the EU, UK and Switzerland; it updates itself; it sells a cloud service **[R]**. Its template loads GSAP from the internet **[T]**.
 - **explainer-video:** sends narration to Microsoft by default; its skill asks the assistant to add a promotional link **[R]**.
-- **explainroo:** no telemetry; many connectors to paid services **[R]**.
+- **explainroo:** no telemetry; many connectors to paid services **[R]**. Puts "explainroo.com" in the corner of a video unless told not to **[T]**.
 - **motlab:** no telemetry found in its code **[R]**.
 - **Manim:** its code was not searched for telemetry.
+
+## Recording a real app
+
+The author wants this one. explainroo has it, so I ran it on the small invoice app that comes with its tests **[T]**.
+
+**How it works.** A JSON file lists the steps: click "New invoice", type in "Amount", zoom to the form. `explainroo record` carries them out in a real browser and saves a video, plus a log of where and when each step happened. The pointer, click rings and zooms are drawn later, on the words of the narration. So changing a sentence needs no new recording.
+
+| What I tried | Result |
+| --- | --- |
+| 11 steps, unchanged app | Recorded in 21.6 s, rendered with its voice in 13 s; the pointer and zooms were right in the frames I looked at |
+| "New invoice" button moved 120 px, heading reworded | Every step found again, the button at its new place |
+| "Save invoice" renamed to "Create invoice" | Stopped, named step 8, and listed close words on the page, "Create invoice" among them |
+| Picture | 982×540 at 25 fps, enlarged to fill the frame: slightly soft, pale greys lost |
+
+I had to replace the encoder it downloads with the system's ffmpeg, so its own picture may differ a little.
+
+**Others do this too**, all read, not run **[R]**: [argo](https://github.com/shreyaskarnik/argo) (274 stars, also with Kokoro), [playwright-recast](https://github.com/ThePatriczek/playwright-recast) (72), [clipwise](https://github.com/kwakseongjae/clipwise) (7), [screenci](https://github.com/screenci/screenci) (4; its rendering is a paid service), and [shot-scraper](https://github.com/simonw/shot-scraper) (2.6k), which records video from a YAML storyboard. Recording alone will therefore not set Etoki apart.
+
+### A better way for Etoki: stills, not video
+
+Etoki could take one sharp still after each step and draw the pointer, clicks and zooms itself. I tried the taking of stills, with a 20-line script on the same app **[T]**:
+
+- Four stills at 1964×1080 in 0.8 s, not counting the browser's start. The recording's 11 steps took 21.6 s in all, because video runs in real time.
+- **Two runs gave the same bytes**, which a video recorded in real time cannot promise.
+
+![The same form as recorded video and as a still](images/similar-projects-recording.jpg)
+
+*The same form, enlarged equally. The still is sharper and keeps the grey page behind the form.*
+
+What follows from that, as design ideas:
+
+- Buttons and fields become Elements, so `{app click save}` or `{app focus form}` are ordinary Cues, checked like any other.
+- The pointer and highlights follow the Style. Stills work in the Presentation, in Snapshots and beside a diagram.
+- `etoki check` can say which button is gone.
+
+| Limit | Answer |
+| --- | --- |
+| Movement inside the app, such as a map or a video | Record a video and play it as Footage, which exists |
+| Clocks, random and live data | Fix the time, use test data; otherwise the bytes change |
+| Logins and private data | The author signs in; fields to hide are blurred before the still is taken |
+| Phone and desktop apps | Out of scope; Footage |
+
+**One decision to make first.** Preparing a Plugin's Model happens in a page that can load nothing from outside **[R]**, and it is cached by files, which a running app is not. I would add a separate command that visits the app and saves the stills and Element positions in `assets/`. Rendering then stays offline and repeatable. This probably deserves an ADR.
+
+## What would set Etoki apart
+
+Each idea below builds on something Etoki already has and the others lack or do by hand.
+
+### 1. Explainers that stay true
+
+Documentation goes out of date without anyone noticing, and a video does so worst of all. Etoki could notice:
+
+- **Sources.** `SOURCES.md` already lists what an explainer was made from. If each Beat also named its source and Etoki kept a fingerprint of it, `etoki check` could say: "`router.yaml` changed; Beats 3 and 4 explain it."
+- **Apps.** Take the stills again in CI and fail when a step no longer works.
+- **Then only the affected Beats** need the Director's attention.
+
+[stalemaid](https://github.com/Attestrum/stalemaid) does this for Mermaid diagrams, screenci for app recordings **[R]**. I found nobody who does it for a whole narrated explainer; that is from a few searches, not proof.
+
+### 2. Pictures made from real data
+
+The others draw a system from an assistant's description. Etoki's Models can come from the thing itself: a Compose file, a trace, a schema. The numbers and arrows are then right by construction, and a new version of the file gives a new video. The frame-scheduling example already works this way.
+
+### 3. Show what changed
+
+Give two versions of a Model, and Etoki moves from the one to the other: this service is new, that connection is gone. It suits pull requests, releases and migrations. HyperFrames offers pull request videos, but its assistant writes the drawing each time **[R]**.
+
+### 4. A Presentation to explore
+
+Etoki already has live 3D and pausing in one offline file. It could add clicking a part to open its detail, and side paths that return to the main line. HyperFrames has such side paths in its slideshows **[R]**, so this keeps up rather than leads.
+
+## Plugins worth making
+
+| Plugin | Shows | Why | Size |
+| --- | --- | --- | --- |
+| **App screens** | A real web app, as above | The author's wish; tutorials and release notes | M for stills, L with video |
+| **Code** | Lines lit up on words, one version turning into the next, read from the real file | Biggest gap; belongs in the core, as PLAN.md says | M |
+| **Terminal** | A command and its real output, run once and saved, then drawn as text | Most developer tools live there. [VHS](https://github.com/charmbracelet/vhs) (21.7k stars) shows the demand, but makes only recordings | M |
+| **Flow simulator** | Queues, workers, retries, failures, rate limits | Fills the gap this comparison found, with true numbers | L |
+| **Traces** | One real request through the services, from OpenTelemetry | I found viewers, but nothing that makes an explainer | M |
+| **Infrastructure** | Compose, Kubernetes, Terraform or CI files as a diagram | Data that exists already; easy to compare versions | M each |
+| **Schema and API** | Tables and relations; a request and its answer, from SQL or OpenAPI | Common subject for documentation | M |
+| **States** | What state a ticket, order or connection is in, and what moves it | PLAN.md wants a ticket workflow | S to M |
+| **Charts** | Lines and bars that grow on words | The others have it; belongs in the core | M |
+
+**Order:** App screens and Code first, then the Flow simulator, then Traces or Infrastructure, whichever the next real explainer needs. A picture Component is a small part of App screens and useful alone.
+
+**Not worth making:** talking heads, social media cards, maps, stock footage, and more transitions. HyperFrames has them, and they do not explain systems.
 
 ## What to take
 
@@ -165,9 +260,15 @@ All five are free and open source, and made their video offline once installed *
 | All of them | Many small things that move, pile up, drain and go back | The clearest gap in the videos |
 | explainer-video, motlab | Art direction rules | Cheap, and improves every video |
 | explainer-video, explainroo, HyperFrames | A check of what is really drawn | An assistant cannot be trusted to notice |
+| explainroo | Recording a real app; errors that suggest the right button | See above |
+| explainroo | A list of what can be clicked on a page, with names that find only that | The Director must not guess |
+| explainroo, HyperFrames | Code whose parts slide to their new place | Shows a change better than two pictures |
+| explainroo | Marks drawn on a thing: underline, circle, cross, bracket | Small; a natural way to point |
+| explainroo | One Script in several languages, with Cues that survive translation | Its voice covers 8 languages; Etoki's was only tested in English |
+| explainroo | Speech recognition on the narration | The Director cannot hear the voice |
 | motlab | Notes pinned on a frame, handed to the assistant | Says "this, here" without describing it |
 | motlab | Reuse of what did not change | Faster second renders |
-| explainroo | Speech recognition on the narration | The Director cannot hear the voice |
+| motlab | A history to compare and restore | Later; Git covers most of it |
 
 ## What not to take
 
@@ -183,17 +284,20 @@ All five are free and open source, and made their video offline once installed *
 Not created yet. Sizes are rough: S, M, L.
 
 1. **Art direction for the Director (S).** Add the five habits above to the skill, plus "never open on an empty stage". Try them by redoing one showcase Beat. First because it is cheap and helps every video.
-2. **Check what is really drawn (M).** At each Beat's settled frame, also inside Components and Plugins: text too small, overlapping, outside the frame or low in contrast; an empty stage; duplicate Element ids. Done when it reports the faults planted for this research.
-3. **A Component for many things (L).** A burst, a line that fills and drains, workers that take one, one that fails, one that goes back, and a live count. Done when the queue video needs no Plugin. The biggest gain, but design it after 1 shows what the pictures need.
-4. **Do not render the same thing twice (S).** With one Chapter, reuse the video as its clip: 37 s becomes about 19 s, with the same bytes.
-5. **Faster rich Styles in software (M).** Find out why `aurora` costs 2.6 times the default look. A first guess, not checked: the background and glows are redrawn for every frame.
-6. **README: show the result first (S).** A moving preview and a small gallery. From the ticket; not tested here.
-7. **Notes pinned on a frame (M to L).** Point or draw in the preview; the Director reads the note with its Beat, time and Element. First decide whether it belongs in the Editor.
-8. **Check the narration by speech recognition (M).** Finds mispronounced names. Lower because every video here was understood, and it adds a model to download.
-9. **Loudness (S).** Bring the voice to the usual online level. Listen first: it matters little beside a document.
+2. **App screens, stills first (M).** One web app, clicks and typing, pointer and zoom on Cues. Done when a renamed button is reported by name, and two runs give the same bytes. Settle the decision above first. Video recording follows as its own ticket.
+3. **Code Component (M).** Lines from a real file, lit up on words; one version turning into the next.
+4. **Check what is really drawn (M).** At each Beat's settled frame, also inside Components and Plugins: text too small, overlapping, outside the frame or low in contrast; an empty stage; duplicate Element ids. Done when it reports the faults planted for this research.
+5. **Many things that move, with the Flow simulator (L).** A burst, a line that fills and drains, workers that take one, one that fails, one that goes back, and a live count. Done when the queue video needs no drawing code of its own.
+6. **Explainers that stay true (M).** Beats name their sources; `etoki check` says which Beats to look at again. The strongest thing to be known for. It comes after 2 and 3 because they supply the sources worth watching; put it earlier if that is what Etoki should stand for.
+7. **Do not render the same thing twice (S).** With one Chapter, reuse the video as its clip: 37 s becomes about 19 s, with the same bytes. Fits in anywhere.
+8. **README: show the result first (S).** A moving preview and a small gallery. Best once 2 or 3 can be shown.
+9. **Terminal, then Traces or Infrastructure (M each).**
+10. **Show what changed between two Models (M to L).** Easier once 9 gives Models from real files.
+11. **Faster rich Styles in software (M).** Find out why `aurora` costs 2.6 times the default look. A first guess, not checked: the background and glows are redrawn for every frame.
+12. **Notes pinned on a frame (M to L).** Point or draw in the preview; the Director reads the note with its Beat, time and Element. First decide whether it belongs in the Editor.
 
-Later, if wanted: local music and effects, reuse of unchanged Beats between renders.
+Later, if wanted: charts, a check of the narration by speech recognition, other languages, side paths in the Presentation, loudness at the usual online level, local music and effects, reuse of unchanged Beats between renders.
 
 ## The videos
 
-On the author's disk only, in `out/similar-projects/`, which Git ignores: `etoki-core`, `etoki-plugin`, `explainroo`, `motlab`, `hyperframes`, `explainer-video` and `manim` (`.mp4`), and a `-changed` version of each except `etoki-core`.
+On the author's disk only, in `out/similar-projects/`, which Git ignores: `etoki-core`, `etoki-plugin`, `explainroo`, `motlab`, `hyperframes`, `explainer-video` and `manim` (`.mp4`), and a `-changed` version of each except `etoki-core`. `explainroo-recording.mp4` is the recorded app.
