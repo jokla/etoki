@@ -1,6 +1,6 @@
 # How should Etoki be tested on other machines and browsers, and how fast and good is it?
 
-24 December 2026. Research only: nothing here is built yet, and the proposal at the end waits for the author's approval.
+24 December 2026. The research came first; the first three steps of its [plan](#steps) have since been built. Sections 1 to 4 describe Etoki as it was before that, and say so where something has changed.
 
 **Marks on claims:** **[M]** measured here, on the machine under [How it was measured](#how-it-was-measured). **[R]** read in official docs or in code. **[A]** assumed or estimated.
 
@@ -15,11 +15,11 @@
 7. **Phones and other systems can be checked automatically, for free.** RxJS requires Safari in an iPhone simulator to pass before a change to its code goes in, and Video.js tests on a real iPhone. [R]
 8. **By hand, only one look and listen per release remains.** The one thing no free machine can judge is how smooth it is on a real phone.
 
-**Two faults turned up on the way,** both in Playwright's WebKit, the engine that Safari is built on. In `how-a-camera-sees` and `smart-camera`, labels are hidden where they lie over the 3D picture. In `how-a-camera-sees`, the Footage on the monitor stays dark. The page still reports its pictures as ready, so today's kind of test would pass. Whether real Safari does the same is not known. [M]
+**Two faults turned up on the way,** both in Playwright's WebKit, the engine that Safari is built on. In `how-a-camera-sees` and `smart-camera`, labels are hidden where they lie over the 3D picture. In `how-a-camera-sees`, the Footage on the monitor stays dark. The page still reports its pictures as ready, so today's kind of test would pass. Whether real Safari does the same is not known. [M] **Both are fixed since**, in [#17](https://github.com/jokla/etoki/pull/17).
 
 ![Chrome on the left, WebKit on the right: the label lines end where the product begins](images/webkit-labels.jpg)
 
-## 1. What is tested today
+## 1. What was tested before
 
 Read in the code, and run here:
 
@@ -35,6 +35,8 @@ Read in the code, and run here:
 There are 75 test files with 1,039 tests; 34 files start a browser or the CLI. All pass here in 4 min on 32 cores. [M]
 
 **They are not ready for a small CI machine.** On 4 cores they took 11.6 min and four failed, in `assembly-presentation` (3) and `footage-presentation` (1). Those two files alone passed twice on the same 4 cores, so it is timing under load, not a fault. [M]
+
+**Since then:** all pass on 4 cores (10.4 min), and take 2 min on 32 ([#15](https://github.com/jokla/etoki/pull/15)). `npm run test:browsers` checks how evenly a Beat moves in Firefox with its real audio clock ([#16](https://github.com/jokla/etoki/pull/16)), and how settled frames look in Firefox and WebKit ([#17](https://github.com/jokla/etoki/pull/17)). Every example is loaded by a test. CI, macOS, Windows, phones and real Safari are still missing. [M]
 
 ## 2. What others do
 
@@ -331,7 +333,7 @@ The limits lie between the healthy and the faulty values measured here. They res
 | Which browsers does Etoki support? Nothing says so, so nothing can be tested against it | To decide. Suggestion: current Chrome, Edge and Firefox, and Safari from iOS 18 |
 | Strangers' pull requests | GitHub asks for approval on a person's first one; no secrets in those runs; our own computer is never a runner |
 
-**When the repo becomes public,** its whole history and all pull requests can be read by anyone, so they need a look for private names first.
+**When the repo becomes public,** its whole history and all pull requests can be read by anyone. Step 4 looks through them first.
 
 ### What no free machine can check
 
@@ -343,33 +345,44 @@ The limits lie between the healthy and the faulty values measured here. They res
 
 ### Steps
 
-**Now, on our own machine; no account, no cost:**
+**Done, on our own machine:**
+
+| | Step | What came out |
+| --- | --- | --- |
+| 1 | Steady the four tests that failed on 4 cores ([#15](https://github.com/jokla/etoki/pull/15)) | All pass on 4 cores. Twice as fast on 32, as duplicates are gone and the slowest file is split |
+| 2 | A test for evenness in Firefox with sound ([#16](https://github.com/jokla/etoki/pull/16)) | At most 2.1% uneven frames as Etoki is, 48% or more with the old stutter put back; the limit is 5% |
+| 3 | Settled frames in Firefox and WebKit against Chromium, and the two WebKit faults ([#17](https://github.com/jokla/etoki/pull/17)) | Both fixed. The worst tile in WebKit went from 0.21 to 0.94; the limit is 0.90 |
+
+**Next, before the repo is public; no cost:**
+
+| | Step | Who | Effort | What it gives |
+| --- | --- | --- | --- | --- |
+| 4 | Look through all files, the whole history and every pull request for employer-internal names, private names, email addresses, passwords and keys | Claude lists, the author decides | Small | Nothing private gets out. What is in the history is hard to take back later, so this comes first |
+| 5 | Written permission from the employer, if anything in Etoki was built for work ([PLAN.md](../../PLAN.md)) | The author | | The right to publish |
+| 6 | Write the CI for every pull request, on Linux: types, `npm test` in parallel parts, `npm run test:browsers`. Its jobs are skipped while the repo is private | Claude | Small | It is ready on the day, and costs nothing until then |
+| 7 | Make the repo public | The author | | Free machines |
+
+**Once it is public:**
 
 | | Step | Effort | What it gives |
 | --- | --- | --- | --- |
-| 1 | A test for evenness in Firefox with sound | Small | The stutter cannot come back unnoticed |
-| 2 | A test of settled frames in three browsers, against Chrome, and a fix for the two WebKit faults it finds | Medium | Labels and Footage that show in WebKit, and stay so |
-| 3 | Steady the four tests that failed on 4 cores, and let the tests run in parts | Small | Tests that are ready for GitHub's machines |
-
-**On the day the repo is public:**
-
-| | Step | Effort | What it gives |
-| --- | --- | --- | --- |
-| 4 | CI for every pull request, on Linux, with 1 to 3 | Small | Tests that run by themselves; first proof of the same bytes on another processor |
-| 5 | The phone check in the iPhone simulator, starting with a trial of 3D | Medium | Whether Safari has the two faults, without owning an iPhone |
-| 6 | The same check in the Android emulator, then Edge and Safari on macOS | Medium | Every important browser |
-| 7 | Weekly install and render on Windows and macOS | Medium, likely with fixes | The README can say what works |
-| 8 | Apply for BrowserStack's open source account | Small | A real iPhone |
+| 8 | Get the CI to pass on GitHub's machines | Small to medium | Tests that run by themselves; first proof of the same bytes on another processor; whether the limits of steps 2 and 3 fit slower machines |
+| 9 | The phone check in the iPhone simulator, starting with a trial of 3D | Medium | Whether Safari had the two faults and has the fixes, without owning an iPhone |
+| 10 | The same check in the Android emulator, then Edge and Safari on macOS | Medium | Every important browser |
+| 11 | Weekly install and render on Windows and macOS | Medium, likely with fixes | The README can say what works |
+| 12 | Apply for BrowserStack's open source account | Small | A real iPhone |
 
 **Later:**
 
 | | Step | Effort | What it gives |
 | --- | --- | --- | --- |
-| 9 | `npm run bench`: the tables above, old against new, also on an Android phone on a cable | Medium | Smoothness before a release, with one command |
+| 13 | `npm run bench`: the tables above, old against new, also on an Android phone on a cable | Medium | Smoothness before a release, with one command |
 
-If step 5 shows that the simulator cannot draw 3D, then WebKit on macOS stands in for the 3D pictures, and the simulator keeps the voice, taps and layout.
+If step 9 shows that the simulator cannot draw 3D, then WebKit on macOS stands in for the 3D pictures, and the simulator keeps the voice, taps and layout.
 
-**To decide:** whether to start with steps 1 to 3, and which browsers Etoki supports.
+**Until step 8, the browser tests run by hand:** `npm run test:browsers` after a change to the Presentation or to 3D.
+
+**To decide:** which browsers Etoki supports. Suggestion: current Chrome, Edge and Firefox, and Safari from iOS 18.
 
 ## How it was measured
 
@@ -389,4 +402,5 @@ If step 5 shows that the simulator cannot draw 3D, then WebKit on macOS stands i
 - The probe sees what the page does, not what reaches the glass. A fault between the two would be missed; filming the screen in slow motion would show it.
 - The freeze at the first xray was not tried.
 - Nothing ran on GitHub's machines. What works there is read, not measured.
-- The cause of the WebKit faults is not settled. Raising the drawing above the picture with one line of CSS (`#stage>svg{position:relative;z-index:1}`) brought the label back in a quick try; the dark monitor was not looked into.
+- The cause of the WebKit faults was found later ([#17](https://github.com/jokla/etoki/pull/17)). WebKit drew the picture above the labels after it, as nothing on the stage was positioned; and it draws a video only when that is in the page and in the window. Whether Safari does the same is still not known.
+- With NVIDIA's driver, WebKit on Linux shows no video at all, on an empty page too. The test therefore draws in software.
