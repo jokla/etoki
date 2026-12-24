@@ -26,6 +26,21 @@ const reach = ({ position, target }: Camera) => Math.hypot(...sub(position, targ
 /** How far the picture changes from one frame to the next: the camera's step, as a share of how far it stands. */
 const steps = (cameras: Camera[]) => cameras.slice(1).map((c, i) => Math.hypot(...sub(c.position, cameras[i]!.position)) / Math.min(reach(c), reach(cameras[i]!)));
 
+describe('an Assembly turned by hand', () => {
+  it('turns half round with a drag as long as the shorter side of the picture, and follows the mouse', () => {
+    const turnedBy = (right: number, down: number) => {
+      const hand = new Hand();
+      hand.camera(TOLD);
+      hand.turn(right, down);
+      return poseFrom(hand.camera(TOLD));
+    };
+    const { yaw, pitch } = poseFrom(TOLD.camera);
+    // The camera goes to the left when the product is to turn to the right.
+    expect(turnedBy(0.5, 0).yaw - yaw).toBeCloseTo(-Math.PI / 2, 6);
+    expect(turnedBy(0, 0.1).pitch - pitch).toBeCloseTo(Math.PI / 10, 6);
+  });
+});
+
 describe('the way back of an Assembly turned by hand', () => {
   it('takes longer from further away, within bounds', () => {
     const near = wayBack(0.05, 0, 1).seconds;

@@ -28,11 +28,11 @@ const TURN = {
 };
 
 it('draws a Part turned and sized, in the same bytes each time, and exactly as before once it is back', async () => {
-  const beat = (id: string, cue: string) => `{ id: ${id}, say: "${cue} Look at this.", hold: 2s, snapshot: true }`;
+  const beat = (id: string, cue: string) => `{ id: ${id}, say: "${cue} Look at this.", hold: 1s, snapshot: true }`;
   const render = (name: string) => {
     const root = join(work, name);
     const script = assemblyProject(root, { shapes: boxGlb(LEVER, [TURN]), model: 'views: { front: { from: [0, 0, 1] } }\n', beats: [beat('closed', '{device view front 0s}'), beat('turned', '{device play turn}'), beat('again', '{device play turn back}')] });
-    const { stderr } = spawnSync(process.execPath, ['--no-experimental-strip-types', join(import.meta.dirname, '../dist/etoki.mjs'), 'render', script, '--out', join(root, 'out')], { encoding: 'utf8' });
+    const { stderr } = spawnSync(process.execPath, ['--no-experimental-strip-types', join(import.meta.dirname, '../dist/etoki.mjs'), 'render', script, '--only', 'video,snapshots', '--out', join(root, 'out')], { encoding: 'utf8' });
     expect(stderr).toBe('');
     return (file: string) => readFileSync(join(root, 'out', file));
   };

@@ -143,7 +143,7 @@ describe('rendering with materials', () => {
   it('gives the same bytes in every file when rendered again', () => {
     const [first, second] = ['first', 'second'].map((name) => {
       const root = join(work, name);
-      expect(etoki('render', project(root), '--out', join(root, 'out')).status).toBe(0);
+      expect(etoki('render', project(root), '--only', 'video,presentation,snapshots', '--out', join(root, 'out')).status).toBe(0);
       return join(root, 'out');
     }) as [string, string];
     const files = readdirSync(first, { recursive: true, encoding: 'utf8' }).filter((file) => /\.\w+$/.test(file));
@@ -155,8 +155,8 @@ describe('rendering with materials', () => {
     const [lens, glass] = ['lens', 'glass'].map((material) => {
       const root = join(work, `slow-${material}`);
       const script = assemblyProject(root, { shapes: row(['front', 'body'], [0.5, 0.5, 0.5]), model: `parts: { front: { from: [front], material: ${material} } }\n`, beats: ['{ id: look, say: Look. }'] });
-      // Far more pixels a second than any processor draws.
-      writeFileSync(join(root, 'etoki.yaml'), readFileSync(join(root, 'etoki.yaml'), 'utf8').replace(/output: .*/, 'output: { width: 1280, height: 720, fps: 60 }'));
+      // More pictures a second than a processor draws.
+      writeFileSync(join(root, 'etoki.yaml'), readFileSync(join(root, 'etoki.yaml'), 'utf8').replace(/output: .*/, 'output: { width: 640, height: 360, fps: 60 }'));
       const { status, err } = etoki('render', script, '--only', 'video', '--out', join(root, 'out'));
       expect(status).toBe(0);
       return err;

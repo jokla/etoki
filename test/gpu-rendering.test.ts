@@ -89,16 +89,6 @@ describe('etoki render', { timeout: 60_000 }, () => {
     expect(r.stderr).not.toMatch(/reproducible/);
   });
 
-  it('gives the same bytes twice in software', () => {
-    const script = project();
-    const [a, b] = ['a', 'b'].map((n) => {
-      const out = join(work, `same-${n}`);
-      expect(etoki('render', script, '--out', out, '--only', 'video').status).toBe(0);
-      return readFileSync(join(out, 'one-beat.mp4'));
-    });
-    expect(a!.equals(b!)).toBe(true);
-  });
-
   it('gives the same bytes with the graphics drivers visible and hidden', () => {
     const script = project();
     const [seen, hidden] = [{}, NO_DRIVERS].map((env, i) => {

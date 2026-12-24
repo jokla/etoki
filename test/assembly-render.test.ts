@@ -46,12 +46,13 @@ describe('an Assembly from a GLB', () => {
     expect(behind).toEqual(band);
   });
 
-  it('gives the same bytes in every file when rendered again, prepared again', () => {
+  it('gives the same Presentation and Snapshots, to the byte, when prepared and rendered again', () => {
     const again = join(work, 'again');
-    const render = etoki('render', assemblyProject(again), '--out', join(again, 'out'));
+    // Not the video, whose bytes assembly-unchanged-render has on record.
+    const render = etoki('render', assemblyProject(again), '--out', join(again, 'out'), '--only', 'presentation,snapshots');
     expect(render.out).toContain('Prepared 1 Model, 0 from the cache');
-    const files = readdirSync(out, { recursive: true, encoding: 'utf8' }).filter((file) => /\.\w+$/.test(file));
-    expect(files).toEqual(expect.arrayContaining(['device.mp4', '01-only.mp4', '01-only.png', 'device.html', 'snapshots/look.png', 'snapshots/look.svg']));
+    const files = readdirSync(join(again, 'out'), { recursive: true, encoding: 'utf8' }).filter((file) => /\.\w+$/.test(file));
+    expect(files).toEqual(expect.arrayContaining(['device.html', 'snapshots/look.png', 'snapshots/look.svg']));
     for (const file of files) expect(readFileSync(join(again, 'out', file)).equals(readFileSync(join(out, file))), file).toBe(true);
   }, 120_000);
 

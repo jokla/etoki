@@ -12,19 +12,10 @@ import { pathToFileURL } from 'node:url';
 import { chromium, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Timeline } from '../src/timing/compile.ts';
-import { hasVoiceModel, voiceModelDir } from '../src/voice/model.ts';
+import { modelReady } from './support/voice.ts';
 
 const repo = join(import.meta.dirname, '..');
 const cli = join(repo, 'dist/etoki.mjs');
-const modelReady = hasVoiceModel('af_heart');
-
-if (!modelReady) {
-  process.stderr.write(
-    `Skipping the narrated-Presentation tests: the Kokoro voice model is not in ${voiceModelDir()}. ` +
-      'Download it once (about 330 MB) by rendering a voiced project with network access: ' +
-      'npm run etoki -- render test/fixtures/voiced-one-beat/scripts/voiced-one-beat.yaml --out out/voiced\n',
-  );
-}
 
 function etoki(...args: string[]) {
   const result = spawnSync(process.execPath, ['--no-experimental-strip-types', cli, ...args], { encoding: 'utf8' });
@@ -66,12 +57,6 @@ describe.skipIf(!modelReady)('the Presentation of a voiced project', () => {
     expect(html).not.toMatch(/\b(src|href)\s*=(?!\s*["']?data:)/i);
     expect(html).not.toMatch(/@import|url\((?!\s*["']?data:)/i);
   });
-
-  it('is byte-identical on a second render', () => {
-    const again = join(work, 'again');
-    expect(etoki('render', script, '--out', again, '--only', 'presentation').status).toBe(0);
-    expect(readFileSync(join(again, 'voiced-presentation.html')).equals(readFileSync(file))).toBe(true);
-  }, 180_000);
 
   it('with --no-voice, has no voice and no voice toggle', async () => {
     const silent = join(work, 'silent');

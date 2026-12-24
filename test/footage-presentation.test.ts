@@ -182,7 +182,11 @@ describe('Footage in the Presentation, embedded', () => {
     expect(await frameShown(page)).toBe(paused);
 
     await page.keyboard.press('Space');
-    await page.clock.runFor(10_000);
+    // Only until it settles: the page gives the video some time to show its last frame, and by this clock that would be over at once.
+    await expect.poll(async () => {
+      await page.clock.runFor(100);
+      return page.evaluate(() => document.body.dataset.etokiPhase);
+    }, { interval: 0, timeout: 30_000 }).toBe('settled');
     await shown();
     expect(await frameShown(page)).toBe(30);
     expect(errors).toEqual([]);
