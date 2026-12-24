@@ -11,8 +11,9 @@
 3. **Measure how evenly a Beat moves instead.** Before that fix, 365 to 369 frames of an 8 s stretch moved by the wrong amount; after it, none. This also shows on two cores, without a graphics card and even without a sound device. With the voice off, the stutter is invisible. [M]
 4. **Compare pictures with Chrome, not with Etoki's own Snapshots, and tile by tile.** One score for a whole frame is misleading: with VMAF, a frame with a missing label got 96, and a healthy Firefox got 57 against the Snapshot. [M]
 5. **Do not make one final score.** It would hide exactly what went wrong before. Show a short table, and pass only if every line passes.
-6. **It costs nothing once the repo is public.** While it is private, about $12 a month covers it, which GitHub's free plan includes. [R, A]
-7. **Real phones, real Safari and what the eye sees stay checks by hand**, helped by a page that measures itself.
+6. **It costs nothing once the repo is public.** While it is private, it takes about $12 a month, which is all that GitHub's free plan includes; the iPhone simulator would come on top. [R, A]
+7. **Simulated phones can be tested automatically,** Android and iPhone: whether things work, not how smooth they are. [R]
+8. **Smoothness on real phones, and what the eye sees, stay checks by hand**, helped by a page that measures itself.
 
 **Two faults turned up on the way,** both in Playwright's WebKit, the engine that Safari is built on. In `how-a-camera-sees` and `smart-camera`, labels are hidden where they lie over the 3D picture. In `how-a-camera-sees`, the Footage on the monitor stays dark. The page still reports its pictures as ready, so today's kind of test would pass. Whether real Safari does the same is not known. [M]
 
@@ -92,9 +93,24 @@ From GitHub's [runner list](https://docs.github.com/en/actions/reference/runners
 | Graphics card on macOS | A virtual one. [One project's test](https://github.com/niivue/mono/issues/199) found it works in full Chromium, not in the headless one, and is no good for timing | [R] |
 | Real Safari | In principle, on macOS. On `macos-26` it [currently shows a blank page](https://github.com/actions/runner-images/issues/15474); that report does not name `macos-15` | [R] |
 | WebKit instead of Safari | Close, but [not the same](https://playwright.dev/docs/browsers); on macOS it is closest | [R] |
-| Android | An emulator on Linux. It says whether things work, not how smooth they are | [R, A] |
-| iPhone | Only a simulator on macOS; not tried | [R] |
+| Android | Yes, simulated: see below | [R] |
+| iPhone | Yes, simulated, on macOS: see below | [R] |
 | Sound | Expect no sound device. The stutter showed here without one too, more weakly: 107 to 120 uneven frames instead of 323 or more | [A], [M] |
+
+### Simulated phones
+
+Read, not tried. [R]
+
+| | Android | iPhone |
+| --- | --- | --- |
+| What runs | The Android emulator with Chrome | Apple's simulator with its own Safari |
+| Where | GitHub's Linux, with [fast emulation](https://github.com/ReactiveCircus/android-emulator-runner); probably the author's computer too [A] | macOS only; `macos-15` has [iPhone 16 and 17 with iOS 26](https://github.com/actions/runner-images/blob/main/images/macos/macos-15-arm64-Readme.md) |
+| Controlled by | Appium | Apple's Safari driver, which [supports the simulator](https://webkit.org/blog/9395/webdriver-is-coming-to-safari-in-ios-13/) |
+
+- **They can check** that labels and Footage show, taps and swipes, the layout of a phone, and probably that the voice goes on from Beat to Beat [A]. The iPhone simulator is the best automatic way to see whether Safari has the two WebKit faults.
+- **They cannot check smoothness.** They use the computer's processor and graphics, so frame rates, freezes and heat say nothing about a phone [A].
+- **The risk:** whether the blank page of Safari on `macos-26` also affects `macos-15` or the simulator is not known. One short run should come first.
+- Playwright's "iPhone" and "Pixel" settings are neither of these: they only give a desktop browser a phone's [size, name and touch](https://playwright.dev/docs/emulation).
 
 ### Real devices from a service
 
@@ -224,6 +240,8 @@ The reference was first Etoki's Snapshot of each Beat, then Chrome. "Worst tile"
 | --- | --- | --- | --- |
 | Every pull request | GitHub, Linux | Types; today's tests; video hashes; evenness in Firefox with sound; settled frames in Chrome, Firefox and WebKit | Yes |
 | Weekly, and before a release | GitHub, Windows and macOS | Install, `setup`, a short render, one voiced Beat; the Presentation in WebKit on macOS and in Edge on Windows | No, it reports |
+| Weekly | GitHub, Linux: the Android emulator | The Presentation in Chrome: pictures, labels, taps, layout, voice from Beat to Beat | No, it reports |
+| Before a release; weekly once the repo is public | GitHub, macOS: the iPhone simulator | The same in Safari | No, it reports |
 | Before a release, and after changes to the Presentation or 3D | The author's computer, one command | The whole benchmark, old against new, in real Chrome and Firefox, in 4K with sound | The author decides |
 | Before a release | The author's phones, and any iPhone or Mac at hand | A page that plays and measures itself, plus a look and a listen | The author decides |
 
@@ -263,14 +281,16 @@ The limits lie between the healthy and the faulty values measured here. They res
 | Pull requests, Linux, about 30 min each | $7.20 | $0 |
 | Windows weekly, 40 min | $1.70 | $0 |
 | macOS weekly, 10 min | $2.70 | $0 |
-| **Together** | **$11.60**, just within the $12 included | **$0** |
+| Android emulator weekly, 15 min | $0.40 | $0 |
+| **Together** | **$12**, all of what is included | **$0** |
+| iPhone simulator, 15 min | $0.90 each time; $4 if weekly | $0 |
 
 The minutes are estimates: today's tests took 11.6 min on 4 fast cores, and a private repo gets 2 slower ones. Without a payment method GitHub stops at the included amount and charges nothing. [A, R]
 
 ### What stays a check by hand
 
-- Real Safari on a Mac, and an iPhone: do labels and Footage show, and does the voice go on from Beat to Beat?
-- A real Android phone: smoothness, and warming up over some minutes.
+- A real iPhone, and Safari on a Mac: smoothness and sound, and whatever the simulator does not show.
+- A real Android phone: smoothness, and warming up over some minutes. On a USB cable it can be driven by a script, so this could become one command.
 - Whether the voice sounds right and fits the picture. No project that was looked at checks its sound automatically.
 - The author's eye at 4K, once per release. The benchmark knows only faults that have been seen before.
 
@@ -285,8 +305,10 @@ The minutes are estimates: today's tests took 11.6 min on 4 fast cores, and a pr
 | 5 | Steps 2 and 3 in that CI | Small | Three browsers for every change |
 | 6 | `npm run bench`: the tables above, old against new | Medium | Numbers before a release |
 | 7 | Weekly Windows and macOS | Medium, likely with fixes | The README can say what works |
-| 8 | The page that measures itself, opened on a phone | Small, after 6 | Numbers from real phones |
-| 9 | BrowserStack's free plan, if the repo goes public | Small | iPhones that nobody here owns |
+| 8 | Weekly Android emulator | Medium | Faults in Chrome on Android |
+| 9 | iPhone simulator: one short trial, then before releases, and weekly once public | Medium | Faults in Safari on the iPhone, without owning one |
+| 10 | The page that measures itself, opened on a phone | Small, after 6 | Smoothness on real phones |
+| 11 | BrowserStack's free plan, if the repo goes public | Small | Real iPhones that nobody here owns |
 
 Steps 1 to 3 need no CI and no account. In step 3, WebKit fails until its faults are fixed.
 
@@ -305,7 +327,7 @@ Steps 1 to 3 need no CI and no account. In step 3, WebKit fails until its faults
 
 ## Limits
 
-- One computer, one screen, 60 Hz. No Mac, no Windows, no phone, no real Safari.
+- One computer, one screen, 60 Hz. No Mac, no Windows, no phone, real or simulated, and no real Safari.
 - The probe sees what the page does, not what reaches the glass. A fault between the two would be missed; filming the screen in slow motion would show it.
 - The freeze at the first xray was not tried.
 - Nothing ran on GitHub's machines. What works there is read, not measured.
