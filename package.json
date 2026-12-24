@@ -16,6 +16,7 @@
     "etoki": "node scripts/build.mjs && node dist/etoki.mjs",
     "pack": "node scripts/pack.mjs",
     "test": "vitest run",
+    "test:browsers": "vitest run --config vitest.browsers.config.ts",
     "test:install": "node scripts/test-install.mjs",
     "typecheck": "tsc --noEmit",
     "spike:svg-video": "esbuild spike/svg-video/run.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=out/spike/run.mjs && node out/spike/run.mjs",

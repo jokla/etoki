@@ -38,7 +38,8 @@ A Style has two parts ([ADR 0009](docs/adr/0009-styles-applied-by-the-engine.md)
 
 | Command | What it does |
 | --- | --- |
-| `npm test` | Everything but the install |
+| `npm test` | Everything but the browsers and the install |
+| `npm run test:browsers` | How evenly a spoken Presentation moves in Firefox. Takes under a minute and needs the voice model, and once `npx playwright install firefox` |
 | `npm run typecheck` | Types |
 | `npm run test:install` | Packs Etoki, creates a project outside the repo, moves it, installs it again and renders. With `-- voice` or `-- 3d` it does so with the voice, or with the 3D Plugin |
 
