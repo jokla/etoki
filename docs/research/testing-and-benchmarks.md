@@ -11,9 +11,9 @@
 3. **Measure how evenly a Beat moves instead.** Before that fix, 365 to 369 frames of an 8 s stretch moved by the wrong amount; after it, none. This also shows on two cores, without a graphics card and even without a sound device. With the voice off, the stutter is invisible. [M]
 4. **Compare pictures with Chrome, not with Etoki's own Snapshots, and tile by tile.** One score for a whole frame is misleading: with VMAF, a frame with a missing label got 96, and a healthy Firefox got 57 against the Snapshot. [M]
 5. **Do not make one final score.** It would hide exactly what went wrong before. Show a short table, and pass only if every line passes.
-6. **It costs nothing once the repo is public.** While it is private, it takes about $12 a month, which is all that GitHub's free plan includes; the iPhone simulator would come on top. [R, A]
-7. **Simulated phones can be tested automatically,** Android and iPhone: whether things work, not how smooth they are. [R]
-8. **Smoothness on real phones, and what the eye sees, stay checks by hand**, helped by a page that measures itself.
+6. **It costs $0.** The author wants to spend nothing and will make the repo public soon. So the tests are written now and run on our own machine; CI starts on the day the repo is public, when GitHub's standard machines are free. [R]
+7. **Phones and other systems can be checked automatically, for free.** RxJS requires Safari in an iPhone simulator to pass before a change to its code goes in, and Video.js tests on a real iPhone. [R]
+8. **By hand, only one look and listen per release remains.** The one thing no free machine can judge is how smooth it is on a real phone.
 
 **Two faults turned up on the way,** both in Playwright's WebKit, the engine that Safari is built on. In `how-a-camera-sees` and `smart-camera`, labels are hidden where they lie over the 3D picture. In `how-a-camera-sees`, the Footage on the monitor stays dark. The page still reports its pictures as ready, so today's kind of test would pass. Whether real Safari does the same is not known. [M]
 
@@ -61,8 +61,36 @@ Motion Canvas, PlayCanvas, PixiJS and model-viewer were looked at too. They test
 - **HyperFrames made the same discovery.** It [dropped its frame rate limit](https://github.com/heygen-com/hyperframes/blob/d0c96cb/packages/player/tests/perf/scenarios/02-fps.ts), which passed while the player stood still, and now checks that the video's clock moves on. For Safari it [counts how long the sound's clock stands still](https://github.com/heygen-com/hyperframes/blob/d0c96cb/packages/player/tests/playbench/webkit-stops.ts).
 - **Times are compared side by side** on one machine, old against new, never with a stored number.
 - **Pictures block a pull request; times mostly do not.**
-- **No project had automated iPhone tests** in the files that were read, and none records the sound that comes out.
+- **None of these has automated iPhone tests** in the files that were read, and none records the sound that comes out. Projects outside this list do test iPhones: see the next part.
 - Google's own [guide to smoothness](https://web.dev/articles/smoothness) also warns that counting page frames misses things.
+
+### Phones and other systems
+
+The first search only covered projects like Etoki. A second one looked for any public workflow that opens a web page in a phone's browser, and counted how its latest runs ended. Cancelled runs are left out, and a failed run may have found a real fault. [R]
+
+| Project | What it runs | Good runs | Minutes | When |
+| --- | --- | --- | --- | --- |
+| [RxJS](https://github.com/ReactiveX/rxjs/blob/aa809af2ec0a51475253c9be17aeb42e1206215e/.github/workflows/release-readiness.yml) | Safari in the iPhone simulator, with Apple's driver | 42 of 44 | 7 | Every change to its code; [blocks](https://github.com/ReactiveX/rxjs/blob/aa809af2ec0a51475253c9be17aeb42e1206215e/packages/rxjs/docs/RELEASE_GATES.md) |
+| | Safari on macOS | 48 of 48 | 1.5 | The same |
+| [WebdriverIO's picture tests](https://github.com/webdriverio/visual-testing/tree/b934f1eb2d0b2f0702b397cf8a3f4719a767d821/.github/workflows) | Safari in the iPhone simulator, with screenshots | 32 of 35 | 24 | When a change can matter |
+| | Chrome in the Android emulator, with screenshots | 34 of 42 | 8 | The same |
+| [tldraw](https://github.com/tldraw/tldraw/blob/4ef85f2787670b6eaaf5e4f94786dac1bac9bd93/.github/workflows/e2e-device.yml), a drawing canvas | Both, for gestures | few runs | 5 and 14 to 21 | On request: "slower and a bit flaky" |
+| [Video.js](https://github.com/videojs/video.js/blob/5683a97edcde0e09a6ae05e3d1815c3b48f323c1/apps/e2e/suites/browserstack/README.md) | A real iPhone, and the oldest supported browsers, on BrowserStack | 22 of 23 | 5 | Every change and nightly |
+| [HyperFrames](https://github.com/heygen-com/hyperframes/blob/d0c96cb/.github/workflows/player-safari-audio.yml) | Safari on macOS, with sound | 34 of 34 | 8 | When a change can matter |
+| [Playwright](https://github.com/microsoft/playwright/blob/main/.github/workflows/pr-tests-webview-simulator.yml) | A web view in the iPhone simulator | 0 of 8 | 12 to 37 | When a change can matter |
+
+Two small hobby projects show the closest thing to our case:
+
+- [A web game](https://github.com/tnecio/wesnothweb2/blob/a180509816cc50ff09932b15058d6cb24f2459af/.github/workflows/safari.yml) builds once on Linux, then opens the result in Safari, the iPhone simulator and WebKit: 20 of 20 good runs. It draws with PixiJS, which uses WebGL as three.js does. On `macos-15`, the simulator shows its board; Safari on macOS there does not decode pictures for scripts.
+- [A site with 3D pages](https://github.com/etelford32/ParkersPhysics/blob/640fbb5ce1e28cb740def421f124c51783238910/.github/workflows/nav-real-mobile.yml) drives Chrome in the Android emulator **with Playwright alone**: 19 of 19. Its iPhone simulator managed 16 of 19. Each run also plants a fault that must be found.
+
+**What to take from them:**
+
+- **Build once, open everywhere.** The Presentation is one file. One job makes it, and every system and phone opens that same file.
+- **Apple's driver is quicker than Appium:** 7 minutes against 14 to 24. Etoki needs taps, not pinches.
+- **Pin the machine's version.** Several avoid "latest", because a new iPhone version broke their runs.
+- **Emulators need a warm-up,** or the first pictures are wrong.
+- **Let phone checks report first,** and block only once they have proved steady.
 
 ## 3. What CI can do
 
@@ -91,7 +119,7 @@ From GitHub's [runner list](https://docs.github.com/en/actions/reference/runners
 | Chromium, Firefox, WebKit | Yes, on all three systems, with Playwright | [R] |
 | Graphics card on Linux, Windows | No, software drawing | [A] |
 | Graphics card on macOS | A virtual one. [One project's test](https://github.com/niivue/mono/issues/199) found it works in full Chromium, not in the headless one, and is no good for timing | [R] |
-| Real Safari | In principle, on macOS. On `macos-26` it [currently shows a blank page](https://github.com/actions/runner-images/issues/15474); that report does not name `macos-15` | [R] |
+| Real Safari | Yes, on macOS; RxJS and HyperFrames use it. On `macos-26` it [currently shows a blank page](https://github.com/actions/runner-images/issues/15474); that report does not name `macos-15` | [R] |
 | WebKit instead of Safari | Close, but [not the same](https://playwright.dev/docs/browsers); on macOS it is closest | [R] |
 | Android | Yes, simulated: see below | [R] |
 | iPhone | Yes, simulated, on macOS: see below | [R] |
@@ -99,17 +127,18 @@ From GitHub's [runner list](https://docs.github.com/en/actions/reference/runners
 
 ### Simulated phones
 
-Read, not tried. [R]
+Read, not tried here; others do it, see [above](#phones-and-other-systems). [R]
 
 | | Android | iPhone |
 | --- | --- | --- |
 | What runs | The Android emulator with Chrome | Apple's simulator with its own Safari |
 | Where | GitHub's Linux, with [fast emulation](https://github.com/ReactiveCircus/android-emulator-runner); probably the author's computer too [A] | macOS only; `macos-15` has [iPhone 16 and 17 with iOS 26](https://github.com/actions/runner-images/blob/main/images/macos/macos-15-arm64-Readme.md) |
-| Controlled by | Appium | Apple's Safari driver, which [supports the simulator](https://webkit.org/blog/9395/webdriver-is-coming-to-safari-in-ios-13/) |
+| Controlled by | [Playwright](https://playwright.dev/docs/api/class-android), which Etoki already uses; the same script drives a real phone on a USB cable | Apple's Safari driver, which [supports the simulator](https://webkit.org/blog/9395/webdriver-is-coming-to-safari-in-ios-13/) |
 
 - **They can check** that labels and Footage show, taps and swipes, the layout of a phone, and probably that the voice goes on from Beat to Beat [A]. The iPhone simulator is the best automatic way to see whether Safari has the two WebKit faults.
 - **They cannot check smoothness.** They use the computer's processor and graphics, so frame rates, freezes and heat say nothing about a phone [A].
-- **The risk:** whether the blank page of Safari on `macos-26` also affects `macos-15` or the simulator is not known. One short run should come first.
+- **3D is the open question.** That the web game's board shows in the simulator is a good sign, but nothing read here proves it for three.js. The first trial must show it.
+- **Use `macos-15`.** The blank page of Safari is reported for `macos-26` only. `macos-15` also has simulators with iOS 18, so an older and a new iPhone can both be tested.
 - Playwright's "iPhone" and "Pixel" settings are neither of these: they only give a desktop browser a phone's [size, name and touch](https://playwright.dev/docs/emulation).
 
 ### Real devices from a service
@@ -121,7 +150,9 @@ Read, not tried. [R]
 | [TestMu AI](https://www.testmuai.com/pricing.md) (was LambdaTest) | $199 a month for real devices; a programme for public repos | Expensive |
 | [Sauce Labs](https://saucelabs.com/pricing) | About $200 a month | Expensive |
 
-Each would receive the Presentation, by upload or tunnel. None claims that its frame rates can be trusted, and remote control and screen recording probably disturb them [A]. They answer "does it play there?". Our own phones answer that for free.
+Each would receive the Presentation, by upload or tunnel. None claims that its frame rates can be trusted, and remote control and screen recording probably disturb them [A]. They answer "does it play there?".
+
+For a public repo, BrowserStack promises open source projects [lifetime access](https://www.browserstack.com/open-source). Video.js reaches its real iPhone through such a sponsored account. One has to apply; who is accepted is not stated.
 
 ## 4. What the experiments showed
 
@@ -234,18 +265,28 @@ The reference was first Etoki's Snapshot of each Beat, then Chrome. "Worst tile"
 
 ## Proposal
 
+**Two rules:** it costs nothing, and nobody tests by hand what a machine can test.
+
 ### What to test where
+
+One job builds three example Presentations and a video on Linux. Every other job opens **those same files**.
 
 | When | Where | What | Blocks? |
 | --- | --- | --- | --- |
-| Every pull request | GitHub, Linux | Types; today's tests; video hashes; evenness in Firefox with sound; settled frames in Chrome, Firefox and WebKit | Yes |
-| Weekly, and before a release | GitHub, Windows and macOS | Install, `setup`, a short render, one voiced Beat; the Presentation in WebKit on macOS and in Edge on Windows | No, it reports |
-| Weekly | GitHub, Linux: the Android emulator | The Presentation in Chrome: pictures, labels, taps, layout, voice from Beat to Beat | No, it reports |
-| Before a release; weekly once the repo is public | GitHub, macOS: the iPhone simulator | The same in Safari | No, it reports |
-| Before a release, and after changes to the Presentation or 3D | The author's computer, one command | The whole benchmark, old against new, in real Chrome and Firefox, in 4K with sound | The author decides |
-| Before a release | The author's phones, and any iPhone or Mac at hand | A page that plays and measures itself, plus a look and a listen | The author decides |
+| Every pull request | Linux | Types; today's tests, in parallel parts; video hashes; evenness in Firefox with sound; settled frames in Chrome, Firefox and WebKit | Yes |
+| Pull requests that touch the Presentation or 3D, and weekly | iPhone simulator (iOS 18 and 26), Android emulator | The phone check, below | At first it reports; it blocks after about 20 good runs in a row |
+| The same | Windows with Edge, macOS with Safari and WebKit | The same check, with a mouse | The same |
+| Weekly | Windows and macOS | Install, `setup`, a short render, one voiced Beat | It reports |
+| Before a release | The author's computer, one command | The whole benchmark, old against new, in real Chrome and Firefox, in 4K with sound; also on an Android phone if one is on the cable | The author decides |
 
-The author's computer should not become a CI runner: one command is as good, and safe when the repo goes public.
+**The phone check:** open the page, tap to start, let the voice carry it over two Beats, swipe back, take a picture of each settled Beat, and play the exported video. It fails on:
+
+- an error in the page, or a picture that never gets ready;
+- a Beat that does not move on, or speech whose clock stands still;
+- a settled frame unlike Chrome's at the same size. The limit for phones comes from the first trial;
+- **a planted fault that it does not find.** One run in each job hides a label on purpose. Without this, a check that sees nothing looks like a check that passes.
+
+**When a weekly run fails,** it opens an issue with the pictures attached. Nobody has to remember to look.
 
 ### What the benchmark measures
 
@@ -276,43 +317,59 @@ The limits lie between the healthy and the faulty values measured here. They res
 
 ### Costs
 
-| A month, with 40 pull request runs | Private | Public |
-| --- | --- | --- |
-| Pull requests, Linux, about 30 min each | $7.20 | $0 |
-| Windows weekly, 40 min | $1.70 | $0 |
-| macOS weekly, 10 min | $2.70 | $0 |
-| Android emulator weekly, 15 min | $0.40 | $0 |
-| **Together** | **$12**, all of what is included | **$0** |
-| iPhone simulator, 15 min | $0.90 each time; $4 if weekly | $0 |
+**$0.** Nothing runs on GitHub while the repo is private. Once it is public, standard Linux, Windows and macOS machines are [free without a limit on minutes](https://docs.github.com/en/billing/concepts/product-billing/github-actions); at most 5 macOS jobs run at once. The plan uses no larger machines, which cost money even then, and no paid service. [R]
 
-The minutes are estimates: today's tests took 11.6 min on 4 fast cores, and a private repo gets 2 slower ones. Without a payment method GitHub stops at the included amount and charges nothing. [A, R]
+### What the first plan missed
 
-### What stays a check by hand
+| Gap | Now |
+| --- | --- |
+| Finding out about Safari was a step by hand | The iPhone simulator answers it |
+| The exported video was never played in other browsers | Part of the phone check |
+| No proof that a check can fail | The planted fault |
+| Who notices a failed weekly run? | It opens an issue |
+| GitHub [stops weekly runs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows) of a public repo after 60 days without activity | The checks also run on pull requests; start the weekly run again after a long pause |
+| Which browsers does Etoki support? Nothing says so, so nothing can be tested against it | To decide. Suggestion: current Chrome, Edge and Firefox, and Safari from iOS 18 |
+| Strangers' pull requests | GitHub asks for approval on a person's first one; no secrets in those runs; our own computer is never a runner |
 
-- A real iPhone, and Safari on a Mac: smoothness and sound, and whatever the simulator does not show.
-- A real Android phone: smoothness, and warming up over some minutes. On a USB cable it can be driven by a script, so this could become one command.
-- Whether the voice sounds right and fits the picture. No project that was looked at checks its sound automatically.
-- The author's eye at 4K, once per release. The benchmark knows only faults that have been seen before.
+**When the repo becomes public,** its whole history and all pull requests can be read by anyone, so they need a look for private names first.
 
-### Steps, the cheapest useful one first
+### What no free machine can check
+
+- **Smoothness on a real phone,** and slowing down from heat. An Android phone on a USB cable becomes part of the benchmark command. A real iPhone needs BrowserStack's free account, and even there, frame rates are doubtful [A].
+- **Memory on a real iPhone.** Safari may close a page that needs too much; the simulator has the computer's memory [A].
+- **How a file opens on an iPhone.** From a mail or a chat, an HTML file may open in a preview instead of Safari [A]. Worth trying once, not every time.
+- **Whether the voice sounds right.** The tests know that it plays and moves on, and that its bytes are the same. No project that was looked at checks more.
+- **Faults nobody has seen yet.** So one look and listen per release stays, a few minutes long.
+
+### Steps
+
+**Now, on our own machine; no account, no cost:**
 
 | | Step | Effort | What it gives |
 | --- | --- | --- | --- |
-| 1 | Open `how-a-camera-sees.html` on an iPhone or a Mac and look for the "Pinwheel" label and the picture on the monitor | 5 minutes, by hand | Whether Safari users see the WebKit faults |
-| 2 | A test for evenness in Firefox with sound | Small | The stutter cannot come back unnoticed |
-| 3 | A test of settled frames in three browsers, against Chrome | Small | Finds faults like the two in WebKit |
-| 4 | CI for pull requests on Linux: types and today's tests, after steadying the four that failed on 4 cores | Medium | Tests that run by themselves; first proof of the same bytes on another processor |
-| 5 | Steps 2 and 3 in that CI | Small | Three browsers for every change |
-| 6 | `npm run bench`: the tables above, old against new | Medium | Numbers before a release |
-| 7 | Weekly Windows and macOS | Medium, likely with fixes | The README can say what works |
-| 8 | Weekly Android emulator | Medium | Faults in Chrome on Android |
-| 9 | iPhone simulator: one short trial, then before releases, and weekly once public | Medium | Faults in Safari on the iPhone, without owning one |
-| 10 | The page that measures itself, opened on a phone | Small, after 6 | Smoothness on real phones |
-| 11 | BrowserStack's free plan, if the repo goes public | Small | Real iPhones that nobody here owns |
+| 1 | A test for evenness in Firefox with sound | Small | The stutter cannot come back unnoticed |
+| 2 | A test of settled frames in three browsers, against Chrome, and a fix for the two WebKit faults it finds | Medium | Labels and Footage that show in WebKit, and stay so |
+| 3 | Steady the four tests that failed on 4 cores, and let the tests run in parts | Small | Tests that are ready for GitHub's machines |
 
-Steps 1 to 3 need no CI and no account. In step 3, WebKit fails until its faults are fixed.
+**On the day the repo is public:**
 
-**To decide:** whether to start with steps 1 to 5, and whether the two WebKit faults are fixed first.
+| | Step | Effort | What it gives |
+| --- | --- | --- | --- |
+| 4 | CI for every pull request, on Linux, with 1 to 3 | Small | Tests that run by themselves; first proof of the same bytes on another processor |
+| 5 | The phone check in the iPhone simulator, starting with a trial of 3D | Medium | Whether Safari has the two faults, without owning an iPhone |
+| 6 | The same check in the Android emulator, then Edge and Safari on macOS | Medium | Every important browser |
+| 7 | Weekly install and render on Windows and macOS | Medium, likely with fixes | The README can say what works |
+| 8 | Apply for BrowserStack's open source account | Small | A real iPhone |
+
+**Later:**
+
+| | Step | Effort | What it gives |
+| --- | --- | --- | --- |
+| 9 | `npm run bench`: the tables above, old against new, also on an Android phone on a cable | Medium | Smoothness before a release, with one command |
+
+If step 5 shows that the simulator cannot draw 3D, then WebKit on macOS stands in for the 3D pictures, and the simulator keeps the voice, taps and layout.
+
+**To decide:** whether to start with steps 1 to 3, and which browsers Etoki supports.
 
 ## How it was measured
 
@@ -328,6 +385,7 @@ Steps 1 to 3 need no CI and no account. In step 3, WebKit fails until its faults
 ## Limits
 
 - One computer, one screen, 60 Hz. No Mac, no Windows, no phone, real or simulated, and no real Safari.
+- The run histories of other projects are their latest 20 to 60 runs on 24 December 2026. They say how steady such a setup is, not how steady ours would be.
 - The probe sees what the page does, not what reaches the glass. A fault between the two would be missed; filming the screen in slow motion would show it.
 - The freeze at the first xray was not tried.
 - Nothing ran on GitHub's machines. What works there is read, not measured.
