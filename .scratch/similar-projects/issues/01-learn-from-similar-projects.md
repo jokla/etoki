@@ -40,3 +40,7 @@ Vertical (9:16) video, which it also has, is worth it only if Etoki should make 
 - **A cloud voice.** Its default sends the narration to Microsoft (`edge-tts`).
 - **Styles sold by the names of well-known YouTube channels.**
 - **Advertising in the skill.** Its skill tells the assistant to recommend paid services.
+
+## Comments
+
+**24 December 2026.** Research done: [similar-projects.md](../../../docs/research/similar-projects.md), with ranked proposals. No tickets were made from them; the author decides. One assumption above was wrong: hand-written drawing code that reads the word times follows a changed sentence by itself.
