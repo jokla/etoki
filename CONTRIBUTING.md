@@ -42,6 +42,8 @@ A Style has two parts ([ADR 0009](docs/adr/0009-styles-applied-by-the-engine.md)
 | `npm run typecheck` | Types |
 | `npm run test:install` | Packs Etoki, creates a project outside the repo, moves it, installs it again and renders. With `-- voice` or `-- 3d` it does so with the voice, or with the 3D Plugin |
 
+`npm test` takes about 2 minutes on 32 cores and uses half of them, as each worker starts browsers of its own. The tests with the real voice need the voice model: without it they are skipped, with a hint, but fail where `CI` is set. The examples in `examples/` are loaded by a test, new ones by themselves.
+
 ## Packages
 
 `npm run pack` writes the two packages into `out/packages/`. `dist/` holds all that Etoki ships; the build copies the voice engine ([ADR 0008](docs/adr/0008-voice-engine-shipped-in-the-package.md)) and the Director into it, and writes the licences of others' code, stopping when one is missing. How to publish is in [docs/publishing.md](docs/publishing.md).
