@@ -110,15 +110,10 @@ export const ICONS = {
       rect(3, 44, 94, 46, 7, t.base),
     ];
   },
-  /** Versions, one after another, with a branch; `play` adds them. */
-  history: (t, p = 1, all) => {
-    const [a, b, c, d] = [part(p, 0, 0.2), part(p, 0.2, 0.45), part(p, 0.4, 0.65), part(p, 0.65, 0.95)];
-    const at = (y: number, x: number, share: number, colour: string) => (share > 0 ? [dot(x, y, 10 * share, colour), dot(x, y, 4.5 * share, WHITE)] : []);
-    return [
-      ...(b > 0 ? [line([[34, 88], [34, 88 - 38 * b]], t.base, 6)] : []), ...(d > 0 ? [line([[34, 50], [34, 50 - 38 * d]], t.base, 6)] : []),
-      ...(c > 0 ? [line([[34, 80], [34 + 38 * c, 80 - 34 * c]], all.amber.base, 6)] : []), ...(d > 0 ? [line([[72, 46], [72 - 38 * d, 46 - 30 * d]], all.amber.base, 6)] : []),
-      ...at(88, 34, a, t.base), ...at(50, 34, b, t.base), ...at(46, 72, c, all.amber.base), ...at(12, 34, d, all.coral.base),
-    ];
+  /** A Plugin: a piece of a puzzle. `play` drops it into its place. */
+  plugin: (t, p = 1) => {
+    const y = -22 * (1 - part(p, 0, 0.8));
+    return [rect(14, 32 + y, 56, 56, 6, t.base), dot(42, 27 + y, 12, t.base), dot(75, 60 + y, 12, t.base), dot(17, 60 + y, 10, t.soft)];
   },
   document: (t) => [
     ...page(t), rect(24, 14, 34, 6, 3, t.base),

@@ -18,11 +18,11 @@ import { join } from 'node:path';
 /** In the order they sweep in; at the end from the right to the left, each beside one that it stands out from. */
 const ORDER = ['sketch', 'aurora', 'papercut', 'blueprint', 'diorama', 'overprint', 'transit', 'watercolour', 'plain'];
 /** When the second Style and those after it begin to sweep in, and how long each takes. */
-const [SWEEPS, SWEEP] = [[1.8, 3.2, 4.6, 6], 0.9];
+const [SWEEPS, SWEEP] = [[1.6, 2.7, 3.8, 4.9], 0.9];
 /** When the strips begin to come in from both sides, how long each takes, and when the film ends. */
-const [FAN, CLOSE, END] = [7.4, 1.4, 13.5];
+const [FAN, CLOSE, END] = [6, 1.4, 11.5];
 /** Then the strips slide on, by so many of them, in this time. */
-const [SLIDE, SLIDING] = [3, 4];
+const [SLIDE, SLIDING] = [3, 3.4];
 const [W, H, FPS] = [1920, 570, 30];
 /** How far a strip leans over its height, and the white line between two. */
 const [LEAN, LINE] = [190, 6];

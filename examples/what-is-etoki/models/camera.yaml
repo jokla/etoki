@@ -41,6 +41,3 @@ views:
   scene: { from: [-0.3, 0.45, 1] }
   # The row of pieces, once the housing is off, from the side of the lenses.
   round: { from: [1, 0.3, 0.75], look: [housing, led, barrel, grip, back, board, sensor, frame, contacts, legs, chips, capacitors, lenses, rims, pinwheel] }
-  # Along the light, from the pinwheel to the sensor, once the housing is out of the way.
-  light: { from: [0.55, 0.3, 1], look: [pinwheel, light, rims, lenses, board, sensor, frame, contacts, legs, chips, capacitors] }
-  sensor: { from: [1, 0.12, 0.25], look: [sensor, frame, contacts] }

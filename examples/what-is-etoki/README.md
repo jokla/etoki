@@ -1,6 +1,6 @@
 # What is Etoki?
 
-The showcase of Etoki, about itself, in a little over two minutes: drawn scenes, a camera taken apart in 3D down to a single pixel, and the same picture in all nine Styles. The logo is a small submarine that opens into the name; the name waits in a corner and closes again at the end.
+The showcase of Etoki, about itself, in two minutes: drawn scenes, a camera taken apart in 3D, and the same picture in all nine Styles. The logo is a small submarine that opens into the name; the name waits in a corner and closes again at the end.
 
 ```bash
 npm run etoki -- render examples/what-is-etoki/scripts/what-is-etoki.yaml

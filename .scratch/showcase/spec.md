@@ -10,7 +10,7 @@ Written on 23 December 2026 from the author's storyline of that day. It goes on 
 
 ## Solution
 
-One explainer of a little over two minutes: the opening, the Beats of the author's first video with their drawn icons, and two new Chapters, on 3D and on Styles. The logo opens, waits in a corner, and comes back at the end to close.
+One explainer of two minutes: the opening, the Beats of the author's first video with their drawn icons, and two new Chapters, on 3D and on Styles. The logo opens, waits in a corner, and comes back at the end to close.
 
 ## The story
 
@@ -22,31 +22,30 @@ Times are measured with the local voice (`af_heart`), Cues not counted. The narr
 | `closed` | Some ideas are hard to describe. | The logo, closed. Unchanged | 0 s |
 | `opens` | Open them up, piece by piece, with Etoki. | It opens into the word. Unchanged | 4 s |
 | **What it is** | | | |
-| `anything` | A workflow. A process. A piece of code, a machine, or just an idea: it can be anything. | The word moves to the top right corner. Five drawn icons appear, each on its word, and all of them move | 9 s |
-| `script-file` | Etoki turns it into a short explainer video, from one text file called a Script. | Original Beat 2: topics, Script, video | 18 s |
+| `anything` | A workflow; a process. A piece of code, a machine, or just an idea: it can be anything. | The word moves to the top right corner. Five drawn icons appear, each on its word, and all of them move | 9 s |
+| `script-file` | Etoki turns any of them into a short video, from one text file called a Script. | Original Beat 2: topics, Script, video | 17 s |
 | **How it is made** | | | |
-| `director` | You don't start from a blank page. Give your AI assistant any context you have: files, photos, videos. With the Director, a skill that comes with Etoki, it proposes the story, writes the Script, and changes what you ask. | Original Beat 3, with files, photos and videos going in where the document was | 25 s |
+| `director` | You don't start from a blank page. Give your AI assistant any context you have: files, photos, videos. With the Director, a skill that comes with Etoki, it proposes the story, writes the Script, and changes what you ask. | Original Beat 3, with files, photos and videos going in where the document was | 23 s |
 | **3D** | | | |
-| `product` | Etoki does 3D, too, from real CAD models. Take a camera apart, piece by piece: the housing, the lenses, the circuit board, and the image sensor. | The camera of `how-a-camera-sees` opens slowly, with labels that follow as the view goes round | 40 s |
-| `live` | In the HTML version it is drawn live: stop anywhere, turn it with your mouse, and explore it yourself. | The open camera turns, its labels with it | 52 s |
-| `pixels` | Follow the light through the lenses to the sensor, and go down to a single pixel: it sees only red, green or blue. | Light goes through it; then its pixels come apart, each letting one colour through | 61 s |
+| `product` | Etoki does 3D, too, from real CAD models. Take a camera apart, piece by piece: the housing, the lenses, the circuit board, and the image sensor. | The camera of `how-a-camera-sees` opens slowly, with labels that follow as the view goes round | 39 s |
+| `live` | In the HTML version it is drawn live: stop anywhere, turn it with your mouse, and explore it yourself. | The open camera turns; as when it is turned by hand, its labels are away until it rests | 51 s |
 | **Styles** | | | |
-| `styles` | Products, pipelines, cards: change one line, and all of it gets a new look. Choose one of nine Styles, or make your own. | One picture with all three: each Style sweeps across it, then all nine pass by at once in slanted strips | 70 s |
+| `styles` | 2D or 3D, one line sets the Style of everything. Choose one of nine, or make your own. | A product, a pipeline and cards in one picture: each Style sweeps across it, then all nine pass by at once in slanted strips | 60 s |
 | **Why use it** | | | |
-| `edit` | When the subject changes, edit the text and render again. No video editor, no new recording. | Original Beat 4 | 84 s |
-| `versions` | And it is deterministic: the same Script always gives the same video. So keep it in a project of its own, with every version under control. | A project folder, its history, the same video | 92 s |
-| `local-first` | The voice and the rendering run on your own computer. | Original Beat 5 | 103 s |
+| `edit` | When the subject changes, edit the text and render again. No video editor, no new recording. | Original Beat 4 | 71 s |
+| `without-ai` | Once the Script is written, you don't need the AI assistant any more. Render it yourself, as often as you like, and get the same video every time. | The assistant writes the Script and is crossed out; the Script becomes the video | 79 s |
+| `local-first` | The voice and the rendering run on your own computer. | Original Beat 5 | 90 s |
+| `own-project` | Create your own project, and customize it with new Plugins. | A project folder, and four pieces of a puzzle that go into it | 95 s |
 | **When to use it** | | | |
-| `outputs-fan` | Use Etoki when one explanation has to work in many places: a video for your docs, clips for your slides, a presentation to give live, and stills for a README. | Original Beat 6 | 107 s |
-| `close` | This video is one Script too. Open it, change a line, and render your own. | Original Beat 7, without the clapper and the name: the logo takes their place next | 120 s |
+| `outputs-fan` | Use Etoki when one explanation has to work in many places: a video for your docs, clips for your slides, a presentation to give live, and stills for a README. This video is one Script too. | Original Beat 6 | 100 s |
 | **The end** | | | |
-| `closes` | Now, open up yours. | The word comes back from its corner to the centre and closes, quickly, into the submarine | 127 s |
+| `closes` | Got an idea? Dive in. | The word comes back from its corner to the centre and closes, quickly, into the submarine | 115 s |
 
 ## Decisions
 
 - **The corner is the top right.** The original's scenes leave it free; the top left has icons in two of them.
 - **It is the word that waits there, open.** The submarine is seen only at the start and at the end, so that the end answers the start.
-- **The 3D is `how-a-camera-sees`,** the best we have: a product that opens, light and pixels. It keeps its own colours (`look: original`). Tried on 23 December: they look right on the white background, while the logo's Style paints the camera violet and orange.
+- **The 3D is `how-a-camera-sees`,** the best we have: a product that opens. It keeps its own colours (`look: original`). Tried on 23 December: they look right on the white background, while the logo's Style paints the camera violet and orange.
 - **The drawn icons are the author's,** from the Plugin in `~/my-video/infographic-plugin`. It is copied into the example, not into Etoki. The icons take the project's tones.
 - **The Styles are Footage,** rendered from `examples/smart-camera`, because a project has one Style. That example has all three things to show.
 - **Nothing here goes into other people's videos**, as the logo's spec says.

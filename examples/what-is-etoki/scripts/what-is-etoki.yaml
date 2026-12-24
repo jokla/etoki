@@ -1,11 +1,10 @@
-# What Etoki is, in a little over two minutes. The logo is a small submarine until it opens into the name; the name waits
+# What Etoki is, in two minutes. The logo is a small submarine until it opens into the name; the name waits
 # in a corner, and closes into the submarine again at the end.
 etoki: 1
 title: What is Etoki?
 models:
   sensui: ../models/sensui.yaml
   camera: ../models/camera.yaml
-  pixels: ../models/pixels.yaml
 stage:
   - id: topics
     component: infographic/scene
@@ -55,8 +54,6 @@ stage:
         - { from: assistant, to: draft }
 
   - { id: rig, component: 3d/assembly, model: camera }
-  - { id: on-sensor, component: footage, on: rig.sensor, turn: 180, params: { file: ../assets/sensor.mp4 } }
-  - { id: chip, component: 3d/assembly, model: pixels }
 
   # Footage of three things that one Style after another sweeps across: footage/make.mjs. The line under them is the one that changes.
   - { id: looks, component: footage, area: { x: 0, y: 0.165, width: 1, height: 0.625 }, params: { file: ../assets/styles.mp4 } }
@@ -80,16 +77,33 @@ stage:
         - { from: text, to: render }
         - { from: render, to: film }
 
-  - id: versioning
+  # The AI assistant and the same one crossed out are in one place: the second takes over from the first.
+  - id: afterwards
     component: infographic/scene
     params:
       items:
-        - { id: project, icon: folder, tone: teal, x: 0.17, y: 0.45, size: 340, label: One project, note: "Script, Models, Style", labelSize: 44 }
-        - { id: versions, icon: history, tone: violet, tile: true, x: 0.5, y: 0.45, size: 300, label: Every version, note: in version control, labelSize: 44 }
-        - { id: same, icon: video, tone: coral, x: 0.82, y: 0.45, size: 380, label: The same video, note: every time, labelSize: 44 }
+        - { id: helper, icon: robot, tone: violet, x: 0.16, y: 0.45, size: 300, label: AI assistant, labelSize: 44 }
+        - { id: finished, icon: robot, tone: grey, crossed: true, x: 0.16, y: 0.45, size: 300, label: Not needed any more, labelSize: 40 }
+        - { id: written, icon: script, x: 0.49, y: 0.45, size: 380, label: Your Script, labelSize: 44 }
+        - { id: result, icon: video, tone: coral, x: 0.82, y: 0.45, size: 380, label: The same video, note: every time, labelSize: 44 }
       links:
-        - { from: project, to: versions }
-        - { from: versions, to: same }
+        - { from: helper, to: written }
+        - { from: written, to: result }
+
+  - id: owning
+    component: infographic/scene
+    params:
+      items:
+        - { id: project, icon: folder, tone: teal, x: 0.5, y: 0.47, size: 420, label: Your project, labelSize: 48 }
+        - { id: icons, icon: plugin, tone: violet, tile: true, x: 0.13, y: 0.27, size: 210, label: New icons, labelSize: 36 }
+        - { id: scenes, icon: plugin, tone: amber, tile: true, x: 0.13, y: 0.72, size: 210, label: New diagrams, labelSize: 36 }
+        - { id: charts, icon: plugin, tone: coral, tile: true, x: 0.87, y: 0.32, size: 210, label: New charts, labelSize: 36 }
+        - { id: models, icon: plugin, tone: blue, tile: true, x: 0.87, y: 0.77, size: 210, label: New kinds of 3D, labelSize: 36 }
+      links:
+        - { from: icons, to: project, bend: 0.08 }
+        - { from: scenes, to: project, bend: -0.08 }
+        - { from: charts, to: project, bend: -0.08 }
+        - { from: models, to: project, bend: 0.08 }
 
   - id: local
     component: infographic/scene
@@ -113,17 +127,6 @@ stage:
         - { from: source, to: clips, bend: 0.06 }
         - { from: source, to: presentation, bend: -0.06 }
         - { from: source, to: stills, bend: -0.12 }
-
-  - id: own
-    component: infographic/scene
-    params:
-      items:
-        - { id: open, icon: script, x: 0.18, y: 0.5, size: 320, label: Open the Script, labelSize: 40 }
-        - { id: change, icon: pencil, tone: amber, tile: true, x: 0.5, y: 0.5, size: 250, label: Change a line, labelSize: 40 }
-        - { id: make, icon: video, tone: coral, x: 0.81, y: 0.5, size: 330, label: Render your own, labelSize: 40 }
-      links:
-        - { from: open, to: change }
-        - { from: change, to: make }
 
   # Last, so that it lies over everything while it waits in its corner.
   - id: logo
@@ -155,14 +158,14 @@ chapters:
     beats:
       - id: anything
         say: >
-          {logo move corner 1s} {workflow appear 0.7s +0.5s} {workflow play 1.4s +1.2s} A workflow. {process appear 0.5s} {process play 1.6s +0.3s} A process.
-          {topics.code appear 0.5s} {topics.code play 1.3s +0.3s} A piece of code, {topics.machine appear 0.5s} {topics.machine play 1.5s +0.2s} a machine,
-          or just an {idea appear 0.5s} {idea play 0.8s} idea: it can be anything.
+          {logo move corner 0.8s} {workflow appear 0.4s +0.3s} {workflow play 1s +0.6s} A workflow; {process appear 0.35s} {process play 1.1s +0.2s} a process.
+          {topics.code appear 0.35s} {topics.code play 0.9s +0.2s} A piece of code, {topics.machine appear 0.35s} {topics.machine play 1s +0.1s} a machine,
+          or just an {idea appear 0.35s} {idea play 0.7s} idea: it can be anything.
         snapshot: true
       - id: script-file
         say: >
-          {topics hide 0.3s} {a appear +0.2s} {b appear +0.25s} {c appear +0.3s} {d appear +0.35s} {turning.e appear +0.4s} Etoki turns it into a short
-          {explainer appear} {explainer play 4s} explainer video,
+          {topics hide 0.3s} {a appear +0.2s} {b appear +0.25s} {c appear +0.3s} {d appear +0.35s} {turning.e appear +0.4s} Etoki turns any of them into a short
+          {explainer appear} {explainer play 4s} video,
           {a-script appear} {b-script appear} {c-script appear} {d-script appear} {e-script appear}
           {a-script flow 1s} {b-script flow 1s} {c-script flow 1s} {d-script flow 1s} {e-script flow 1s} from one text file
           called a {turning.script appear} {turning.script play 1.2s} {script-explainer appear +0.4s} {script-explainer flow 0.8s +0.6s} Script.
@@ -192,19 +195,12 @@ chapters:
           {housing label} the housing, {rims label} the lenses, {board label} the circuit board, and {sensor label} the image sensor.
         hold: 1.8s
         snapshot: true
+      # As when a viewer turns it by hand, the labels are away until it rests.
       - id: live
         say: >
-          {rig orbit left 6s} In the HTML version it is drawn live: stop anywhere, turn it with your mouse, and explore it yourself.
-        hold: 0.8s
-        snapshot: true
-      - id: pixels
-        say: >
-          {rig label off} {housing hide 0.8s} {led hide 0.8s} {barrel hide 0.8s} {grip hide 0.8s} {rig view light 1.6s} {light appear 0.8s +0.5s} Follow the light through the lenses
-          to the {rig view sensor 1.6s +0.4s} {on-sensor appear 0.4s} {light hide 0.6s +0.6s} sensor, and go down to a
-          {rig hide 0.5s} {chip view tilted 0s} {light-red hide 0s} {light-green hide 0s} {light-blue hide 0s} {chip appear 0.5s} {chip explode 2s}
-          {light-red colour red 0s} {light-green colour green 0s} {light-blue colour blue 0s}
-          single pixel: it sees only {light-red appear} red, {light-green appear} green or {light-blue appear} blue.
-        hold: 1.5s
+          {rig label off 0.3s} {rig orbit left 5s +0.2s} In the HTML version it is drawn live: stop anywhere, turn it with your mouse,
+          and {housing label 0.4s} {rims label 0.4s} {board label 0.4s} {sensor label 0.4s} explore it yourself.
+        hold: 1s
         snapshot: true
 
   - id: many-styles
@@ -213,12 +209,12 @@ chapters:
       # The film's sweeps are timed in footage/make.mjs; the lines under it change with them.
       - id: styles
         say: >
-          {chip hide 0.3s} {looks appear 0.4s} {looks play} {line-sketch appear 0.3s +0.4s}
-          {line-sketch hide 0s +2.2s} {line-aurora appear 0s +2.2s} {line-aurora hide 0s +3.6s} {line-papercut appear 0s +3.6s}
-          {line-papercut hide 0s +5s} {line-blueprint appear 0s +5s} {line-blueprint hide 0s +6.4s} {line-diorama appear 0s +6.4s}
-          {line-diorama hide 0s +8s} {line-yours appear 0s +8s}
-          Products, pipelines, cards: change one line, and all of it gets a new look. Choose one of nine Styles, or make your own.
-        hold: 5.6s
+          {rig hide 0.3s} {looks appear 0.4s} {looks play} {line-sketch appear 0.3s +0.4s}
+          {line-sketch hide 0s +2s} {line-aurora appear 0s +2s} {line-aurora hide 0s +3.1s} {line-papercut appear 0s +3.1s}
+          {line-papercut hide 0s +4.2s} {line-blueprint appear 0s +4.2s} {line-blueprint hide 0s +5.3s} {line-diorama appear 0s +5.3s}
+          {line-diorama hide 0s +6.6s} {line-yours appear 0s +6.6s}
+          2D or 3D, one line sets the Style of everything. Choose one of nine, or make your own.
+        hold: 5.4s
         snapshot: true
 
   - id: why
@@ -231,16 +227,22 @@ chapters:
           {render-film appear} {render-film flow 0.7s} {film appear} {film play 2.5s} again.
           No {editor appear} video editor, no {recorder appear} new recording.
         snapshot: true
-      - id: versions
+      - id: without-ai
         say: >
-          {rendering hide 0.3s} {project appear 0.5s +0.3s} {project play 1.2s +0.6s} And it is deterministic: the same Script always gives the
-          {same appear} {same play 3s} same video. So keep it in a project of its own,
-          with {project-versions appear} {versions appear} {versions play 2s} every version {versions-same appear} {versions-same flow 0.8s} under control.
+          {rendering hide 0.3s} {helper appear 0.4s +0.2s} {written appear 0.4s +0.3s} {helper-written appear +0.3s} {helper-written flow 0.7s +0.5s} {written play 1.2s +0.6s} Once the Script is written,
+          you don't {helper hide 0.2s} {helper-written hide 0.2s} {finished appear 0.3s +0.2s} need the AI assistant any more.
+          Render it yourself, {written-result appear} {written-result flow 0.8s} {result appear} {result play 3s} as often as you like, and get the same video every time.
         snapshot: true
       - id: local-first
         say: >
-          {versioning hide 0.3s} The {voice appear} {voice play 3s} voice and the {engine appear} {engine play 2.5s} rendering
+          {afterwards hide 0.3s} The {voice appear} {voice play 3s} voice and the {engine appear} {engine play 2.5s} rendering
           run on {computer appear} your own computer.
+        snapshot: true
+      - id: own-project
+        say: >
+          {local hide 0.3s} Create your own {project appear 0.4s} {project play 1.2s +0.2s} project,
+          and {icons appear} {icons play 0.7s} {icons-project appear +0.1s} {icons-project flow 0.7s +0.3s} {charts appear +0.2s} {charts play 0.7s +0.2s} {charts-project appear +0.3s} {charts-project flow 0.7s +0.5s}
+          {scenes appear +0.4s} {scenes play 0.7s +0.4s} {scenes-project appear +0.5s} {scenes-project flow 0.7s +0.7s} {owning.models appear +0.6s} {owning.models play 0.7s +0.6s} {models-project appear +0.7s} {models-project flow 0.7s +0.9s} customize it with new Plugins.
         snapshot: true
 
   - id: when
@@ -248,17 +250,11 @@ chapters:
     beats:
       - id: outputs-fan
         say: >
-          {local hide 0.3s} Use Etoki when one {source appear} {source play 1.5s} explanation has to work in many places:
+          {owning hide 0.3s} Use Etoki when one {source appear} {source play 1.5s} explanation has to work in many places:
           a {source-video appear} {source-video flow 0.7s} {video appear} video for your docs,
           {source-clips appear} {source-clips flow 0.7s} {clips appear} clips for your slides,
           a {source-presentation appear} {source-presentation flow 0.7s} {presentation appear} presentation to give live,
-          and {source-stills appear} {source-stills flow 0.7s} {stills appear} stills for a README.
-        snapshot: true
-      - id: close
-        say: >
-          {outputs hide 0.3s} {open appear +0.3s} This video is one {open play 1.2s} Script too.
-          Open it, {open-change appear} {change appear} change a line,
-          and {change-make appear} {make appear} {make play 2.5s} render your own.
+          and {source-stills appear} {source-stills flow 0.7s} {stills appear} stills for a README. This video is one {source pulse} Script too.
         snapshot: true
 
   - id: end
@@ -266,6 +262,6 @@ chapters:
     beats:
       # The word comes back to the centre and closes at once, and rests as the icon it began as.
       - id: closes
-        say: "{own hide 0.3s} {logo move home 0.7s} {logo play open back 1.8s +0.7s} {logo view front 1.1s +1.1s} {logo focus 0.9s +1.6s} Now, open up yours."
+        say: "{outputs hide 0.3s} {logo move home 0.7s} {logo play open back 1.8s +0.7s} {logo view front 1.1s +1.1s} {logo focus 0.9s +1.6s} Got an idea? Dive in."
         hold: 1.2s
         snapshot: true
