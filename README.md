@@ -90,6 +90,7 @@ The smallest `etoki.yaml` is:
 etoki: 1
 ```
 
+[What is Etoki?](examples/what-is-etoki) is an explainer of Etoki itself, and shows most of what it can do.
 This repo has bigger [examples](examples); [CONTRIBUTING.md](CONTRIBUTING.md) says how to run them.
 
 ## Writing a Script
@@ -127,7 +128,8 @@ chapters:
 
 - **Stage:** the Components shown, each with an `id`. Give each one a `model`, `params` or both, and an optional `area` of the frame.
 - **Cue:** `{target action}`, written just before the word it fires on. The target is a Stage id or `id.element`, such as a node or connection. Add an offset at the end, such as `+0.3s`, to fire later. A Cue that takes no time (`{device view side 0s}`) on the Script's first word sets what the video opens with.
-- **Actions:** elements start hidden, so make one `appear` before you `flow`, `highlight` or `pulse` it. The actions are `appear`, `hide`, `highlight`, `dim`, `pulse`, `flow`, `focus`, `reveal` and `play`. Which elements support which action depends on the Component. `etoki check` tells you when a Cue uses one that isn't supported.
+- **Actions:** elements start hidden, so make one `appear` before you `flow`, `highlight` or `pulse` it. The actions are `appear`, `hide`, `highlight`, `dim`, `pulse`, `flow`, `focus`, `move`, `reveal` and `play`. Which elements support which action depends on the Component. `etoki check` tells you when a Cue uses one that isn't supported.
+- **Moving:** name `places` on the instance (`places: { corner: { x: 0.8, y: 0, width: 0.2, height: 0.2 } }`) and send it there with `{logo move corner 1s}`, back with `{logo move home 1s}`. It goes as a whole, as large as fits. Moved into a corner, it stays in view while something else is explained.
 - **Timing:** a Beat lasts its narration plus its `hold` (default `1s`). A Beat with no narration needs a fixed `duration`, such as `duration: 2s`.
 - **Snapshots:** `snapshot: <name>` exports the Beat's settled frame as a Snapshot.
 
@@ -338,7 +340,7 @@ plugins:
   - ../pipeline-plugin
 ```
 
-A Plugin is a folder with a `package.json` whose `etoki` field names its entry file and its Director notes. See [examples/pipeline-plugin](examples/pipeline-plugin) for one with a Model, three Components and a scheduler simulator.
+A Plugin is a folder with a `package.json` whose `etoki` field names its entry file and its Director notes. See [examples/pipeline-plugin](examples/pipeline-plugin) for one with a Model, three Components and a scheduler simulator, and [examples/what-is-etoki](examples/what-is-etoki) for one that draws scenes with its own icons. In a Style, a filled box is drawn the Style's way and loses its `stroke`: draw an outline that must stay as a second box with `fill: 'none'`.
 
 Three more modules are optional, for a Plugin that shows something made from a file, such as a CAD model. [test/fixtures/plugins/stencil](test/fixtures/plugins/stencil) is a small one that uses the first two; [plugins/3d](plugins/3d) uses all three.
 

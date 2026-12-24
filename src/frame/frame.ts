@@ -1,6 +1,6 @@
 import { captions as captionList, type Caption } from '../captions/vtt.ts';
 import type { ComponentRegistry, DrawContext, Picture } from '../components/component.ts';
-import { bounds, escape, num, toSvg, wrapText, type Box, type DisplayNode } from '../display/list.ts';
+import { bounds, escape, num, toSvg, wrapText, type Box, type DisplayNode, type Group } from '../display/list.ts';
 import { sceneComponents } from '../plugins/plugin.ts';
 import { ProjectError } from '../project/problems.ts';
 import { resolveStage, type ResolvedInstance, type Stage } from '../stage/stage.ts';
@@ -39,6 +39,8 @@ export interface PictureLayer {
   clip: Box;
   /** 0..1, from appear, hide and dim. */
   opacity: number;
+  /** Moved out of the way (`move`), and small there: company for what is explained, not what a presenter wants to turn. */
+  aside?: true;
   /** Drawn in the project's Style (`Picture.styled`). */
   styled?: true;
   /** The pictures of other instances drawn on its elements (`on`), each while it is seen; absent when there are none. */
@@ -60,6 +62,9 @@ export interface SurfaceLayer {
   /** 0..1, from appear, hide and dim. */
   opacity: number;
 }
+
+/** A moved picture is aside when it takes up less than this share of the stage. */
+const ASIDE = 0.1;
 
 /** A frame's layers, bottom first: complete SVG documents the size of the frame, with pictures between them. */
 export type FrameLayer = { kind: 'svg'; svg: string } | PictureLayer;
@@ -114,7 +119,8 @@ export function layerRenderer(scene: Scene, registry: ComponentRegistry = sceneC
         if (pending.length > 0 || layers.length === 0) layers.push({ kind: 'svg', svg: svg(pending, { background: layers.length === 0, band: false }) });
         pending = [];
         const scale = area.width / view.width;
-        const { box } = picture;
+        const moved = movedBy(scene, stage, inst, time);
+        const box = placed(picture.box, moved);
         layers.push({
           kind: 'picture',
           instance: inst.id,
@@ -124,6 +130,7 @@ export function layerRenderer(scene: Scene, registry: ComponentRegistry = sceneC
           stageBox: box,
           clip: area,
           opacity,
+          ...(moved !== undefined && box.width * box.height < ASIDE * area.width * area.height ? { aside: true } : {}),
           ...(picture.styled === true ? { styled: true } : {}),
           ...(surfaces.length > 0 ? { surfaces } : {}),
         });
@@ -257,6 +264,18 @@ export function drawContext(scene: Scene, stage: Stage, inst: ResolvedInstance, 
   };
 }
 
+/** How an instance's drawing, laid out in its own area, goes to where the instance is at `time`; undefined when that is its own area. */
+function movedBy(scene: Scene, stage: Stage, inst: ResolvedInstance, time: number): Required<NonNullable<Group['transform']>> | undefined {
+  const boxOf = (area: ResolvedInstance['area']) => areaBox(area, stageArea(scene.output));
+  const home = boxOf(inst.area);
+  const now = stage.boxAt(inst, time, boxOf);
+  if (now.x === home.x && now.y === home.y && now.width === home.width) return undefined;
+  const scale = now.width / home.width;
+  return { x: now.x - home.x * scale, y: now.y - home.y * scale, scale };
+}
+
+const placed = (box: Box, by: ReturnType<typeof movedBy>): Box => (by === undefined ? box : { x: by.x + box.x * by.scale, y: by.y + box.y * by.scale, width: box.width * by.scale, height: box.height * by.scale });
+
 /** The picture an instance shows at `time`, if its Component draws one. */
 function pictureOf(scene: Scene, stage: Stage, inst: ResolvedInstance, time: number): Picture | undefined {
   return inst.component.picture?.(drawContext(scene, stage, inst, time));
@@ -267,6 +286,7 @@ export function drawStage(scene: Scene, stage: Stage, time: number, boxes: Map<s
   const kit = kitOf(scene);
   return stage.instances.map((inst) => {
     const declared = new Set(inst.elements.map((e) => e.id));
+    const moved = inst.on === undefined ? movedBy(scene, stage, inst, time) : undefined;
     const drawn = inst.component.draw(drawContext(scene, stage, inst, time));
     // A nested element is seen at its own dim level, not its container's too, so `dim` on a
     // block inside a lane keeps the block clear while the lane fades. An element holding other
@@ -284,7 +304,7 @@ export function drawStage(scene: Scene, stage: Stage, time: number, boxes: Map<s
         inner = nested ? 1 - DIMMED * state.dim : 1;
         out = <DisplayNode>{ ...node, id: key, opacity: (node.opacity ?? 1) * (nested ? state.opacity : seenOpacity(state)) };
         const box = bounds(node);
-        if (box !== undefined) boxes.set(key, box);
+        if (box !== undefined) boxes.set(key, placed(box, moved));
       } else {
         if (node.id !== undefined) {
           // Ids a Component did not declare are not addressable; drop them so ids stay meaningful.
@@ -302,9 +322,9 @@ export function drawStage(scene: Scene, stage: Stage, time: number, boxes: Map<s
     const content = qualify(drawn);
     // One drawn on another instance takes up no place on the stage.
     const box = inst.on !== undefined ? undefined : (pictureOf(scene, stage, inst, time)?.box ?? bounds(content));
-    if (box !== undefined) boxes.set(inst.id, box);
+    if (box !== undefined) boxes.set(inst.id, placed(box, moved));
     const opacity = seenOpacity(stage.stateAt(inst.id, time));
-    return { kind: 'group', id: inst.id, opacity, children: [dress(content, kit, { icons: scene.icons, key: inst.id, opacity, plainly })] };
+    return { kind: 'group', id: inst.id, opacity, ...(moved !== undefined ? { transform: moved } : {}), children: [dress(content, kit, { icons: scene.icons, key: inst.id, opacity, plainly })] };
   });
 }
 

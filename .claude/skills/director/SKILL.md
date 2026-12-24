@@ -1,6 +1,6 @@
 ---
 name: director
-description: Direct an Etoki explainer. Use when the author wants an explainer, video, Presentation or Snapshots made from source material (code, Markdown, any document), or asks to change an existing Etoki Script ("make X light up later", "add a Beat about Y").
+description: Direct an Etoki explainer. Use when the author wants an explainer, video, Presentation or Snapshots made from source material (code, Markdown, any document, photos, videos), or asks to change an existing Etoki Script ("make X light up later", "add a Beat about Y").
 ---
 
 # Director
@@ -45,6 +45,27 @@ Done when you can name the Components you will use, their elements and the actio
 
 Read everything the author points at. Pick out the **subject** (the things and how they connect: services, states, steps, data) and the **story** (the few ideas a viewer must leave with, in the order they build on each other). Ask the author about the audience or the point when the material leaves it open.
 
+**Photos** (a whiteboard, a product, a screenshot): open each with your image-reading tool. Tell the author what you read in it, names and arrows above all, and ask about whatever is unclear: a wrong word on a whiteboard becomes a wrong Script. Etoki cannot show a photo yet, so what is in it is drawn: as a diagram, an infographic, an Assembly or an icon. Say so if the author expects to see the photo itself.
+
+**Videos** (a screen recording, somebody showing how a thing works): look at stills of it, which Etoki makes. In the project, write `scripts/stills.yaml` with the video as Footage (`file` may point outside the project here), a Mark every few seconds, and a Beat for each Mark:
+
+```yaml
+etoki: 1
+title: Stills
+stage:
+  - { id: clip, component: footage, visible: true, params: { file: ../../recording.mp4, marks: { a: 2s, b: 4s } } }
+chapters:
+  - id: stills
+    beats:
+      - { id: at-0, duration: 0.5s, say: "" }
+      - { id: at-2, duration: 2.5s, say: "{clip play a}" }
+      - { id: at-4, duration: 2.5s, say: "{clip play b}" }
+```
+
+Run `npx etoki snapshot scripts/stills.yaml --every-beat`, open the PNGs in order, and add Marks where something happens between two of them. Then delete `scripts/stills.yaml` and `out/stills/`. Etoki reads MP4 with H.264; ask the author for that when `check` refuses the file, and do not install a converter. You do not hear what is said in a video: ask the author for the words that matter, or for a transcript. To show the video itself, copy it into `assets/` and use it as Footage.
+
+Etoki sends none of this anywhere. You are the one who reads it, so what the author shows you goes where the rest of your conversation goes; say so when a photo or a video looks confidential.
+
 **Copy only what is shown.** A video, CAD file or font that the explainer uses goes into `assets/`, so that the project still works when it is moved; ask first when a file is over 25 MB. Documents and code you only read stay where they are.
 
 Keep `SOURCES.md` up to date: one row per source, with its file name (not its full path, which can say more than the author wants to share), the Script and what it was used for, and whether it was copied. When you copy something that looks confidential, say so.
@@ -84,6 +105,7 @@ Done when the author approves the outline or edits it. Their edits are the outli
 - The layout keeps room for hidden elements, so nothing moves when they appear; early Beats look off-centre, which is expected. `{<element> focus}` zooms the camera onto that one element and crops its neighbours, so keep it for a close-up and send the camera back with `{all focus}`.
 - `{<element> dim}` fades everything else in its instance and keeps that element clear, even when it sits inside another element (a block inside a lane); `{<instance> dim}` brings them all back.
 - **Every stage instance lays out in its `area`**: a region of the stage (the frame above the captions) as fractions, `{ x, y, width, height }` from 0 to 1, the whole stage by default. Two instances on screen together need areas that do not overlap (`etoki check` reports it otherwise), e.g. a diagram in `area: { height: 0.68 }` above a bar in `area: { y: 0.68, height: 0.32 }`. Or show one instance at a time (`appear` one, `hide` the other). Footage is the exception: a callout or other Component listed after it in `stage` may lie over the video.
+- **`{<instance> move <place> 1s}`** takes a whole instance to one of its `places` (`places: { corner: { x: 0.8, y: 0, width: 0.2, height: 0.2 } }` in the stage), as large as fits, and `{<instance> move home 1s}` brings it back to its own area. Use it to keep the overview in view, small, while a detail is explained. Once moved it may lie over the empty part of another instance's area; `etoki check` reports it on top of a drawn element, but cannot see what a picture (Footage, an Assembly) shows there, so look at the Snapshot. List it after what it should lie over.
 - Ids of Chapters, Beats, Snapshots and stage instances are unique across the Script.
 - `snapshot: true` (or a name) on a Beat exports its settled frame for the author's documents. Mark the Beats that summarise a Chapter.
 - `hold` keeps a settled frame longer after its narration; give a Beat that ends on a busy frame `hold: 2s`.

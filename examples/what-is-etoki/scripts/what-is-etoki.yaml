@@ -1,10 +1,139 @@
-# What Etoki is: so far only the opening, a Chapter of its own. The logo is a small submarine until it opens into the name.
+# What Etoki is, in two minutes. The logo is a small submarine until it opens into the name; the name waits
+# in a corner, and closes into the submarine again at the end.
 etoki: 1
 title: What is Etoki?
 models:
   sensui: ../models/sensui.yaml
+  camera: ../models/camera.yaml
 stage:
-  - { id: logo, component: 3d/assembly, model: sensui, visible: true }
+  - id: topics
+    component: infographic/scene
+    params:
+      items:
+        - { id: workflow, icon: workflow, tone: violet, tile: true, x: 0.11, y: 0.5, size: 260, label: A workflow, labelSize: 40 }
+        - { id: process, icon: process, tone: teal, tile: true, x: 0.305, y: 0.5, size: 260, label: A process, labelSize: 40 }
+        - { id: code, icon: code, tone: amber, tile: true, x: 0.5, y: 0.5, size: 260, label: A piece of code, labelSize: 40 }
+        - { id: machine, icon: machine, tone: blue, tile: true, x: 0.695, y: 0.5, size: 260, label: A machine, labelSize: 40 }
+        - { id: idea, icon: idea, tone: amber, tile: true, x: 0.89, y: 0.5, size: 260, label: Just an idea, labelSize: 40 }
+
+  - id: turning
+    component: infographic/scene
+    params:
+      items:
+        - { id: a, icon: workflow, tone: violet, tile: true, x: 0.1, y: 0.1, size: 130 }
+        - { id: b, icon: process, tone: teal, tile: true, x: 0.1, y: 0.3, size: 130 }
+        - { id: c, icon: code, tone: amber, tile: true, x: 0.1, y: 0.5, size: 130 }
+        - { id: d, icon: machine, tone: blue, tile: true, x: 0.1, y: 0.7, size: 130 }
+        - { id: e, icon: idea, tone: amber, tile: true, x: 0.1, y: 0.9, size: 130 }
+        - { id: script, icon: script, x: 0.42, y: 0.47, size: 400, label: Script, note: one text file, labelSize: 44 }
+        - { id: explainer, icon: video, tone: coral, x: 0.8, y: 0.47, size: 440, label: Explainer video, labelSize: 44 }
+      links:
+        - { from: a, to: script, bend: 0.12 }
+        - { from: b, to: script, bend: 0.06 }
+        - { from: c, to: script }
+        - { from: d, to: script, bend: -0.06 }
+        - { from: e, to: script, bend: -0.12 }
+        - { from: script, to: explainer }
+
+  - id: directing
+    component: infographic/scene
+    params:
+      items:
+        - { id: blank, icon: blank, tone: grey, crossed: true, x: 0.5, y: 0.47, size: 380 }
+        - { id: files, icon: document, tone: teal, x: 0.1, y: 0.12, size: 140, label: Files, labelSize: 30 }
+        - { id: photos, icon: picture, tone: teal, x: 0.1, y: 0.365, size: 140, label: Photos, labelSize: 30 }
+        - { id: videos, icon: film, tone: teal, x: 0.1, y: 0.61, size: 140, label: Videos, labelSize: 30 }
+        - { id: you, icon: person, tone: amber, x: 0.1, y: 0.86, size: 150, label: You, labelSize: 30 }
+        - { id: assistant, icon: robot, tone: violet, x: 0.5, y: 0.47, size: 320, label: AI assistant, note: with the Director skill, labelSize: 44 }
+        - { id: draft, icon: script, x: 0.84, y: 0.47, size: 360, label: Script, labelSize: 44 }
+      links:
+        - { from: files, to: assistant, bend: 0.1 }
+        - { from: photos, to: assistant, bend: 0.04 }
+        - { from: videos, to: assistant, bend: -0.04 }
+        - { from: you, to: assistant, bend: -0.1, label: Make it shorter }
+        - { from: assistant, to: draft }
+
+  - { id: rig, component: 3d/assembly, model: camera }
+
+  # Footage of three things that one Style after another sweeps across: footage/make.mjs. The line under them is the one that changes.
+  - { id: looks, component: footage, area: { x: 0, y: 0.165, width: 1, height: 0.625 }, params: { file: ../assets/styles.mp4 } }
+  - { id: line-sketch, component: callout, area: { x: 0.35, y: 0.815, width: 0.3, height: 0.17 }, params: { text: 'style: sketch', width: 1 } }
+  - { id: line-aurora, component: callout, area: { x: 0.35, y: 0.815, width: 0.3, height: 0.17 }, params: { text: 'style: aurora', width: 1 } }
+  - { id: line-papercut, component: callout, area: { x: 0.35, y: 0.815, width: 0.3, height: 0.17 }, params: { text: 'style: papercut', width: 1 } }
+  - { id: line-blueprint, component: callout, area: { x: 0.35, y: 0.815, width: 0.3, height: 0.17 }, params: { text: 'style: blueprint', width: 1 } }
+  - { id: line-diorama, component: callout, area: { x: 0.35, y: 0.815, width: 0.3, height: 0.17 }, params: { text: 'style: diorama', width: 1 } }
+  - { id: line-yours, component: callout, area: { x: 0.29, y: 0.815, width: 0.42, height: 0.17 }, params: { text: 'style: styles/yours.yaml', width: 1 } }
+
+  - id: rendering
+    component: infographic/scene
+    params:
+      items:
+        - { id: text, icon: edit, x: 0.18, y: 0.4, size: 400, label: Edit the text }
+        - { id: render, icon: gears, tone: violet, tile: true, x: 0.5, y: 0.4, size: 240, label: Render }
+        - { id: film, icon: video, tone: coral, x: 0.81, y: 0.4, size: 380, label: New video }
+        - { id: editor, icon: scissors, tone: grey, crossed: true, x: 0.38, y: 0.83, size: 120, label: No video editor, labelSize: 30 }
+        - { id: recorder, icon: recorder, tone: grey, crossed: true, x: 0.62, y: 0.83, size: 120, label: No new recording, labelSize: 30 }
+      links:
+        - { from: text, to: render }
+        - { from: render, to: film }
+
+  # The AI assistant and the same one crossed out are in one place: the second takes over from the first.
+  - id: afterwards
+    component: infographic/scene
+    params:
+      items:
+        - { id: helper, icon: robot, tone: violet, x: 0.16, y: 0.45, size: 300, label: AI assistant, labelSize: 44 }
+        - { id: finished, icon: robot, tone: grey, crossed: true, x: 0.16, y: 0.45, size: 300, label: Not needed any more, labelSize: 40 }
+        - { id: written, icon: script, x: 0.49, y: 0.45, size: 380, label: Your Script, labelSize: 44 }
+        - { id: result, icon: video, tone: coral, x: 0.82, y: 0.45, size: 380, label: The same video, note: every time, labelSize: 44 }
+      links:
+        - { from: helper, to: written }
+        - { from: written, to: result }
+
+  - id: owning
+    component: infographic/scene
+    params:
+      items:
+        - { id: project, icon: folder, tone: teal, x: 0.5, y: 0.47, size: 420, label: Your project, labelSize: 48 }
+        - { id: icons, icon: plugin, tone: violet, tile: true, x: 0.13, y: 0.27, size: 210, label: New icons, labelSize: 36 }
+        - { id: scenes, icon: plugin, tone: amber, tile: true, x: 0.13, y: 0.72, size: 210, label: New diagrams, labelSize: 36 }
+        - { id: charts, icon: plugin, tone: coral, tile: true, x: 0.87, y: 0.32, size: 210, label: New charts, labelSize: 36 }
+        - { id: models, icon: plugin, tone: blue, tile: true, x: 0.87, y: 0.77, size: 210, label: New kinds of 3D, labelSize: 36 }
+      links:
+        - { from: icons, to: project, bend: 0.08 }
+        - { from: scenes, to: project, bend: -0.08 }
+        - { from: charts, to: project, bend: -0.08 }
+        - { from: models, to: project, bend: 0.08 }
+
+  - id: local
+    component: infographic/scene
+    params:
+      items:
+        - { id: computer, icon: laptop, tone: grey, x: 0.5, y: 0.47, size: 600, label: Your own computer, labelSize: 48 }
+        - { id: voice, icon: voice, tone: violet, tile: true, x: 0.39, y: 0.4, size: 240, label: Voice, labelSize: 40 }
+        - { id: engine, icon: gears, tone: violet, tile: true, x: 0.61, y: 0.4, size: 240, label: Rendering, labelSize: 40 }
+
+  - id: outputs
+    component: infographic/scene
+    params:
+      items:
+        - { id: source, icon: script, x: 0.5, y: 0.2, size: 280 }
+        - { id: video, icon: docs, tone: coral, x: 0.13, y: 0.68, size: 270, label: Video, note: for your docs }
+        - { id: clips, icon: slides, tone: amber, x: 0.38, y: 0.68, size: 270, label: Clips, note: for your slides }
+        - { id: presentation, icon: presenter, tone: violet, x: 0.63, y: 0.68, size: 270, label: Presentation, note: to give live }
+        - { id: stills, icon: picture, tone: teal, x: 0.88, y: 0.68, size: 270, label: Snapshots, note: for a README }
+      links:
+        - { from: source, to: video, bend: 0.12 }
+        - { from: source, to: clips, bend: 0.06 }
+        - { from: source, to: presentation, bend: -0.06 }
+        - { from: source, to: stills, bend: -0.12 }
+
+  # Last, so that it lies over everything while it waits in its corner.
+  - id: logo
+    component: 3d/assembly
+    model: sensui
+    visible: true
+    places: { corner: { x: 0.84, y: 0.01, width: 0.15, height: 0.15 } }
 
 chapters:
   - id: opening
@@ -23,3 +152,116 @@ chapters:
           Open them up, piece by piece, with Etoki.
         hold: 2s
         snapshot: etoki
+
+  - id: what
+    title: What it is
+    beats:
+      - id: anything
+        say: >
+          {logo move corner 0.8s} {workflow appear 0.4s +0.3s} {workflow play 1s +0.6s} A workflow; {process appear 0.35s} {process play 1.1s +0.2s} a process.
+          {topics.code appear 0.35s} {topics.code play 0.9s +0.2s} A piece of code, {topics.machine appear 0.35s} {topics.machine play 1s +0.1s} a machine,
+          or just an {idea appear 0.35s} {idea play 0.7s} idea: it can be anything.
+        snapshot: true
+      - id: script-file
+        say: >
+          {topics hide 0.3s} {a appear +0.2s} {b appear +0.25s} {c appear +0.3s} {d appear +0.35s} {turning.e appear +0.4s} Etoki turns any of them into a short
+          {explainer appear} {explainer play 4s} video,
+          {a-script appear} {b-script appear} {c-script appear} {d-script appear} {e-script appear}
+          {a-script flow 1s} {b-script flow 1s} {c-script flow 1s} {d-script flow 1s} {e-script flow 1s} from one text file
+          called a {turning.script appear} {turning.script play 1.2s} {script-explainer appear +0.4s} {script-explainer flow 0.8s +0.6s} Script.
+        snapshot: true
+
+  - id: how
+    title: How it is made
+    beats:
+      - id: director
+        say: >
+          {turning hide 0.3s} You don't start from a {blank appear} blank page. {blank hide 0.3s} Give your {assistant appear} AI assistant any context you have:
+          {files appear} {files-assistant appear} {files-assistant flow 0.9s} files,
+          {photos appear} {photos-assistant appear} {photos-assistant flow 0.9s} photos,
+          {videos appear} {videos-assistant appear} {videos-assistant flow 0.9s} videos.
+          With the {assistant pulse} Director, a skill that comes with Etoki, it proposes the story,
+          {assistant-draft appear} {assistant-draft flow 0.8s} {draft appear} {draft play 1.6s} writes the Script,
+          and changes what {you appear} {you-assistant appear} {you-assistant flow 0.9s} you ask.
+        snapshot: true
+
+  - id: three-d
+    title: In 3D
+    beats:
+      - id: product
+        say: >
+          {directing hide 0.3s} {light hide 0s} {led colour red 0s} {rig view scene 0s} {rig appear 0.5s +0.2s}
+          Etoki does 3D, too, from real CAD models. {rig view round 9s -0.6s} {rig explode 5.5s +0.4s} Take a camera apart, piece by piece:
+          {housing label} the housing, {rims label} the lenses, {board label} the circuit board, and {sensor label} the image sensor.
+        hold: 1.8s
+        snapshot: true
+      # As when a viewer turns it by hand, the labels are away until it rests.
+      - id: live
+        say: >
+          {rig label off 0.3s} {rig orbit left 5s +0.2s} In the HTML version it is drawn live: stop anywhere, turn it with your mouse,
+          and {housing label 0.4s} {rims label 0.4s} {board label 0.4s} {sensor label 0.4s} explore it yourself.
+        hold: 1s
+        snapshot: true
+
+  - id: many-styles
+    title: In many Styles
+    beats:
+      # The film's sweeps are timed in footage/make.mjs; the lines under it change with them.
+      - id: styles
+        say: >
+          {rig hide 0.3s} {looks appear 0.4s} {looks play} {line-sketch appear 0.3s +0.4s}
+          {line-sketch hide 0s +2s} {line-aurora appear 0s +2s} {line-aurora hide 0s +3.1s} {line-papercut appear 0s +3.1s}
+          {line-papercut hide 0s +4.2s} {line-blueprint appear 0s +4.2s} {line-blueprint hide 0s +5.3s} {line-diorama appear 0s +5.3s}
+          {line-diorama hide 0s +6.6s} {line-yours appear 0s +6.6s}
+          2D or 3D, one line sets the Style of everything. Choose one of nine, or make your own.
+        hold: 5.4s
+        snapshot: true
+
+  - id: why
+    title: Why use it
+    beats:
+      - id: edit
+        say: >
+          {looks hide 0.3s} {line-yours hide 0.3s} When the {text appear} subject changes, edit the {text play 1.4s} text
+          and {text-render appear} {text-render flow 0.7s} {render appear} {render play 2s} render
+          {render-film appear} {render-film flow 0.7s} {film appear} {film play 2.5s} again.
+          No {editor appear} video editor, no {recorder appear} new recording.
+        snapshot: true
+      - id: without-ai
+        say: >
+          {rendering hide 0.3s} {helper appear 0.4s +0.2s} {written appear 0.4s +0.3s} {helper-written appear +0.3s} {helper-written flow 0.7s +0.5s} {written play 1.2s +0.6s} Once the Script is written,
+          you don't {helper hide 0.2s} {helper-written hide 0.2s} {finished appear 0.3s +0.2s} need the AI assistant any more.
+          Render it yourself, {written-result appear} {written-result flow 0.8s} {result appear} {result play 3s} as often as you like, and get the same video every time.
+        snapshot: true
+      - id: local-first
+        say: >
+          {afterwards hide 0.3s} The {voice appear} {voice play 3s} voice and the {engine appear} {engine play 2.5s} rendering
+          run on {computer appear} your own computer.
+        snapshot: true
+      - id: own-project
+        say: >
+          {local hide 0.3s} Create your own {project appear 0.4s} {project play 1.2s +0.2s} project,
+          and {icons appear} {icons play 0.7s} {icons-project appear +0.1s} {icons-project flow 0.7s +0.3s} {charts appear +0.2s} {charts play 0.7s +0.2s} {charts-project appear +0.3s} {charts-project flow 0.7s +0.5s}
+          {scenes appear +0.4s} {scenes play 0.7s +0.4s} {scenes-project appear +0.5s} {scenes-project flow 0.7s +0.7s} {owning.models appear +0.6s} {owning.models play 0.7s +0.6s} {models-project appear +0.7s} {models-project flow 0.7s +0.9s} customize it with new Plugins.
+        snapshot: true
+
+  - id: when
+    title: When to use it
+    beats:
+      - id: outputs-fan
+        say: >
+          {owning hide 0.3s} Use Etoki when one {source appear} {source play 1.5s} explanation has to work in many places:
+          a {source-video appear} {source-video flow 0.7s} {video appear} video for your docs,
+          {source-clips appear} {source-clips flow 0.7s} {clips appear} clips for your slides,
+          a {source-presentation appear} {source-presentation flow 0.7s} {presentation appear} presentation to give live,
+          and {source-stills appear} {source-stills flow 0.7s} {stills appear} stills for a README. This video is one {source pulse} Script too.
+        snapshot: true
+
+  - id: end
+    title: The end
+    beats:
+      # The word comes back to the centre and closes at once, and rests as the icon it began as.
+      - id: closes
+        say: "{outputs hide 0.3s} {logo move home 0.7s} {logo play open back 1.8s +0.7s} {logo view front 1.1s +1.1s} {logo focus 0.9s +1.6s} Got an idea? Dive in."
+        hold: 1.2s
+        snapshot: true

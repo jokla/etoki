@@ -230,14 +230,14 @@ export class StagePictures {
     [this.inMovement, this.wasSlow, this.slowFrames] = [false, false, 0];
   }
 
-  /** Whether any picture on the stage can be turned by hand. */
+  /** Whether any picture on the stage can be turned by hand, wherever one drags: not one that was moved aside. */
   turnable(): boolean {
-    return [...this.shown.values()].some((shown) => shown.turnable);
+    return [...this.shown.values()].some((shown) => shown.turnable && shown.layer.aside !== true);
   }
 
   /**
    * What can be taken hold of at a point of the frame: only the topmost picture there counts.
-   * With `anywhere`, a point with nothing to hold gets the turnable picture nearest to it.
+   * With `anywhere`, a point with nothing to hold gets the turnable picture nearest to it, but not one that was moved aside.
    */
   holdAt(x: number, y: number, anywhere = false): Hold | undefined {
     const inside = (box: PictureLayer['box']) => x >= box.x && y >= box.y && x < box.x + box.width && y < box.y + box.height;
@@ -248,7 +248,7 @@ export class StagePictures {
     }
     if (!anywhere) return undefined;
     const away = ({ layer: { box } }: Shown) => Math.hypot(box.x + box.width / 2 - x, box.y + box.height / 2 - y);
-    const [nearest] = [...this.shown.values()].filter((shown) => shown.turnable).sort((a, b) => away(a) - away(b));
+    const [nearest] = [...this.shown.values()].filter((shown) => shown.turnable && shown.layer.aside !== true).sort((a, b) => away(a) - away(b));
     return nearest && this.hold(nearest);
   }
 

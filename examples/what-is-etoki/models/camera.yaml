@@ -1,0 +1,43 @@
+# From examples/how-a-camera-sees, with views of its own.
+# A camera films a pinwheel; a cable joins it to a monitor. The Parts are code: ../assets/scene.ts.
+# It needs replicad, replicad-opencascadejs and occt-wasm installed where the Plugin is.
+type: 3d/assembly
+look: original                    # its own colours, not the logo's
+file: ../assets/scene.ts
+up: y
+parts:
+  # The camera opens with room around each piece: its housing and barrel lift off, the lenses come
+  # forward, and the back cover draws the cable and the monitor along, so that they stay joined.
+  # The sensor, on its circuit board, stays where the light lands.
+  housing: { from: ["camera/body", "camera/band", "camera/button"], label: Housing, explode: { axis: +y, distance: 0.23, order: 1 } }
+  led: { from: ["camera/led"], label: Recording light, material: glow, explode: { axis: +y, distance: 0.23, order: 1 } }
+  barrel: { from: ["camera/barrel", "camera/ring"], label: Lens barrel, material: brushed-aluminium, explode: { axis: +y, distance: 0.23, order: 1 } }
+  grip: { from: ["camera/grip"], label: Focus ring, material: rubber, explode: { axis: +y, distance: 0.23, order: 1 } }
+  back: { from: ["camera/back"], label: Back cover, explode: { axis: -x, distance: 0.2, order: 2 } }
+  # The sensor stays on its circuit board, with all that is soldered to it.
+  board: { from: ["camera/board"], label: Circuit board, material: circuit-board, explode: false }
+  frame: { from: ["camera/sensor-frame"], label: Sensor frame, explode: false }
+  contacts: { from: ["camera/contacts"], label: Contacts, material: brass, explode: false }
+  legs: { from: ["camera/legs", "camera/solder", "camera/screws"], material: steel, explode: false }
+  chips: { from: ["camera/chips"], label: Chips, material: black-plastic, explode: false }
+  capacitors: { from: ["camera/capacitors"], label: Capacitors, explode: false }
+  lenses: { from: ["camera/lens-*"], label: Lens glass, material: lens, explode: { axis: +x, distance: 0.06, order: 2 } }
+  rims: { from: ["camera/rim-*"], label: Lenses, material: brass, explode: { axis: +x, distance: 0.06, order: 2 } }
+  filter: { from: ["camera/filter"], label: Infrared filter, material: glass, keep: none }
+  sensor: { from: ["camera/sensor-die"], label: Image sensor, material: image-sensor, explode: false }
+  stand: { from: ["stand"], material: black-plastic, explode: false }
+  light: { from: ["light/rays"], label: Light, material: glow, explode: false }
+  infrared: { from: ["light/infrared"], label: Infrared, material: glow, keep: none }
+  pinwheel: { from: ["pinwheel"], label: Pinwheel, explode: false }
+  monitor: { from: ["monitor/foot", "monitor/neck", "monitor/bezel"], label: Monitor, explode: { axis: -x, distance: 0.2, order: 2 } }
+  screen: { from: ["monitor/screen"], label: Screen, material: black-plastic, explode: { axis: -x, distance: 0.2, order: 2 } }
+  cable-1: { from: ["cable/length-1"], label: Cable, explode: { axis: -x, distance: 0.2, order: 2 } }
+  cable-2: { from: ["cable/length-2"], explode: { axis: -x, distance: 0.2, order: 2 } }
+  cable-3: { from: ["cable/length-3"], explode: { axis: -x, distance: 0.2, order: 2 } }
+  cable-4: { from: ["cable/length-4"], explode: { axis: -x, distance: 0.2, order: 2 } }
+  cable-5: { from: ["cable/length-5"], explode: { axis: -x, distance: 0.2, order: 2 } }
+  cable-6: { from: ["cable/length-6"], explode: { axis: -x, distance: 0.2, order: 2 } }
+views:
+  scene: { from: [-0.3, 0.45, 1] }
+  # The row of pieces, once the housing is off, from the side of the lenses.
+  round: { from: [1, 0.3, 0.75], look: [housing, led, barrel, grip, back, board, sensor, frame, contacts, legs, chips, capacitors, lenses, rims, pinwheel] }

@@ -1,0 +1,39 @@
+# A product that turns, a pipeline with something always on its way, and cards that take turns. Seen in every Style by ../make.mjs.
+etoki: 1
+title: Looks
+models: { camera: ../models/product.yaml }
+stage:
+  - { id: device, component: 3d/assembly, model: camera, visible: true, area: { x: 0, width: 0.38 } }
+  - id: flow
+    component: graph
+    visible: true
+    area: { x: 0.38, y: 0.02, width: 0.61, height: 0.5 }
+    params:
+      nodes:
+        - { id: door, label: Front door, icon: home, tone: 5 }
+        - { id: detect, label: Detector, icon: target, tone: 3 }
+        - { id: phone, label: Your phone, icon: phone, tone: 4 }
+      connections:
+        - { from: door, to: detect }
+        - { from: detect, to: phone }
+  - id: job
+    component: infographic
+    visible: true
+    area: { x: 0.38, y: 0.52, width: 0.61, height: 0.48 }
+    params:
+      layout: figures
+      items:
+        - { id: see, value: 4K, label: Camera, tone: 1 }
+        - { id: think, value: 0.1 s, label: To decide, tone: 3 }
+        - { id: tell, value: 24/7, label: On watch, tone: 4 }
+chapters:
+  - id: only
+    beats:
+      - id: turns
+        duration: 14s
+        say: >
+          {device view start 0s} {device explode 0s} {device view end 13s}
+          {door-detect flow 1.2s} {detect-phone flow 1.2s +1.2s} {door-detect flow 1.2s +2.4s} {detect-phone flow 1.2s +3.6s}
+          {door-detect flow 1.2s +4.8s} {detect-phone flow 1.2s +6s} {door-detect flow 1.2s +7.2s} {detect-phone flow 1.2s +8.4s}
+          {door-detect flow 1.2s +9.6s} {detect-phone flow 1.2s +10.8s} {door-detect flow 1.2s +12s}
+          {see pulse 1s} {think pulse 1s +1.5s} {tell pulse 1s +3s} {see pulse 1s +4.5s} {think pulse 1s +6s} {tell pulse 1s +7.5s} {see pulse 1s +9s} {think pulse 1s +10.5s}

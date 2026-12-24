@@ -4,13 +4,14 @@ import { parse as parseYaml, YAMLParseError } from 'yaml';
 import type { z } from 'zod';
 import type { CheckedBeat, ComponentRegistry } from '../components/component.ts';
 import { drawContext, elementBoxes } from '../frame/frame.ts';
-import { captionBand, preparedName, settledTime, type MediaInfo, type Scene } from '../frame/scene.ts';
+import type { Box } from '../display/list.ts';
+import { areaBox, captionBand, preparedName, settledTime, stageArea, type MediaInfo, type Scene } from '../frame/scene.ts';
 import { loadPlugins, type LoadedPlugin } from '../plugins/load.ts';
 import { componentRegistry, type ModelType } from '../plugins/plugin.ts';
 import type { PreparedModel } from '../plugins/prepare.ts';
 import { loadScript, ScriptError } from '../script/load.ts';
-import type { Script } from '../script/schema.ts';
-import { resolveStage, type Stage } from '../stage/stage.ts';
+import type { Area, Script } from '../script/schema.ts';
+import { resolveStage, type ResolvedInstance, type Stage } from '../stage/stage.ts';
 import { CORE_ACTIONS } from '../stage/state.ts';
 import { compileTimelineLoose, type Timeline } from '../timing/compile.ts';
 import type { WordTimer } from '../timing/word-timer.ts';
@@ -395,6 +396,12 @@ function areaProblems(scene: Scene, stage: Stage): string[] {
   const problems: string[] = [];
   const reported = new Set<string>();
   const eps = 1e-9;
+  const boxOf = (area: Area) => areaBox(area, stageArea(scene.output));
+  const away = (inst: ResolvedInstance, time: number) => {
+    const [now, home] = [stage.boxAt(inst, time, boxOf), boxOf(inst.area)];
+    return now.x !== home.x || now.y !== home.y || now.width !== home.width;
+  };
+  const overlap = (a: Box | undefined, b: Box | undefined) => a !== undefined && b !== undefined && Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) > 1 && Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) > 1;
   for (const chapter of scene.timeline.chapters) {
     for (const beat of chapter.beats) {
       const time = settledTime(beat, scene.output.fps);
@@ -405,10 +412,22 @@ function areaProblems(scene: Scene, stage: Stage): string[] {
           const b = shown[j]!;
           const pair = `${a.id} ${b.id}`;
           if (reported.has(pair)) continue;
-          const overlap =
+          // One that was moved lies there on purpose, over the empty part of another's area; not over anything drawn in it.
+          const [mover, other] = away(a, time) ? [a, b] : away(b, time) ? [b, a] : [];
+          if (mover !== undefined && other !== undefined) {
+            const boxes = elementBoxes(scene, stage, time);
+            // One without elements, such as a callout, is a single thing.
+            const things = other.component.picture !== undefined ? [] : other.elements.length === 0 ? [other.id] : other.elements.map((el) => `${other.id}.${el.id}`);
+            const covered = things.find((key) => stage.stateAt(key, time).visibility !== 'hidden' && overlap(boxes.get(key), boxes.get(mover.id)));
+            if (covered === undefined) continue;
+            reported.add(pair);
+            problems.push(`beat "${beat.id}": "${mover.id}" was moved onto "${covered}"; give that place another "area" of the stage, make it smaller, or hide one of them`);
+            continue;
+          }
+          const share =
             Math.min(a.area.x + a.area.width, b.area.x + b.area.width) - Math.max(a.area.x, b.area.x) > eps &&
             Math.min(a.area.y + a.area.height, b.area.y + b.area.height) - Math.max(a.area.y, b.area.y) > eps;
-          if (!overlap) continue;
+          if (!share) continue;
           if (a.component.picture !== undefined && b.component.picture === undefined) continue;
           reported.add(pair);
           if (a.component.picture === undefined && b.component.picture !== undefined) {

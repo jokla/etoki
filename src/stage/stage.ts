@@ -1,10 +1,10 @@
 import type { Component, ComponentRegistry, ElementDecl } from '../components/component.ts';
 import { settledTime, type Scene } from '../frame/scene.ts';
 import type { Box } from '../display/list.ts';
-import type { Area } from '../script/schema.ts';
+import { HOME, type Area } from '../script/schema.ts';
 import { closest } from '../project/closest.ts';
 import { MATERIALS } from '../styles/materials/index.ts';
-import { foldCamera, foldState, transitionLength, type ElementState, type ResolvedCue } from './state.ts';
+import { fitInto, foldBox, foldCamera, foldState, transitionLength, type ElementState, type ResolvedCue } from './state.ts';
 
 /** A stage instance bound to its Component, validated params and Model. */
 export interface ResolvedInstance {
@@ -15,6 +15,8 @@ export interface ResolvedInstance {
   visible: boolean;
   /** The region of the stage it lays out in, as fractions of the stage. */
   area: Area;
+  /** Other places it can be moved to, by name. */
+  places: Record<string, Area>;
   /** Addressable elements inside the instance (bare ids). */
   elements: ElementDecl[];
   /** The element of another instance its picture is drawn on, instead of in its area, turned clockwise by `turn` degrees. */
@@ -47,6 +49,11 @@ export interface Stage {
    * `home` is the whole stage area; `boxOf` gives a target's box (by canonical key).
    */
   cameraAt(time: number, home: Box, boxOf: (key: string) => Box | undefined): Box;
+  /**
+   * Where an instance is at a time, from the `move` Cues before it: always of the shape of its
+   * own area, which it is in until the first. `boxOf` gives the box of an area.
+   */
+  boxAt(inst: ResolvedInstance, time: number, boxOf: (area: Area) => Box): Box;
   /**
    * Seconds since an element (by canonical key) last came to be seen; Infinity if it was there
    * from the start. In a Style things take their time to arrive: where the settled frame comes
@@ -100,7 +107,7 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry, unloaded
       problems.push(`${where}: ${error instanceof Error ? error.message : String(error)}`);
       return;
     }
-    instances.push({ id: decl.id, component, params: parsed.data, model, visible: decl.visible, area: decl.area ?? { x: 0, y: 0, width: 1, height: 1 }, elements });
+    instances.push({ id: decl.id, component, params: parsed.data, model, visible: decl.visible, area: decl.area ?? { x: 0, y: 0, width: 1, height: 1 }, places: decl.places ?? {}, elements });
   });
   problems.push(...placeOnSurfaces(scene, instances, unloaded));
 
@@ -124,6 +131,7 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry, unloaded
 
   const cuesByKey = new Map<string, ResolvedCue[]>();
   const cameraCues: ResolvedCue[] = [];
+  const moves = new Map<string, ResolvedCue[]>();
   // Cues as written, each aimed at its own target, before expand() derives the rest.
   const direct: ResolvedCue[] = [];
   const endAt = (beatId: string, end: number) => endByBeat.set(beatId, Math.max(endByBeat.get(beatId)!, end));
@@ -161,6 +169,16 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry, unloaded
           problems.push(`${where}: no element "${cue.target}" on the stage (ids: ${[...actionsByKey.keys()].join(', ') || 'none'})`);
           continue;
         }
+        if (action === 'move') {
+          const wrong = moveProblem(instances.find((x) => x.id === key), args, key);
+          if (wrong !== undefined) {
+            problems.push(`${where}: ${wrong}`);
+            continue;
+          }
+          moves.set(key, [...(moves.get(key) ?? []), { key, action, args, time, order }]);
+          endAt(beat.id, time + transitionLength(args));
+          continue;
+        }
         const actions = actionsByKey.get(key)!;
         if (!actions.includes(cue.action)) {
           problems.push(`${where}: "${key}" does not support "${cue.action}" (it supports: ${actions.join(', ')})`);
@@ -196,6 +214,7 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry, unloaded
   });
   for (const cues of cuesByKey.values()) cues.sort((a, b) => a.time - b.time);
   cameraCues.sort((a, b) => a.time - b.time);
+  for (const cues of moves.values()) cues.sort((a, b) => a.time - b.time);
 
   return {
     ok: true,
@@ -204,6 +223,10 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry, unloaded
       stateAt: (key, time) => foldState(initiallyVisible.get(key) ?? false, cuesByKey.get(key) ?? [], time),
       cuesAt: (key, time) => (cuesByKey.get(key) ?? []).filter((c) => c.time <= time),
       cameraAt: (time, home, boxOf) => foldCamera(home, cameraCues, time, (key) => (key === WHOLE_STAGE ? home : boxOf(key))),
+      boxAt(inst, time, boxOf) {
+        const home = boxOf(inst.area);
+        return foldBox(home, moves.get(inst.id) ?? [], time, ({ args }) => (args[0] === HOME ? home : fitInto(home, boxOf(inst.places[args[0]!]!))));
+      },
       sinceAppeared(key, time) {
         const came = (cuesByKey.get(key) ?? []).filter((c) => c.action === 'appear' && c.time <= time).findLast((c) => foldState(initiallyVisible.get(key) ?? false, cuesByKey.get(key)!.filter((o) => o.time < c.time), c.time).visibility === 'hidden');
         if (came === undefined) return Infinity;
@@ -214,6 +237,21 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry, unloaded
       animationEnd: (beatId) => endByBeat.get(beatId) ?? 0,
     },
   };
+}
+
+/** What is wrong with a `move` Cue at `key`, if anything; `inst` is the instance it names, unless it names an element. */
+function moveProblem(inst: ResolvedInstance | undefined, args: readonly string[], key: string): string | undefined {
+  if (inst === undefined) return `only a whole instance can move; write {${key.split('.')[0]} move ...}`;
+  const names = Object.keys(inst.places);
+  if (names.length === 0) return `"${inst.id}" has nowhere to move to; name a place in the stage, e.g. places: { corner: { x: 0.8, y: 0, width: 0.2, height: 0.2 } }`;
+  const [place, ...rest] = args;
+  const known = [HOME, ...names];
+  if (place === undefined || !known.includes(place)) {
+    const near = place === undefined ? undefined : closest(place, known);
+    return `${place === undefined ? 'say where to' : `"${inst.id}" has no place "${place}"`}${near !== undefined ? `; did you mean "${near}"?` : ` (its places: ${known.join(', ')})`}`;
+  }
+  const extra = rest.filter((arg) => !/^\d+(\.\d+)?(ms|s)$/.test(arg));
+  return rest.length > 1 || extra.length > 0 ? `write the place and, if wanted, how long it takes, e.g. {${inst.id} move ${place} 1s}` : undefined;
 }
 
 /** Bind each instance drawn `on` another one to its surface, if that offers one; what is wrong otherwise. */
