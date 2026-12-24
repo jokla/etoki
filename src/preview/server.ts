@@ -49,7 +49,7 @@ export interface Preview {
 // Icons and fonts change how it looks. Videos too, so that a project whose video was missing or unusable recovers once that is replaced.
 const WATCHED = /\.(ya?ml|json|[cm]?[jt]s|svg|woff2?|ttf|otf|mp4|m4v|mov)$/i;
 // `.etoki` holds the speech cache and prepared Models, which the preview itself writes.
-const SKIPPED = new Set(['node_modules', 'out', 'dist', '.git', '.scratch', '.claude', '.etoki']);
+const SKIPPED = new Set(['node_modules', 'out', 'dist', '.git', '.scratch', '.claude', '.agents', '.etoki']);
 const VERSION_PATH = '/__etoki/version';
 
 /** Reload the page when the project's version changes. */
