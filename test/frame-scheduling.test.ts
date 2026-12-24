@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { ALL_FORMATS, BufferSource, Input } from 'mediabunny';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Timeline } from '../src/timing/compile.ts';
-import { hasVoiceModel, voiceModelDir } from '../src/voice/model.ts';
+import { modelReady } from './support/voice.ts';
 
 const repo = join(import.meta.dirname, '..');
 const cli = join(repo, 'dist/etoki.mjs');
@@ -21,15 +21,6 @@ const work = mkdtempSync(join(tmpdir(), 'etoki-example-'));
 const first = join(work, 'first');
 const second = join(work, 'second');
 const FPS = 30;
-const modelReady = hasVoiceModel('af_heart');
-
-if (!modelReady) {
-  process.stderr.write(
-    `Skipping the frame-scheduling example tests: the Kokoro voice model is not in ${voiceModelDir()}. ` +
-      'Download it once (about 330 MB) by rendering a voiced project with network access: ' +
-      'npm run etoki -- render examples/frame-scheduling/scripts/frame-scheduling.yaml --out out/frame-scheduling\n',
-  );
-}
 
 /** Run the bundled CLI with plain Node and wait for it, without blocking other renders. */
 function etoki(...args: string[]): Promise<{ status: number | null; stdout: string; stderr: string }> {

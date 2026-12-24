@@ -8,18 +8,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ALL_FORMATS, BufferSource, Input } from 'mediabunny';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { hasVoiceModel, voiceModelDir } from '../src/voice/model.ts';
+import { modelReady } from './support/voice.ts';
 
 const cli = join(import.meta.dirname, '..', 'dist/etoki.mjs');
-const modelReady = hasVoiceModel('af_heart');
-
-if (!modelReady) {
-  process.stderr.write(
-    `Skipping the voiced Chapter clip tests: the Kokoro voice model is not in ${voiceModelDir()}. ` +
-      'Download it once (about 330 MB) by rendering a voiced project with network access: ' +
-      'npm run etoki -- render test/fixtures/voiced-one-beat/scripts/voiced-one-beat.yaml --out out/voiced\n',
-  );
-}
 
 function etoki(...args: string[]) {
   const result = spawnSync(process.execPath, ['--no-experimental-strip-types', cli, ...args], { encoding: 'utf8' });
@@ -50,8 +41,10 @@ describe.skipIf(!modelReady)('Chapter clips of a voiced project', () => {
 
   beforeAll(() => {
     cpSync(join(import.meta.dirname, 'fixtures/voiced-chapters'), project, { recursive: true });
-    expect(etoki('render', script, '--out', voiced, '--only', 'video,clips').status).toBe(0);
-    expect(etoki('render', script, '--out', silent, '--no-voice', '--only', 'video,clips').status).toBe(0);
+    const voicedRender = etoki('render', script, '--out', voiced, '--only', 'video,clips');
+    expect(voicedRender.status, voicedRender.stderr).toBe(0);
+    const silentRender = etoki('render', script, '--out', silent, '--no-voice', '--only', 'video,clips');
+    expect(silentRender.status, silentRender.stderr).toBe(0);
   }, 300_000);
   afterAll(() => rmSync(work, { recursive: true, force: true }));
 

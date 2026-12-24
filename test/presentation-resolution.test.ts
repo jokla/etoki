@@ -1,10 +1,8 @@
 /**
  * Seam B for sharp pictures: the Presentation draws each picture at the size it is shown, in
- * device pixels, and again when that changes; a video is the same bytes as before. The bundled CLI
- * renders, headless Chromium in software opens the Presentation from disk.
+ * device pixels, and again when that changes. The bundled CLI renders, headless Chromium in software opens the Presentation from disk.
  */
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -31,12 +29,12 @@ afterAll(async () => {
   rmSync(work, { recursive: true, force: true });
 });
 
-function render(name: string, only: string, { theme, output, beats }: { theme?: string; output?: string; beats?: string[] } = {}): string {
+function render(name: string, { theme, output, beats }: { theme?: string; output?: string; beats?: string[] } = {}): string {
   const script = assemblyProject(join(work, name), { ...(theme !== undefined ? { theme } : {}), ...(beats !== undefined ? { beats } : {}) });
   const settings = join(work, name, 'etoki.yaml');
   if (output !== undefined) writeFileSync(settings, readFileSync(settings, 'utf8').replace(/^output:.*$/m, `output: ${output}`));
   const out = join(work, name, 'out');
-  const result = spawnSync(process.execPath, ['--no-experimental-strip-types', cli, 'render', script, '--out', out, '--only', only], { encoding: 'utf8' });
+  const result = spawnSync(process.execPath, ['--no-experimental-strip-types', cli, 'render', script, '--out', out, '--only', 'presentation'], { encoding: 'utf8' });
   expect(result.stderr).toBe('');
   expect(result.status).toBe(0);
   return out;
@@ -121,7 +119,7 @@ describe('a picture in the Presentation', () => {
   let file: string;
   let plain: Awaited<ReturnType<typeof drawn>>;
   beforeAll(async () => {
-    file = join(render('sharp', 'presentation'), 'device.html');
+    file = join(render('sharp'), 'device.html');
     const page = await open(file, 1);
     plain = await drawn(page);
     await page.context().close();
@@ -183,7 +181,7 @@ describe('a picture in the Presentation', () => {
     ['as the product looks', undefined, { width: 640, height: 360 }],
     ['in a Style, on a stage of another shape than the frame', '{ style: papercut }', { width: 640, height: 480 }],
   ])('is shown on the canvas it was drawn on while it moves, and looks no different there: %s', async (name, theme, css) => {
-    const page = await open(join(render(`own-${css.height}`, 'presentation', theme === undefined ? {} : { theme }), 'device.html'), 1, css, true);
+    const page = await open(join(render(`own-${css.height}`, theme === undefined ? {} : { theme }), 'device.html'), 1, css, true);
     // The page's clock stands still, so that the picture never counts as at rest.
     const now = await page.evaluate(async () => {
       const now = performance.now();
@@ -259,7 +257,7 @@ describe('a picture in the Presentation', () => {
   }, 60_000);
 
   it('keeps one size on the graphics card while the room it is given grows, as in a Beat that zooms in', async () => {
-    const page = await open(join(render('grows', 'presentation', { theme: '{ style: papercut }', beats: ['{ id: look, say: "{device focus 0s} Look at this." }', '{ id: closer, say: "{all focus 0.8s} Now closer." }'] }), 'device.html'), 1, { width: 640, height: 360 }, true);
+    const page = await open(join(render('grows', { theme: '{ style: papercut }', beats: ['{ id: look, say: "{device focus 0s} Look at this." }', '{ id: closer, say: "{all focus 0.8s} Now closer." }'] }), 'device.html'), 1, { width: 640, height: 360 }, true);
     const sizes = await page.evaluate(async () => {
       const { contexts } = window as unknown as { contexts: WebGL2RenderingContext[] };
       const sizes = new Set<string>();
@@ -279,12 +277,17 @@ describe('a picture in the Presentation', () => {
   }, 60_000);
 
   it('gets fewer pixels than the frame has in a Style, where it costs more, stays with them until it stops, and is then as sharp as before', async () => {
-    const page = await open(join(render('styled', 'presentation', { theme: '{ style: sketch }', output: '{ width: 1280, height: 720, fps: 10 }' }), 'device.html'), 1, { width: 1280, height: 720 });
-    const picture = () => page.evaluate(() => {
+    const page = await open(join(render('styled', { theme: '{ style: sketch }', output: '{ width: 1280, height: 720, fps: 10 }' }), 'device.html'), 1, { width: 1280, height: 720 });
+    /** Keeps the picture in the page, and tells how much it differs from the one kept before: the mean over all pixels and colours, 0..255. */
+    const changed = () => page.evaluate(() => {
       const canvas = document.querySelector<HTMLCanvasElement>('[data-etoki-picture]')!;
-      return [...canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data];
+      const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+      const kept = window as unknown as { kept?: Uint8ClampedArray };
+      const before = kept.kept;
+      kept.kept = data;
+      return before?.length === data.length ? data.reduce((sum, value, i) => sum + Math.abs(value - before[i]!), 0) / data.length : undefined;
     });
-    const before = await picture();
+    expect(await changed()).toBeUndefined();
     // To the right and back to where it was, a move on every frame.
     const widths = await page.evaluate(async () => {
       const stage = document.getElementById('stage')!;
@@ -304,16 +307,6 @@ describe('a picture in the Presentation', () => {
     // Slow frames in between are not taken for rest, after which it would be drawn sharp and slowly again.
     expect(Math.max(...widths.slice(10))).toBeLessThan(1280);
     await shown(page);
-    const after = await picture();
-    expect(after.length).toBe(before.length);
-    expect(after.reduce((sum, value, i) => sum + Math.abs(value - before[i]!), 0) / after.length).toBeLessThan(0.5);
-  }, 60_000);
-});
-
-describe('a video', () => {
-  // Recorded again when the studio light and the soft edges changed; it must not change with how the Presentation draws.
-  it('is the same bytes whatever the Presentation draws in', () => {
-    const out = render('video', 'video');
-    expect(createHash('sha256').update(readFileSync(join(out, 'device.mp4'))).digest('hex')).toBe('6e01c658e254791ca8e5ec1c84c309f60733c09ed1b764fb61cbc0f9c36dc0ed');
+    expect(await changed()).toBeLessThan(0.5);
   }, 60_000);
 });

@@ -9,18 +9,10 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { loadVoicedProject } from '../src/voice/project.ts';
 import { openHeadTtsEngine } from '../src/voice/headtts.ts';
-import { hasVoiceModel, voiceModelDir } from '../src/voice/model.ts';
+import { voiceModelDir } from '../src/voice/model.ts';
+import { modelReady } from './support/voice.ts';
 
 const pageScript = () => readFileSync(join(import.meta.dirname, '../dist/voice-page.js'), 'utf8');
-const modelReady = hasVoiceModel('af_heart');
-if (!modelReady) {
-  process.stderr.write(
-    `Skipping the pronunciation tests: the Kokoro voice model is not in ${voiceModelDir()}. ` +
-      'Download it once (about 330 MB) by rendering a voiced project with network access: ' +
-      'npm run etoki -- render test/fixtures/voiced-one-beat/scripts/voiced-one-beat.yaml --out out/voiced\n',
-  );
-}
-
 describe.skipIf(!modelReady)('pronunciations with the real engine', () => {
   const work = mkdtempSync(join(tmpdir(), 'etoki-voice-pronounce-real-'));
   afterAll(() => rmSync(work, { recursive: true, force: true }));

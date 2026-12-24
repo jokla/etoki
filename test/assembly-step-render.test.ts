@@ -32,6 +32,9 @@ const SEESAW: StepAssembly = {
   ],
 };
 
+/** A video would show nothing more: the Presentation holds the prepared Model, and what a Model gives is drawn as one from a GLB is. */
+const ONLY = ['--only', 'presentation,snapshots'];
+
 describe('an Assembly from a STEP file', () => {
   const root = join(work, 'first');
   const project = async (root: string) =>
@@ -42,7 +45,7 @@ describe('an Assembly from a STEP file', () => {
       beats: ['plain', 'painted'].map((id) => `{ id: ${id}, say: "${id === 'plain' ? '{device view front 0.1s}' : '{near colour yellow}'} Look at this.", hold: 1s, snapshot: true }`),
     });
   beforeAll(async () => {
-    const render = etoki('render', await project(root), '--out', join(root, 'out'));
+    const render = etoki('render', await project(root), '--out', join(root, 'out'), ...ONLY);
     expect(render.err).toBe('');
     expect(render.status).toBe(0);
   }, 120_000);
@@ -61,8 +64,8 @@ describe('an Assembly from a STEP file', () => {
 
   it('gives the same bytes when prepared and rendered again', async () => {
     const again = join(work, 'again');
-    expect(etoki('render', await project(again), '--out', join(again, 'out')).err).toBe('');
-    for (const file of ['device.mp4', 'device.html', 'snapshots/plain.png']) expect(readFileSync(join(again, 'out', file)).equals(readFileSync(join(root, 'out', file))), file).toBe(true);
+    expect(etoki('render', await project(again), '--out', join(again, 'out'), ...ONLY).err).toBe('');
+    for (const file of ['device.html', 'snapshots/plain.png']) expect(readFileSync(join(again, 'out', file)).equals(readFileSync(join(root, 'out', file))), file).toBe(true);
   }, 120_000);
 
   it('leaves nothing of the CAD library in any output', () => {

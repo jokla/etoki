@@ -24,10 +24,13 @@ const hue = ([r, g, b]: Rgb): string => {
 const project = (root: string, plugin?: string) =>
   assemblyProject(root, { shapes: Buffer.from(TOWER), file: 'device.ts', ...(plugin !== undefined ? { plugin } : {}), model: 'views:\n  front: { from: [0, 0, 1] }\n', beats: ['{ id: look, say: "{device view front 0.1s} Look at this.", hold: 1s, snapshot: true }'] });
 
+/** A video would show nothing more: the Presentation holds the prepared Model, and what a Model gives is drawn as one from a GLB is. */
+const ONLY = ['--only', 'presentation,snapshots'];
+
 describe('an Assembly written as code', () => {
   const root = join(work, 'first');
   beforeAll(() => {
-    const render = etoki('render', project(root), '--out', join(root, 'out'));
+    const render = etoki('render', project(root), '--out', join(root, 'out'), ...ONLY);
     expect(render.err).toBe('');
     expect(render.status).toBe(0);
   }, 120_000);
@@ -40,8 +43,8 @@ describe('an Assembly written as code', () => {
 
   it('gives the same bytes when prepared and rendered again', () => {
     const again = join(work, 'again');
-    expect(etoki('render', project(again), '--out', join(again, 'out')).err).toBe('');
-    for (const file of ['device.mp4', 'device.html', 'snapshots/look.png']) expect(readFileSync(join(again, 'out', file)).equals(readFileSync(join(root, 'out', file))), file).toBe(true);
+    expect(etoki('render', project(again), '--out', join(again, 'out'), ...ONLY).err).toBe('');
+    for (const file of ['device.html', 'snapshots/look.png']) expect(readFileSync(join(again, 'out', file)).equals(readFileSync(join(root, 'out', file))), file).toBe(true);
   }, 120_000);
 
   it('leaves nothing of the code or of the CAD libraries in any output', () => {

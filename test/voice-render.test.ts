@@ -11,19 +11,10 @@ import { ALL_FORMATS, BufferSource, Input } from 'mediabunny';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadProject } from '../src/project/load.ts';
 import type { Timeline } from '../src/timing/compile.ts';
-import { hasVoiceModel, voiceModelDir } from '../src/voice/model.ts';
+import { modelReady } from './support/voice.ts';
 
 const repo = join(import.meta.dirname, '..');
 const cli = join(repo, 'dist/etoki.mjs');
-const modelReady = hasVoiceModel('af_heart');
-
-if (!modelReady) {
-  process.stderr.write(
-    `Skipping the narrated-render tests: the Kokoro voice model is not in ${voiceModelDir()}. ` +
-      'Download it once (about 330 MB) by rendering a voiced project with network access: ' +
-      'npm run etoki -- render test/fixtures/voiced-one-beat/scripts/voiced-one-beat.yaml --out out/voiced\n',
-  );
-}
 
 function etoki(...args: string[]) {
   return etokiWith({}, ...args);

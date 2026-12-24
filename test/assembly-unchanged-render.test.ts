@@ -22,7 +22,7 @@ it.each([
 ])('an Assembly without Movements is drawn in the same bytes as ever %s', (name, theme, hashes) => {
   const root = join(work, name.replaceAll(' ', '-'));
   const script = assemblyProject(root, { theme, beats: BEATS, model: 'views: { side: { from: [1, 0.4, 0.4] } }\n' });
-  const { stderr } = spawnSync(process.execPath, ['--no-experimental-strip-types', join(import.meta.dirname, '../dist/etoki.mjs'), 'render', script, '--out', join(root, 'out')], { encoding: 'utf8' });
+  const { stderr } = spawnSync(process.execPath, ['--no-experimental-strip-types', join(import.meta.dirname, '../dist/etoki.mjs'), 'render', script, '--only', 'video,snapshots', '--out', join(root, 'out')], { encoding: 'utf8' });
   expect(stderr).toBe('');
   expect(['device.mp4', 'snapshots/open.png', 'snapshots/seen.png', 'snapshots/shut.png'].map((file) => createHash('sha256').update(readFileSync(join(root, 'out', file))).digest('hex').slice(0, 16))).toEqual(hashes);
 }, 240_000);

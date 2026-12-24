@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { assemblyProject } from './support/assembly.ts';
 import type { BoxNode } from './support/glb.ts';
-import { imagePixelsAt, pixelsAt, type Rgb } from './support/pixels.ts';
+import { imagePixelsAt, type Rgb } from './support/pixels.ts';
 
 const work = mkdtempSync(join(tmpdir(), 'etoki-assembly-parts-render-test-'));
 afterAll(() => rmSync(work, { recursive: true, force: true }));
@@ -141,13 +141,13 @@ describe('a Part that is left out', () => {
       shapes: [{ name: 'body', box: [[-5, -5, -5], [5, 5, 5]], colour: [0.6, 0.6, 0.6] }, { name: 'Zephyr-lid', box: [[-20, -5, -5], [-8, 5, 5]], colour: [0.8, 0.02, 0.02], material: 'Zephyr-paint' }],
       model: 'parts: { undisclosed: { from: ["Zephyr*"], keep: none } }\n',
     });
-    const render = etoki('render', script, '--out', join(root, 'out'));
+    const render = etoki('render', script, '--only', 'presentation,snapshots', '--out', join(root, 'out'));
     expect(render.err).toBe('');
     const html = readFileSync(join(root, 'out/device.html'), 'latin1');
     expect(html).toContain('"body"');
-    expect(/zephyr|undisclosed/i.exec(html)?.[0]).toBeUndefined();
+    for (const text of [html, ...['svg', 'excalidraw'].map((type) => readFileSync(join(root, `out/snapshots/look.${type}`), 'latin1'))]) expect(/zephyr|undisclosed/i.exec(text)?.[0]).toBeUndefined();
     // The body is alone, in the middle.
-    const [left, middle] = (await pixelsAt(join(root, 'out/device.mp4'), [[40, 76], [160, 76]])).at(-1)!;
+    const [left, middle] = await imagePixelsAt(join(root, 'out/snapshots/look.png'), [[40, 76], [160, 76]]);
     expect(distance(left!, BACKGROUND)).toBeLessThan(12);
     expect(distance(middle!, BACKGROUND)).toBeGreaterThan(40);
   }, 120_000);

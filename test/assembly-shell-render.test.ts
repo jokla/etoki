@@ -44,12 +44,12 @@ function render(name: string, shapes: Uint8Array, keep: string) {
     model: `parts:\n  housing: { from: [Housing], keep: ${keep} }\n  cover: { from: [Cover], explode: { axis: x, distance: 1 } }\n`,
     beats: ['{ id: closed, say: A housing., snapshot: true }', '{ id: open, say: "Its cover {device explode} comes off.", hold: 2s, snapshot: true }'],
   });
-  const result = etoki('render', script, '--out', join(root, 'out'));
+  const result = etoki('render', script, '--only', 'presentation,snapshots', '--out', join(root, 'out'));
   expect(result.err).toBe('');
   const folder = join(root, '.etoki/prepared');
   const glb = readFileSync(join(folder, readdirSync(folder, { recursive: true, encoding: 'utf8' }).find((f) => f.endsWith('.glb'))!));
   const file = (path: string) => readFileSync(join(root, 'out', path));
-  return { out: result.out, glb, html: file('device.html'), video: file('device.mp4'), closed: file('snapshots/closed.png'), open: file('snapshots/open.png') };
+  return { out: result.out, glb, html: file('device.html'), closed: file('snapshots/closed.png'), open: file('snapshots/open.png') };
 }
 
 describe('a Shell in the outputs', () => {
@@ -76,7 +76,7 @@ describe('a Shell in the outputs', () => {
   it('gives the same bytes twice', () => {
     expect(again.glb.equals(shell.glb)).toBe(true);
     expect(again.html.equals(shell.html)).toBe(true);
-    expect(again.video.equals(shell.video)).toBe(true);
+    expect(again.open.equals(shell.open)).toBe(true);
   });
 
   it('looks like the whole Part, also where the cover was, once the cover comes off', () => {
