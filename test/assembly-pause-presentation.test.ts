@@ -233,6 +233,21 @@ describe('pausing a Beat with an Assembly', () => {
     }
   }, 60_000);
 
+  it('shows its sign on top of what is on the stage', async () => {
+    const page = await open(file, { asItIs: true, viewport: { width: 1280, height: 640 } });
+    await page.evaluate(() => {
+      for (const key of ['ArrowRight', ' ']) document.dispatchEvent(new KeyboardEvent('keydown', { key }));
+    });
+    await shown(page);
+    expect(await paused(page)).toBe('playing true');
+    const sign = page.locator('#paused');
+    // Its left end, which lies over the frame; the right one may lie beside it, where nothing could hide it.
+    const clip = { ...(await sign.boundingBox())!, width: 60 };
+    const seen = await page.screenshot({ clip });
+    await sign.evaluate((sign) => (sign.style.visibility = 'hidden'));
+    expect((await page.screenshot({ clip })).equals(seen)).toBe(false);
+  });
+
   it('pauses and continues with a click on the product, not at the end of a drag', async () => {
     const page = await playing();
     const dragged = async (from: readonly [number, number]) => {

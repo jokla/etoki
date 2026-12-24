@@ -13,6 +13,7 @@ import { firefox, type Browser } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { hasVoiceModel, voiceModelDir } from '../../src/voice/model.ts';
 import { assemblyProject } from '../support/assembly.ts';
+import { launch } from '../support/browsers.ts';
 
 // Never skipped: without speech there is nothing to check.
 if (!hasVoiceModel('af_heart')) {
@@ -24,10 +25,7 @@ const work = mkdtempSync(join(tmpdir(), 'etoki-smooth-'));
 let browser: Browser;
 beforeAll(async () => {
   // The speech plays, but nobody hears it. 3D is drawn in software, as on a machine without a graphics card, so that it is the same on all.
-  browser = await firefox.launch({ firefoxUserPrefs: { 'media.volume_scale': '0.0', 'webgl.forbid-hardware': true } }).catch((error: unknown) => {
-    if (/Executable doesn't exist/i.test(String(error))) throw new Error('This needs the Firefox of this Playwright version. To download it (once), run "npx playwright install firefox".');
-    throw error;
-  });
+  browser = await launch(firefox, { firefoxUserPrefs: { 'media.volume_scale': '0.0', 'webgl.forbid-hardware': true } });
 });
 afterAll(async () => {
   await browser?.close();

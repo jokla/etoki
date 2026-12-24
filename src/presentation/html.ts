@@ -28,6 +28,7 @@ export interface PresentationStills {
 /** A file the stage shows: embedded, or left next to the HTML at `path` (relative to it). */
 export type PresentationFile = { bytes: Uint8Array } | { path: string };
 
+/** What is on the stage is positioned (`relative`), or WebKit draws a picture over the labels that come after it. So is the Paused sign, which would else be under all that. */
 const STYLE = `
 html,body{margin:0;height:100%;background:#111;color:#eee;font:14px Inter,sans-serif}
 body{display:grid;grid-template-columns:auto 1fr;grid-template-rows:1fr auto auto;grid-template-areas:"outline stage" "outline notes" "outline status";height:100vh;height:100dvh}
@@ -59,8 +60,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 #outline .step-end .hint{color:#aaa}
 @keyframes etoki-pulse{50%{opacity:.45}}
 #stage{grid-area:stage;min-height:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);touch-action:pan-y}
-#stage>*{grid-area:1/1;width:100%;height:100%;object-fit:contain;pointer-events:none}
-#paused{grid-area:stage;justify-self:end;align-self:start;margin:8px;padding:4px 10px;border-radius:6px;background:rgba(0,0,0,.75);color:#fff;font-size:14px;line-height:20px;pointer-events:none}
+#stage>*{position:relative;grid-area:1/1;width:100%;height:100%;object-fit:contain;pointer-events:none}
+#paused{position:relative;grid-area:stage;justify-self:end;align-self:start;margin:8px;padding:4px 10px;border-radius:6px;background:rgba(0,0,0,.75);color:#fff;font-size:14px;line-height:20px;pointer-events:none}
 body:not([data-etoki-paused="true"]) #paused{display:none}
 #notes{grid-area:notes;padding:10px 16px;background:#1b1b1b;font-size:18px;min-height:2.4em}
 #status{grid-area:status;padding:4px 16px;background:#1b1b1b;color:#888;font-size:12px}

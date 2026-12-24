@@ -6,6 +6,8 @@ import { drawVideo, ROUNDING } from './video.ts';
 const FAR = 1;
 /** Nearer than this to the clock, a video plays at normal speed. */
 const NEAR = 0.05;
+/** WebKit draws only a video that is in the page and in the window. One pixel that nobody sees is enough. */
+const UNSEEN = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none';
 /** Longest wait (milliseconds) for a browser to say that it presents the frame it moved to. */
 const PRESENTED = 300;
 
@@ -22,6 +24,9 @@ export const liveFootage =
     video.volume = volume;
     video.playsInline = true;
     video.preload = 'auto';
+    video.style.cssText = UNSEEN;
+    video.setAttribute('aria-hidden', 'true');
+    document.body.append(video);
     const url = urlOf(file);
     await new Promise<void>((resolve, reject) => {
       video.addEventListener('loadedmetadata', () => resolve(), { once: true });
@@ -99,6 +104,7 @@ export const liveFootage =
         pause();
         video.removeAttribute('src');
         video.load();
+        video.remove();
       },
     };
   };

@@ -39,11 +39,13 @@ A Style has two parts ([ADR 0009](docs/adr/0009-styles-applied-by-the-engine.md)
 | Command | What it does |
 | --- | --- |
 | `npm test` | Everything but the browsers and the install |
-| `npm run test:browsers` | How evenly a spoken Presentation moves in Firefox. Takes under a minute and needs the voice model, and once `npx playwright install firefox` |
+| `npm run test:browsers` | The Presentation in other browsers: that it looks in Firefox and in WebKit, which Safari is built on, as it does in Chromium, and moves evenly in Firefox. Takes about 2 minutes |
 | `npm run typecheck` | Types |
 | `npm run test:install` | Packs Etoki, creates a project outside the repo, moves it, installs it again and renders. With `-- voice` or `-- 3d` it does so with the voice, or with the 3D Plugin |
 
 `npm test` takes about 2 minutes on 32 cores and uses half of them, as each worker starts browsers of its own. The tests with the real voice need the voice model: without it they are skipped, with a hint, but fail where `CI` is set. The examples in `examples/` are loaded by a test, new ones by themselves.
+
+`npm run test:browsers` needs the voice model and, once, the browsers: `npx playwright install chromium firefox webkit`. On Linux, WebKit may also need `npx playwright install-deps webkit`, which asks for an administrator's password. Beats that look different are put into `out/browsers/`, next to what Chromium shows.
 
 ## Packages
 
