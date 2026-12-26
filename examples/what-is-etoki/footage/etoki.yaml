@@ -4,4 +4,4 @@ plugins:
   - ../../../plugins/3d
 theme:
   style: papercut
-output: { width: 1920, height: 672 }  # the captions' band is cut off: 1920 x 570 is left
+output: { width: 1920, height: 672, fps: 60 }  # the captions' band is cut off: 1920 x 570 is left. 60, because wide sweeps at 30 are seen to jump

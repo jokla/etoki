@@ -14,6 +14,11 @@ export interface FrameOptions {
   captions?: boolean;
   /** `@font-face` rules to embed (fonts as data URIs), built once per render. */
   fontFaceCss?: string;
+  /**
+   * Leave the groups of instances that are hidden empty, for the Presentation, which draws every frame while it is
+   * watched: a Script holds the diagrams of all its Beats, and mostly shows one. It looks the same.
+   */
+  seenOnly?: boolean;
 }
 
 /** Draws the frame at `time` seconds as a complete SVG document. */
@@ -157,7 +162,7 @@ function framePreparer(scene: Scene, registry: ComponentRegistry) {
   return (time: number, options: FrameOptions) => {
     const drawCaptions = options.captions ?? true;
     const boxes = new Map<string, Box>();
-    const nodes = drawStage(scene, stage, time, boxes);
+    const nodes = drawStage(scene, stage, time, boxes, { seenOnly: options.seenOnly ?? false });
     const annotate = (key: string) => {
       const state = stage.stateAt(key, time);
       const box = boxes.get(key);
@@ -172,7 +177,13 @@ function framePreparer(scene: Scene, registry: ComponentRegistry) {
       };
     };
     const area = stageArea(scene.output);
-    const view = stage.cameraAt(time, area, (key) => boxes.get(key));
+    // The camera may look at, or come from, what is hidden.
+    const boxOf = (key: string): Box | undefined => {
+      const hidden = boxes.has(key) ? undefined : stage.instances.find(({ id }) => key === id || key.startsWith(`${id}.`));
+      if (hidden !== undefined) drawInstance(scene, stage, hidden, time, boxes);
+      return boxes.get(key);
+    };
+    const view = stage.cameraAt(time, area, boxOf);
     const svg = (shown: readonly DisplayNode[], parts: { background: boolean; band: boolean; untouched?: readonly PictureLayer[] }): string => {
       const body =
         `<svg data-etoki-role="stage" x="${num(area.x)}" y="${num(area.y)}" width="${num(area.width)}" height="${num(area.height)}" viewBox="${num(view.x)} ${num(view.y)} ${num(view.width)} ${num(view.height)}" overflow="hidden">` +
@@ -276,56 +287,67 @@ function movedBy(scene: Scene, stage: Stage, inst: ResolvedInstance, time: numbe
 
 const placed = (box: Box, by: ReturnType<typeof movedBy>): Box => (by === undefined ? box : { x: by.x + box.x * by.scale, y: by.y + box.y * by.scale, width: box.width * by.scale, height: box.height * by.scale });
 
+/** What `pictureOf` last gave for each instance: a frame asks for it twice, and an Assembly takes a while to work out. */
+const lastPicture = new WeakMap<ResolvedInstance, { time: number; picture: Picture | undefined }>();
+
 /** The picture an instance shows at `time`, if its Component draws one. */
 function pictureOf(scene: Scene, stage: Stage, inst: ResolvedInstance, time: number): Picture | undefined {
-  return inst.component.picture?.(drawContext(scene, stage, inst, time));
+  if (inst.component.picture === undefined) return undefined;
+  const last = lastPicture.get(inst);
+  if (last?.time === time) return last.picture;
+  const picture = inst.component.picture(drawContext(scene, stage, inst, time));
+  lastPicture.set(inst, { time, picture });
+  return picture;
 }
 
-/** Draw every instance, applying visibility and qualifying element ids, in the project's Style or `plainly`, in shapes alone. */
-export function drawStage(scene: Scene, stage: Stage, time: number, boxes: Map<string, Box>, { plainly = false }: { plainly?: boolean } = {}): DisplayNode[] {
+/** Draw every instance, or leave the hidden ones empty (`seenOnly`), in the project's Style or `plainly`, in shapes alone. `boxes` gets the box of all that is drawn. */
+export function drawStage(scene: Scene, stage: Stage, time: number, boxes: Map<string, Box>, { plainly = false, seenOnly = false }: { plainly?: boolean; seenOnly?: boolean } = {}): DisplayNode[] {
+  return stage.instances.map((inst) => (seenOnly && seenOpacity(stage.stateAt(inst.id, time)) === 0 ? { kind: 'group', id: inst.id, opacity: 0, children: [] } : drawInstance(scene, stage, inst, time, boxes, plainly)));
+}
+
+/** Draw one instance, applying visibility and qualifying element ids. */
+function drawInstance(scene: Scene, stage: Stage, inst: ResolvedInstance, time: number, boxes: Map<string, Box>, plainly = false): DisplayNode {
   const kit = kitOf(scene);
-  return stage.instances.map((inst) => {
-    const declared = new Set(inst.elements.map((e) => e.id));
-    const moved = inst.on === undefined ? movedBy(scene, stage, inst, time) : undefined;
-    const drawn = inst.component.draw(drawContext(scene, stage, inst, time));
-    // A nested element is seen at its own dim level, not its container's too, so `dim` on a
-    // block inside a lane keeps the block clear while the lane fades. An element holding other
-    // elements therefore passes its dim fade down (`fade`) to its own shapes instead of
-    // fading as a group; SVG opacity cannot brighten a child again.
-    const holdsElements = (node: DisplayNode): boolean =>
-      node.kind === 'group' && node.children.some((c) => (c.id !== undefined && declared.has(c.id)) || holdsElements(c));
-    const qualify = (node: DisplayNode, fade = 1): DisplayNode => {
-      let out = node;
-      let inner = fade;
-      if (node.id !== undefined && declared.has(node.id)) {
-        const key = `${inst.id}.${node.id}`;
-        const state = stage.stateAt(key, time);
-        const nested = holdsElements(node);
-        inner = nested ? 1 - DIMMED * state.dim : 1;
-        out = <DisplayNode>{ ...node, id: key, opacity: (node.opacity ?? 1) * (nested ? state.opacity : seenOpacity(state)) };
-        const box = bounds(node);
-        if (box !== undefined) boxes.set(key, placed(box, moved));
-      } else {
-        if (node.id !== undefined) {
-          // Ids a Component did not declare are not addressable; drop them so ids stay meaningful.
-          const { id: _undeclared, ...rest } = node;
-          out = rest as DisplayNode;
-        }
-        // Shapes of a dimmed container (with no element inside them) take its fade here.
-        if (fade !== 1 && !holdsElements(out)) {
-          out = <DisplayNode>{ ...out, opacity: (out.opacity ?? 1) * fade };
-          inner = 1;
-        }
+  const declared = new Set(inst.elements.map((e) => e.id));
+  const moved = inst.on === undefined ? movedBy(scene, stage, inst, time) : undefined;
+  const drawn = inst.component.draw(drawContext(scene, stage, inst, time));
+  // A nested element is seen at its own dim level, not its container's too, so `dim` on a
+  // block inside a lane keeps the block clear while the lane fades. An element holding other
+  // elements therefore passes its dim fade down (`fade`) to its own shapes instead of
+  // fading as a group; SVG opacity cannot brighten a child again.
+  const holdsElements = (node: DisplayNode): boolean =>
+    node.kind === 'group' && node.children.some((c) => (c.id !== undefined && declared.has(c.id)) || holdsElements(c));
+  const qualify = (node: DisplayNode, fade = 1): DisplayNode => {
+    let out = node;
+    let inner = fade;
+    if (node.id !== undefined && declared.has(node.id)) {
+      const key = `${inst.id}.${node.id}`;
+      const state = stage.stateAt(key, time);
+      const nested = holdsElements(node);
+      inner = nested ? 1 - DIMMED * state.dim : 1;
+      out = <DisplayNode>{ ...node, id: key, opacity: (node.opacity ?? 1) * (nested ? state.opacity : seenOpacity(state)) };
+      const box = bounds(node);
+      if (box !== undefined) boxes.set(key, placed(box, moved));
+    } else {
+      if (node.id !== undefined) {
+        // Ids a Component did not declare are not addressable; drop them so ids stay meaningful.
+        const { id: _undeclared, ...rest } = node;
+        out = rest as DisplayNode;
       }
-      return out.kind === 'group' ? { ...out, children: out.children.map((child) => qualify(child, inner)) } : out;
-    };
-    const content = qualify(drawn);
-    // One drawn on another instance takes up no place on the stage.
-    const box = inst.on !== undefined ? undefined : (pictureOf(scene, stage, inst, time)?.box ?? bounds(content));
-    if (box !== undefined) boxes.set(inst.id, placed(box, moved));
-    const opacity = seenOpacity(stage.stateAt(inst.id, time));
-    return { kind: 'group', id: inst.id, opacity, ...(moved !== undefined ? { transform: moved } : {}), children: [dress(content, kit, { icons: scene.icons, key: inst.id, opacity, plainly })] };
-  });
+      // Shapes of a dimmed container (with no element inside them) take its fade here.
+      if (fade !== 1 && !holdsElements(out)) {
+        out = <DisplayNode>{ ...out, opacity: (out.opacity ?? 1) * fade };
+        inner = 1;
+      }
+    }
+    return out.kind === 'group' ? { ...out, children: out.children.map((child) => qualify(child, inner)) } : out;
+  };
+  const content = qualify(drawn);
+  // One drawn on another instance takes up no place on the stage.
+  const box = inst.on !== undefined ? undefined : (pictureOf(scene, stage, inst, time)?.box ?? bounds(content));
+  if (box !== undefined) boxes.set(inst.id, placed(box, moved));
+  const opacity = seenOpacity(stage.stateAt(inst.id, time));
+  return { kind: 'group', id: inst.id, opacity, ...(moved !== undefined ? { transform: moved } : {}), children: [dress(content, kit, { icons: scene.icons, key: inst.id, opacity, plainly })] };
 }
 
 /** The caption on screen at `time`, if any. */

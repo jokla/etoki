@@ -63,6 +63,15 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 #stage>*{position:relative;grid-area:1/1;width:100%;height:100%;object-fit:contain;pointer-events:none}
 #paused{position:relative;grid-area:stage;justify-self:end;align-self:start;margin:8px;padding:4px 10px;border-radius:6px;background:rgba(0,0,0,.75);color:#fff;font-size:14px;line-height:20px;pointer-events:none}
 body:not([data-etoki-paused="true"]) #paused{display:none}
+#trouble{position:relative;grid-area:stage;justify-self:start;align-self:start;margin:8px;padding:4px 10px;border-radius:6px;background:rgba(0,0,0,.75);color:#fff;font-size:14px;line-height:20px;pointer-events:none;animation:etoki-leave 1s 10s forwards}
+#trouble:empty{display:none}
+@keyframes etoki-leave{to{opacity:0}}
+#debug{position:fixed;z-index:2;right:0;bottom:0;max-width:100%;max-height:100%;box-sizing:border-box;overflow:hidden;margin:0;padding:8px 10px;background:rgba(0,0,0,.92);color:#9f9;font:12px/16px ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;pointer-events:none}
+#debug[hidden]{display:none}
+#starting{position:fixed;inset:0;z-index:3;box-sizing:border-box;padding:15vh 24px 24px;background:#111;text-align:center;font-size:18px;line-height:1.5}
+#starting p{max-width:34em;margin:0 auto 1em}
+/* The page's script draws the first Beat, and with it says which that is. */
+body[data-etoki-beat] #starting{display:none}
 #notes{grid-area:notes;padding:10px 16px;background:#1b1b1b;font-size:18px;min-height:2.4em}
 #status{grid-area:status;padding:4px 16px;background:#1b1b1b;color:#888;font-size:12px}
 body.hide-outline #outline,body.hide-notes #notes,body.hide-notes #status{display:none}
@@ -90,6 +99,16 @@ body,body.hide-outline{grid-template-columns:1fr auto;grid-template-rows:minmax(
 }
 `;
 
+/**
+ * Seen until the page's script has drawn the first Beat: for a moment while the file loads, and for good where it
+ * cannot run, as in the preview that Files, Mail and chat apps on an iPad or iPhone show instead of a browser. So it has to
+ * say what to do without any script. The script here is on its own, and in words that old browsers know,
+ * to say what went wrong when the page's own does not start.
+ */
+const STARTING =
+  `<div id="starting" role="status"><p>Loading…</p><p>If this stays, the Presentation is open in a preview that cannot play it. Open it in a web browser, such as Safari, Chrome, Edge or Firefox.</p><p id="failed"></p></div>` +
+  `<script>addEventListener("error",function(e){if(e.message&&!document.body.hasAttribute("data-etoki-beat"))document.getElementById("failed").textContent="It could not start here: "+e.message+". A newer browser may help."})</script>`;
+
 /** Embed data inside a `<script>` element without letting it close the element or open a comment. */
 const safeJson = (value: unknown) => JSON.stringify(value).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
 const safeScript = (code: string) => code.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--');
@@ -111,7 +130,8 @@ export function buildPresentation({ scene, pageScript, fontFaceCss, voice, files
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
     `<title>${scene.timeline.title.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</title>${FAVICON}` +
     `<style>${fontFaceCss}${STYLE}</style></head><body>` +
-    `<nav id="outline" aria-label="Beats"></nav><main id="stage" style="--etoki-frame:${scene.output.width}/${scene.output.height}"></main><div id="paused" role="status">❚❚ Paused</div>` +
+    STARTING +
+    `<nav id="outline" aria-label="Beats"></nav><main id="stage" style="--etoki-frame:${scene.output.width}/${scene.output.height}"></main><div id="paused" role="status">❚❚ Paused</div><div id="trouble" role="status"></div>` +
     `<div id="controls"><button class="restart" aria-label="Restart from the beginning">↺</button><button class="play">▶ Play</button><button class="beats" aria-label="Beat outline">☰</button></div>` +
     `<div id="notes" aria-label="Speaker notes"></div><div id="status"></div>` +
     `<script type="application/json" id="etoki-data">${safeJson(data)}</script>` +

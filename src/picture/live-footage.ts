@@ -21,11 +21,19 @@ export const liveFootage =
   async ({ file, fit, sound }) => {
     const video = document.createElement('video');
     video.muted = !sound;
+    // For Safari, but set in every browser: it only says what happens to the pitch of the sound when the speed changes,
+    // so a video without sound looks the same in the others, and no browser has to be recognised.
+    // Safari stops a video for a quarter of a second or more when its speed changes from or to normal, unless the pitch
+    // may change with it (https://bugs.webkit.org/show_bug.cgi?id=163433). Each stop puts the video behind the clock,
+    // which changes its speed again, so it would stop again and again. With sound the pitch is kept, as one would hear it.
+    video.preservesPitch = sound;
     video.volume = volume;
     video.playsInline = true;
     video.preload = 'auto';
     video.style.cssText = UNSEEN;
     video.setAttribute('aria-hidden', 'true');
+    // For the debug view.
+    video.dataset.etokiFootage = file.split('/').at(-1)!;
     document.body.append(video);
     const url = urlOf(file);
     await new Promise<void>((resolve, reject) => {
@@ -76,11 +84,12 @@ export const liveFootage =
           standing = undefined;
           const behind = time - video.currentTime;
           if (Math.abs(behind) > FAR && !video.seeking) moveTo(time);
-          video.playbackRate = Math.abs(behind) < NEAR ? 1 : 1 + Math.min(1, Math.max(-0.5, behind));
+          const speed = Math.abs(behind) < NEAR ? 1 : 1 + Math.min(1, Math.max(-0.5, behind));
+          if (video.playbackRate !== speed) video.playbackRate = speed;
           if (video.paused && !video.ended) {
             // One cut short by a pause is no problem; one the browser refuses because of its sound plays without.
             video.play().catch((error: unknown) => {
-              if (error instanceof DOMException && error.name === 'NotAllowedError') video.muted = true;
+              if (error instanceof DOMException && error.name === 'NotAllowedError') [video.muted, video.preservesPitch] = [true, false];
             });
           }
         } else {

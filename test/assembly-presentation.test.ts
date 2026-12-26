@@ -99,6 +99,7 @@ describe.each([
     const without = await chromium.launch({ args: ['--disable-3d-apis'] });
     try {
       const page = await open(file, { from: without, ready: 'still' });
+      expect(await page.locator('#trouble').textContent()).toMatch(/cannot draw the picture here now, so a still/);
       const seen: Record<string, string> = {};
       for (const beat of ['whole', 'open', 'side']) {
         await step(page, beat, 'still');

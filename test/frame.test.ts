@@ -82,3 +82,39 @@ describe('stage instance areas', () => {
 function box(el: Element): [number, number, number, number] {
   return el.getAttribute('data-etoki-box')!.split(' ').map(Number) as [number, number, number, number];
 }
+
+describe('a frame of only what is seen', () => {
+  const stageOf = (svg: string) => {
+    const doc = new DOMParser().parseFromString(svg, 'image/svg+xml') as unknown as Document;
+    let hidden = 0;
+    for (const group of doc.querySelectorAll('[data-etoki-role="stage"] > [data-etoki-visibility="hidden"]')) {
+      hidden += group.innerHTML.length;
+      group.innerHTML = '';
+      for (const name of ['transform', 'data-etoki-box']) group.removeAttribute(name);
+    }
+    return { hidden, svg: String(doc.documentElement) };
+  };
+
+  it.each(['two-beats/scripts/two-beats.yaml', 'graph/scripts/graph.yaml', 'areas/scripts/areas.yaml', 'one-beat/scripts/one-beat.yaml'])('is the whole one but for what is hidden, which it leaves out: %s', (script) => {
+    const { scene } = loadProject(join(import.meta.dirname, 'fixtures', script));
+    const frame = frameRenderer(scene);
+    for (let i = 0; i <= 30; i++) {
+      const time = (i * scene.timeline.duration) / 30;
+      const seen = stageOf(frame(time, { seenOnly: true }));
+      expect(seen.hidden).toBe(0);
+      expect(seen.svg).toBe(stageOf(frame(time)).svg);
+    }
+  });
+
+  it('has the camera go to what is hidden just the same', () => {
+    const { scene } = loadProject(join(import.meta.dirname, 'fixtures/graph/scripts/graph.yaml'));
+    const beat = scene.timeline.chapters[0]!.beats[1]!;
+    beat.cues.push({ target: 'flowchart', action: 'hide', args: ['0s'], time: beat.start, beatId: beat.id });
+    const frame = frameRenderer(scene);
+    const viewBox = (svg: string) => /data-etoki-role="stage"[^>]*viewBox="([^"]+)"/.exec(svg)![1];
+    const time = beat.end - 0.05;
+    expect(frame(time)).toMatch(/data-etoki-id="flowchart"[^>]*data-etoki-visibility="hidden"/);
+    expect(viewBox(frame(time))).not.toBe(viewBox(frame(0)));
+    expect(viewBox(frame(time, { seenOnly: true }))).toBe(viewBox(frame(time)));
+  });
+});

@@ -460,11 +460,15 @@ describe.skipIf(!modelReady)('the Presentation of a voiced project', () => {
   it('plays on after a frame that could not be drawn', async () => {
     const problems = await playsThrough(() => {
       let draws = 0;
-      const { insertBefore } = Node.prototype;
-      Node.prototype.insertBefore = function <T extends Node>(this: Node, node: T, before: Node | null): T {
-        if (this instanceof Element && this.id === 'stage' && ++draws === 20) throw new Error('one bad frame');
-        return insertBefore.call(this, node, before) as T;
-      };
+      // What the page reads each new frame from.
+      const content = Object.getOwnPropertyDescriptor(HTMLTemplateElement.prototype, 'content')!;
+      Object.defineProperty(HTMLTemplateElement.prototype, 'content', {
+        ...content,
+        get(this: HTMLTemplateElement) {
+          if (++draws === 20) throw new Error('one bad frame');
+          return content.get!.call(this);
+        },
+      });
     });
     expect(problems).toEqual(['one bad frame']);
   }, 60_000);
