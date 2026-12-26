@@ -63,7 +63,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 #stage>*{position:relative;grid-area:1/1;width:100%;height:100%;object-fit:contain;pointer-events:none}
 #paused{position:relative;grid-area:stage;justify-self:end;align-self:start;margin:8px;padding:4px 10px;border-radius:6px;background:rgba(0,0,0,.75);color:#fff;font-size:14px;line-height:20px;pointer-events:none}
 body:not([data-etoki-paused="true"]) #paused{display:none}
-#trouble{position:relative;grid-area:stage;justify-self:start;align-self:start;margin:8px;padding:4px 10px;border-radius:6px;background:rgba(0,0,0,.75);color:#fff;font-size:14px;line-height:20px;pointer-events:none;animation:etoki-leave 1s 10s forwards}
+#trouble{position:relative;grid-area:stage;justify-self:start;align-self:start;margin:8px;pointer-events:none}
+#trouble p{width:fit-content;margin:0 0 6px;padding:4px 10px;border-radius:6px;background:rgba(0,0,0,.75);color:#fff;font-size:14px;line-height:20px;animation:etoki-leave 1s 10s forwards}
 #trouble:empty{display:none}
 @keyframes etoki-leave{to{opacity:0}}
 #debug{position:fixed;z-index:2;right:0;bottom:0;max-width:100%;max-height:100%;box-sizing:border-box;overflow:hidden;margin:0;padding:8px 10px;background:rgba(0,0,0,.92);color:#9f9;font:12px/16px ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;pointer-events:none}

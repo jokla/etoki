@@ -438,13 +438,25 @@ function drawSign(): void {
   drawTrouble();
 }
 
-/** Say on the stage, for a while (CSS), what this browser or device cannot do, as the Presentation goes on without it. */
+/** The messages on the stage about what this browser or device cannot do, by their text. Each fades out by itself (CSS) and stays here, so that it is not given again. */
+const said = new Map<string, HTMLElement>();
+
+/** Say on the stage, for a while, what this browser or device cannot do, as the Presentation goes on without it. */
 function drawTrouble(): void {
-  const text = [
-    ...(pictures.stats().some(({ state }) => state === 'still') ? ['This device cannot draw the picture here now, so a still stands in for it.'] : []),
-    ...(mute && voiceOn ? ['This browser cannot play the voice. A newer one may.'] : []),
-  ].join(' ');
-  if (trouble.textContent !== text) trouble.textContent = text;
+  const still = 'This device cannot draw the picture here now, so a still stands in for it.';
+  // Once in the whole Presentation: a still is drawn anew in every Beat, and the message lies over what the stage shows.
+  say(still, said.has(still) || pictures.stats().some(({ state }) => state === 'still'));
+  say('This browser cannot play the voice. A newer one may.', mute && voiceOn);
+}
+
+/** Give a message, unless it is there already, or take it away. */
+function say(message: string, holds: boolean): void {
+  const there = said.get(message);
+  if (holds && there === undefined) said.set(message, trouble.appendChild(element('p', '', message)));
+  else if (!holds && there !== undefined) {
+    there.remove();
+    said.delete(message);
+  }
 }
 
 function frameLoop(now: number): void {

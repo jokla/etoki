@@ -7,9 +7,10 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { parseHTML } from 'linkedom';
 import { chromium, type Browser, type BrowserContextOptions } from 'playwright';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { FrameTimes, pictureLine, Stops } from '../src/presentation/debug.ts';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { DebugView, FrameTimes, pictureLine, Stops } from '../src/presentation/debug.ts';
 
 const work = mkdtempSync(join(tmpdir(), 'etoki-debug-'));
 const file = join(work, 'marks.html');
@@ -52,6 +53,107 @@ describe('the numbers of the debug view', () => {
     const logo = { instance: 'logo', state: 'true', width: 1728, height: 972, draws: 7 };
     expect(pictureLine(logo, 7, 0.5)).toBe('logo: at rest · 1728×972');
     expect(pictureLine({ ...logo, state: 'moving', draws: 37 }, 7, 0.5)).toBe('logo: drawn 60×/s · 1728×972 · moving');
+  });
+});
+
+describe('the video stops of the debug view, at made-up times', () => {
+  /** A debug view of a page with one video, which plays in the Beat "1 one". */
+  function watched() {
+    const { document, Event } = parseHTML('<!doctype html><html><body></body></html>');
+    let [now, frames, paused] = [0, 0, false];
+    let tell: ((now: number) => void) | undefined;
+    const video = Object.assign(document.createElement('video'), { playbackRate: 1, requestVideoFrameCallback: (told: typeof tell) => (tell = told), getVideoPlaybackQuality: () => ({ totalVideoFrames: 0, droppedVideoFrames: 0 }) });
+    Object.defineProperty(video, 'paused', { get: () => paused });
+    document.body.append(video);
+    let hidden = false;
+    Object.defineProperty(document, 'hidden', { get: () => hidden });
+    vi.stubGlobal('document', document);
+    vi.stubGlobal('location', { hash: '' });
+    vi.stubGlobal('addEventListener', () => undefined);
+    for (const name of ['innerWidth', 'innerHeight', 'devicePixelRatio']) vi.stubGlobal(name, 1);
+    vi.stubGlobal('MessageChannel', class { port1 = {}; port2 = { postMessage: () => undefined }; });
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const view = new DebugView(() => []);
+    view.toggle();
+    /** Frames come for so many ms, with a new picture of the video for each second one, or none. */
+    const run = (ms: number, pictures = true, beat: string | undefined = '1 one') => {
+      for (const until = now + ms; now < until; ) {
+        now += 16;
+        if (++frames % 2 === 0 && pictures) tell!(now);
+        view.frame(now, beat);
+      }
+    };
+    return {
+      run,
+      sleep: (ms: number) => void (now += ms),
+      hide(ms: number) {
+        hidden = true;
+        document.dispatchEvent(new Event('visibilitychange'));
+        now += ms;
+        hidden = false;
+        document.dispatchEvent(new Event('visibilitychange'));
+      },
+      /** The Beat ends, and with it the video stands still. Gives what the view says of its stops. */
+      end() {
+        paused = true;
+        video.dispatchEvent(new Event('pause'));
+        run(1000, false, undefined);
+        return /1 one: .* work [\d.]+ ms(.*)/.exec(document.getElementById('debug')!.textContent!)![1]!.replace(/^ · video stopped /, '');
+      },
+    };
+  }
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['none', 0, ''],
+    ['a short one', 1500, '1×, 1.5 s in all, longest 15'],
+    ['one of more than two seconds', 2600, '1×, 2.6 s in all, longest 26'],
+    ['one of a minute', 60_000, '1×, 60.0 s in all, longest 600'],
+  ])('counts %s', (_, ms, said) => {
+    const { run, end } = watched();
+    run(500);
+    run(ms, false);
+    run(500);
+    expect(end().slice(0, said.length || undefined)).toBe(said);
+  });
+
+  it('counts one that lasts until the Beat ends, also where the video never showed a picture', () => {
+    const { run, end } = watched();
+    run(500);
+    run(3000, false);
+    expect(end()).toMatch(/^1×, 3\.0 s in all/);
+    vi.restoreAllMocks();
+    const never = watched();
+    never.run(4000, false);
+    expect(never.end()).toMatch(/^1×, 4\.0 s in all/);
+  });
+
+  it('leaves out the time that nobody saw the page, or the device was asleep', () => {
+    const { run, hide, sleep, end } = watched();
+    run(500);
+    hide(1000);
+    run(500);
+    hide(60_000);
+    run(500);
+    sleep(60_000);
+    run(500);
+    // Asleep, with no picture once it is awake.
+    sleep(60_000);
+    run(48, false);
+    run(500);
+    expect(end()).toBe('');
+  });
+
+  it('counts what came before the page was hidden', () => {
+    const { run, hide, end } = watched();
+    run(500);
+    run(1500, false);
+    hide(60_000);
+    run(500);
+    expect(end()).toMatch(/^1×, 1\.5 s in all/);
   });
 });
 

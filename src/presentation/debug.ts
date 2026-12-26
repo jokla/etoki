@@ -7,7 +7,7 @@
  * worked on each, how often each picture on the stage was drawn and with how many pixels, and how many new
  * pictures a second each playing video gave: one of 30 is seen to jump beside what moves with the screen, however quick the page is. Below that, the same for each
  * Beat that has played, so that one can play a Script through and read afterwards where it was slow.
- * A video can also stop for a moment while the page goes on at full speed, so its stops are counted by themselves.
+ * A video can also stop, for a moment or for good, while the page goes on at full speed, so its stops are counted by themselves.
  * While it is hidden, nothing is measured.
  */
 import type { PictureStats } from './pictures.ts';
@@ -28,7 +28,7 @@ export class Stops {
   private time = 0;
   private longest = 0;
 
-  /** A picture was on screen for `stayed` ms before the next one came. */
+  /** A picture was on screen for `stayed` ms before the next one came, or before the video was told to stand still. */
   add(stayed: number): void {
     if (stayed < STOPPED) return;
     this.count++;
@@ -66,6 +66,14 @@ export class FrameTimes {
   }
 }
 
+/** What a playing video shows: the same picture `since` then, in milliseconds, and the Beat that was playing. */
+interface Showing {
+  since: number;
+  beat: string | undefined;
+  /** No picture has come yet since it was told to play, so `since` says when that was. */
+  starting: boolean;
+}
+
 /** One picture's line: what it did in the `seconds` between two looks at it. */
 export function pictureLine({ instance, state, width, height, draws }: PictureStats, before: number, seconds: number): string {
   const drawn = Math.round((draws - before) / seconds);
@@ -79,8 +87,8 @@ export class DebugView {
   private lately = new FrameTimes();
   private readonly beats = new Map<string, { times: FrameTimes; stops: Stops }>();
   private playing: string | undefined;
-  /** When each video that plays last showed a new picture; undefined where it has not since it was told to play. */
-  private readonly pictureAt = new WeakMap<HTMLVideoElement, number | undefined>();
+  /** What each video that is followed shows; undefined where it stands still because it was told to, or has only just been told to play. */
+  private readonly showing = new WeakMap<HTMLVideoElement, Showing | undefined>();
   private readonly drawsBefore = new Map<string, number>();
   private last: number | undefined;
   private work = 0;
@@ -101,12 +109,17 @@ export class DebugView {
     addEventListener('hashchange', () => {
       if (asked() !== this.shown) this.toggle();
     });
+    // A page that nobody sees gets no new pictures, which is no stop. What came before is one.
+    document.addEventListener('visibilitychange', () => {
+      for (const video of document.querySelectorAll('video')) this.shownUntil(video, document.hidden ? performance.now() : undefined);
+    });
   }
 
   toggle(): void {
     this.shown = !this.shown;
     this.box.hidden = !this.shown;
     this.last = undefined;
+    this.forgetVideos();
     this.lately = new FrameTimes();
     this.wroteAt = performance.now();
     this.box.textContent = 'Measuring…';
@@ -116,8 +129,9 @@ export class DebugView {
   frame(now: number, playing: string | undefined): void {
     if (!this.shown) return;
     this.playing = playing;
-    this.watchVideos();
     const passed = this.last === undefined ? 0 : now - this.last;
+    if (passed >= AWAY) this.forgetVideos();
+    this.watchVideos(now);
     if (passed > 0 && passed < AWAY) {
       this.lately.add(passed, this.work);
       if (playing !== undefined) {
@@ -136,26 +150,44 @@ export class DebugView {
   }
 
   /** Follow each new picture of the videos, from when they play until this is hidden. */
-  private watchVideos(): void {
+  private watchVideos(now: number): void {
     for (const video of document.querySelectorAll('video')) {
-      if (this.pictureAt.has(video) || video.paused || !('requestVideoFrameCallback' in video)) continue;
-      this.pictureAt.set(video, undefined);
-      // Standing still because it was told to is no stop.
-      const stood = () => this.pictureAt.has(video) && this.pictureAt.set(video, undefined);
-      video.addEventListener('pause', stood);
+      if (video.paused || !('requestVideoFrameCallback' in video)) continue;
+      const followed = this.showing.has(video);
+      // Also where no picture ever comes, it is known since when.
+      if (this.showing.get(video) === undefined) this.showing.set(video, { since: now, beat: this.playing, starting: true });
+      if (followed) continue;
+      // Told to stand still, it may have stopped long before.
+      const pause = () => this.shownUntil(video, performance.now());
+      video.addEventListener('pause', pause);
       const next = (now: number) => {
         if (!this.shown) {
-          video.removeEventListener('pause', stood);
-          this.pictureAt.delete(video);
+          video.removeEventListener('pause', pause);
+          this.showing.delete(video);
           return;
         }
-        const before = this.pictureAt.get(video);
-        if (before !== undefined && now - before < AWAY && this.playing !== undefined) this.beat(this.playing).stops.add(now - before);
-        this.pictureAt.set(video, video.paused ? undefined : now);
+        // Every video takes a moment to start, which is no stop.
+        this.shownUntil(video, this.showing.get(video)?.starting === false ? now : undefined);
+        if (!video.paused && !document.hidden) this.showing.set(video, { since: now, beat: this.playing, starting: false });
         video.requestVideoFrameCallback(next);
       };
       video.requestVideoFrameCallback(next);
     }
+  }
+
+  /** What the videos have shown until now says nothing of how they run. */
+  private forgetVideos(): void {
+    for (const video of document.querySelectorAll('video')) this.shownUntil(video, undefined);
+  }
+
+  /** A video no longer shows what it did: count how long it had, up to `now`, as a stop if it was one. Without `now`, that says nothing. */
+  private shownUntil(video: HTMLVideoElement, now: number | undefined): void {
+    const before = this.showing.get(video);
+    if (before === undefined) return;
+    this.showing.set(video, undefined);
+    // Without a frame for as long, it was not the video that stopped.
+    const away = now === undefined || this.last === undefined || now - this.last >= AWAY;
+    if (!away && before.beat !== undefined) this.beat(before.beat).stops.add(now - before.since);
   }
 
   private write(now: number, playing: string | undefined): void {
