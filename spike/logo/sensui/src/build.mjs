@@ -1,4 +1,4 @@
-// Sensui, the Etoki logo. What to do with it, and why: .scratch/logo/issues/01-sensui.md
+// Sensui, the Etoki logo. What to do with it, and why: "The idea" in spike/logo/README.md
 // node build.mjs writes ../sensui.html (one file, works offline) and the SVG files.
 import { build } from 'esbuild';
 import { readFileSync, writeFileSync } from 'node:fs';

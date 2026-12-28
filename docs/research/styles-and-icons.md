@@ -2,7 +2,7 @@
 
 > **Built since.** This report and `spike/styles` are the research; what Etoki has now is described in the [README](../../README.md#styles), [ADR 0009](../adr/0009-styles-applied-by-the-engine.md) and [ADR 0010](../adr/0010-icon-names-are-etokis-own.md).
 
-22 December 2026. For the idea in [illustrated-components](../../.scratch/illustrated-components/issues/01-explore-icons-in-diagrams.md). Code: [spike/styles](../../spike/styles). Run with `cd spike/styles && npm install && npm start`, or `npm start -- film papercut` for a video (needs FFmpeg). The nine styles in 2D and 3D: `npm run demo -- film` and `npm run demo -- html`.
+22 December 2026. For the idea in [illustrated-components](https://github.com/jokla/etoki/blob/f6edbd6/.scratch/illustrated-components/issues/01-explore-icons-in-diagrams.md). Code: [spike/styles](../../spike/styles). Run with `cd spike/styles && npm install && npm start`, or `npm start -- film papercut` for a video (needs FFmpeg). The nine styles in 2D and 3D: `npm run demo -- film` and `npm run demo -- html`.
 
 **Question:** how can an author pick a look, as in Gemini Notebook's infographics, and keep it (style, icons, animation) the same across many explainers?
 

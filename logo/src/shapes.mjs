@@ -1,5 +1,5 @@
 // Every outline of Sensui, the logo of Etoki, once. Whatever shows the logo is made from these, so that the files
-// cannot drift apart. How it came about: spike/logo and .scratch/logo. SVG coordinates: y points down. The icon is 100 x 100.
+// cannot drift apart. How it came about: spike/logo. SVG coordinates: y points down. The icon is 100 x 100.
 
 const f = (n) => String(+n.toFixed(3));
 export const circle = (cx, cy, r) => `M${f(cx - r)} ${f(cy)}a${f(r)} ${f(r)} 0 1 0 ${f(2 * r)} 0a${f(r)} ${f(r)} 0 1 0 ${f(-2 * r)} 0Z`;
