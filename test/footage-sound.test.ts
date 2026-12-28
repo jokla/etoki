@@ -164,7 +164,7 @@ describe('Footage sound in the Presentation', () => {
       await page.keyboard.press('ArrowRight');
       await page.waitForFunction(() => document.body.dataset.etokiBeat === 'still' && document.body.dataset.etokiPhase === 'settled');
       await page.keyboard.press('ArrowRight');
-      const clip = () => page.evaluate(() => (({ paused, muted, volume }) => ({ paused, muted, volume }))((window as unknown as { clip: HTMLVideoElement }).clip));
+      const clip = () => page.evaluate(() => (({ paused, muted, volume, preservesPitch }) => ({ paused, muted, volume, preservesPitch }))((window as unknown as { clip: HTMLVideoElement }).clip));
       await page.waitForFunction(() => (window as unknown as { clip?: HTMLVideoElement }).clip?.paused === false);
       const playing = await clip();
       await page.waitForFunction(() => document.body.dataset.etokiPhase === 'settled');
@@ -176,9 +176,10 @@ describe('Footage sound in the Presentation', () => {
 
   it('is on only while the video plays, and only if the Script asks', async () => {
     expect(render(sound, 'page', 'presentation').status).toBe(0);
-    expect(await listen(join(work, 'page/sound.html'))).toEqual({ playing: { paused: false, muted: false, volume: 1 }, frozen: { paused: true, muted: false, volume: 1 } });
+    expect(await listen(join(work, 'page/sound.html'))).toEqual({ playing: { paused: false, muted: false, volume: 1, preservesPitch: true }, frozen: { paused: true, muted: false, volume: 1, preservesPitch: true } });
     expect(render(edited('quiet', [' sound: true,', '']), 'quiet-out', 'presentation').status).toBe(0);
-    expect((await listen(join(work, 'quiet-out/sound.html'))).playing.muted).toBe(true);
+    // Safari would stop a video that keeps its pitch each time it catches up with the clock.
+    expect((await listen(join(work, 'quiet-out/sound.html'))).playing).toMatchObject({ muted: true, preservesPitch: false });
   }, 60_000);
 
   it('is as quiet under a voice as in the video, whether the voice is on or off', async () => {

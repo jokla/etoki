@@ -99,6 +99,13 @@ describe.each([
     const without = await chromium.launch({ args: ['--disable-3d-apis'] });
     try {
       const page = await open(file, { from: without, ready: 'still' });
+      expect(await page.locator('#trouble').textContent()).toMatch(/cannot draw the picture here now, so a still/);
+      // Each change of it is seen on the stage for a while.
+      const said = await page.evaluateHandle(() => {
+        const seen = { changes: 0 };
+        new MutationObserver((changes) => (seen.changes += changes.length)).observe(document.getElementById('trouble')!, { childList: true, characterData: true, subtree: true });
+        return seen;
+      });
       const seen: Record<string, string> = {};
       for (const beat of ['whole', 'open', 'side']) {
         await step(page, beat, 'still');
@@ -113,6 +120,7 @@ describe.each([
       await page.evaluate(() => document.querySelector<HTMLElement>('#outline [data-etoki-beat="side"]')!.click());
       await shown(page, 'still');
       expect(await picture(page)).toBe(seen['open']);
+      expect(await said.evaluate(({ changes }) => changes)).toBe(0);
     } finally {
       await without.close();
     }

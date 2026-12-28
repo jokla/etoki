@@ -23,7 +23,7 @@ const [SWEEPS, SWEEP] = [[1.6, 2.7, 3.8, 4.9], 0.9];
 const [FAN, CLOSE, END] = [6, 1.4, 11.5];
 /** Then the strips slide on, by so many of them, in this time. */
 const [SLIDE, SLIDING] = [3, 3.4];
-const [W, H, FPS] = [1920, 570, 30];
+const [W, H, FPS] = [1920, 570, 60];
 /** How far a strip leans over its height, and the white line between two. */
 const [LEAN, LINE] = [190, 6];
 

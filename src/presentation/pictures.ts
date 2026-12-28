@@ -58,6 +58,8 @@ interface Shown {
   /** When it was last drawn: in milliseconds of `performance.now()`, and which call of `draw` it was. */
   drawnAt: number;
   drawnIn: number;
+  /** How many times it was drawn in all. */
+  draws: number;
   /** It was last drawn with fewer pixels or quickly, as it moved. */
   blurred: boolean;
   /** The painter's own canvas, once it was shown. */
@@ -91,6 +93,18 @@ const SLOW_FOR_GOOD = 3;
 export interface Hold {
   turn(right: number, down: number): void;
   zoom(by: number): void;
+}
+
+/** What the debug view says of a picture. */
+export interface PictureStats {
+  instance: string;
+  /** `data-etoki-ready` of its canvas. */
+  state: string;
+  /** The pixels that the frame was last drawn with. */
+  width: number;
+  height: number;
+  /** How many times it was drawn since it came onto the stage. */
+  draws: number;
 }
 
 export class StagePictures {
@@ -151,7 +165,7 @@ export class StagePictures {
       layers.map((layer) => {
         const standIn = still(layer.instance);
         const key = JSON.stringify([layer.data, layer.surfaces, layer.box, layer.clip, layer.opacity, standIn]);
-        const shown = before.get(layer.instance) ?? { canvas: this.canvasFor(layer.instance), layer, clock, still: standIn, key: '', changed: true, moves: true, turnable: false, asked: 0, pixels: { ...this.scene.output }, drawnAt: -Infinity, drawnIn: -Infinity, blurred: false, over: new OverPicture(layer.instance, this.drawOver) };
+        const shown = before.get(layer.instance) ?? { canvas: this.canvasFor(layer.instance), layer, clock, still: standIn, key: '', changed: true, moves: true, turnable: false, asked: 0, pixels: { ...this.scene.output }, drawnAt: -Infinity, drawnIn: -Infinity, draws: 0, blurred: false, over: new OverPicture(layer.instance, this.drawOver) };
         // A painter is told whether the Beat runs, so the picture is drawn again; but it is the same one, and has not moved.
         if ((shown.clock === 'running') !== (clock === 'running') && !shown.changed) Object.assign(shown, { changed: true, moves: false });
         shown.clock = clock;
@@ -228,6 +242,14 @@ export class StagePictures {
     if (!this.wasSlow && more !== undefined && (this.tooSlow.get(more) ?? 0) < TRIES) this.moving = more;
     if (this.slowMovements < SLOW_FOR_GOOD) this.quick = false;
     [this.inMovement, this.wasSlow, this.slowFrames] = [false, false, 0];
+  }
+
+  /** The pictures on the stage, bottom first, for the debug view. */
+  stats(): PictureStats[] {
+    return [...this.shown].map(([instance, { canvas, own, draws }]) => {
+      const { width, height } = own !== undefined && canvas.style.visibility === 'hidden' ? own : canvas;
+      return { instance, state: canvas.dataset.etokiReady ?? 'false', width, height, draws };
+    });
   }
 
   /** Whether any picture on the stage can be turned by hand, wherever one drags: not one that was moved aside. */
@@ -393,6 +415,7 @@ export class StagePictures {
       done(state === 'true' && rough ? 'moving' : state);
     };
     const done = (state: 'true' | 'moving' | 'still' | 'error') => {
+      shown.draws++;
       const hand = this.pictures.byHand(layer.instance);
       shown.turnable = (state === 'true' || state === 'moving') && hand !== undefined && (hand.holdsAny?.() ?? true);
       canvas.dataset.etokiReady = state;

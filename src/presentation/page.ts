@@ -9,7 +9,7 @@
  * then continues it from the same moment (a sign on the stage says so), as it does Autoplay's
  * wait at the end of a Beat; Left / PageUp back; Home first Beat; N notes;
  * C captions; M Beat outline; A autoplay (steps on by itself at the video's pace);
- * V voice, in a voiced project (on by default).
+ * V voice, in a voiced project (on by default); D the debug view (debug.ts), also `#debug` at the end of the address.
  *
  * A click on the stage pauses a playing Beat (or Autoplay's wait) and continues it, and does
  * nothing before or after one. A tap on the stage does the same, and before and after a Beat
@@ -39,7 +39,9 @@ import { UNDER_VOICE } from '../frame/sound.ts';
 import { liveFootage } from '../picture/live-footage.ts';
 import type { OpenPainter } from '../picture/painter.ts';
 import { pluginPainters } from '../picture/plugins.ts';
+import { DebugView } from './debug.ts';
 import { listen } from './gestures.ts';
+import { patch } from './patch.ts';
 import { StagePictures, type BeatClock, type Hold } from './pictures.ts';
 import { autoplay, autoplayTurned, back, current, currentCue, holdLeft, jumpToBeat, jumpToChapter, next, playLength, playPause, progress, start, tick, type Pacing, type Position, type Progress } from './player.ts';
 
@@ -64,6 +66,7 @@ const stage = document.getElementById('stage')!;
 const notes = document.getElementById('notes')!;
 const outline = document.getElementById('outline')!;
 const sign = document.getElementById('paused')!;
+const trouble = document.getElementById('trouble')!;
 const status = document.getElementById('status')!;
 
 let position: Position = start();
@@ -156,22 +159,37 @@ function stillFor(instance: string): number | undefined {
   return beat === undefined ? undefined : data.stills!.beats[beat.id]![instance];
 }
 
+/** What is drawn flat on the stage, bottom first: as the frame function wrote it, and as it is on the page. */
+let flat: { svg: string; node: Element }[] = [];
+
+function parse(svg: string): Element {
+  const holder = document.createElement('template');
+  holder.innerHTML = svg;
+  return holder.content.firstElementChild!;
+}
+
 /** Stack a frame's layers in the stage, bottom first. */
 function showLayers(layers: FrameLayer[]): void {
   const canvases = pictures.show(layers.filter((l) => l.kind === 'picture'), beatClock(position), stillFor);
   let next = 0;
+  const before = flat;
+  flat = layers.flatMap((layer) => (layer.kind === 'svg' ? [layer.svg] : [])).map((svg, i) => {
+    const there = before[i];
+    if (there === undefined) return { svg, node: parse(svg) };
+    // One by one, so that a frame that fails halfway leaves on record what is there.
+    if (there.svg !== svg) Object.assign(there, { node: patch(there.node, parse(svg)), svg });
+    return there;
+  });
+  const kept = new Set<Element>(flat.map(({ node }) => node));
+  let nextFlat = 0;
   // A canvas that is there already stays where it is, as does a painter's own one after it (pictures.ts):
   // taken out and put in again, some browsers take a while to show it.
-  for (const child of [...stage.children]) if (!(child instanceof HTMLCanvasElement) || (child.dataset.etokiPicture !== undefined && !canvases.includes(child))) child.remove();
+  for (const child of [...stage.children]) if (child instanceof HTMLCanvasElement ? child.dataset.etokiPicture !== undefined && !canvases.includes(child) : !kept.has(child)) child.remove();
   let at = stage.firstChild;
   for (const layer of layers) {
     let node: Element;
     if (layer.kind === 'picture') node = canvases[next++]!;
-    else {
-      const holder = document.createElement('template');
-      holder.innerHTML = layer.svg;
-      node = holder.content.firstElementChild!;
-    }
+    else node = flat[nextFlat++]!.node;
     if (node === at) at = at.nextSibling;
     else stage.insertBefore(node, at);
     while (at instanceof HTMLCanvasElement && at.dataset.etokiPicture === undefined) at = at.nextSibling;
@@ -182,17 +200,20 @@ function showLayers(layers: FrameLayer[]): void {
 /** Open every picture of the Script, so that none is still loading when its Beat comes. */
 function loadPictures(): void {
   for (const beat of beats) {
-    for (const layer of frame(settledTime(beat, scene.output.fps))) if (layer.kind === 'picture') pictures.load(layer);
+    for (const layer of frame(settledTime(beat, scene.output.fps), { seenOnly: true })) if (layer.kind === 'picture') pictures.load(layer);
   }
 }
 
 // The voice: one audio element per narrated Beat, made from the embedded speech.
 const voices = new Map<string, HTMLAudioElement>();
+/** This browser cannot play the voice, such as an older one that does not know its format. */
+let mute = false;
 for (const [beatId, base64] of Object.entries(data.voice ?? {})) {
   const bytes = decodeBase64(base64);
   const audio = document.createElement('audio');
   audio.preload = 'auto';
   audio.dataset.etokiBeat = beatId;
+  audio.addEventListener('error', () => (mute = true), { once: true });
   audio.src = URL.createObjectURL(new Blob([bytes], { type: 'audio/webm' }));
   voices.set(beatId, audio);
   document.body.append(audio);
@@ -393,7 +414,7 @@ function letGo(): void {
 function draw(): void {
   const view = current(timeline, position, scene.output.fps);
   onStage = view.time;
-  showLayers(frame(view.time, { captions }));
+  showLayers(frame(view.time, { captions, seenOnly: true }));
   document.body.dataset.etokiBeat = view.beatId;
   document.body.dataset.etokiChapter = view.chapterId;
   document.body.dataset.etokiPhase = view.phase;
@@ -414,11 +435,34 @@ function draw(): void {
 function drawSign(): void {
   const text = pictures.turnable() ? '❚❚ Paused · drag to turn' : '❚❚ Paused';
   if (sign.textContent !== text) sign.textContent = text;
+  drawTrouble();
+}
+
+/** The messages on the stage about what this browser or device cannot do, by their text. Each fades out by itself (CSS) and stays here, so that it is not given again. */
+const said = new Map<string, HTMLElement>();
+
+/** Say on the stage, for a while, what this browser or device cannot do, as the Presentation goes on without it. */
+function drawTrouble(): void {
+  const still = 'This device cannot draw the picture here now, so a still stands in for it.';
+  // Once in the whole Presentation: a still is drawn anew in every Beat, and the message lies over what the stage shows.
+  say(still, said.has(still) || pictures.stats().some(({ state }) => state === 'still'));
+  say('This browser cannot play the voice. A newer one may.', mute && voiceOn);
+}
+
+/** Give a message, unless it is there already, or take it away. */
+function say(message: string, holds: boolean): void {
+  const there = said.get(message);
+  if (holds && there === undefined) said.set(message, trouble.appendChild(element('p', '', message)));
+  else if (!holds && there !== undefined) {
+    there.remove();
+    said.delete(message);
+  }
 }
 
 function frameLoop(now: number): void {
   const passed = lastTick === undefined ? 0 : Math.min((now - lastTick) / 1000, 0.25);
   lastTick = now;
+  debug.frame(now, running(position) ? `${position.beat + 1} ${beats[position.beat]!.id}` : undefined);
   // Asked for first: a frame that fails is reported and missed, and the next one still comes.
   requestAnimationFrame(frameLoop);
   const seconds = clockStep(passed);
@@ -525,6 +569,10 @@ document.addEventListener('keydown', (event) => {
       toggleAutoplay();
       event.preventDefault();
       return;
+    case 'd':
+    case 'D':
+      debug.toggle();
+      return;
     case 'v':
     case 'V':
       toggleVoice();
@@ -597,6 +645,7 @@ function pressStage(by: 'tap' | 'click'): void {
   if (!pauseOrContinue() && by === 'tap') step(next(timeline, position));
 }
 const gestures = listen(stage, { holdAt, press: pressStage });
+const debug = new DebugView(() => pictures.stats());
 
 draw();
 requestAnimationFrame(frameLoop);
