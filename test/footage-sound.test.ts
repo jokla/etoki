@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { BufferSource, Input, MP4 } from 'mediabunny';
-import { chromium } from 'playwright';
+import { chromium, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { soundRuns, UNDER_VOICE } from '../src/frame/sound.ts';
 import { loadProject } from '../src/project/load.ts';
@@ -146,17 +146,31 @@ describe('rendering Footage with sound', () => {
 });
 
 describe('Footage sound in the Presentation', () => {
-  /** Steps into the first play and tells how the video element is set, while it plays and once frozen. */
-  async function listen(file: string, key?: string) {
+  interface Heard {
+    /** Loudness at 500 and 1000 Hz of what the page plays, as amplitudes, a moment ago. */
+    levels(): Promise<[number, number]>;
+    video(): Promise<{ paused: boolean; muted: boolean; preservesPitch: boolean }>;
+  }
+  /** Opens a Presentation, steps into the first play, and lets `check` listen from when it plays. */
+  async function present(file: string, check: (page: Page, heard: Heard) => Promise<void>, key?: string) {
     const browser = await chromium.launch();
     try {
       const page = await browser.newPage();
       await page.addInitScript(() => {
-        const play = HTMLMediaElement.prototype.play;
+        const seen = window as unknown as { clip?: HTMLVideoElement; ear?: AnalyserNode };
+        const { play } = HTMLMediaElement.prototype;
         HTMLMediaElement.prototype.play = function () {
-          if (this instanceof HTMLVideoElement) (window as unknown as { clip: HTMLVideoElement }).clip = this;
+          if (this instanceof HTMLVideoElement) seen.clip = this;
           return play.call(this);
         };
+        const connect = AudioNode.prototype.connect as (this: AudioNode, to: AudioNode) => AudioNode;
+        AudioNode.prototype.connect = function (this: AudioNode, to: AudioNode) {
+          if (to instanceof AudioDestinationNode && to.context instanceof AudioContext) {
+            seen.ear ??= new AnalyserNode(to.context, { fftSize: 2048 });
+            connect.call(this, seen.ear);
+          }
+          return connect.call(this, to);
+        } as typeof AudioNode.prototype.connect;
       });
       await page.goto(pathToFileURL(file).href);
       if (key !== undefined) await page.keyboard.press(key);
@@ -164,22 +178,61 @@ describe('Footage sound in the Presentation', () => {
       await page.keyboard.press('ArrowRight');
       await page.waitForFunction(() => document.body.dataset.etokiBeat === 'still' && document.body.dataset.etokiPhase === 'settled');
       await page.keyboard.press('ArrowRight');
-      const clip = () => page.evaluate(() => (({ paused, muted, volume, preservesPitch }) => ({ paused, muted, volume, preservesPitch }))((window as unknown as { clip: HTMLVideoElement }).clip));
       await page.waitForFunction(() => (window as unknown as { clip?: HTMLVideoElement }).clip?.paused === false);
-      const playing = await clip();
-      await page.waitForFunction(() => document.body.dataset.etokiPhase === 'settled');
-      return { playing, frozen: await clip() };
+      await check(page, {
+        levels: () =>
+          page.evaluate(() => {
+            const { ear } = window as unknown as { ear?: AnalyserNode };
+            if (ear === undefined) return [0, 0];
+            const samples = new Float32Array(ear.fftSize);
+            ear.getFloatTimeDomainData(samples);
+            return [500, 1000].map((hz) => {
+              const at = (2 * Math.PI * hz) / ear.context.sampleRate;
+              const [re, im] = samples.reduce(([a, b], v, i) => [a + v * Math.cos(at * i), b + v * Math.sin(at * i)] as [number, number], [0, 0] as [number, number]);
+              return (2 * Math.hypot(re, im)) / samples.length;
+            }) as [number, number];
+          }),
+        video: () => page.evaluate(() => (({ paused, muted, preservesPitch }) => ({ paused, muted, preservesPitch }))((window as unknown as { clip: HTMLVideoElement }).clip)),
+      });
     } finally {
       await browser.close();
     }
   }
+  const settled = (page: Page) => page.waitForFunction(() => document.body.dataset.etokiPhase === 'settled');
+  const playing = (level: number) => (at: number) => Math.abs(at - level) < level * 0.15;
 
-  it('is on only while the video plays, and only if the Script asks', async () => {
-    expect(render(sound, 'page', 'presentation').status).toBe(0);
-    expect(await listen(join(work, 'page/sound.html'))).toEqual({ playing: { paused: false, muted: false, volume: 1, preservesPitch: true }, frozen: { paused: true, muted: false, volume: 1, preservesPitch: true } });
+  beforeAll(() => expect(render(sound, 'page', 'presentation').status).toBe(0), 60_000);
+
+  it('is heard only while the video plays, from a video that is muted itself', async () => {
+    await present(join(work, 'page/sound.html'), async (page, heard) => {
+      await expect.poll(async () => (await heard.levels())[0], { interval: 30 }).toSatisfy(playing(0.5));
+      // On an iPad, a video that sounds would pause the voice; and one that keeps its pitch would stop each time it catches up with the clock.
+      expect(await heard.video()).toEqual({ paused: false, muted: true, preservesPitch: false });
+      await settled(page);
+      await expect.poll(async () => Math.max(...(await heard.levels()))).toBeLessThan(0.01);
+      expect((await heard.video()).paused).toBe(true);
+      await page.keyboard.press('ArrowRight');
+      await expect.poll(async () => (await heard.levels())[1], { interval: 30 }).toSatisfy(playing(0.5));
+    });
+  }, 60_000);
+
+  it('stops in a Pause, and goes on from there', async () => {
+    await present(join(work, 'page/sound.html'), async (page, heard) => {
+      await expect.poll(async () => (await heard.levels())[0], { interval: 30 }).toSatisfy(playing(0.5));
+      await page.keyboard.press('Space');
+      await expect.poll(async () => Math.max(...(await heard.levels()))).toBeLessThan(0.01);
+      await page.keyboard.press('Space');
+      await expect.poll(async () => (await heard.levels())[0], { interval: 30 }).toSatisfy(playing(0.5));
+    });
+  }, 60_000);
+
+  it('is silent unless the Script asks for it', async () => {
     expect(render(edited('quiet', [' sound: true,', '']), 'quiet-out', 'presentation').status).toBe(0);
-    // Safari would stop a video that keeps its pitch each time it catches up with the clock.
-    expect((await listen(join(work, 'quiet-out/sound.html'))).playing).toMatchObject({ muted: true, preservesPitch: false });
+    await present(join(work, 'quiet-out/sound.html'), async (page, heard) => {
+      expect(await heard.video()).toEqual({ paused: false, muted: true, preservesPitch: false });
+      await settled(page);
+      expect(await page.evaluate(() => 'ear' in window)).toBe(false);
+    });
   }, 60_000);
 
   it('is as quiet under a voice as in the video, whether the voice is on or off', async () => {
@@ -189,9 +242,19 @@ describe('Footage sound in the Presentation', () => {
     // Not real speech: the page then goes on without it.
     writeFileSync(file, buildPresentation({ scene: project.scene, pageScript: readFileSync(join(dist, 'presentation.js'), 'utf8'), fontFaceCss: '', files: presentationFiles(project), voice: new Map([['low', new Uint8Array(4)]]) }));
     for (const key of [undefined, 'v']) {
-      const { playing } = await listen(file, key);
-      expect(playing.muted).toBe(false);
-      expect(playing.volume).toBeCloseTo(UNDER_VOICE, 5);
+      await present(file, async (_, heard) => {
+        await expect.poll(async () => (await heard.levels())[0], { interval: 30 }).toSatisfy(playing(0.5 * UNDER_VOICE));
+      }, key);
     }
+  }, 60_000);
+
+  it('comes from the video itself where the page may not read the file', async () => {
+    const script = edited('beside');
+    const settings = join(work, 'beside/etoki.yaml');
+    writeFileSync(settings, `${readFileSync(settings, 'utf8')}presentation: { footage: files }\n`);
+    expect(render(script, 'beside-out', 'presentation').status).toBe(0);
+    await present(join(work, 'beside-out/sound.html'), async (_, heard) => {
+      expect(await heard.video()).toEqual({ paused: false, muted: false, preservesPitch: true });
+    });
   }, 60_000);
 });
