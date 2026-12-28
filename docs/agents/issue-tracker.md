@@ -14,6 +14,28 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
+## Ideas, issues and the board
+
+Everything is in the GitHub project "Etoki Ideas & Roadmap" (number 2, owner `jokla`).
+
+- **An idea is a draft** in the project: something we might do. Add one with `gh project item-create 2 --owner jokla --title "..." --body "..."`, in this form:
+
+  ```markdown
+  **Why:** the problem, and for whom
+  **What:** the idea in one or two sentences
+  **Open:** what must be decided first
+  **After:** what has to be done before it, if anything
+  **Source:** link, if any
+  ```
+
+- **An issue is something the author decided to do.** Only the author turns an idea into one. Then add it to the project: `gh project item-add 2 --owner jokla --url <issue-url>`. Sub-issues are not added; they are seen in their parent.
+- **Every issue has a type** (`--type`), also a sub-issue, which gets none by itself:
+  - `Feature`: something new for users. Its body holds the spec.
+  - `Bug`: something is broken.
+  - `Task`: other work, and the pieces of a Feature.
+- **Types replace the labels `bug` and `enhancement`.** Where a skill applies one of those, set the type `Bug` or `Feature` instead.
+- **What must be finished first is a dependency**, not only a sentence: `gh issue edit <number> --add-blocked-by <number>`. Do not start an issue while one that blocks it is open.
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_
