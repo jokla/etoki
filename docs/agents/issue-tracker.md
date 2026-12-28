@@ -5,7 +5,7 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 ## Conventions
 
 - **Create an issue**: `gh issue create --title "..." --body "..."`. Use a heredoc for multi-line bodies.
-- **Read an issue**: `gh issue view <number> --json number,title,body,labels,comments`.
+- **Read an issue**: `gh issue view <number> --json number,title,body,issueType,labels,parent,subIssues,blockedBy,comments`. If it has a parent, read that too: it holds the spec.
 - **List issues**: `gh issue list --state open --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'` with appropriate `--label` and `--state` filters.
 - **Make an issue a sub-issue of a parent**: `gh issue create --parent <parent> ...`, or `gh issue edit <parent> --add-sub-issue <child>` afterwards (`gh` 2.94+). Older `gh`: `gh api --method POST repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<child-db-id>` (database id, as in **Blocking** below). Without sub-issues, put `Part of #<parent>` at the top of the child body.
 - **Comment on an issue**: `gh issue comment <number> --body "..."`
@@ -28,13 +28,23 @@ Everything is in the GitHub project "Etoki Ideas & Roadmap" (number 2, owner `jo
   **Source:** link, if any
   ```
 
-- **An issue is something the author decided to do.** Only the author turns an idea into one. Then add it to the project: `gh project item-add 2 --owner jokla --url <issue-url>`. Sub-issues are not added; they are seen in their parent.
+- **An issue is something the author decided to do.** Only the author decides that an idea becomes one, also before `/to-spec`. Then convert the draft, so that no copy of it is left; its item id is in `gh project item-list 2 --owner jokla --limit 200 --format json`:
+
+  ```bash
+  gh api graphql -f item=<item-id> -f repo="$(gh repo view --json id --jq .id)" -f query='mutation($item: ID!, $repo: ID!) { convertProjectV2DraftIssueItemToIssue(input: {itemId: $item, repositoryId: $repo}) { item { content { ... on Issue { number } } } } }'
+  ```
+
+  Set its type, and turn its "After" line into a dependency.
+- **An issue that was no draft before** is added to the project: `gh project item-add 2 --owner jokla --url <issue-url>`. Sub-issues are not added; they are seen in their parent.
+- **The board** shows the issues in four columns: Backlog, Next (at most 5), In Progress (at most 3) and Done. The author moves the cards.
 - **Every issue has a type** (`--type`), also a sub-issue, which gets none by itself:
   - `Feature`: something new for users. Its body holds the spec.
   - `Bug`: something is broken.
   - `Task`: other work, and the pieces of a Feature.
-- **Types replace the labels `bug` and `enhancement`.** Where a skill applies one of those, set the type `Bug` or `Feature` instead.
+- **Types replace the labels `bug` and `enhancement`.** Where a skill applies one of those, set the type `Bug` or `Feature` instead. For `/triage` the type is the category, and `Task` counts as one.
 - **What must be finished first is a dependency**, not only a sentence: `gh issue edit <number> --add-blocked-by <number>`. Do not start an issue while one that blocks it is open.
+- **Do not implement an issue that has sub-issues** as if it were one ticket: work on those, or on all of them with `/implement-spec`.
+- **Ticket numbers in documents and code from before 28 December 2026** mean the old files in `.scratch/`, not GitHub issues. They are in the git history, at commit `f6edbd6`.
 
 ## Pull requests as a triage surface
 
@@ -50,9 +60,9 @@ GitHub shares one number space across issues and PRs, so a bare `#42` may be eit
 
 ## When a skill says "publish to the issue tracker"
 
-Create a GitHub issue.
+Create a GitHub issue with a type. If it has no parent, add it to the project.
 
-**A spec for an idea that already has an issue goes into that issue:** replace its body with the spec (`gh issue edit <number> --body-file <file>`), and keep what the idea said that the spec does not. Do not create a second issue. The tickets become its sub-issues.
+**A spec for an idea that already has an issue goes into that issue:** replace its body with the spec (`gh issue edit <number> --body-file <file>`), and keep what the idea said that the spec does not. Do not create a second issue. Replace the label `needs-triage` with `ready-for-agent`. The tickets become its sub-issues.
 
 ## When a skill says "fetch the relevant ticket"
 
