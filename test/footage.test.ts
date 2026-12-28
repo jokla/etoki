@@ -210,6 +210,13 @@ describe('checking Footage', () => {
     expect(readMp4(file)).toEqual({ ok: true, duration: await track.computeDuration() });
   });
 
+  it('reads where the sound begins, if that is later than the video', () => {
+    const read = (name: string) => readMp4(join(fixtures, 'footage/assets', name));
+    expect(read('frame-tones.mp4')).toEqual({ ok: true, duration: 2, sound: true });
+    // The encoder puts 1024 samples of silence before the sound.
+    expect(read('frame-tones-late.mp4')).toEqual({ ok: true, duration: 2, sound: true, soundBegins: expect.closeTo(0.5 - 1024 / 44100, 2) });
+  });
+
   it('names a file that does not exist, and where it looked', () => {
     const script = edited('missing', (s) => s.replace('frame-numbers', 'nothing'));
     expect(problemsOf(script)).toEqual(['scripts/footage.yaml: stage "clip": params.file: file "../assets/nothing.mp4" not found (looked for assets/nothing.mp4)']);

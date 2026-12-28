@@ -303,6 +303,11 @@ export class StagePictures {
     for (const { hand } of this.shown.values()) if (typeof hand === 'object') hand.stopped = true;
   }
 
+  /** The Beat runs, but its clock stands still for a moment, and nothing new is drawn. */
+  wait(): void {
+    this.pictures.wait();
+  }
+
   /** Move those on their way back on by the seconds that `passed`. */
   advance(passed: number): void {
     for (const shown of this.shown.values()) if (typeof shown.hand === 'object') this.goBack(shown, Math.min(1, shown.hand.share + passed / shown.hand.seconds), shown.hand.seconds);

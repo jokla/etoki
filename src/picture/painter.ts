@@ -30,6 +30,11 @@ export interface Painter<D = any> {
    * The Presentation asks for it while the picture moves; exports never do. Undefined where there is nothing to show.
    */
   drawOwn?(pixels: { width: number; height: number }, scale: number, box: Box, quick: boolean): OwnCanvas | undefined;
+  /**
+   * The Beat runs, but its clock stands still for a moment, as while it waits for the voice, so no new data comes: hold what
+   * plays by itself and must not get ahead. Called for each frame of that.
+   */
+  wait?(): void;
   /** The picture is not on screen for now: stop anything that runs by itself, and forget what was done by hand. */
   rest?(): void;
   /** Present when a presenter can turn the picture by hand, as the Presentation lets them. Exports never use it. */
@@ -178,6 +183,11 @@ export class Pictures {
         ctx.restore();
       },
     };
+  }
+
+  /** The clock stands still for a moment, though the Beat runs. */
+  wait(): void {
+    for (const painter of this.opened.values()) painter.wait?.();
   }
 
   /** Let every picture rest but those of these instances. */

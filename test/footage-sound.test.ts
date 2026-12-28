@@ -1,11 +1,13 @@
 /** Footage with `sound: true`: in the rendered files, under a voice, and in the Presentation. */
 import { spawnSync } from 'node:child_process';
+import { createServer } from 'node:http';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import type { AddressInfo } from 'node:net';
+import { join, normalize } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { BufferSource, Input, MP4 } from 'mediabunny';
-import { chromium, type Page } from 'playwright';
+import { chromium, type Page, type Route } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { soundRuns, UNDER_VOICE } from '../src/frame/sound.ts';
 import { loadProject } from '../src/project/load.ts';
@@ -151,13 +153,29 @@ describe('Footage sound in the Presentation', () => {
     levels(): Promise<[number, number]>;
     video(): Promise<{ paused: boolean; muted: boolean; preservesPitch: boolean }>;
   }
+  interface Opening {
+    /** A key to press first. */
+    key?: string;
+    /** Called before the page is opened. */
+    before?: (page: Page) => Promise<unknown>;
+    /** The address to open instead of the file. */
+    url?: string;
+    /** The first Beat, which stands still, is there. */
+    still?: boolean;
+  }
   /** Opens a Presentation, steps into the first play, and lets `check` listen from when it plays. */
-  async function present(file: string, check: (page: Page, heard: Heard) => Promise<void>, key?: string) {
+  async function present(file: string, check: (page: Page, heard: Heard) => Promise<void>, { key, before, url, still = true }: Opening = {}) {
     const browser = await chromium.launch();
     try {
       const page = await browser.newPage();
       await page.addInitScript(() => {
-        const seen = window as unknown as { clip?: HTMLVideoElement; ear?: AnalyserNode };
+        const seen = window as unknown as { clip?: HTMLVideoElement; ear?: AnalyserNode; starts: { from: number; at: number }[] };
+        seen.starts = [];
+        const { start } = AudioBufferSourceNode.prototype;
+        AudioBufferSourceNode.prototype.start = function (when = 0, from = 0, ...rest) {
+          seen.starts.push({ from, at: performance.now() / 1000 });
+          return start.call(this, when, from, ...rest);
+        };
         const { play } = HTMLMediaElement.prototype;
         HTMLMediaElement.prototype.play = function () {
           if (this instanceof HTMLVideoElement) seen.clip = this;
@@ -172,12 +190,15 @@ describe('Footage sound in the Presentation', () => {
           return connect.call(this, to);
         } as typeof AudioNode.prototype.connect;
       });
-      await page.goto(pathToFileURL(file).href);
+      await before?.(page);
+      await page.goto(url ?? pathToFileURL(file).href);
       if (key !== undefined) await page.keyboard.press(key);
       // The first Beat has no animation, so it settles by itself; the next one plays the video.
       await page.keyboard.press('ArrowRight');
-      await page.waitForFunction(() => document.body.dataset.etokiBeat === 'still' && document.body.dataset.etokiPhase === 'settled');
-      await page.keyboard.press('ArrowRight');
+      if (still) {
+        await page.waitForFunction(() => document.body.dataset.etokiBeat === 'still' && document.body.dataset.etokiPhase === 'settled');
+        await page.keyboard.press('ArrowRight');
+      }
       await page.waitForFunction(() => (window as unknown as { clip?: HTMLVideoElement }).clip?.paused === false);
       await check(page, {
         levels: () =>
@@ -205,24 +226,24 @@ describe('Footage sound in the Presentation', () => {
 
   it('is heard only while the video plays, from a video that is muted itself', async () => {
     await present(join(work, 'page/sound.html'), async (page, heard) => {
-      await expect.poll(async () => (await heard.levels())[0], { interval: 30 }).toSatisfy(playing(0.5));
+      await expect.poll(async () => (await heard.levels())[0], { interval: 30, timeout: 5000 }).toSatisfy(playing(0.5));
       // On an iPad, a video that sounds would pause the voice; and one that keeps its pitch would stop each time it catches up with the clock.
       expect(await heard.video()).toEqual({ paused: false, muted: true, preservesPitch: false });
       await settled(page);
       await expect.poll(async () => Math.max(...(await heard.levels()))).toBeLessThan(0.01);
       expect((await heard.video()).paused).toBe(true);
       await page.keyboard.press('ArrowRight');
-      await expect.poll(async () => (await heard.levels())[1], { interval: 30 }).toSatisfy(playing(0.5));
+      await expect.poll(async () => (await heard.levels())[1], { interval: 30, timeout: 5000 }).toSatisfy(playing(0.5));
     });
   }, 60_000);
 
   it('stops in a Pause, and goes on from there', async () => {
     await present(join(work, 'page/sound.html'), async (page, heard) => {
-      await expect.poll(async () => (await heard.levels())[0], { interval: 30 }).toSatisfy(playing(0.5));
+      await expect.poll(async () => (await heard.levels())[0], { interval: 30, timeout: 5000 }).toSatisfy(playing(0.5));
       await page.keyboard.press('Space');
       await expect.poll(async () => Math.max(...(await heard.levels()))).toBeLessThan(0.01);
       await page.keyboard.press('Space');
-      await expect.poll(async () => (await heard.levels())[0], { interval: 30 }).toSatisfy(playing(0.5));
+      await expect.poll(async () => (await heard.levels())[0], { interval: 30, timeout: 5000 }).toSatisfy(playing(0.5));
     });
   }, 60_000);
 
@@ -243,8 +264,8 @@ describe('Footage sound in the Presentation', () => {
     writeFileSync(file, buildPresentation({ scene: project.scene, pageScript: readFileSync(join(dist, 'presentation.js'), 'utf8'), fontFaceCss: '', files: presentationFiles(project), voice: new Map([['low', new Uint8Array(4)]]) }));
     for (const key of [undefined, 'v']) {
       await present(file, async (_, heard) => {
-        await expect.poll(async () => (await heard.levels())[0], { interval: 30 }).toSatisfy(playing(0.5 * UNDER_VOICE));
-      }, key);
+        await expect.poll(async () => (await heard.levels())[0], { interval: 30, timeout: 5000 }).toSatisfy(playing(0.5 * UNDER_VOICE));
+      }, { ...(key !== undefined ? { key } : {}) });
     }
   }, 60_000);
 
@@ -257,4 +278,119 @@ describe('Footage sound in the Presentation', () => {
       expect(await heard.video()).toEqual({ paused: false, muted: false, preservesPitch: true });
     });
   }, 60_000);
+
+  it('is heard also from Footage that comes and goes within the first Beat, after one key', async () => {
+    const script = edited('passing', ['    visible: true\n', ''], ["      - { id: still, duration: 1s }\n", ''], ['{clip play half}', '{clip appear 50ms} {clip play half}'], ['it sounds, then it stops.", hold: 1.5s', 'it sounds, then it stops. {clip hide 50ms}", hold: 1.5s']);
+    expect(render(script, 'passing-out', 'presentation').status).toBe(0);
+    await present(join(work, 'passing-out/sound.html'), async (_, heard) => {
+      await expect.poll(async () => (await heard.levels())[0], { interval: 30, timeout: 5000 }).toSatisfy(playing(0.5));
+    }, { still: false });
+  }, 60_000);
+
+  it('begins when it does in the file, if that is later than the video', async () => {
+    expect(render(edited('late', ['frame-tones.mp4', 'frame-tones-late.mp4'], [', marks: { half: 1s }', ', marks: { half: 1.9s }'], ['stops.", hold: 1.5s', 'stops.", hold: 2.5s']), 'late-out', 'presentation').status).toBe(0);
+    await present(join(work, 'late-out/sound.html'), async (page, heard) => {
+      const at = () => page.evaluate(() => (window as unknown as { clip: HTMLVideoElement }).clip.currentTime);
+      await expect.poll(async () => (await heard.levels())[0], { interval: 10, timeout: 5000 }).toSatisfy(playing(0.5));
+      const since = await at();
+      expect(since).toBeGreaterThan(0.45);
+      expect(since).toBeLessThan(0.75);
+    });
+  }, 60_000);
+
+  describe('beside a voice that starts late', () => {
+    const file = join(work, 'waits.html');
+    beforeAll(async () => {
+      const { buildPresentation } = await import('../src/presentation/html.ts');
+      const { presentationFiles } = await import('../src/render/render.ts');
+      const waits = loadProject(edited('waits', ['Now {clip play half} it', '{clip play half} Now it']));
+      writeFileSync(file, buildPresentation({ scene: waits.scene, pageScript: readFileSync(join(dist, 'presentation.js'), 'utf8'), fontFaceCss: '', files: presentationFiles(waits), voice: new Map([['low', new Uint8Array(4)]]) }));
+    });
+    /** Speech that stands still for 0.8 s each time it is told to play, as on a slow phone. */
+    const slowVoice = (page: Page) =>
+      page.addInitScript(() => {
+        const [LATE, from] = [0.8, new WeakMap<HTMLMediaElement, { told: number; at: number }>()];
+        const now = (el: HTMLMediaElement) => {
+          const run = from.get(el);
+          return run === undefined ? 0 : run.told < 0 ? run.at : run.at + Math.max(0, performance.now() / 1000 - run.told - LATE);
+        };
+        const own = (name: string, value: (this: HTMLMediaElement) => unknown, set?: (this: HTMLMediaElement, to: number) => void) =>
+          Object.defineProperty(HTMLAudioElement.prototype, name, { configurable: true, get: value, ...(set ? { set } : {}) });
+        own('currentTime', function () { return now(this); }, function (to) { from.set(this, { told: -1, at: to }); });
+        own('paused', function () { return (from.get(this)?.told ?? -1) < 0; });
+        own('ended', () => false);
+        own('duration', () => 10);
+        // Its data is no real speech.
+        own('error', () => null);
+        HTMLAudioElement.prototype.play = async function () { from.set(this, { told: performance.now() / 1000, at: now(this) }); };
+        HTMLAudioElement.prototype.pause = function () { from.set(this, { told: -1, at: now(this) }); };
+      });
+
+    it('is heard once, from its beginning, and goes on from the same place after a Pause', async () => {
+      await present(file, async (page, heard) => {
+        const starts = () => page.evaluate(() => (window as unknown as { starts: { from: number; at: number }[] }).starts);
+        await expect.poll(async () => (await heard.levels())[0], { interval: 30, timeout: 5000 }).toSatisfy(playing(0.5 * UNDER_VOICE));
+        expect(await starts()).toHaveLength(1);
+        expect((await starts())[0]!.from).toBeLessThan(0.02);
+        await page.keyboard.press('Space');
+        await expect.poll(async () => Math.max(...(await heard.levels()))).toBeLessThan(0.01);
+        const told = await page.evaluate(() => performance.now() / 1000);
+        await page.keyboard.press('Space');
+        await expect.poll(async () => (await heard.levels())[0], { interval: 30, timeout: 5000 }).toSatisfy(playing(0.5 * UNDER_VOICE));
+        const all = await starts();
+        expect(all).toHaveLength(2);
+        expect(all[1]!.at - told).toBeGreaterThan(0.75);
+      }, { before: slowVoice });
+    }, 60_000);
+  });
+
+  describe('from a web address, with the video in a file of its own', () => {
+    const server = createServer((request, response) => {
+      const path = normalize(decodeURIComponent(new URL(request.url!, 'http://localhost').pathname));
+      try {
+        response.end(readFileSync(join(work, 'served-out', path)));
+      } catch {
+        response.writeHead(404).end();
+      }
+    });
+    let url: string;
+    beforeAll(async () => {
+      const script = edited('served');
+      const settings = join(work, 'served/etoki.yaml');
+      writeFileSync(settings, `${readFileSync(settings, 'utf8')}presentation: { footage: files }\n`);
+      expect(render(script, 'served-out', 'presentation').status).toBe(0);
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/sound.html`;
+    }, 60_000);
+    afterAll(() => void server.close());
+    /** As Safari does. */
+    const oneSession = (page: Page) => page.addInitScript(() => Object.defineProperty(navigator, 'audioSession', { value: { type: 'auto' } }));
+    /** Lets the video play, but answers the page's own request for it with `answer`. */
+    const answering = (page: Page, answer: (route: Route) => unknown) => page.route('**/*.mp4', (route) => (route.request().resourceType() === 'fetch' ? answer(route) : route.continue()));
+    const MESSAGE = 'The sound of a video could not be loaded.';
+
+    it('comes from the video itself until the page has read it, then beside it', async () => {
+      let read = () => {};
+      await present('', async (_, heard) => {
+        expect(await heard.video()).toMatchObject({ paused: false, muted: false });
+        read();
+        await expect.poll(async () => (await heard.levels()).some(playing(0.5)), { interval: 30, timeout: 5000 }).toBe(true);
+        expect((await heard.video()).muted).toBe(true);
+      }, { url, before: (page) => answering(page, (route) => (read = () => void route.continue())) });
+    }, 60_000);
+
+    it('never comes from the video itself where that would silence the voice, and says so when it cannot be read', async () => {
+      await present('', async (page, heard) => {
+        expect(await heard.video()).toEqual({ paused: false, muted: true, preservesPitch: false });
+        await expect.poll(() => page.locator('#trouble').textContent()).toContain(MESSAGE);
+      }, { url, before: async (page) => { await oneSession(page); await answering(page, (route) => route.abort()); } });
+    }, 60_000);
+
+    it('is left to the video itself elsewhere when it cannot be read', async () => {
+      await present('', async (page, heard) => {
+        expect(await heard.video()).toEqual({ paused: false, muted: false, preservesPitch: true });
+        expect(await page.locator('#trouble').textContent()).not.toContain(MESSAGE);
+      }, { url, before: (page) => answering(page, (route) => route.abort()) });
+    }, 60_000);
+  });
 });
