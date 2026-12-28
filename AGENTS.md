@@ -10,7 +10,7 @@ GitHub Issues: specs and issues live in this repo's GitHub Issues, through the `
 
 ### Triage labels
 
-The five default roles, written as a `Status:` line in each issue. See `docs/agents/triage-labels.md`.
+The five default roles, applied as GitHub labels. See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
