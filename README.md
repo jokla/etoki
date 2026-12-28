@@ -150,6 +150,8 @@ stage:
 
 `{teardown play lid-off}` plays from where the video stands up to that Mark, then freezes while the narration carries on. `{teardown play}` plays to the end. Components listed after the video in `stage` can lie over it. Add `sound: true` to hear the video's own sound while it plays. It is silent by default and once the video freezes. In a voiced project it plays quietly under the narration.
 
+The Presentation keeps the sound of all such videos in memory while it is open, about 23 MB per minute of video, whatever the size of the file. A few minutes in all are fine; ten or more may be too much for a phone.
+
 Snapshots hold the video's frame as an image: in the SVG and, under the editable shapes, in the `.excalidraw` file.
 
 The Presentation plays Footage as you step, with the video embedded in the HTML. Above 25 MB `render` warns and lists the largest items. For big videos, add this to `etoki.yaml`:
@@ -159,7 +161,7 @@ presentation:
   footage: files   # default: embedded
 ```
 
-The videos are then written to `<script>-footage/` next to the HTML. Share the two together.
+The videos are then written to `<script>-footage/` next to the HTML. Share the two together. Opened from a web address, the page loads a video with `sound: true` a second time for its sound. On an iPad or iPhone, and in Safari, it stays silent until all of it is there.
 
 Footage can also be drawn on an element of another instance that offers a surface, such as a Part of a 3D Assembly, instead of in an area. Give it `on: <instance>.<element>` and no `area`; `turn: 90` (or 180, 270) turns it clockwise on the surface. Its Cues stay the same:
 

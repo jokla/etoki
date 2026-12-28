@@ -1,6 +1,6 @@
 import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
 
-export type Mp4Result = { ok: true; duration: number; sound?: true } | { ok: false; problem: string };
+export type Mp4Result = { ok: true; duration: number; sound?: true; soundBegins?: number } | { ok: false; problem: string };
 
 /** Names of the video formats an MP4 often holds, for the author; others are named by their code. */
 const FORMATS: Record<string, string> = { hvc1: 'H.265 (HEVC)', hev1: 'H.265 (HEVC)', av01: 'AV1', vp09: 'VP9', mp4v: 'MPEG-4 Part 2', apcn: 'ProRes', apch: 'ProRes' };
@@ -9,7 +9,7 @@ const FORMATS: Record<string, string> = { hvc1: 'H.265 (HEVC)', hev1: 'H.265 (HE
 const MAX_INDEX = 256 * 1024 * 1024;
 
 /**
- * The length of an MP4's video in seconds, and whether it has sound, from its index (the `moov` box) alone, so that a
+ * The length of an MP4's video in seconds, whether it has sound, and where in it that begins if not at its start, from its index (the `moov` box) alone, so that a
  * project loads quickly and without a decoder however long its recordings are. `problem`
  * completes a sentence about the file ("is not an MP4 file").
  */
@@ -87,14 +87,28 @@ function videoIn(moov: Buffer): Mp4Result {
   const edited = editedLength(inside(track, 'edts', 'elst')) / clock(mvhd).timescale;
   const duration = edited > 0 ? edited : media.duration / media.timescale;
   if (boxes(moov, 'mvex').length > 0 || !(duration > 0)) return { ok: false, problem: 'is a fragmented MP4, whose length is not in its index' };
-  return { ok: true, duration, ...(ofKind('soun') !== undefined ? { sound: true } : {}) };
+  const sound = ofKind('soun');
+  // Browsers leave out this wait when they decode the sound by itself.
+  const begins = emptyStart(inside(sound ?? Buffer.alloc(0), 'edts', 'elst')) / clock(mvhd).timescale;
+  return { ok: true, duration, ...(sound !== undefined ? { sound: true } : {}), ...(begins > 0 ? { soundBegins: begins } : {}) };
 }
 
-/** The length of a track's edit list, in the movie's units; 0 without one. */
-function editedLength(elst: Buffer | undefined): number {
-  if (elst === undefined) return 0;
+/** A track's edit list: how long each stretch lasts, in the movie's units, and whether the track has nothing in it. Empty without one. */
+function edits(elst: Buffer | undefined): { length: number; empty: boolean }[] {
+  if (elst === undefined) return [];
   const wide = elst[0] === 1;
-  let total = 0;
-  for (let i = 0, at = 8; i < elst.readUInt32BE(4); i++, at += wide ? 20 : 12) total += wide ? Number(elst.readBigUInt64BE(at)) : elst.readUInt32BE(at);
-  return total;
+  return Array.from({ length: elst.readUInt32BE(4) }, (_, i) => {
+    const at = 8 + i * (wide ? 20 : 12);
+    return wide ? { length: Number(elst.readBigUInt64BE(at)), empty: elst.readBigInt64BE(at + 8) === -1n } : { length: elst.readUInt32BE(at), empty: elst.readInt32BE(at + 4) === -1 };
+  });
+}
+
+const total = (list: { length: number }[]) => list.reduce((sum, { length }) => sum + length, 0);
+const editedLength = (elst: Buffer | undefined) => total(edits(elst));
+
+/** How long a track waits before it begins, in the movie's units. */
+function emptyStart(elst: Buffer | undefined): number {
+  const list = edits(elst);
+  const first = list.findIndex(({ empty }) => !empty);
+  return total(list.slice(0, Math.max(0, first)));
 }

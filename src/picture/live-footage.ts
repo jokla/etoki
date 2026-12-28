@@ -1,4 +1,5 @@
 import type { FootageFrame } from '../components/footage.ts';
+import { openSound, type FileSound } from './file-sound.ts';
 import type { OpenPainter } from './painter.ts';
 import { drawVideo, ROUNDING } from './video.ts';
 
@@ -12,21 +13,33 @@ const UNSEEN = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;point
 const PRESENTED = 300;
 
 /**
+ * Whether a video's sound leaves the voice alone. Not where the browser gives the page one audio session for all it plays, as
+ * on an iPad or iPhone. A page opened from disk never runs there, and may not read a file next to it.
+ */
+const mayItselfSound = () => location.protocol === 'file:' || !('audioSession' in navigator);
+
+/**
  * Footage in the Presentation: a `<video>` element that plays by itself while its Beat does, and
  * stands on the exact frame otherwise. Unlike the decoder the renderer uses, it works in every
- * browser (with its sound, if the Script wants it, at `volume`), and on a file next to a page opened from disk, which scripts may show but not read.
+ * browser, and on a file next to a page opened from disk, which scripts may show but not read.
+ *
+ * Its sound, if the Script wants it, is heard at `volume`, but not from the element, which is muted:
+ * on an iPad or iPhone a video that sounds pauses the voice, and stops again and again itself. The
+ * element only sounds where it may (`mayItselfSound`), until its sound has been read, or if that fails.
+ * Elsewhere `soundless` is called then.
  */
 export const liveFootage =
-  (urlOf: (file: string) => string, volume: number): OpenPainter<FootageFrame> =>
-  async ({ file, fit, sound }) => {
+  (urlOf: (file: string) => string, volume: number, soundless: () => void): OpenPainter<FootageFrame> =>
+  async ({ file, fit, sound, soundBegins = 0 }) => {
     const video = document.createElement('video');
-    video.muted = !sound;
+    const itself = sound && mayItselfSound();
+    video.muted = !itself;
     // For Safari, but set in every browser: it only says what happens to the pitch of the sound when the speed changes,
-    // so a video without sound looks the same in the others, and no browser has to be recognised.
+    // so a muted video looks the same in the others, and no browser has to be recognised.
     // Safari stops a video for a quarter of a second or more when its speed changes from or to normal, unless the pitch
-    // may change with it (https://bugs.webkit.org/show_bug.cgi?id=163433). Each stop puts the video behind the clock,
-    // which changes its speed again, so it would stop again and again. With sound the pitch is kept, as one would hear it.
-    video.preservesPitch = sound;
+    // may change with it (https://bugs.webkit.org/show_bug.cgi?id=331947). Each stop puts the video behind the clock,
+    // which changes its speed again, so it would stop again and again.
+    video.preservesPitch = itself;
     video.volume = volume;
     video.playsInline = true;
     video.preload = 'auto';
@@ -36,6 +49,18 @@ export const liveFootage =
     video.dataset.etokiFootage = file.split('/').at(-1)!;
     document.body.append(video);
     const url = urlOf(file);
+    let heard: FileSound | undefined;
+    if (sound) {
+      openSound(url, soundBegins, volume).then(
+        (opened) => {
+          heard = opened;
+          [video.muted, video.preservesPitch] = [true, false];
+        },
+        () => {
+          if (!itself) soundless();
+        },
+      );
+    }
     await new Promise<void>((resolve, reject) => {
       video.addEventListener('loadedmetadata', () => resolve(), { once: true });
       video.addEventListener('error', () => reject(new Error(url.startsWith('blob:') ? `This browser cannot play "${file}"` : `Cannot play "${decodeURIComponent(url)}"; keep it next to this file`)), { once: true });
@@ -75,6 +100,7 @@ export const liveFootage =
       });
     };
     const pause = () => {
+      heard?.stop();
       if (!video.paused) video.pause();
     };
 
@@ -82,6 +108,7 @@ export const liveFootage =
       async ready({ time, playing }, running) {
         if (running && playing) {
           standing = undefined;
+          heard?.follow(time);
           const behind = time - video.currentTime;
           if (Math.abs(behind) > FAR && !video.seeking) moveTo(time);
           const speed = Math.abs(behind) < NEAR ? 1 : 1 + Math.min(1, Math.max(-0.5, behind));
@@ -104,6 +131,9 @@ export const liveFootage =
       },
       draw(ctx, box) {
         drawVideo(ctx, box, video, { width: video.videoWidth, height: video.videoHeight }, fit);
+      },
+      wait() {
+        heard?.wait();
       },
       rest() {
         pause();

@@ -28,6 +28,8 @@ export interface FootageFrame {
   fit: 'contain' | 'cover';
   /** Whether the video's own sound is heard while it plays. */
   sound: boolean;
+  /** Where in the file that sound begins, in seconds; absent when it does from the start. */
+  soundBegins?: number;
 }
 
 export const FOOTAGE_ACTIONS = [...ACTION_PRESETS.instance, 'play'] as const satisfies readonly CoreAction[];
@@ -126,6 +128,8 @@ export const footage = defineComponent<FootageParams>({
     const run = runs(cues(), params, media).at(-1);
     const at = run === undefined ? parseDuration(params.start) : standsAt(run, time);
     const data: FootageFrame = { file: params.file, time: at, playing: run !== undefined && at < run.to, fit: params.fit, sound: params.sound };
+    const begins = media[params.file]?.soundBegins;
+    if (params.sound && begins !== undefined) data.soundBegins = begins;
     return { box: area, data };
   },
   sound({ params, media, cues }) {

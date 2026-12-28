@@ -306,7 +306,7 @@ function readFiles(script: Script | undefined, components: ComponentRegistry, sc
         continue;
       }
       files.set(name, file);
-      media[name] = { duration: video.duration, ...(video.sound === true ? { sound: true } : {}) };
+      media[name] = { duration: video.duration, ...(video.sound === true ? { sound: true } : {}), ...(video.soundBegins !== undefined ? { soundBegins: video.soundBegins } : {}) };
     }
   }
   return problems;

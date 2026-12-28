@@ -78,7 +78,7 @@ async function open(file: string): Promise<Page> {
   const page = await (await browser.newContext({ viewport: { width: 640, height: 500 } })).newPage();
   page.on('pageerror', (error) => expect.fail(error.message));
   await page.addInitScript(() => {
-    const seen = { contexts: [] as WebGL2RenderingContext[], videos: [] as HTMLVideoElement[] };
+    const seen = { contexts: [] as WebGL2RenderingContext[], videos: [] as HTMLVideoElement[], sounding: 0 };
     Object.assign(window, { seen });
     const { getContext } = HTMLCanvasElement.prototype;
     HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: Parameters<typeof getContext>) {
@@ -90,6 +90,13 @@ async function open(file: string): Promise<Page> {
     HTMLMediaElement.prototype.play = function () {
       if (this instanceof HTMLVideoElement && !seen.videos.includes(this)) seen.videos.push(this);
       return play.call(this);
+    };
+    // How many sounds are on, but for the voice.
+    const { start } = AudioBufferSourceNode.prototype;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      seen.sounding++;
+      this.addEventListener('ended', () => seen.sounding--);
+      start.apply(this, args);
     };
   });
   await page.goto(pathToFileURL(file).href);
@@ -186,23 +193,24 @@ describe('Footage on a Part in the Presentation', () => {
     await step(page, 'still');
     await page.keyboard.press('ArrowRight');
     await page.waitForFunction(() => (window as unknown as { seen: { videos: HTMLVideoElement[] } }).seen.videos[0]?.paused === false);
-    const video = () => page.evaluate(() => (({ paused, muted }) => ({ paused, muted }))((window as unknown as { seen: { videos: HTMLVideoElement[] } }).seen.videos[0]!));
-    expect(await video()).toEqual({ paused: false, muted: false });
+    const video = () => page.evaluate(() => (({ videos, sounding }) => ({ paused: videos[0]!.paused, sounding }))((window as unknown as { seen: { videos: HTMLVideoElement[]; sounding: number } }).seen));
+    const [on, off] = [{ paused: false, sounding: 1 }, { paused: true, sounding: 0 }];
+    await expect.poll(video).toEqual(on);
     await page.keyboard.press('Space');
-    await expect.poll(async () => (await video()).paused).toBe(true);
+    await expect.poll(video).toEqual(off);
     await page.waitForTimeout(500);
-    expect((await video()).paused).toBe(true);
+    expect(await video()).toEqual(off);
     await page.keyboard.press('Space');
-    await expect.poll(video).toEqual({ paused: false, muted: false });
+    await expect.poll(video).toEqual(on);
     // Skipping from a Pause leaves it silent.
     await page.keyboard.press('Space');
     await page.keyboard.press('ArrowRight');
-    await expect.poll(async () => (await video()).paused).toBe(true);
+    await expect.poll(video).toEqual(off);
     await page.keyboard.press('Home');
     await step(page, 'still');
     await page.keyboard.press('ArrowRight');
-    await expect.poll(async () => (await video()).paused).toBe(false);
+    await expect.poll(video).toEqual(on);
     await page.waitForFunction(() => document.body.dataset.etokiPhase === 'settled');
-    expect((await video()).paused).toBe(true);
+    await expect.poll(video).toEqual(off);
   }, 120_000);
 });

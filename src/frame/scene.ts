@@ -12,6 +12,8 @@ export interface MediaInfo {
   duration: number;
   /** Whether it has sound; absent when it has none. */
   sound?: true;
+  /** Seconds into the video at which its sound begins; absent when it does from the start. */
+  soundBegins?: number;
 }
 
 /**

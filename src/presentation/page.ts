@@ -36,6 +36,7 @@ import { footage } from '../components/footage.ts';
 import { animationEnds, layerRenderer, overPictureRenderer, type FrameLayer } from '../frame/frame.ts';
 import { settledTime, type Scene } from '../frame/scene.ts';
 import { UNDER_VOICE } from '../frame/sound.ts';
+import { awaitPresenter } from '../picture/file-sound.ts';
 import { liveFootage } from '../picture/live-footage.ts';
 import type { OpenPainter } from '../picture/painter.ts';
 import { pluginPainters } from '../picture/plugins.ts';
@@ -134,7 +135,11 @@ function fileUrl(name: string): string {
   }
   return url;
 }
-const painters = new Map<string, OpenPainter>([[footage.type, liveFootage(fileUrl, data.voice === undefined ? 1 : UNDER_VOICE)], ...pluginPainters(scene.plugins)]);
+/** The sound of a video could not be read, and this browser cannot play it with the video. */
+let soundless = false;
+// From the start, for Footage may only be opened once its Beat plays, when the tap or key for that has already been.
+if (scene.stage.some(({ component, params }) => component === footage.type && params['sound'] === true)) awaitPresenter();
+const painters = new Map<string, OpenPainter>([[footage.type, liveFootage(fileUrl, data.voice === undefined ? 1 : UNDER_VOICE, () => (soundless = true))], ...pluginPainters(scene.plugins)]);
 const stills = new Map<number, Promise<ImageBitmap>>();
 /** One of the stills the file carries, decoded when it is first needed. */
 function openStill(index: number): Promise<ImageBitmap> {
@@ -447,6 +452,7 @@ function drawTrouble(): void {
   // Once in the whole Presentation: a still is drawn anew in every Beat, and the message lies over what the stage shows.
   say(still, said.has(still) || pictures.stats().some(({ state }) => state === 'still'));
   say('This browser cannot play the voice. A newer one may.', mute && voiceOn);
+  say('The sound of a video could not be loaded. Loading the page again may help.', soundless);
 }
 
 /** Give a message, unless it is there already, or take it away. */
@@ -466,6 +472,7 @@ function frameLoop(now: number): void {
   // Asked for first: a frame that fails is reported and missed, and the next one still comes.
   requestAnimationFrame(frameLoop);
   const seconds = clockStep(passed);
+  if (running(position) && passed > 0 && seconds === 0) pictures.wait();
   const before = position;
   // A Pause stops the camera on its way back too.
   if (position.paused) pictures.halt();
