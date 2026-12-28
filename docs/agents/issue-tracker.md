@@ -30,6 +30,8 @@ GitHub shares one number space across issues and PRs, so a bare `#42` may be eit
 
 Create a GitHub issue.
 
+**A spec for an idea that already has an issue goes into that issue:** replace its body with the spec (`gh issue edit <number> --body-file <file>`), and keep what the idea said that the spec does not. Do not create a second issue. The tickets become its sub-issues.
+
 ## When a skill says "fetch the relevant ticket"
 
 Read it as in **Read an issue** above.
