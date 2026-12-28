@@ -6,7 +6,7 @@ Keep employer-internal names, docs and Models out of this repo; examples use gen
 
 ### Issue tracker
 
-Local Markdown: specs and issues live under `.scratch/<feature>/`. See `docs/agents/issue-tracker.md`.
+GitHub Issues: specs and issues live in this repo's GitHub Issues, through the `gh` CLI. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

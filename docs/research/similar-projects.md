@@ -1,6 +1,6 @@
 # What do similar projects do better than Etoki?
 
-24 December 2026. Answers [the ticket](../../.scratch/similar-projects/issues/01-learn-from-similar-projects.md). Libraries were already compared in [rendering-stack.md](rendering-stack.md); this is about using whole tools and the videos that come out.
+24 December 2026. Answers [the ticket](https://github.com/jokla/etoki/blob/f6edbd6/.scratch/similar-projects/issues/01-learn-from-similar-projects.md). Libraries were already compared in [rendering-stack.md](rendering-stack.md); this is about using whole tools and the videos that come out.
 
 **Method:** first, the same 37 s explainer, "What a queue is for", made with five other tools and with Etoki, then the same sentence changed in each. Second, a closer look at their other features, a test of recording a real app, and a search for tools that only do that.
 

@@ -119,8 +119,7 @@ export function awaitPresenter(): void {
 
 /**
  * Reads the sound of the file at `url`, which begins `begins` seconds into it. Fails where it may not be read, as next to a page opened from disk, or not decoded.
- * All of it stays in memory, about 23 MB per minute of stereo, for each instance: too much for long Footage on a phone
- * (.scratch/three-d-and-footage/issues/21-sound-of-long-footage.md).
+ * All of it stays in memory, about 23 MB per minute of stereo, for each instance: too much for long Footage on a phone.
  */
 export async function openSound(url: string, begins: number, volume: number): Promise<FileSound> {
   const response = await fetch(url);
