@@ -133,7 +133,8 @@ export function changeProblem({ element, action, args }: { element: string | und
 const EPSILON = 1e-6;
 /** Rounded up, so that adding it is enough. */
 const seconds = (length: number) => `${Math.ceil(length * 100 - EPSILON) / 100}s`;
-const written = ({ key, action, args }: ResolvedCue) => `{${[key, action, ...args].join(' ')}}`;
+/** A Cue as its author wrote it, but for the name of its target. */
+export const written = ({ key, action, args }: ResolvedCue) => `{${[key, action, ...args].join(' ')}}`;
 
 /**
  * What is wrong with the `show` and `reveal` Cues of an instance together, for `Component.check`:
