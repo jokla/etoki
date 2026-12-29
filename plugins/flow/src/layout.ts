@@ -16,6 +16,8 @@ export interface Zone {
   belt: number;
   columns: number;
   rows: number;
+  /** The rows that are ever filled, with the one for "+38". */
+  high: number;
   /** How many are drawn. Those behind them are counted instead. */
   places: number;
   /** Whether there are ever more than that. */
@@ -148,7 +150,7 @@ export function layoutOf(run: Run, kit: Kit, area: Box): Layout {
     return { lane: wider, reach: reach(wider), over: bottom - top - height };
   };
   let emblem = 130 * u;
-  while (emblem > 100 * u && fitRows(emblem).over > 0) emblem -= 10 * u;
+  while (emblem > 70 * u && fitRows(emblem).over > 0) emblem -= 10 * u;
   const { lane, reach, over: tooHigh } = fitRows(emblem);
   const middle = area.y + HEAD * u + (height - (reach[1] - reach[0])) / 2 - reach[0];
   const beltOf = (node: Node) => middle + node.row * lane;
@@ -242,7 +244,7 @@ export function layoutOf(run: Run, kit: Kit, area: Box): Layout {
           // The first worker stands nearest to where items leave.
           return [cx - (k - row * across - (inRow - 1) / 2) * slotPitch, belt + (row - (down - 1) / 2) * slotPitch];
         }),
-        zone: { left: x, right: zoneRight, belt, columns, rows, places: drawn, overflows, seats: room !== undefined && room <= Math.min(24, drawn) ? room : 0 },
+        zone: { left: x, right: zoneRight, belt, columns, rows, high: overflows ? rows : Math.max(1, Math.ceil(peaks[node.id]! / columns)), places: drawn, overflows, seats: room !== undefined && room <= Math.min(24, drawn) ? room : 0 },
       });
     }
     x = right + gap;

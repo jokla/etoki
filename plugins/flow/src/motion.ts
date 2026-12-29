@@ -151,19 +151,26 @@ export class Motion {
     switch (step.place) {
       case 'way': {
         const way = this.ways.get(step.id)!;
-        const share = Math.min(1, since / travel);
-        const at = along(this.path(token, i), share);
+        const path = this.path(token, i);
+        let share = Math.min(1, since / travel);
+        let aside = 0;
         const group = this.together.get(step);
         if (group !== undefined) {
-          const apart = Math.min(smooth(share / 0.3), smooth((1 - share) / 0.3)) * this.layout.pitch * 0.86;
-          const abreast = Math.min(5, group.count);
-          at[0] -= Math.floor(group.index / abreast) * apart;
-          at[1] += ((group.index % abreast) - (abreast - 1) / 2) * apart;
+          // A swarm: five abreast, one rank after the other, and the last still arrives in time.
+          const wide = this.layout.pitch * 0.86;
+          const ranks = Math.ceil(group.count / 5);
+          const long = ((ranks - 1) * wide) / path.at.at(-1)!;
+          const late = Math.min(0.5, long / (1 + long));
+          const rank = Math.floor(group.index / 5);
+          share = Math.min(1, Math.max(0, (share - (late * rank) / Math.max(1, ranks - 1)) / (1 - late)));
+          aside = ((group.index % 5) - (Math.min(5, group.count) - 1) / 2) * wide * Math.min(smooth(share / 0.3), smooth((1 - share) / 0.3));
         }
+        const [x, y] = along(path, share);
+        const at: Point = [x, y + aside];
         const next = token.steps[i + 1];
         const arrives = this.layout.places.get(way.to)!.kind === 'end' ? 0 : next?.place === 'queue' ? this.inQueue(next, next.from).opacity : 1;
-        const leaves = step.worker === undefined ? smooth(share / 0.12) : 1;
-        return { at, opacity: leaves * (1 - (1 - arrives) * smooth((share - 0.86) / 0.14)), failed };
+        const leaves = step.worker === undefined ? smooth(share / 0.3) : 1;
+        return { at, opacity: leaves * (1 - (1 - arrives) * smooth((share - 0.7) / 0.3)), failed };
       }
       case 'queue':
         return { ...this.inQueue(step, clock), failed };

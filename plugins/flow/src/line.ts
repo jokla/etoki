@@ -169,6 +169,8 @@ function drawQueue(context: DrawContext<Params>, kit: Kit, { layout, motion }: D
   const hidden = motion.hidden(place.id, waiting);
   const strip = { x: zone.left, y: zone.belt - pitch / 2 - 4 * u, width: zone.right - zone.left + 6 * u, height: pitch + 8 * u };
   const children: DisplayNode[] = [
+    // Unseen: the queue is as large as it will ever get, so the camera takes in all of it, and stands still while it grows.
+    { kind: 'rect', x: strip.x, y: zone.belt - (zone.high - 0.5) * pitch, width: strip.width, height: zone.high * pitch, fill: 'none', plain: true },
     { kind: 'rect', ...strip, radius: 10 * u, fill: mixColour(look.paper, look.ink, 0.08), highlight: Math.max(highlight, pulse) },
     ...Array.from({ length: zone.seats }, (_, i): DisplayNode => {
       const [cx, cy] = seat(zone, pitch, i);
