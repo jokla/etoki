@@ -103,7 +103,7 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry, unloaded
     const model = decl.model !== undefined ? scene.models[decl.model] : undefined;
     let elements: ElementDecl[];
     try {
-      elements = component.elements?.({ params: parsed.data, model }) ?? [];
+      elements = component.elements?.({ params: parsed.data, model, sources: scene.sources ?? {} }) ?? [];
     } catch (error) {
       // A Component reports input it cannot draw (e.g. a Model of the wrong shape) by throwing.
       problems.push(`${where}: ${error instanceof Error ? error.message : String(error)}`);
@@ -188,7 +188,7 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry, unloaded
         }
         const inst = instances.find((x) => key === x.id || key.startsWith(`${x.id}.`))!;
         const element = key === inst.id ? undefined : key.slice(inst.id.length + 1);
-        const wrong = inst.component.checkCue?.({ element, action: cue.action, args: cue.args, params: inst.params, model: inst.model });
+        const wrong = inst.component.checkCue?.({ element, action: cue.action, args: cue.args, params: inst.params, model: inst.model, sources: scene.sources ?? {} });
         if (wrong !== undefined) {
           problems.push(`${where}: ${wrong}`);
           continue;
@@ -205,7 +205,7 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry, unloaded
   animations.sort((a, b) => a.cue.time - b.cue.time);
   animations.forEach(({ beatId, inst, element, cue }, i) => {
     const earlier = animations.slice(0, i).filter((a) => a.cue.key === cue.key).map((a) => a.cue);
-    const length = inst.component.cueLength?.({ element, action: cue.action, args: cue.args, params: inst.params, model: inst.model, media: scene.media ?? {}, time: cue.time, earlier });
+    const length = inst.component.cueLength?.({ element, action: cue.action, args: cue.args, params: inst.params, model: inst.model, media: scene.media ?? {}, sources: scene.sources ?? {}, time: cue.time, earlier });
     endAt(beatId, cue.time + Math.max(length ?? transitionLength(cue.args), cue.action === 'appear' ? arrival : 0));
   });
   direct.forEach((cue, i) => {

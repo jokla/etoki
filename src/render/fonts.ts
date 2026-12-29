@@ -1,7 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, dirname, extname, join } from 'node:path';
+import { MONO_FONT } from '../display/list.ts';
+import type { Scene } from '../frame/scene.ts';
 import type { LoadedStyle } from '../styles/load.ts';
+import { shippedFontFile } from '../styles/shipped.ts';
 import { styleFamily } from '../styles/style.ts';
 
 /** The font every frame uses unless the theme names a font file. */
@@ -41,19 +44,42 @@ export function interFontFaceCss(): string {
     .join('');
 }
 
+/** Absolute path to a shipped JetBrains Mono Latin WOFF2 file for the given weight. */
+export function monoFontFile(weight: 400 | 700): string {
+  return shippedFontFile(['jetbrains-mono', weight]);
+}
+
+/**
+ * `@font-face` rules for embedded JetBrains Mono (400 and 700, with 700 mapped to font-weight 600
+ * so `Text.fontWeight: 600` selects bold monospace) as data URIs.
+ */
+export function monoFontFaceCss(): string {
+  return ([
+    [400, 400],
+    [600, 700],
+  ] as const)
+    .map(([cssWeight, fileWeight]) => {
+      const data = readFileSync(monoFontFile(fileWeight)).toString('base64');
+      return `@font-face{font-family:${MONO_FONT};font-weight:${cssWeight};src:url(data:font/woff2;base64,${data}) format("woff2");}`;
+    })
+    .join('');
+}
+
 /**
  * The `@font-face` rules for a project's theme font, embedded once into every SVG frame,
  * Snapshot and the Presentation: Inter by default, else the font file the theme names
  * (loadProject has checked it exists), under the family name frames use. With a Style, its two
- * fonts, as the weights 400 and 600 of one family.
+ * fonts, as the weights 400 and 600 of one family. Appends embedded JetBrains Mono only when
+ * the Scene carries loaded source files (`Scene.sources`).
  */
-export function projectFontFaceCss(project: { fontFile?: string; style?: Pick<LoadedStyle, 'look' | 'fonts'> }): string {
+export function projectFontFaceCss(project: { fontFile?: string; style?: Pick<LoadedStyle, 'look' | 'fonts'>; scene?: Pick<Scene, 'sources'> }): string {
+  const mono = project.scene?.sources !== undefined && Object.keys(project.scene.sources).length > 0 ? monoFontFaceCss() : '';
   if (project.style !== undefined) {
     const { look, fonts } = project.style;
-    return ([[400, fonts.body], [600, fonts.heading]] as const).map(([weight, file]) => `@font-face{font-family:${styleFamily(look)};font-weight:${weight};${source(file)}}`).join('');
+    return ([[400, fonts.body], [600, fonts.heading]] as const).map(([weight, file]) => `@font-face{font-family:${styleFamily(look)};font-weight:${weight};${source(file)}}`).join('') + mono;
   }
-  if (project.fontFile === undefined) return interFontFaceCss();
-  return `@font-face{font-family:"${fontFamilyOf(project.fontFile)}";${source(project.fontFile)}}`;
+  if (project.fontFile === undefined) return interFontFaceCss() + mono;
+  return `@font-face{font-family:"${fontFamilyOf(project.fontFile)}";${source(project.fontFile)}}` + mono;
 }
 
 function source(file: string): string {

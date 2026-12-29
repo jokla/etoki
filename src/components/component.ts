@@ -44,6 +44,8 @@ export interface DrawContext<P, D = unknown> {
   since?(elementId?: string): number;
   /** The files the stage shows, by name as the Script writes them. */
   media: Media;
+  /** Loaded UTF-8 text of source files declared by `Component.textFiles`, keyed by path as written in the Script. */
+  sources?: Sources;
   /** The instance's elements that another instance's picture is drawn on (`on`), in stage order. */
   surfaces: readonly string[];
   /**
@@ -59,6 +61,9 @@ export interface DrawContext<P, D = unknown> {
 export const sinceAppeared = (context: Pick<DrawContext<any>, 'since'>, elementId?: string): number => context.since?.(elementId) ?? Infinity;
 
 export type Media = Readonly<Record<string, MediaInfo>>;
+
+/** Loaded UTF-8 text of source files declared by `Component.textFiles`, keyed by path as written in the Script. */
+export type Sources = Readonly<Record<string, string>>;
 
 /** What `Component.check` found: a problem, or a suggestion. */
 export type CheckFinding = { beat?: string; problem: string } | { beat?: string; advice: string };
@@ -105,14 +110,14 @@ export interface Component<P = unknown, D = unknown> {
   /** Cue actions the whole instance supports. */
   actions: readonly string[];
   /** Addressable elements inside an instance. */
-  elements?(input: { params: P; model: unknown }): ElementDecl[];
+  elements?(input: { params: P; model: unknown; sources?: Sources }): ElementDecl[];
   /**
    * Checks the arguments of a Cue aimed at the instance (`element` undefined) or one of its
    * elements, once its action is known to be supported. `model` is the Model the instance draws,
    * for arguments that name something in it, such as a view. Returns what is wrong, written for
    * the author, or undefined if the Cue is fine.
    */
-  checkCue?(cue: { element: string | undefined; action: string; args: readonly string[]; params: P; model: unknown }): string | undefined;
+  checkCue?(cue: { element: string | undefined; action: string; args: readonly string[]; params: P; model: unknown; sources?: Sources }): string | undefined;
   /**
    * Seconds of animation a Cue aimed at the instance (`element` undefined) or one of its elements
    * starts, for an action whose length is not a plain transition (e.g. a timeline's `play`).
@@ -120,7 +125,7 @@ export interface Component<P = unknown, D = unknown> {
    * once its last animation has ended. `earlier` holds the Cues with the same target that
    * fired before this one, for a length that depends on where they left off.
    */
-  cueLength?(cue: { element: string | undefined; action: string; args: readonly string[]; params: P; model: unknown; media: Media; time: number; earlier: readonly ResolvedCue[] }): number | undefined;
+  cueLength?(cue: { element: string | undefined; action: string; args: readonly string[]; params: P; model: unknown; media: Media; sources?: Sources; time: number; earlier: readonly ResolvedCue[] }): number | undefined;
   /**
    * Checks what needs the whole Script: params against the files, or Cues against the Cues
    * before them and the time their Beat has. Beats come in order; `at` gives what the instance
@@ -128,11 +133,13 @@ export interface Component<P = unknown, D = unknown> {
    * is wrong, written for the author, with the Beat it is in, if any; an `advice` instead of a
    * `problem` is a suggestion, which `etoki check` prints and nothing stops at.
    */
-  check?(input: { params: P; model: unknown; media: Media; output: { width: number; height: number }; beats: readonly CheckedBeat[]; at(time: number): DrawContext<P> }): CheckFinding[];
+  check?(input: { params: P; model: unknown; media: Media; sources?: Sources; output: { width: number; height: number }; beats: readonly CheckedBeat[]; at(time: number): DrawContext<P> }): CheckFinding[];
   /** The icons that `draw` names, so that loading finds them and says which do not exist. */
   icons?(input: { params: P; model: unknown }): string[];
   /** Names of the params that hold a video file's path, relative to the Script. `loadProject` checks the files and serves them to the render page. */
   files?: readonly (keyof P & string)[];
+  /** Text source files (relative to the Script) to load into `Scene.sources` at project-load time. */
+  textFiles?(params: P): readonly { path: string; param: string }[];
   /**
    * The pixels the instance shows at a time, for a Component that draws more than shapes. The
    * engine places it in stage order under what `draw` returns, and applies appear, hide and the

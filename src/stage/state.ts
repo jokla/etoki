@@ -98,7 +98,7 @@ function foldLevel(initial: number, changes: readonly LevelChange[], time: numbe
  * (the timeline's play) carry them out from `DrawContext.cues`. A Plugin adds its own actions, and its Components carry
  * them out by reading `DrawContext.cues`.
  */
-export const CORE_ACTIONS = ['appear', 'hide', 'highlight', 'dim', 'pulse', 'flow', 'focus', 'move', 'reveal', 'play'] as const;
+export const CORE_ACTIONS = ['appear', 'hide', 'highlight', 'dim', 'pulse', 'flow', 'focus', 'move', 'reveal', 'play', 'show'] as const;
 
 /** A core Cue action. Plugin actions are plain strings. */
 export type CoreAction = (typeof CORE_ACTIONS)[number];

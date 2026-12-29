@@ -13,6 +13,7 @@ export type { DisplayNode, Rect, Ellipse, Line, Text, Group, Box, Paint } from '
 export { toSvg, bounds, wrapText, textWidth, mixColour, pointAlong } from './display/list.ts';
 export { defineComponent, type CheckedBeat, type CheckFinding, type Component, type ComponentRegistry, type DrawContext, type ElementDecl, type Picture } from './components/component.ts';
 export { coreComponents } from './components/core.ts';
+export { code, CODE_ACTIONS, CodeParamsSchema, type CodeParams } from './components/code.ts';
 export { footage, FOOTAGE_ACTIONS, type FootageFrame } from './components/footage.ts';
 export { graph, graphData, GraphDataSchema, GRAPH_ACTIONS, type GraphData } from './components/graph.ts';
 export { latencyBar, latencyBarData, LatencyBarDataSchema, LATENCY_BAR_ACTIONS, type LatencyBarData } from './components/latency-bar.ts';

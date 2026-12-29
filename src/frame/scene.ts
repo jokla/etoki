@@ -35,6 +35,8 @@ export interface Scene {
   models: Record<string, unknown>;
   /** The files the stage shows (`Component.files`), by name as the Script writes them; absent when it shows none. */
   media?: Record<string, MediaInfo>;
+  /** UTF-8 text of source files referenced by Components (`Component.textFiles`), by path as the Script writes them; absent when there are none. */
+  sources?: Record<string, string>;
   /** Names of the files Plugins prepared, by the Model they belong to; absent when there are none. */
   prepared?: Record<string, string[]>;
   /** The project's Plugins, bundled; their Components join the core ones. */

@@ -87,6 +87,7 @@ class Dresser {
   }
 
   private rect(node: Rect, seen: number, key: string): DisplayNode {
+    if (node.plain === true) return node;
     const { look, material } = this.kit;
     const { x, y, width, height, tone, fill, stroke, strokeWidth = 1, dash } = node;
     // An outline alone would be filled with black, which is what SVG does when nothing is said.
@@ -112,6 +113,10 @@ class Dresser {
   }
 
   private text(node: Text, key: string): DisplayNode[] {
+    if (node.mono === true) {
+      const { room: _room, ...rest } = node;
+      return [rest];
+    }
     const { look, material, styled, width } = this.kit;
     const { tone, on, room, rim, title, ...rest } = node;
     const special = tone !== undefined || on !== undefined || rim !== undefined || title !== undefined;

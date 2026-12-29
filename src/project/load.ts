@@ -209,8 +209,13 @@ export function finishProject(read: ReadProject, options: LoadOptions = {}, prep
   const media: Record<string, MediaInfo> = {};
   const fileProblems = readFiles(script, components, dirname(absScript), show, files, media);
   problems.push(...fileProblems.map((p) => `${show(absScript)}: ${p}`));
+  const textSources: Record<string, string> = {};
+  const textFilePaths: string[] = [];
+  const textProblems = readTextFiles(script, components, dirname(absScript), show, textFilePaths, textSources);
+  problems.push(...textProblems.map((p) => `${show(absScript)}: ${p}`));
+  const allSources = [...prepared.sources, ...textFilePaths];
   let scene: Scene | undefined;
-  const advice: string[] = root === undefined || settings === undefined || script === undefined ? [] : portabilityAdvice({ root, script: show(absScript), settings, scriptDir: dirname(absScript), models: script.models, footage: files, sources: prepared.sources, style: style?.files ?? [] });
+  const advice: string[] = root === undefined || settings === undefined || script === undefined ? [] : portabilityAdvice({ root, script: show(absScript), settings, scriptDir: dirname(absScript), models: script.models, footage: files, sources: allSources, style: style?.files ?? [] });
   advice.push(...(style?.advice ?? []));
   if (settings !== undefined && script !== undefined && timeline !== undefined) {
     // Frames name the font by family; a font file gets its own family name.
@@ -225,6 +230,7 @@ export function finishProject(read: ReadProject, options: LoadOptions = {}, prep
       stage: script.stage,
       models,
       ...(Object.keys(media).length > 0 ? { media } : {}),
+      ...(Object.keys(textSources).length > 0 ? { sources: textSources } : {}),
       ...(Object.keys(preparedFiles).length > 0 ? { prepared: preparedFiles } : {}),
       plugins: plugins.map((p) => (p.painters !== undefined && showsPicture(p) ? { ...p.bundle, painters: p.painters } : p.bundle)),
     };
@@ -251,9 +257,9 @@ export function finishProject(read: ReadProject, options: LoadOptions = {}, prep
   }
 
   if (problems.length > 0 || root === undefined || settings === undefined || script === undefined || timeline === undefined || scene === undefined) {
-    throw new ProjectError(problems, prepared.sources);
+    throw new ProjectError(problems, allSources);
   }
-  return { root, settings, scriptPath: absScript, scriptName: basename(absScript, extname(absScript)), script, timeline, scene, components, plugins, files, sources: prepared.sources, advice, givenTheme: read.givenTheme, ...(fontFile !== undefined ? { fontFile } : {}), ...(style !== undefined ? { style } : {}) };
+  return { root, settings, scriptPath: absScript, scriptName: basename(absScript, extname(absScript)), script, timeline, scene, components, plugins, files, sources: allSources, advice, givenTheme: read.givenTheme, ...(fontFile !== undefined ? { fontFile } : {}), ...(style !== undefined ? { style } : {}) };
 }
 
 /**
@@ -329,6 +335,41 @@ function readFiles(script: Script | undefined, components: ComponentRegistry, sc
   return problems;
 }
 
+/**
+ * Find and read UTF-8 source text files declared by `Component.textFiles`, relative to the Script,
+ * into `sources` (normalizing CRLF to LF) and `paths` (for `etoki preview` watching and portability advice).
+ */
+function readTextFiles(
+  script: Script | undefined,
+  components: ComponentRegistry,
+  scriptDir: string,
+  show: (file: string) => string,
+  paths: string[],
+  sources: Record<string, string>,
+): string[] {
+  const problems: string[] = [];
+  for (const inst of script?.stage ?? []) {
+    const component = components.get(inst.component);
+    if (component?.textFiles === undefined) continue;
+    const parsed = component.params.safeParse(inst.params);
+    if (!parsed.success) continue;
+    for (const { path, param } of component.textFiles(parsed.data)) {
+      if (typeof path !== 'string' || path === '') continue;
+      const file = resolve(scriptDir, path);
+      const where = `stage "${inst.id}": params.${param}`;
+      if (statSync(file, { throwIfNoEntry: false })?.isFile() !== true) {
+        problems.push(`${where}: file "${path}" not found (looked for ${show(file)})`);
+        continue;
+      }
+      if (!Object.hasOwn(sources, path)) {
+        sources[path] = readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+      }
+      if (!paths.includes(file)) paths.push(file);
+    }
+  }
+  return problems;
+}
+
 /** Put the icons that the stage names into the Scene; one problem per name there is no icon for. */
 function readIcons(scene: Scene, stage: Stage, root: string): string[] {
   const problems: string[] = [];
@@ -362,7 +403,7 @@ function componentProblems(scene: Scene, stage: Stage, advise: (advice: string) 
       settled: settledTime(beat, scene.output.fps),
       cues: cues.filter((cue) => beatOf[cue.order] === beat),
     }));
-    const found = inst.component.check({ params: inst.params, model: inst.model, media: scene.media ?? {}, output: scene.output, beats, at: (time) => drawContext(scene, stage, inst, time) });
+    const found = inst.component.check({ params: inst.params, model: inst.model, media: scene.media ?? {}, sources: scene.sources ?? {}, output: scene.output, beats, at: (time) => drawContext(scene, stage, inst, time) });
     const where = (beat: string | undefined) => (beat === undefined ? `stage "${inst.id}"` : `beat "${beat}": "${inst.id}"`);
     for (const finding of found) if ('advice' in finding) advise(`${where(finding.beat)}: ${finding.advice}`);
     return found.flatMap((finding) => ('problem' in finding ? [`${where(finding.beat)}: ${finding.problem}`] : []));
