@@ -36,7 +36,7 @@ Everything is in the GitHub project "Etoki Ideas & Roadmap" (number 2, owner `jo
 
   Set its type, and turn its "After" line into a dependency.
 - **An issue that was no draft before** is added to the project: `gh project item-add 2 --owner jokla --url <issue-url>`. Sub-issues are not added; they are seen in their parent.
-- **The board** shows the issues in four columns: Backlog, Next (at most 5), In Progress (at most 3) and Done. The author moves the cards.
+- **The board** shows the issues in four columns: Backlog, Next (at most 5), In Progress (at most 3) and Done. The author and agents move the cards. An agent moves the card of the issue it works on without asking, and says so: to Next when its spec is ready, to In Progress when the building starts, to Done when it is closed. When a column is full, it asks the author what to take out.
 - **Every issue has a type** (`--type`), also a sub-issue, which gets none by itself:
   - `Feature`: something new for users. Its body holds the spec.
   - `Bug`: something is broken.
