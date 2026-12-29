@@ -22,6 +22,8 @@ export interface Step {
   failed: boolean;
   /** Which of the station's workers has it, from 0; on a way, which one it came from. */
   worker?: number;
+  /** In a queue: its place among all who were ever in it, from 0. */
+  order?: number;
   /** When its work was finished. Until `to` it then waited for room ahead. */
   finished?: number;
 }
@@ -116,6 +118,8 @@ interface Busy {
 
 class StationState {
   queue: Token[] = [];
+  /** How many were ever in the queue. */
+  queued = 0;
   /** Set off for the queue and not there yet. */
   coming = 0;
   halted = false;
@@ -299,7 +303,7 @@ export function simulate(flow: Flow): Run {
       else {
         station.coming--;
         station.queue.push(token);
-        stay(token, { place: 'queue', id: way.to });
+        stay(token, { place: 'queue', id: way.to, order: station.queued++ });
       }
     }
     for (const station of stations.values()) if (!station.halted) for (const busy of station.busy) if (busy !== undefined && busy.out === undefined && endOf(busy) <= now) finish(station, busy);

@@ -199,7 +199,7 @@ describe('at every moment of every flow', () => {
   const flows: Record<string, string> = {};
   for (const sends of ['in-turn', 'copies', '{ review: 5, bot: 2 }'])
     for (const room of ['', 'room: 2, '])
-      for (const fails of ['', 'fails: { every: 3, tries: 2, then: dropped }, ', 'fails: { items: [2, 5], tries: 1, back: write }, '])
+      for (const fails of ['', 'fails: { every: 3, tries: 2, then: dropped }, ', 'fails: { items: [1, 5], tries: 1, back: write }, '])
         flows[`${sends} ${room}${fails}`] = `
 clock: { length: 60, speed: 4, travel: 0.7 }
 sources: [{ id: steady, every: 0.9, count: 18 }, { id: rush, at: 9, count: 12 }]
