@@ -61,7 +61,7 @@ A finished video made outside Etoki, such as a recording or a cinematic render, 
 _Avoid_: clip (a Chapter is delivered as a clip), movie, recording
 
 **Mark**:
-A named moment in Footage that a Cue plays up to, so the picture settles there while the narration carries on.
+A named moment in Footage, or on the clock of a simulated flow, that a Cue plays up to, so the picture settles there while the narration carries on.
 _Avoid_: timestamp, bookmark, marker
 
 **Style**:
