@@ -6,6 +6,7 @@
 import { relative } from 'node:path';
 import { z } from 'zod';
 import type { Component } from '../components/component.ts';
+import { CHART_ACTIONS } from '../components/chart.ts';
 import { CODE_ACTIONS } from '../components/code.ts';
 import { GRAPH_ACTIONS, GraphDataSchema } from '../components/graph.ts';
 import { LATENCY_BAR_ACTIONS, LatencyBarDataSchema } from '../components/latency-bar.ts';
@@ -121,6 +122,18 @@ const CORE_DETAILS: Record<string, () => string[]> = {
     'The graph (the Model, or nodes and connections in params):',
     '',
     ...json(GraphDataSchema),
+  ],
+  chart: () => [
+    'Draws amounts to scale. Use it to compare amounts or to show one changing; use `infographic` for a few numbers to remember, and `latency-bar` for one span made of steps.',
+    'Layouts: `bars`, one for each of up to 12 `items`, with its number; `gauge`, a track as long as `total`, filled by up to 5 `items` one after the other. Both start at zero, so a value is never negative.',
+    'With `series` (up to 5), each item of `bars` has `values` by the id of the series instead of one `value`: side by side (up to 16 bars in all), or on top of each other with `stacked: true` and their sum written out. A part of a stack too thin for its number has none.',
+    '`limits` (up to 3) are named values drawn across the bars. The scale covers every Version and limit and never moves; `max` can only widen it.',
+    `Elements: each item id, or in a chart with \`series\` each series id and not the single bars (${CHART_ACTIONS.value.join(', ')}); each limit id (${CHART_ACTIONS.limit.join(', ')}).`,
+    'To let amounts change, give them Versions: `value: { together: 28, staggered: 14 }`. The first one written is shown at the start. Cue `{load show staggered 1.2s}` moves the whole chart to another (1.2 s is the default), `{frame-0 show staggered}` one bar. All values have the same Versions, or one number that stays. Once a value has left its first Version, a dashed outline shows where it started, so the still tells the change; `trace: false` leaves it out.',
+    'Cues `{frame-0 appear} {frame-0 reveal}` on the same word let a bar or fill grow from zero, `{load appear} {load reveal}` the whole chart; `appear` alone shows it finished. In a stack or a gauge, what has not appeared takes no room yet.',
+    'A `show` or `reveal` has to end before its Beat settles, and before the next one on the same value starts.',
+    'The data comes from these params, or, with the same fields, from a Model; then only `title` and `trace` may stand here too. A Plugin can compute it and draw it with `chart`.',
+    '',
   ],
   infographic: () => [
     'Says a few things with an icon, a few words and a sentence each. It lays itself out; give it the whole stage, or a half beside something else.',
