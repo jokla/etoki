@@ -77,10 +77,10 @@ describe('an infographic', () => {
   });
 
   it('says so when its texts do not fit, or can hardly be read', () => {
-    const wordy = (times: number) =>
-      write('infographic', `{ layout: steps, items: [${Array.from({ length: 6 }, (_, i) => `{ id: i${i}, label: Point ${i}, icon: camera, text: ${`${TEXT} `.repeat(times)} }`).join(', ')}] }`, { more: 'visible: true, area: { width: 0.5, height: 0.5 },' });
-    expect(problemsOf(wordy(14))).toEqual([expect.stringMatching(/stage "info": what is in it does not fit its area even with small text; shorten the texts/)]);
-    expect(loadProject(wordy(5)).advice).toEqual([expect.stringMatching(/stage "info": its text is only 1\d pixels high on a frame of 1080, .*; shorten the texts/)]);
+    const wordy = (times: number, area = '{ width: 0.5, height: 0.5 }') =>
+      write('infographic', `{ layout: steps, items: [${Array.from({ length: 6 }, (_, i) => `{ id: i${i}, label: Point ${i}, icon: camera, text: ${`${TEXT} `.repeat(times)} }`).join(', ')}] }`, { more: `visible: true, area: ${area},` });
+    expect(problemsOf(wordy(14))).toContainEqual(expect.stringMatching(/stage "info": what is in it does not fit its area even with small text; shorten the texts/));
+    expect(loadProject(wordy(5, '{ width: 0.9, height: 0.8 }')).advice).toEqual([expect.stringMatching(/stage "info": its text is only 2\d pixels high on a frame of 1080, .*; shorten the texts/)]);
     expect(loadProject(write('infographic', LAYOUTS.steps!)).advice).toEqual([]);
   });
 });

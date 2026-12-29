@@ -33,7 +33,7 @@ export function rect(x: number, y: number, width: number, height: number, radius
 const dot = (cx: number, cy: number, r: number, fill: string, more: object = {}): DisplayNode => ({ kind: 'ellipse', cx, cy, rx: r, ry: r, fill, ...more });
 const line = (points: Pt[], stroke: string, strokeWidth: number): DisplayNode => ({ kind: 'line', points, stroke, strokeWidth });
 const shape = (points: Pt[], fill: string): DisplayNode => ({ kind: 'line', points: [...points, points[0]!], fill });
-const words = (x: number, y: number, text: string, fontSize: number, fill: string, align: 'start' | 'middle' = 'middle'): DisplayNode => ({ kind: 'text', x, y, lines: [text], fontSize, fontWeight: 600, align, fill });
+const words = (x: number, y: number, text: string, fontSize: number, fill: string, align: 'start' | 'middle' = 'middle'): DisplayNode => ({ kind: 'text', x, y, lines: [text], fontSize, fontWeight: 600, align, fill, decorative: true });
 const arc = (cx: number, cy: number, r: number, from: number, to: number, n = 24): Pt[] =>
   Array.from({ length: n + 1 }, (_, i) => { const a = ((from + ((to - from) * i) / n) * Math.PI) / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; });
 const part = (p: number, from: number, to: number) => Math.min(1, Math.max(0, (p - from) / (to - from)));
@@ -170,7 +170,7 @@ export const ICONS = {
   ],
   /** Wide: sized by its height; others can be placed on its screen. */
   laptop: (t, _p, all) => [
-    rect(-32, 2, 164, 84, 6, all.ink), rect(-28, 6, 156, 76, 3, WHITE),
+    rect(-32, 2, 164, 84, 6, all.ink), rect(-28, 6, 156, 76, 3, all.paper),
     shape([[-46, 88], [146, 88], [138, 97], [-38, 97]], t.base), rect(36, 88, 28, 3, 1.5, t.deep),
   ],
   /** A video in a page of documentation. */

@@ -49,6 +49,8 @@ export interface Stage {
    * `home` is the whole stage area; `boxOf` gives a target's box (by canonical key).
    */
   cameraAt(time: number, home: Box, boxOf: (key: string) => Box | undefined): Box;
+  /** Canonical key of the element currently focused by the camera at `time`, or undefined for the whole stage. */
+  focusAt(time: number): string | undefined;
   /**
    * Where an instance is at a time, from the `move` Cues before it: always of the shape of its
    * own area, which it is in until the first. `boxOf` gives the box of an area.
@@ -223,6 +225,10 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry, unloaded
       stateAt: (key, time) => foldState(initiallyVisible.get(key) ?? false, cuesByKey.get(key) ?? [], time),
       cuesAt: (key, time) => (cuesByKey.get(key) ?? []).filter((c) => c.time <= time),
       cameraAt: (time, home, boxOf) => foldCamera(home, cameraCues, time, (key) => (key === WHOLE_STAGE ? home : boxOf(key))),
+      focusAt(time) {
+        const latest = cameraCues.filter((c) => c.time <= time).at(-1);
+        return latest === undefined || latest.key === WHOLE_STAGE ? undefined : latest.key;
+      },
       boxAt(inst, time, boxOf) {
         const home = boxOf(inst.area);
         return foldBox(home, moves.get(inst.id) ?? [], time, ({ args }) => (args[0] === HOME ? home : fitInto(home, boxOf(inst.places[args[0]!]!))));

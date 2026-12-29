@@ -103,10 +103,10 @@ describe('Snapshots with a picture', () => {
   });
 
   it('the .excalidraw file fades a dimmed picture, ignores the camera, and leaves out a hidden one', () => {
-    const elements = (beat: string) => (JSON.parse(readFileSync(join(snapshots('states'), `${beat}.excalidraw`), 'utf8')) as { elements: El[] }).elements;
-    expect(elements('dimmed')).toMatchObject([{ type: 'image', opacity: 30 }]);
-    expect(elements('focused')).toMatchObject([{ x: 320, y: 153, width: 320, height: 153, opacity: 100 }]);
-    expect(elements('hidden')).toEqual([]);
+    const clip = (beat: string) => (JSON.parse(readFileSync(join(snapshots('states'), `${beat}.excalidraw`), 'utf8')) as { elements: El[] }).elements.filter((e) => e.id === 'clip');
+    expect(clip('dimmed')).toMatchObject([{ type: 'image', opacity: 30 }]);
+    expect(clip('focused')).toMatchObject([{ x: 320, y: 153, width: 320, height: 153, opacity: 100 }]);
+    expect(clip('hidden')).toEqual([]);
   });
 });
 

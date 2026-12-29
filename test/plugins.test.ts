@@ -160,7 +160,7 @@ describe('Cue actions a Plugin adds', () => {
       `import { defineComponent, definePlugin, z } from 'etoki';
 export default definePlugin({
   name: 'typo',
-  components: [defineComponent({ type: 'blinker', params: z.object({}), actions: ['appear', 'blink'], draw: () => ({ kind: 'group', children: [] }) })],
+  components: [defineComponent({ type: 'blinker', params: z.object({}), actions: ['appear', 'blink'], draw: () => ({ kind: 'rect', x: 100, y: 100, width: 100, height: 100, fill: '#111111' }) })],
 });
 `,
     );

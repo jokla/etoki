@@ -87,6 +87,8 @@ export interface Text extends Base {
   title?: number;
   /** Degrees, clockwise, turned about its anchor point. */
   turn?: number;
+  /** Decorative text (e.g. miniature icon art or Style halos/shadows) excluded from settled-frame readability checks (`smallText`, `contrast`, `overlap`, `outOfFrame`), while still counting as drawn artwork and keeping id uniqueness checks. */
+  decorative?: true;
 }
 
 /** A curved line or shape, as the `d` of an SVG path: an icon's, mostly. */
@@ -148,6 +150,8 @@ export interface Art {
   opacity?: number;
   svg: string;
   box: Box;
+  /** Background fill colour carried for settled-frame contrast/overlap checks when a Style replaces a box or emblem with SVG art. Never serialised to SVG. */
+  ground?: string;
 }
 
 export interface Group extends Base {
@@ -155,6 +159,8 @@ export interface Group extends Base {
   children: DisplayNode[];
   /** Applied as translate, then scale about the origin. */
   transform?: { x?: number; y?: number; scale?: number };
+  /** Decorative group whose descendant text is excluded from settled-frame readability checks (`smallText`, `contrast`, `overlap`, `outOfFrame`), while still counting as drawn artwork and keeping id uniqueness checks. */
+  decorative?: true;
 }
 
 export type DisplayNode = Rect | Ellipse | Line | Text | Path | Group | EmblemNode | LinkNode | Art;

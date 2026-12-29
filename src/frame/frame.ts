@@ -283,6 +283,11 @@ export function drawContext(scene: Scene, stage: Stage, inst: ResolvedInstance, 
 }
 
 /** How an instance's drawing, laid out in its own area, goes to where the instance is at `time`; undefined when that is its own area. */
+export function movedTransform(scene: Scene, stage: Stage, inst: ResolvedInstance, time: number): Required<NonNullable<Group['transform']>> | undefined {
+  return movedBy(scene, stage, inst, time);
+}
+
+/** How an instance's drawing, laid out in its own area, goes to where the instance is at `time`; undefined when that is its own area. */
 function movedBy(scene: Scene, stage: Stage, inst: ResolvedInstance, time: number): Required<NonNullable<Group['transform']>> | undefined {
   const boxOf = (area: ResolvedInstance['area']) => areaBox(area, stageArea(scene.output));
   const home = boxOf(inst.area);
@@ -296,6 +301,11 @@ const placed = (box: Box, by: ReturnType<typeof movedBy>): Box => (by === undefi
 
 /** What `pictureOf` last gave for each instance: a frame asks for it twice, and an Assembly takes a while to work out. */
 const lastPicture = new WeakMap<ResolvedInstance, { time: number; picture: Picture | undefined }>();
+
+/** The picture an instance shows at `time`, if its Component draws one. */
+export function pictureAt(scene: Scene, stage: Stage, inst: ResolvedInstance, time: number): Picture | undefined {
+  return pictureOf(scene, stage, inst, time);
+}
 
 /** The picture an instance shows at `time`, if its Component draws one. */
 function pictureOf(scene: Scene, stage: Stage, inst: ResolvedInstance, time: number): Picture | undefined {

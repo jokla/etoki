@@ -1,10 +1,10 @@
 import dagre from '@dagrejs/dagre';
 import { z } from 'zod';
-import { mixColour, pointAlong, textWidth, type Box, type DisplayNode } from '../display/list.ts';
+import { mixColour, pointAlong, type Box, type DisplayNode } from '../display/list.ts';
 import { Id } from '../script/schema.ts';
 import { ACTION_PRESETS, seenOpacity, type CoreAction } from '../stage/state.ts';
 import { TONES } from '../styles/look.ts';
-import { kitOf } from '../styles/style.ts';
+import { kitOf, type Kit } from '../styles/style.ts';
 import { defineComponent, sinceAppeared, type ElementDecl } from './component.ts';
 import { drawIllustrated } from './illustrated-graph.ts';
 
@@ -108,10 +108,10 @@ export const GRAPH_ACTIONS = {
 } as const satisfies Record<string, readonly CoreAction[]>;
 
 const FONT = 40;
-const NOTE_FONT = 28;
-const LABEL_FONT = 24;
+const NOTE_FONT = 37;
+const LABEL_FONT = 37;
 const LABEL_PAD = 10;
-const PAD_X = 40;
+const PAD_X = 30;
 const NODE_HEIGHT = 120;
 const MARGIN = 48;
 const LANE_FONT = 32;
@@ -174,25 +174,38 @@ const facesOf = ({ id, label = id, note, icon, tone }: GraphData['nodes'][number
 
 const connectionId = (c: GraphData['connections'][number]) => c.id ?? `${c.from}-${c.to}`;
 
-/** Lay the graph out with dagre, then scale (never up) and centre it in `area`. */
-function layout(data: GraphData, direction: 'right' | 'down', area: Box): Layout {
+/** How much to scale a layout up on larger frames (e.g. 4K). */
+const upscaleFor = (area: Box) => Math.max(1, Math.min(area.width / 1920, area.height / 918));
+
+/** Font-size compensation so Styles with `size < 1` or `headingSize < 1` keep text readable. */
+const headCompOf = (kit: Kit) => 1 / Math.min(1, kit.look.headingSize);
+const bodyCompOf = (kit: Kit) => 1 / Math.min(1, kit.look.size);
+
+/** Lay the graph out with dagre, then scale (up to `up` on larger frames) and centre it in `area`. */
+function layout(data: GraphData, direction: 'right' | 'down', area: Box, kit: Kit): Layout {
+  const up = upscaleFor(area);
+  const headComp = headCompOf(kit);
+  const bodyComp = bodyCompOf(kit);
+  const font = FONT * headComp;
+  const noteFont = NOTE_FONT * bodyComp;
+  const labelFont = LABEL_FONT * bodyComp;
   const g = new dagre.graphlib.Graph({ multigraph: true });
-  g.setGraph({ rankdir: direction === 'right' ? 'LR' : 'TB', nodesep: 80, ranksep: 140, marginx: 0, marginy: 0 });
+  g.setGraph({ rankdir: direction === 'right' ? 'LR' : 'TB', nodesep: 80, ranksep: 100, marginx: 0, marginy: 0 });
   g.setDefaultEdgeLabel(() => ({}));
   for (const n of data.nodes) {
     const label = n.label ?? n.id;
-    const width = Math.max(textWidth(label, FONT, 600), n.note === undefined ? 0 : textWidth(n.note, NOTE_FONT));
+    const width = Math.max(kit.width(label, font, 600), n.note === undefined ? 0 : kit.width(n.note, noteFont));
     g.setNode(n.id, { width: Math.round(width + 2 * PAD_X + (n.icon === undefined ? 0 : ICON + ICON_GAP)), height: NODE_HEIGHT });
   }
   for (const c of data.connections) {
     // A labelled connection gets a label box in the layout, so dagre routes other arrows round it.
-    const label = c.label === undefined ? {} : { width: Math.round(textWidth(c.label, LABEL_FONT) + 2 * LABEL_PAD), height: Math.round(LABEL_FONT * 1.5), labelpos: 'c' };
+    const label = c.label === undefined ? {} : { width: Math.round(kit.width(c.label, labelFont) + 2 * LABEL_PAD), height: Math.round(labelFont * 1.5), labelpos: 'c' };
     g.setEdge(c.from, c.to, label, connectionId(c));
   }
   dagre.layout(g);
 
-  const laid = data.nodes.some((n) => n.lane !== undefined) ? laneLayout(data, direction, g) : dagreLayout(data, g);
-  return fit(laid, area);
+  const laid = data.nodes.some((n) => n.lane !== undefined) ? laneLayout(data, direction, g, kit) : dagreLayout(data, g);
+  return fit(laid, area, up);
 }
 
 type Raw = Omit<Layout, 'scale'>;
@@ -222,15 +235,16 @@ function dagreLayout(data: GraphData, g: DagreGraph): Raw {
  * down), in order, with its label at the start. Along the flow, nodes keep dagre's ranks;
  * across it, they sit in their lane. Connections are drawn with right angles.
  */
-function laneLayout(data: GraphData, direction: 'right' | 'down', g: DagreGraph): Raw {
+function laneLayout(data: GraphData, direction: 'right' | 'down', g: DagreGraph, kit: Kit): Raw {
   const right = direction === 'right';
+  const laneFont = LANE_FONT * headCompOf(kit);
   const laneList = data.lanes ?? [...new Set(data.nodes.map((n) => n.lane!))].map((id) => ({ id, label: undefined }));
   const size = new Map(data.nodes.map((n) => [n.id, g.node(n.id) as { x: number; y: number; width: number; height: number }]));
   // Along the flow (main) and across it (cross), whichever way the graph runs.
   const mainSize = (id: string) => (right ? size.get(id)!.width : size.get(id)!.height);
   const crossSize = (id: string) => (right ? size.get(id)!.height : size.get(id)!.width);
   const labels = laneList.map((l) => l.label ?? l.id);
-  const labelSpace = right ? Math.max(...labels.map((l) => textWidth(l, LANE_FONT, 600))) + 2 * LANE_PAD : LANE_FONT * 1.25 + 2 * LANE_PAD;
+  const labelSpace = right ? Math.max(...labels.map((l) => kit.width(l, laneFont, 600))) + 2 * LANE_PAD : laneFont * 1.25 + 2 * LANE_PAD;
 
   // Along the flow, every node keeps dagre's rank position, so ranks line up across lanes.
   const main = new Map(data.nodes.map((n) => [n.id, right ? size.get(n.id)!.x : size.get(n.id)!.y]));
@@ -305,15 +319,16 @@ function laneLayout(data: GraphData, direction: 'right' | 'down', g: DagreGraph)
   return { lanes: bands, nodes, connections };
 }
 
-/** Scale a layout (never up) and centre it in `area`. */
-function fit({ lanes, nodes: raw, connections: rawConnections }: Raw, area: Box): Layout {
+/** Scale a layout (up to `up` on larger frames) and centre it in `area`. */
+function fit({ lanes, nodes: raw, connections: rawConnections }: Raw, area: Box, up: number): Layout {
   const xs = [...[...raw, ...lanes].flatMap((n) => [n.box.x, n.box.x + n.box.width]), ...rawConnections.flatMap((c) => c.points.map((p) => p[0]))];
   const ys = [...[...raw, ...lanes].flatMap((n) => [n.box.y, n.box.y + n.box.height]), ...rawConnections.flatMap((c) => c.points.map((p) => p[1]))];
   const x0 = Math.min(...xs);
   const y0 = Math.min(...ys);
   const w = Math.max(...xs) - x0;
   const h = Math.max(...ys) - y0;
-  const scale = Math.min(1, (area.width - 2 * MARGIN) / Math.max(w, 1), (area.height - 2 * MARGIN) / Math.max(h, 1));
+  const margin = MARGIN * up;
+  const scale = Math.min(up, (area.width - 2 * margin) / Math.max(w, 1), (area.height - 2 * margin) / Math.max(h, 1));
   const ox = area.x + (area.width - w * scale) / 2;
   const oy = area.y + (area.height - h * scale) / 2;
   const px = (x: number) => ox + (x - x0) * scale;
@@ -331,14 +346,16 @@ function fit({ lanes, nodes: raw, connections: rawConnections }: Raw, area: Box)
   };
 }
 
-/** Layouts per params object and area: the layout does not change with time, so frames reuse it. */
-const layouts = new WeakMap<object, Map<string, Layout>>();
-function cachedLayout(params: GraphParams, model: unknown, area: Box): Layout {
+/** Layouts per kit, params object and area: the layout does not change with time, so frames reuse it. */
+const layouts = new WeakMap<Kit, WeakMap<object, Map<string, Layout>>>();
+function cachedLayout(params: GraphParams, model: unknown, area: Box, kit: Kit): Layout {
   const key = `${area.x} ${area.y} ${area.width} ${area.height}`;
-  let byArea = layouts.get(params);
-  if (byArea === undefined) layouts.set(params, (byArea = new Map()));
+  let byParams = layouts.get(kit);
+  if (byParams === undefined) layouts.set(kit, (byParams = new WeakMap()));
+  let byArea = byParams.get(params);
+  if (byArea === undefined) byParams.set(params, (byArea = new Map()));
   let result = byArea.get(key);
-  if (result === undefined) byArea.set(key, (result = layout(graphData(params, model), params.direction, area)));
+  if (result === undefined) byArea.set(key, (result = layout(graphData(params, model), params.direction, area, kit)));
   return result;
 }
 
@@ -385,14 +402,16 @@ export const graph = defineComponent<GraphParams>({
       return drawIllustrated(context, { nodes, connections }, params.direction, params);
     }
     const kit = kitOf(context);
-    const { lanes, nodes, connections, scale } = cachedLayout(params, model, area);
+    const headComp = headCompOf(kit);
+    const bodyComp = bodyCompOf(kit);
+    const { lanes, nodes, connections, scale } = cachedLayout(params, model, area, kit);
     const children: DisplayNode[] = [];
     // Lanes are bands behind everything else, labelled at their start.
     for (const lane of lanes) {
       const s = state(lane.id);
       const emphasis = Math.max(s.highlight, s.pulse);
       const { x, y, width, height } = lane.box;
-      const font = LANE_FONT * scale;
+      const font = LANE_FONT * headComp * scale;
       const vertical = params.direction === 'down';
       children.push({
         kind: 'group',
@@ -400,8 +419,8 @@ export const graph = defineComponent<GraphParams>({
         children: [
           { kind: 'rect', x, y, width, height, radius: 12 * scale, fill: mixColour(theme.surface, theme.background, 0.5), stroke: mixColour(mixColour(theme.ink, theme.surface, 0.6), theme.accent, emphasis), strokeWidth: (2 + 3 * emphasis) * scale },
           vertical
-            ? { kind: 'text', x: x + width / 2, y: y + LANE_PAD * scale + font * 0.9, lines: [lane.label], fontSize: font, fontWeight: 600, align: 'middle', fill: mixColour(theme.ink, theme.surface, 0.3) }
-            : { kind: 'text', x: x + LANE_PAD * scale, y: y + height / 2 + font * 0.35, lines: [lane.label], fontSize: font, fontWeight: 600, fill: mixColour(theme.ink, theme.surface, 0.3) },
+            ? { kind: 'text', x: x + width / 2, y: y + LANE_PAD * scale + font * 0.9, lines: [lane.label], fontSize: font, fontWeight: 600, align: 'middle', fill: mixColour(theme.ink, theme.surface, 0.3), room: kit.width(lane.label, font, 600) }
+            : { kind: 'text', x: x + LANE_PAD * scale, y: y + height / 2 + font * 0.35, lines: [lane.label], fontSize: font, fontWeight: 600, fill: mixColour(theme.ink, theme.surface, 0.3), room: kit.width(lane.label, font, 600) },
         ],
       });
     }
@@ -415,8 +434,9 @@ export const graph = defineComponent<GraphParams>({
         children.push({ ...line, id: c.id });
       } else {
         // The label sits on its own arrow, on a patch of background that interrupts the line.
-        const font = LABEL_FONT * scale;
-        const w = textWidth(c.label, font) + 2 * LABEL_PAD * scale;
+        const font = LABEL_FONT * bodyComp * scale;
+        const labelW = kit.width(c.label, font);
+        const w = labelW + 2 * LABEL_PAD * scale;
         const h = font * 1.5;
         const [lx, ly] = c.labelAt;
         children.push({
@@ -425,7 +445,7 @@ export const graph = defineComponent<GraphParams>({
           children: [
             line,
             { kind: 'rect', x: lx - w / 2, y: ly - h / 2, width: w, height: h, radius: h / 2, fill: theme.background },
-            { kind: 'text', x: lx, y: ly + font * 0.35, lines: [c.label], fontSize: font, align: 'middle', fill: mixColour(theme.ink, theme.accent, emphasis) },
+            { kind: 'text', x: lx, y: ly + font * 0.35, lines: [c.label], fontSize: font, align: 'middle', fill: mixColour(theme.ink, theme.accent, emphasis), room: labelW },
           ],
         });
       }
@@ -437,7 +457,8 @@ export const graph = defineComponent<GraphParams>({
     for (const [i, n] of nodes.entries()) {
       const { x, y, width, height } = n.box;
       const s = state(n.id);
-      const font = FONT * scale;
+      const font = FONT * headComp * scale;
+      const noteFont = NOTE_FONT * bodyComp * scale;
       // A pulse swells the node about its centre.
       const grow = 1 + PULSE * s.pulse;
       const cx = x + width / 2;
@@ -454,10 +475,10 @@ export const graph = defineComponent<GraphParams>({
           { kind: 'rect', x, y, width, height, radius: 16 * scale, fill: theme.surface, stroke: mixColour(theme.ink, theme.accent, s.highlight), strokeWidth: (4 + 4 * s.highlight) * scale, highlight: s.highlight, ...(n.tone !== undefined ? { tone: n.tone } : {}) },
           ...(n.icon === undefined ? [] : [{ kind: 'emblem', cx: x + PAD_X * 0.7 * scale + icon / 2, cy: cy - (kit.material.foot ?? 0) * icon * 0.3, size: icon, icon: n.icon, tone: n.tone ?? (i % TONES) + 1, since: sinceAppeared(context, n.id) } satisfies DisplayNode]),
           ...(n.note === undefined
-            ? [{ kind: 'text', x: tx, y: y + height / 2 + font * 0.35, lines: [n.label], fontSize: font, fontWeight: 600, align: 'middle', fill: theme.ink, ...on } satisfies DisplayNode]
+            ? [{ kind: 'text', x: tx, y: y + height / 2 + font * 0.35, lines: [n.label], fontSize: font, fontWeight: 600, align: 'middle', fill: theme.ink, room: kit.width(n.label, font, 600), ...on } satisfies DisplayNode]
             : [
-                { kind: 'text', x: tx, y: y + height * 0.45, lines: [n.label], fontSize: font, fontWeight: 600, align: 'middle', fill: theme.ink, ...on } satisfies DisplayNode,
-                { kind: 'text', x: tx, y: y + height * 0.45 + 38 * scale, lines: [n.note], fontSize: NOTE_FONT * scale, align: 'middle', fill: mixColour(theme.ink, theme.surface, 0.25), ...on } satisfies DisplayNode,
+                { kind: 'text', x: tx, y: y + height * 0.43, lines: [n.label], fontSize: font, fontWeight: 600, align: 'middle', fill: theme.ink, room: kit.width(n.label, font, 600), ...on } satisfies DisplayNode,
+                { kind: 'text', x: tx, y: y + height * 0.43 + 42 * scale, lines: [n.note], fontSize: noteFont, align: 'middle', fill: mixColour(theme.ink, theme.surface, 0.25), room: kit.width(n.note, noteFont), ...on } satisfies DisplayNode,
               ]),
         ],
       });

@@ -207,11 +207,14 @@ describe('Footage sound in the Presentation', () => {
             if (ear === undefined) return [0, 0];
             const samples = new Float32Array(ear.fftSize);
             ear.getFloatTimeDomainData(samples);
-            return [500, 1000].map((hz) => {
-              const at = (2 * Math.PI * hz) / ear.context.sampleRate;
+            const tone = (freq: number) => {
+              const at = (2 * Math.PI * freq) / ear.context.sampleRate;
               const [re, im] = samples.reduce(([a, b], v, i) => [a + v * Math.cos(at * i), b + v * Math.sin(at * i)] as [number, number], [0, 0] as [number, number]);
               return (2 * Math.hypot(re, im)) / samples.length;
-            }) as [number, number];
+            };
+            // file-sound.ts shifts playbackRate by ±1% (CATCH_UP) to stay with the Beat clock under load,
+            // which moves a 1000 Hz tone off a single 2048-sample DFT bin; check all three rates.
+            return [500, 1000].map((hz) => Math.max(...[0.99, 1, 1.01].map((rate) => tone(hz * rate)))) as [number, number];
           }),
         video: () => page.evaluate(() => (({ paused, muted, preservesPitch }) => ({ paused, muted, preservesPitch }))((window as unknown as { clip: HTMLVideoElement }).clip)),
       });
@@ -280,7 +283,7 @@ describe('Footage sound in the Presentation', () => {
   }, 60_000);
 
   it('is heard also from Footage that comes and goes within the first Beat, after one key', async () => {
-    const script = edited('passing', ['    visible: true\n', ''], ["      - { id: still, duration: 1s }\n", ''], ['{clip play half}', '{clip appear 50ms} {clip play half}'], ['it sounds, then it stops.", hold: 1.5s', 'it sounds, then it stops. {clip hide 50ms}", hold: 1.5s']);
+    const script = edited('passing', ['    visible: true\n', ''], ['chapters:\n', '  - { id: note, component: callout, visible: true, area: { x: 0, y: 0, width: 0.4, height: 0.4 }, params: { text: Clip } }\nchapters:\n'], ["      - { id: still, duration: 1s }\n", ''], ['{clip play half}', '{clip appear 50ms} {clip play half}'], ['it sounds, then it stops.", hold: 1.5s', 'it sounds, then it stops. {clip hide 50ms}", hold: 1.5s']);
     expect(render(script, 'passing-out', 'presentation').status).toBe(0);
     await present(join(work, 'passing-out/sound.html'), async (_, heard) => {
       await expect.poll(async () => (await heard.levels())[0], { interval: 30, timeout: 5000 }).toSatisfy(playing(0.5));

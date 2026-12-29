@@ -48,7 +48,7 @@ chapters:
 
 const longText = Array.from({ length: 80 }, () => 'words').join(' ');
 const overflowing = (visible: boolean) =>
-  `etoki: 1\ntitle: T\nstage:\n  - id: note\n    component: callout\n    visible: ${visible}\n    params: { text: "${longText}" }\nchapters:\n  - id: intro\n    beats:\n      - id: a\n        say: Hello.\n`;
+  `etoki: 1\ntitle: T\nstage:\n  - id: note\n    component: callout\n    visible: ${visible}\n    area: { y: 0.35, height: 0.65 }\n    params: { text: "${longText}" }\nchapters:\n  - id: intro\n    beats:\n      - id: a\n        say: Hello.\n`;
 
 const twoCards = (left: string, right: string) => `etoki: 1
 title: T
@@ -126,7 +126,8 @@ describe('project check', () => {
   });
 
   it('does not flag content that is still hidden at the end of the Beat', () => {
-    expect(problemsOf(overflowing(false))).toEqual([]);
+    const script = overflowing(false).replace('chapters:', '  - id: ok\n    component: callout\n    visible: true\n    area: { y: 0, height: 0.3 }\n    params: { text: Visible }\nchapters:');
+    expect(problemsOf(script)).toEqual([]);
   });
 
   it('lists every problem in one run, Cue problems next to a Cue pushed outside its Beat', () => {

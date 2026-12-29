@@ -71,11 +71,30 @@ interface Placed {
   calls: Map<string, number[]>;
 }
 
-/** Room a node takes at scale 1: along the flow and across it. Running down, labels stand beside emblems, out of the way of links. */
-function roomOf(node: IllustratedNode, kit: Kit, direction: Direction): { along: number; across: number } {
-  const words = Math.max(kit.width(node.label, LABEL, 600), node.note === undefined ? 0 : kit.width(node.note, NOTE));
-  if (direction === 'down') return { along: EMBLEM * 1.12, across: EMBLEM + BESIDE + words };
-  return { along: Math.max(EMBLEM * 1.12, words), across: EMBLEM * 1.08 + LABEL * 1.25 + (node.note === undefined ? 0 : NOTE * 1.25) };
+const upscaleFor = (area: Box) => Math.max(1, Math.min(area.width / 1920, area.height / 918));
+const headScaleOf = (kit: Kit) => Math.min(1, kit.look.headingSize);
+const bodyScaleOf = (kit: Kit) => Math.min(1, kit.look.size);
+const nodeLabelFont = (scale: number, kit: Kit, up: number) => Math.max((25 * up) / headScaleOf(kit), (LABEL * scale) / headScaleOf(kit));
+const nodeNoteFont = (scale: number, kit: Kit, up: number) => Math.max((25 * up) / bodyScaleOf(kit), (NOTE * scale) / bodyScaleOf(kit));
+const linkLabelFont = (scale: number, kit: Kit, up: number) => Math.max((SMALLEST_LABEL * up) / bodyScaleOf(kit), (LINK_LABEL * scale) / bodyScaleOf(kit));
+const noteOffset = (labelFont: number, noteFont: number, kit: Kit) => {
+  const labelDressed = labelFont * kit.look.headingSize;
+  const noteDressed = noteFont * kit.look.size;
+  return Math.max(noteDressed * 1.22, labelDressed * 0.25 + noteDressed * 0.85);
+};
+
+/** Room a node takes in actual pixels at `scale`: along the flow and across it. Running down, labels stand beside emblems, out of the way of links. */
+function roomOf(node: IllustratedNode, kit: Kit, direction: Direction, scale: number, up: number): { along: number; across: number } {
+  const lFont = nodeLabelFont(scale, kit, up);
+  const nFont = nodeNoteFont(scale, kit, up);
+  const lDressed = lFont * kit.look.headingSize;
+  const nDressed = nFont * kit.look.size;
+  const words = Math.max(kit.width(node.label, lFont, 600), node.note === undefined ? 0 : kit.width(node.note, nFont));
+  if (direction === 'down') return { along: Math.max(EMBLEM * 1.12 * scale, lDressed + (node.note === undefined ? 0 : noteOffset(lFont, nFont, kit))), across: EMBLEM * scale + BESIDE * scale + words };
+  return {
+    along: Math.max(EMBLEM * 1.12 * scale, words),
+    across: EMBLEM * 1.08 * scale + lDressed * 1.1 + (node.note === undefined ? 0 : noteOffset(lFont, nFont, kit) + nDressed * 0.2),
+  };
 }
 
 /**
@@ -84,6 +103,7 @@ function roomOf(node: IllustratedNode, kit: Kit, direction: Direction): { along:
  */
 function place({ nodes, connections }: IllustratedGraph, kit: Kit, area: Box, direction: Direction): Placed {
   const down = direction === 'down';
+  const up = upscaleFor(area);
   const g = new dagre.graphlib.Graph({ multigraph: true });
   g.setGraph({ rankdir: 'LR', nodesep: 60, ranksep: 100 });
   g.setDefaultEdgeLabel(() => ({}));
@@ -102,41 +122,60 @@ function place({ nodes, connections }: IllustratedGraph, kit: Kit, area: Box, di
     return ranks.slice(rankOf.get(c.from)! + 1, rankOf.get(c.to)!).map((x, i) => ({ id: c.id, rank: rankOf.get(c.from)! + 1 + i, across: points.reduce((best, p) => (Math.abs(p.x - x) < Math.abs(best.x - x) ? p : best)).y }));
   });
 
-  const rooms = new Map(nodes.map((node) => [node.id, roomOf(node, kit, direction)]));
-  const deep = ranks.map((_, rank) => Math.max(...inRank(rank).map(({ id }) => rooms.get(id)!.along)));
-  const thick = Math.max(...nodes.map(({ id }) => rooms.get(id)!.across));
-  const most = Math.max(...ranks.map((_, rank) => inRank(rank).length + passes.filter((p) => p.rank === rank).length * 0.5));
-  const words = Math.max(0, ...connections.map(({ label }) => (label === undefined ? 0 : kit.width(label, LINK_LABEL))));
-  const gap = Math.max(GAP.least, words === 0 ? 0 : down ? LINK_LABEL * 3.4 : words + 48);
-  // Running down, labels stand between a link and one that goes back beside it.
-  const over = connections.some(isBack) ? (down ? Math.max(BACK, words) : BACK) : 0;
-  const [length, breadth] = down ? [area.height - 2 * MARGIN.across, area.width - 2 * MARGIN.along - over] : [area.width - 2 * MARGIN.along, area.height - 2 * MARGIN.across - over];
-  const allDeep = deep.reduce((a, b) => a + b, 0);
-  const scale = Math.min(LARGEST, length / (allDeep + gap * (ranks.length - 1)), breadth / (thick * most + 26 * (most - 1)));
+  const measure = (s: number) => {
+    const rooms = new Map(nodes.map((node) => [node.id, roomOf(node, kit, direction, s, up)]));
+    const deep = ranks.map((_, rank) => Math.max(...inRank(rank).map(({ id }) => rooms.get(id)!.along)));
+    const thick = Math.max(...nodes.map(({ id }) => rooms.get(id)!.across));
+    const most = Math.max(...ranks.map((_, rank) => inRank(rank).length + passes.filter((p) => p.rank === rank).length * 0.5));
+    const llFont = linkLabelFont(s, kit, up);
+    const words = Math.max(0, ...connections.map(({ label }) => (label === undefined ? 0 : kit.width(label, llFont))));
+    const gap = Math.max(GAP.least * s, words === 0 ? 0 : down ? llFont * kit.look.size * 3.4 : words + 48 * s);
+    const over = connections.some(isBack) ? (down ? Math.max(BACK * up, words) : BACK * up) : 0;
+    const [length, breadth] = down
+      ? [area.height - 2 * MARGIN.across * up, area.width - 2 * MARGIN.along * up - over]
+      : [area.width - 2 * MARGIN.along * up, area.height - 2 * MARGIN.across * up - over];
+    const allDeep = deep.reduce((a, b) => a + b, 0);
+    const fits = allDeep + gap * (ranks.length - 1) <= length && thick * most + 26 * s * (most - 1) <= breadth;
+    return { rooms, deep, thick, most, words, gap, over, length, breadth, allDeep, fits };
+  };
+
+  let lo = 0.15 * up;
+  let hi = LARGEST * up;
+  if (measure(hi).fits) {
+    lo = hi;
+  } else {
+    for (let i = 0; i < 24; i++) {
+      const mid = (lo + hi) / 2;
+      if (measure(mid).fits) lo = mid;
+      else hi = mid;
+    }
+  }
+  const scale = lo;
+  const { rooms, deep, thick, most, words, gap, over, length, breadth, allDeep } = measure(scale);
 
   // Along the flow.
-  const between = ranks.length > 1 ? Math.min((length - scale * allDeep) / (ranks.length - 1), Math.max(GAP.most, gap * scale)) : 0;
-  const total = scale * allDeep + between * (ranks.length - 1);
+  const between = ranks.length > 1 ? Math.min(Math.max(0, (length - allDeep) / (ranks.length - 1)), Math.max(GAP.most * up, gap)) : 0;
+  const total = allDeep + between * (ranks.length - 1);
   let at = (down ? area.y + area.height / 2 : area.x + area.width / 2) - total / 2;
   const along = deep.map((depth) => {
-    const middle = at + (scale * depth) / 2;
-    at += scale * depth + between;
+    const middle = at + depth / 2;
+    at += depth + between;
     return middle;
   });
 
   // Across it.
   const ys = [...nodes.map(({ id }) => g.node(id).y as number), ...passes.map((p) => p.across)];
   const [low, high] = [Math.min(...ys), Math.max(...ys)];
-  const spread = high === low ? 0 : Math.min(breadth - thick * scale, thick * scale * Math.max(1, most - 1) * 1.45);
+  const spread = high === low ? 0 : Math.min(Math.max(0, breadth - thick), thick * Math.max(1, most - 1) * 1.45);
   const middle = (down ? area.x + area.width / 2 : area.y + area.height / 2) + over / 2;
   // From the middle of a node to that of its emblem, which has its label below it, or to its right.
-  const toEmblem = (id: string) => (down ? -(rooms.get(id)!.across * scale) / 2 + (EMBLEM * scale) / 2 : -(thick * scale) / 2 + EMBLEM * 0.54 * scale);
+  const toEmblem = (id: string) => (down ? -rooms.get(id)!.across / 2 + (EMBLEM * scale) / 2 : -thick / 2 + EMBLEM * 0.54 * scale);
   const shift = down ? Math.min(...nodes.map(({ id }) => toEmblem(id))) : toEmblem(nodes[0]!.id);
   const across = (y: number) => middle + shift + (high === low ? 0 : ((y - low) / (high - low) - 0.5) * spread);
 
   const turn = (a: number, b: number): Point => (down ? [b, a] : [a, b]);
   // What stands alone in its rank is where everything passes: it is drawn larger, as far as its gaps and the labels in them allow.
-  const free = Math.max(0, Math.min(between * 0.45, words === 0 ? Infinity : between - words * Math.max(scale, SMALLEST_LABEL / LINK_LABEL) - 24 * scale));
+  const free = Math.max(0, Math.min(between * 0.45, words === 0 ? Infinity : between - words - 24 * scale));
   const growOf = (id: string) => (!down && most > 1 && inRank(rankOf.get(id)!).length === 1 && !passes.some((p) => p.rank === rankOf.get(id)) ? Math.min(1.42, 1 + free / (scale * EMBLEM)) : 1);
   const placedNodes = new Map(nodes.map(({ id }) => [id, { at: turn(along[rankOf.get(id)!]!, across(g.node(id).y as number)), grow: growOf(id) }]));
 
@@ -155,7 +194,7 @@ function place({ nodes, connections }: IllustratedGraph, kit: Kit, area: Box, di
         const off = network ? E * 0.36 + 6 : E * (reach + 0.04) + 10;
         const highest = Math.min(...[...placedNodes.values()].map((n) => n.at[j] - E * n.grow * 0.6));
         const start = turn(a.at[i], a.at[j] - off * a.grow);
-        return [c.id, { stops: [start, turn(b.at[i], b.at[j] - off * b.grow)], over: highest - Math.max(34 * scale, down ? words * Math.max(scale, SMALLEST_LABEL / LINK_LABEL) + 24 - E * 0.5 : 0), routes: own.slice(0, 1).map((r) => ({ ...r, slot: (slots - 1) / 2 })) }];
+        return [c.id, { stops: [start, turn(b.at[i], b.at[j] - off * b.grow)], over: highest - Math.max(34 * scale, down ? words + 24 * up - E * 0.5 : 0), routes: own.slice(0, 1).map((r) => ({ ...r, slot: (slots - 1) / 2 })) }];
       }
       const clear = (n: PlacedNode) => (network ? 0 : E * n.grow * reach + (foot > 0 && !down ? 4 : 10));
       const below = down ? 0 : foot * E;
@@ -164,14 +203,14 @@ function place({ nodes, connections }: IllustratedGraph, kit: Kit, area: Box, di
       const via = passes
         .filter((p) => p.id === c.id)
         .flatMap((p) => {
-          const half = (deep[p.rank]! * scale) / 2;
+          const half = deep[p.rank]! / 2;
           return [turn(along[p.rank]! - half, across(p.across)), turn(along[p.rank]! + half, across(p.across))];
         });
       return [c.id, { stops: [start, ...via, end], routes: own }];
     }),
   );
   // dagre spaces ranks and rows evenly, but links that go around take room on one side only.
-  const ends = [...nodes.map((node) => boxOf(node, placedNodes.get(node.id)!, scale, kit, direction)), ...[...links.values()].map(({ stops, over: line }) => around([...stops, ...(line === undefined ? [] : [turn(stops[0]![down ? 1 : 0], line)])]))];
+  const ends = [...nodes.map((node) => boxOf(node, placedNodes.get(node.id)!, scale, kit, direction, up)), ...[...links.values()].map(({ stops, over: line }) => around([...stops, ...(line === undefined ? [] : [turn(stops[0]![down ? 1 : 0], line)])]))];
   const side = down ? ([0, 2, area.x + area.width / 2] as const) : ([1, 3, area.y + area.height / 2] as const);
   const shiftBy = Math.round(side[2] - (Math.min(...ends.map((box) => box[side[0]])) + Math.max(...ends.map((box) => box[side[1]]))) / 2);
   const moved = ([x, y]: Point): Point => (down ? [x + shiftBy, y] : [x, y + shiftBy]);
@@ -181,7 +220,7 @@ function place({ nodes, connections }: IllustratedGraph, kit: Kit, area: Box, di
     if (link.over !== undefined) link.over += shiftBy;
   }
   const placed: Placed = { scale, nodes: placedNodes, links, slots, calls };
-  placeLabels({ nodes, connections }, placed, kit, area, direction);
+  placeLabels({ nodes, connections }, placed, kit, area, direction, up);
   return placed;
 }
 
@@ -190,12 +229,12 @@ const around = (points: readonly Point[]): Edges => [Math.min(...points.map((p) 
 const shared = (a: Edges, b: Edges) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
 
 /** All a node covers: its emblem and its words. */
-function boxOf(node: IllustratedNode, { at: [x, y], grow }: PlacedNode, scale: number, kit: Kit, direction: Direction): Edges {
-  const { across, along } = roomOf(node, kit, direction);
+function boxOf(node: IllustratedNode, { at: [x, y], grow }: PlacedNode, scale: number, kit: Kit, direction: Direction, up: number): Edges {
+  const { across, along } = roomOf(node, kit, direction, scale, up);
   const half = (EMBLEM * scale * grow) / 2;
-  if (direction === 'down') return [x - half * 1.1, y - half * 1.1, x - half + across * scale, y + half * 1.1];
-  const words = Math.max(half * 1.1, (along * scale) / 2);
-  return [x - words, y - half * 1.1, x + words, y + half * 1.1 + (across - EMBLEM * 1.08) * scale];
+  if (direction === 'down') return [x - half * 1.1, y - half * 1.1, x - half + across, y + half * 1.1];
+  const words = Math.max(half * 1.1, along / 2);
+  return [x - words, y - half * 1.1, x + words, y + half * 1.1 + (across - EMBLEM * 1.08 * scale)];
 }
 
 /** Points on a line, evenly spaced, so that how much of it lies somewhere can be counted. */
@@ -204,7 +243,6 @@ function beads(points: readonly Point[]): Point[] {
   return Array.from({ length: count + 1 }, (_, i) => piece(points, 0, i / count).at(-1)!);
 }
 
-const labelSize = (scale: number) => Math.max(SMALLEST_LABEL, LINK_LABEL * scale);
 /** How far to both sides of its middle a link is drawn. */
 const halfOf = ({ slots, scale }: Pick<Placed, 'slots' | 'scale'>, kit: Kit) => (kit.material.network === true ? 9 + ((slots - 1) * LINE_GAP) / 2 : widthOf(scale));
 const widthOf = (scale: number) => Math.max(3.4, 6 * scale);
@@ -213,18 +251,19 @@ const widthOf = (scale: number) => Math.max(3.4, 6 * scale);
  * Puts each link's label beside its line, where it covers nothing: many places along both sides
  * are tried, and the best is the one that is freest, then nearest to the middle of the line.
  */
-function placeLabels({ nodes, connections }: IllustratedGraph, { scale, slots, nodes: placed, links }: Placed, kit: Kit, area: Box, direction: Direction): void {
+function placeLabels({ nodes, connections }: IllustratedGraph, { scale, slots, nodes: placed, links }: Placed, kit: Kit, area: Box, direction: Direction, up: number): void {
   const down = direction === 'down';
-  const fontSize = labelSize(scale);
+  const fontSize = linkLabelFont(scale, kit, up);
+  const dressedH = fontSize * kit.look.size * 1.05;
   const courses = new Map([...links].map(([id, link]) => [id, beads(course({ stops: link.stops, ...(link.over !== undefined ? { over: link.over } : {}), down }, kit.material.leg ?? river))]));
   const half = halfOf({ slots, scale }, kit);
-  const taken = nodes.map((node) => boxOf(node, placed.get(node.id)!, scale, kit, direction));
+  const taken = nodes.map((node) => boxOf(node, placed.get(node.id)!, scale, kit, direction, up));
   const inside: Edges = [area.x, area.y, area.x + area.width, area.y + area.height];
   for (const { id, label } of connections) {
     if (label === undefined) continue;
     const link = links.get(id)!;
     const own = courses.get(id)!;
-    const [w, h] = [kit.width(label, fontSize) + 10, fontSize * 1.05];
+    const [w, h] = [kit.width(label, fontSize) + 10 * up, dressedH];
     const away = half + 9;
     let best: { at: Point; box: Edges; cost: number } | undefined;
     for (let i = 3; i <= 17; i += 0.5) {
@@ -304,6 +343,7 @@ const PACE = 900;
 export function drawIllustrated(context: DrawContext<unknown>, graph: IllustratedGraph, direction: Direction, owner: object): DisplayNode {
   const { area, state } = context;
   const kit = kitOf(context);
+  const up = upscaleFor(area);
   const { look, material } = kit;
   const down = direction === 'down';
   const { scale, nodes, links, slots, calls } = placedFor(graph, kit, area, direction, owner);
@@ -320,8 +360,8 @@ export function drawIllustrated(context: DrawContext<unknown>, graph: Illustrate
       { kind: 'link', stops, ...(over !== undefined ? { over } : {}), ...(down ? { down } : {}), tones: [byId.get(from)!.tone, byId.get(to)!.tone], drawn, highlight: Math.max(highlight, pulse), ...(flow !== undefined ? { flow } : {}), strokeWidth: lineWidth, ...(network ? { routes, slots } : {}) },
     ];
     if (label !== undefined) {
-      const fontSize = labelSize(scale);
-      parts.push({ kind: 'text', x: at![0], y: at![1] + fontSize * 0.34, lines: [label], fontSize, align: 'middle', fill: kit.quiet, rim: true, room: kit.width(label, fontSize) });
+      const fontSize = linkLabelFont(scale, kit, up);
+      parts.push({ kind: 'text', x: at![0], y: at![1] + fontSize * kit.look.size * 0.34, lines: [label], fontSize, align: 'middle', fill: kit.quiet, rim: true, room: kit.width(label, fontSize) });
     }
     children.push({ kind: 'group', id, children: parts });
   }
@@ -336,9 +376,12 @@ export function drawIllustrated(context: DrawContext<unknown>, graph: Illustrate
     const off = called.length > 0 ? ((Math.min(...called) + Math.max(...called)) / 2 - (slots - 1) / 2) * LINE_GAP : 0;
     const [cx, cy] = down ? [at[0] + off, at[1]] : [at[0], at[1] + off - (material.foot ?? 0) * EMBLEM * scale * (grow - 1)];
     const wide = lines === undefined ? 0 : ((lines - 1) * LINE_GAP) / 2 - size * 0.1;
+    const labelFont = nodeLabelFont(scale, kit, up);
+    const noteFont = nodeNoteFont(scale, kit, up);
+    const gap = noteOffset(labelFont, noteFont, kit);
     const words = (x: number, y: number, align: 'start' | 'middle'): Text[] => [
-      { kind: 'text', x, y, lines: [label], fontSize: LABEL * scale, fontWeight: 600, align, fill: look.ink, rim: true, room: kit.width(label, LABEL * scale, 600) },
-      ...(note === undefined ? [] : [{ kind: 'text', x, y: y + NOTE * scale * 1.22, lines: [note], fontSize: NOTE * scale, align, fill: kit.quiet, rim: true, room: kit.width(note, NOTE * scale) } satisfies Text]),
+      { kind: 'text', x, y, lines: [label], fontSize: labelFont, fontWeight: 600, align, fill: look.ink, rim: true, room: kit.width(label, labelFont, 600) },
+      ...(note === undefined ? [] : [{ kind: 'text', x, y: y + gap, lines: [note], fontSize: noteFont, align, fill: kit.quiet, rim: true, room: kit.width(note, noteFont) } satisfies Text]),
     ];
     children.push({
       kind: 'group',
@@ -347,7 +390,7 @@ export function drawIllustrated(context: DrawContext<unknown>, graph: Illustrate
         // What Components that build on this one hang things on, as on the box of a node without an icon.
         { kind: 'rect', x: cx - size * 0.45, y: cy - size * 0.45, width: size * 0.9, height: size * 0.6, fill: 'none' },
         { kind: 'emblem', cx, cy, size, ...(icon !== undefined ? { icon } : {}), tone, highlight: Math.max(highlight, pulse), since: sinceAppeared(context, id), ...(lines !== undefined ? { lines } : {}), ...(down ? { down } : {}) },
-        ...(down ? words(cx + size / 2 + BESIDE * scale + Math.max(0, wide), cy + (note === undefined ? LABEL * 0.34 : LABEL * 0.34 - NOTE * 0.5) * scale, 'start') : words(cx, cy + size * 0.6 + wide + LABEL * scale * 0.86, 'middle')),
+        ...(down ? words(cx + size / 2 + BESIDE * scale + Math.max(0, wide), cy + (note === undefined ? labelFont * kit.look.headingSize * 0.34 : labelFont * kit.look.headingSize * 0.34 - gap * 0.5), 'start') : words(cx, cy + size * 0.6 + wide + labelFont * kit.look.headingSize * 0.86, 'middle')),
       ],
     });
   }

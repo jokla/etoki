@@ -6,6 +6,11 @@ stage:
     component: footage
     area: { x: 0.5, y: 0.5, width: 0.5, height: 0.5 }
     params: { file: ../assets/frame-numbers.mp4 }
+  - id: label
+    component: callout
+    visible: true
+    area: { x: 0, y: 0, width: 0.4, height: 0.45 }
+    params: { text: Clip, width: 0.9 }
 chapters:
   - id: states
     beats:

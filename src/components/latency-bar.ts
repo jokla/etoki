@@ -1,6 +1,7 @@
 import { z } from 'zod';
-import { textWidth, type DisplayNode } from '../display/list.ts';
+import { type DisplayNode } from '../display/list.ts';
 import { ACTION_PRESETS, ease, transitionLength, type CoreAction } from '../stage/state.ts';
+import { kitOf, type Kit } from '../styles/style.ts';
 import { defineComponent, type ElementDecl } from './component.ts';
 
 const SegmentSchema = z
@@ -55,7 +56,7 @@ export function latencyBarData(params: Pick<LatencyBarParams, 'segments'>, model
 const HEIGHT = 96;
 const TITLE_FONT = 48;
 const NAME_FONT = 28;
-const MS_FONT = 24;
+const MS_FONT = 25;
 const INSIDE_PAD = 24;
 /** Space above the bar for the title. */
 const HEAD = 76;
@@ -79,25 +80,28 @@ interface Placed {
  * segment (name over milliseconds); one that does not goes under the bar on a leader line,
  * in the first row where it neither touches another label nor crosses another leader.
  */
-function place(data: LatencyBarData, full: number): Placed[] {
+function place(data: LatencyBarData, full: number, kit: Kit, up: number, nameFont: number, leaderFont: number, msFont: number): Placed[] {
   const total = data.segments.reduce((sum, s) => sum + s.ms, 0);
+  const insidePad = INSIDE_PAD * up;
+  const labelGap = LABEL_GAP * up;
+  const leaderInset = LEADER_INSET * up;
   const placed: Placed[] = [];
   const leaders: { row: number; from: number; to: number; at: number }[] = [];
   let at = 0;
   for (const s of data.segments) {
     const width = total === 0 ? full / data.segments.length : (s.ms / total) * full;
-    const fits = Math.max(textWidth(s.name, NAME_FONT, 600), textWidth(ms(s.ms), MS_FONT)) + INSIDE_PAD <= width;
+    const fits = Math.max(kit.width(s.name, nameFont, 600), kit.width(ms(s.ms), msFont)) + insidePad <= width;
     if (fits) {
       placed.push({ x: at, width, label: { inside: true } });
     } else {
       const at0 = at + width / 2;
-      const w = textWidth(`${s.name} · ${ms(s.ms)}`, NAME_FONT);
+      const w = kit.width(`${s.name} · ${ms(s.ms)}`, leaderFont);
       // The label starts at its leader and runs towards the middle of the bar, so labels of
       // neighbouring narrow segments step down in rows instead of covering each other's leaders.
       const towards = at0 < full / 2 ? 1 : -1;
-      const centre = Math.min(full - w / 2, Math.max(w / 2, at0 + towards * (w / 2 - LEADER_INSET)));
-      const from = centre - w / 2 - LABEL_GAP / 2;
-      const to = centre + w / 2 + LABEL_GAP / 2;
+      const centre = Math.min(full - w / 2, Math.max(w / 2, at0 + towards * (w / 2 - leaderInset)));
+      const from = centre - w / 2 - labelGap / 2;
+      const to = centre + w / 2 + labelGap / 2;
       const sideBySide = (row: number) => leaders.some((l) => l.row === row && l.from < to && from < l.to);
       const crossing = (row: number) =>
         leaders.some(
@@ -131,15 +135,27 @@ export const latencyBar = defineComponent<LatencyBarParams>({
     latencyBarData(params, model);
     return [{ id: 'bar', actions: LATENCY_BAR_ACTIONS.bar }];
   },
-  draw({ params, model, area, theme, cues, time }) {
+  draw(context) {
+    const { params, model, area, theme, cues, time } = context;
+    const kit = kitOf(context);
+    const up = Math.max(1, Math.min(area.width / 1920, area.height / 918));
+    const headScale = Math.min(1, kit.look.headingSize);
+    const bodyScale = Math.min(1, kit.look.size);
+    const titleFont = (TITLE_FONT * up) / headScale;
+    const nameFont = (NAME_FONT * up) / headScale;
+    const leaderFont = (NAME_FONT * up) / bodyScale;
+    const msFont = (MS_FONT * up) / bodyScale;
+    const barHeight = HEIGHT * up;
+    const head = HEAD * up;
+    const rowStep = ROW * up;
     const data = latencyBarData(params, model);
     const total = data.segments.reduce((sum, s) => sum + s.ms, 0);
     const full = Math.round(area.width * params.width);
-    const placed = place(data, full);
+    const placed = place(data, full, kit, up, nameFont, leaderFont, msFont);
     const rows = placed.reduce((n, p) => (p.label.inside ? n : Math.max(n, p.label.row + 1)), 0);
-    const height = HEAD + HEIGHT + (rows > 0 ? rows * ROW + 16 : 0);
+    const height = head + barHeight + (rows > 0 ? rows * rowStep + 16 * up : 0);
     const x = Math.round(area.x + (area.width - full) / 2);
-    const y = Math.round(area.y + (area.height - height) / 2 + HEAD);
+    const y = Math.round(area.y + (area.height - height) / 2 + head);
 
     const reveal = [...cues(), ...cues('bar')]
       .filter((c) => c.action === 'reveal')
@@ -149,37 +165,40 @@ export const latencyBar = defineComponent<LatencyBarParams>({
     const shown = full * progress;
 
     // The first rect gives the bar a box even while it is empty.
-    const bar: DisplayNode[] = [{ kind: 'rect', x, y, width: shown, height: HEIGHT, stroke: theme.ink, strokeWidth: 3 }];
+    const bar: DisplayNode[] = [{ kind: 'rect', x, y, width: shown, height: barHeight, fill: 'none', stroke: theme.ink, strokeWidth: 3 * up }];
     data.segments.forEach((s, i) => {
       const p = placed[i]!;
       const sx = x + p.x * progress;
       const w = p.width * progress;
       const fill = s.style === 'accent' ? theme.accent : theme.surface;
       const ink = s.style === 'accent' ? theme.surface : theme.ink;
-      if (w > 0) bar.push({ kind: 'rect', role: 'latency-segment', x: sx, y, width: w, height: HEIGHT, fill, stroke: theme.ink, strokeWidth: 3 });
+      if (w > 0) bar.push({ kind: 'rect', role: 'latency-segment', x: sx, y, width: w, height: barHeight, fill, stroke: theme.ink, strokeWidth: 3 * up });
       // A segment is labelled once the bar has grown past it.
       if (shown + 1e-6 < p.x + p.width) return;
       if (p.label.inside) {
         const cx = x + p.x + p.width / 2;
+        const msText = ms(s.ms);
         bar.push(
-          { kind: 'text', x: cx, y: y + HEIGHT / 2 - 4, lines: [s.name], fontSize: NAME_FONT, fontWeight: 600, align: 'middle', fill: ink },
-          { kind: 'text', x: cx, y: y + HEIGHT / 2 + MS_FONT + 2, lines: [ms(s.ms)], fontSize: MS_FONT, align: 'middle', fill: ink },
+          { kind: 'text', x: cx, y: y + barHeight / 2 - 4 * up, lines: [s.name], fontSize: nameFont, fontWeight: 600, align: 'middle', fill: ink, room: kit.width(s.name, nameFont, 600) },
+          { kind: 'text', x: cx, y: y + barHeight / 2 + msFont * kit.look.size + 2 * up, lines: [msText], fontSize: msFont, align: 'middle', fill: ink, room: kit.width(msText, msFont) },
         );
       } else {
         const at = x + p.x + p.width / 2;
-        const baseline = y + HEIGHT + ROW * (p.label.row + 1);
+        const baseline = y + barHeight + rowStep * (p.label.row + 1);
+        const label = `${s.name} · ${ms(s.ms)}`;
         bar.push(
-          { kind: 'line', role: 'leader', points: [[at, y + HEIGHT], [at, baseline - NAME_FONT]], stroke: theme.ink, strokeWidth: 2 },
-          { kind: 'text', x: x + p.label.centre, y: baseline, lines: [`${s.name} · ${ms(s.ms)}`], fontSize: NAME_FONT, align: 'middle', fill: theme.ink },
+          { kind: 'line', role: 'leader', points: [[at, y + barHeight], [at, baseline - leaderFont * kit.look.size]], stroke: theme.ink, strokeWidth: 2 * up },
+          { kind: 'text', x: x + p.label.centre, y: baseline, lines: [label], fontSize: leaderFont, align: 'middle', fill: theme.ink, room: kit.width(label, leaderFont) },
         );
       }
     });
 
+    const titleText = `${params.title}: ${ms(total)}`;
     return {
       kind: 'group',
       children: [
-        { kind: 'text', x, y: y - 28, lines: [`${params.title}: ${ms(total)}`], fontSize: TITLE_FONT, fontWeight: 600, fill: theme.ink },
-        { kind: 'rect', x, y, width: full, height: HEIGHT, stroke: theme.ink, strokeWidth: 2, dash: [10, 8], opacity: 0.4 },
+        { kind: 'text', x, y: y - 28 * up, lines: [titleText], fontSize: titleFont, fontWeight: 600, fill: theme.ink, room: kit.width(titleText, titleFont, 600) },
+        { kind: 'rect', x, y, width: full, height: barHeight, fill: 'none', stroke: theme.ink, strokeWidth: 2 * up, dash: [10 * up, 8 * up], opacity: 0.4 },
         { kind: 'group', id: 'bar', children: bar },
       ],
     };

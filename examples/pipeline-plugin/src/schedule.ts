@@ -49,7 +49,12 @@ function asTimeline(model: Pipeline): TimelineData {
         id: 'gpu',
         label: 'GPU',
         blocks: [
-          ...cycle.gpu.busy.map((s) => ({ start: s.start, end: s.end, style: 'plain' as const, label: 'busy' })),
+          ...cycle.gpu.busy.map((s) => {
+            const mid = (s.start + s.end) / 2;
+            const halfLabel = cycle.length * 0.035;
+            const hidesLabel = cycle.gpu.overlaps.some((o) => o.start < mid + halfLabel && o.end > mid - halfLabel);
+            return { start: s.start, end: s.end, style: 'plain' as const, ...(hidesLabel ? {} : { label: 'busy' }) };
+          }),
           ...cycle.gpu.overlaps.map((o, i) => ({ id: `overlap-${i}`, start: o.start, end: o.end, style: 'overlap' as const, label: 'overlap' })),
         ],
       },

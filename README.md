@@ -184,7 +184,7 @@ Run `etoki schema` for the full JSON Schema of a Script. Run `etoki notes <proje
 | `etoki init <folder>` | Creates a project, installs it and does `setup`. See [Start](#start). |
 | `etoki setup` | Downloads what is missing: Chromium and, with a voice, the voice model. |
 | `etoki skill` | Writes the Director into the project, or with `--user` for all of yours. Run it again after updating Etoki. |
-| `etoki check <script.yaml>` | Lists every problem (Script, Models, Cues, layout), each with how to fix it. Exits non-zero if there are any. |
+| `etoki check <script.yaml>` | Lists every problem (Script, Models, Cues, layout, and settled-frame readability) with how to fix it, plus non-blocking suggestions (such as low contrast, overlapping labels, or portability hints). Exits non-zero if there are any problems. |
 | `etoki render <script.yaml>` | Checks, then writes every output into `<project>/out/<script>/`. |
 | `etoki preview <script.yaml>` | Serves the Presentation at `http://127.0.0.1:<port>/` and reloads it when the Script, a Model, a Plugin or a video is saved. |
 | `etoki snapshot <script.yaml> [name...]` | Exports only the Snapshots. `--every-beat` adds every Beat's settled frame. |
@@ -348,6 +348,8 @@ plugins:
 ```
 
 A Plugin is a folder with a `package.json` whose `etoki` field names its entry file and its Director notes. See [examples/pipeline-plugin](examples/pipeline-plugin) for one with a Model, three Components and a scheduler simulator, and [examples/what-is-etoki](examples/what-is-etoki) for one that draws scenes with its own icons. In a Style, a filled box is drawn the Style's way and loses its `stroke`: draw an outline that must stay as a second box with `fill: 'none'`.
+
+`etoki check` inspects every Beat's settled frame from the display list for small text, low contrast, overlapping labels or shapes, text leaving the Stage or camera view, empty Stages, and duplicate Element ids (see [ADR 0013](docs/adr/0013-settled-frame-readability-checks.md)). Small text, clipped text, empty Stages, and duplicate Element ids are problems (blocking renders); contrast and overlap estimates are printed as suggestions (`advice`) without blocking renders. A Component that breaks a readability rule on purpose may opt out with `unchecked: ['smallText' | 'contrast' | 'overlap' | 'outOfFrame']`, and miniature icon text or ornamental halos may carry `decorative: true` on `Text` or `Group`. Empty Stages and duplicate Element ids cannot be opted out.
 
 Three more modules are optional, for a Plugin that shows something made from a file, such as a CAD model. [test/fixtures/plugins/stencil](test/fixtures/plugins/stencil) is a small one that uses the first two; [plugins/3d](plugins/3d) uses all three.
 

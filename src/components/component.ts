@@ -63,6 +63,9 @@ export type Media = Readonly<Record<string, MediaInfo>>;
 /** What `Component.check` found: a problem, or a suggestion. */
 export type CheckFinding = { beat?: string; problem: string } | { beat?: string; advice: string };
 
+/** Readability checks a Component may opt out of when its drawing breaks them on purpose. Duplicate Element ids cannot be opted out. */
+export type ReadabilityCheck = 'smallText' | 'contrast' | 'overlap' | 'outOfFrame';
+
 /** One Beat as a Component checks it: the Cues aimed at the instance itself, and when the Beat must have settled. */
 export interface CheckedBeat {
   id: string;
@@ -161,6 +164,11 @@ export interface Component<P = unknown, D = unknown> {
    * refracting lenses`, and what to do about it. `etoki render` says so when it took longer than the video lasts.
    */
   slow?(input: { id: string; params: P; model: unknown }): string | undefined;
+  /**
+   * Readability checks this Component opts out of on settled frames (`smallText`, `contrast`,
+   * `overlap`, `outOfFrame`). Duplicate Element ids cannot be opted out.
+   */
+  unchecked?: readonly ReadabilityCheck[];
   draw(context: DrawContext<P, D>): DisplayNode;
 }
 
