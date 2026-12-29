@@ -207,11 +207,14 @@ describe('Footage sound in the Presentation', () => {
             if (ear === undefined) return [0, 0];
             const samples = new Float32Array(ear.fftSize);
             ear.getFloatTimeDomainData(samples);
-            return [500, 1000].map((hz) => {
-              const at = (2 * Math.PI * hz) / ear.context.sampleRate;
+            const tone = (freq: number) => {
+              const at = (2 * Math.PI * freq) / ear.context.sampleRate;
               const [re, im] = samples.reduce(([a, b], v, i) => [a + v * Math.cos(at * i), b + v * Math.sin(at * i)] as [number, number], [0, 0] as [number, number]);
               return (2 * Math.hypot(re, im)) / samples.length;
-            }) as [number, number];
+            };
+            // file-sound.ts shifts playbackRate by ±1% (CATCH_UP) to stay with the Beat clock under load,
+            // which moves a 1000 Hz tone off a single 2048-sample DFT bin; check all three rates.
+            return [500, 1000].map((hz) => Math.max(...[0.99, 1, 1.01].map((rate) => tone(hz * rate)))) as [number, number];
           }),
         video: () => page.evaluate(() => (({ paused, muted, preservesPitch }) => ({ paused, muted, preservesPitch }))((window as unknown as { clip: HTMLVideoElement }).clip)),
       });
