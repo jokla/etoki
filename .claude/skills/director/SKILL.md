@@ -169,7 +169,7 @@ Make every explainer effortless to follow even for a tired viewer watching passi
 6. **Locked Tones and signaling:** Assign one consistent meaning per `tone` (1–5) across the whole Script (e.g. healthy vs. bottleneck vs. subsystem) and steer attention with `highlight` and `dim`.
 7. **Strip clutter:** Every Element on Stage must carry meaning. Keep any future ambient sound or cues whisper-quiet under speech (#36).
 8. **Segment and pre-train:** Keep **one idea per Beat**, introduce key actors before running a complex flow, and give dense Beats a `1.4s`–`2s` breathing `hold` so working memory resets.
-9. **Conversational peer voice:** Narrate like a senior peer over coffee (*"Picture this…"*, *"Here is the rule…"*) rather than textbook prose. For dense technical topics, propose a calm `voice.speed` (`0.93`–`0.96`) in `etoki.yaml` and fix acronyms in `voice.pronounce`.
+9. **Conversational peer voice:** Narrate like a senior peer over coffee (*"Picture this…"*, *"Here is the rule…"*) in plain sentences without em-dashes (`—`) so local speech cadence and captions stay natural. For dense technical topics, propose a calm `voice.speed` (`0.93`–`0.96`) in `etoki.yaml` and fix acronyms in `voice.pronounce`.
 10. **Audience fit:** Match scaffolding to who watches. Skip basic definitions for experienced engineers (unneeded scaffolding causes overload); keep actor introductions for newcomers.
 
 **Leave out:** talking-head avatars (steer the eye with `highlight`, `dim`, and `focus`), 3D on abstract software diagrams (reserve `plugins/3d` for physical spatial Assemblies), and quizzes inside lean-back videos (at most a brief rhetorical question + `1.5s` `hold`; save interactive stepping for the Presentation).

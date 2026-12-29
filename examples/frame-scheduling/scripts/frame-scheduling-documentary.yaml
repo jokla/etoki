@@ -3,7 +3,7 @@
 # zero-redundancy anchor cards, locked semantic tones (1=I/O & budget, 2=headroom, 3=router, 4=GPU load),
 # focus close-up on the payoff, tracing frame 0 by number, and a 3-point takeaway.
 etoki: 1
-title: Why one GPU drops frames — and how staggering fixes it
+title: Why one GPU drops frames, and how staggering fixes it
 models:
   naive: ../models/pipeline-collision.yaml
   staggered: ../models/pipeline.yaml
@@ -83,7 +83,7 @@ chapters:
       - id: trace-frame-zero
         say: >
           {diagram hide} {schedule appear} Here is the rule: one model per frame.
-          Follow {schedule.frame-0 highlight} frame zero — only the {schedule.detector-0 dim} detector runs,
+          Follow {schedule.frame-0 highlight} frame zero. Only the {schedule.detector-0 dim} detector runs,
           finishing in {schedule play 0ms..16.7ms 1.5s} fourteen milliseconds with room to spare.
         hold: 1.6s
         snapshot: true
@@ -92,7 +92,7 @@ chapters:
           {schedule dim} Frame one goes to the tracker, frame two to the anonymizer,
           {schedule play 16.7ms..50ms 1.6s} frame three back to the detector.
           {schedule.frame-4 highlight} Frames four and {schedule.frame-5 highlight} five stay
-          {schedule play 50ms..100ms 1.8s} idle — headroom that keeps the GPU on time.
+          {schedule play 50ms..100ms 1.8s} idle. That headroom keeps the GPU on time.
         hold: 1.8s
         snapshot: staggered-headroom
       - id: takeaway
