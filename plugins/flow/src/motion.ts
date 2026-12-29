@@ -156,13 +156,13 @@ export class Motion {
         let aside = 0;
         const group = this.together.get(step);
         if (group !== undefined) {
-          // A swarm: five abreast, one rank after the other, and the last still arrives in time.
+          // A swarm: five abreast, one rank after the other. All arrive together, when they are counted.
           const wide = this.layout.pitch * 0.86;
           const ranks = Math.ceil(group.count / 5);
           const long = ((ranks - 1) * wide) / path.at.at(-1)!;
           const late = Math.min(0.5, long / (1 + long));
-          const rank = Math.floor(group.index / 5);
-          share = Math.min(1, Math.max(0, (share - (late * rank) / Math.max(1, ranks - 1)) / (1 - late)));
+          const start = (late * Math.floor(group.index / 5)) / Math.max(1, ranks - 1);
+          share = Math.max(0, (share - start) / (1 - start));
           aside = ((group.index % 5) - (Math.min(5, group.count) - 1) / 2) * wide * Math.min(smooth(share / 0.3), smooth((1 - share) / 0.3));
         }
         const [x, y] = along(path, share);

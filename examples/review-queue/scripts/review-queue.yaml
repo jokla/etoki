@@ -1,0 +1,76 @@
+# A team's work: it runs, it jams, it is stopped, one request fails, and a second way drains it.
+# Shows the flow Plugin: every dot is one item that the Model's numbers move, never drawn by hand.
+etoki: 1
+title: Where the work piles up
+models:
+  line: ../models/line.yaml
+timing:
+  wordsPerMinute: 145
+  hold: 1s
+stage:
+  - id: line
+    component: flow/line
+    model: line
+    visible: true
+    params: { throughput: 8 }
+
+chapters:
+  - id: jam
+    title: Thirty requests at once
+    beats:
+      - id: calm
+        say: >
+          {auto-check hide 0s} {auto-check-queue hide 0s} {write-auto-check hide 0s} {auto-check-merged hide 0s}
+          This team is about to have a very bad week, and working harder will not help. {line play calm 7.5s} Every dot is
+          one request: somebody writes it, somebody reviews it, and it is merged. The numbers are made up. Right now, nobody waits.
+        hold: 1s
+        snapshot: true
+      - id: pile
+        say: >
+          Then, one morning, {line play jam 8s} thirty requests arrive at once. Three people write,
+          but {review highlight} only one reviews, so the pile moves on and lands right in front of review.
+        hold: 1.6s
+        snapshot: true
+
+  - id: stop
+    title: Stop the line, follow one request
+    beats:
+      - id: halt
+        say: >
+          Now a reviewer finds a broken test and {line play stopped 3.5s} stops the line. Nothing leaves review,
+          the queue is full, and soon the writers {write highlight} have nowhere to put their work either.
+        hold: 1.6s
+        snapshot: true
+      - id: fails
+        say: >
+          Follow {item-17 highlight} {item-17 focus zoom=1.6} number seventeen. {line play failed 6s} The line starts again,
+          its turn comes, and the review finds a mistake. So back it goes, to the end of the queue.
+        hold: 1.4s
+        snapshot: true
+      - id: passes
+        say: >
+          One small mistake, {line play again 6s} and it waits behind everybody else once more: twelve hours,
+          for one hour of review. This time it passes.
+        hold: 1.2s
+        snapshot: true
+
+  - id: drain
+    title: Open a second way
+    beats:
+      - id: second-way
+        say: >
+          {all focus} More speed at the front would only make the pile higher. So the team opens
+          {write-auto-check appear} {auto-check appear} {auto-check-queue appear} {auto-check-merged appear} {line play open 5s} a second way: small requests go to {auto-check highlight} an automatic check.
+        hold: 1.2s
+        snapshot: true
+      - id: drained
+        say: >
+          Three times as much gets through, {line play drained 8s} and the pile melts, until the line runs as calmly
+          as it did at the start, with nobody working harder.
+        hold: 1.4s
+        snapshot: true
+      - id: takeaway
+        say: >
+          So when work piles up, do not push at the front. {review-queue highlight} Find the longest queue, and open the way there.
+        hold: 2s
+        snapshot: true

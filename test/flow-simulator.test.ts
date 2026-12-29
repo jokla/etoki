@@ -1,5 +1,7 @@
 /** The simulator of the flow Plugin: a pure function from a Model to what is where and when. Expected values are worked out by hand. */
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { parse } from 'yaml';
 import { FlowModel } from '../plugins/flow/src/model.ts';
 import { simulate, type Run } from '../plugins/flow/src/simulate.ts';
@@ -192,6 +194,15 @@ connections: [{ from: changes, to: a }, { from: changes, to: b }, { from: a, to:
 events: [{ at: 10, source: changes, sends: in-turn }]`);
     // Item 11 sets off at 10, when both are open: a, b, a, b ...
     expect(by(late, 'b')).toEqual([12, 14, 16, 18, 20, 22, 24, 26, 28, 30]);
+  });
+});
+
+describe('what is written about it', () => {
+  it.each(['README.md', 'plugins/flow/DIRECTOR.md'])('is right: the Model in %s runs, and reaches its ends', (file) => {
+    const text = readFileSync(join(import.meta.dirname, '..', file), 'utf8');
+    const [, yaml] = /```yaml\ntype: flow\/flow\n([^]*?)```/.exec(text)!;
+    const r = run(yaml!);
+    expect(Object.values(r.at(r.flow.clock.length).done).every((done) => done > 0)).toBe(true);
   });
 });
 
