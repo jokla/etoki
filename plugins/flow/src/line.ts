@@ -250,6 +250,7 @@ function drawStation(context: DrawContext<Params>, kit: Kit, { layout, run, moti
 /** Every item that has set off, by number, with those that are pointed at on top. One that reached its end is only seen while it is pointed at. */
 function drawItems(context: DrawContext<Params>, kit: Kit, { layout, motion, items, run }: Drawn, clock: number): DisplayNode[] {
   const { look } = kit;
+  const { area } = context;
   const { u, radius } = layout;
   const sourceTone = new Map(run.flow.sources.map((s) => [s.id, toneOf(look, s.tone ?? 1)]));
   const font = (26 * u) / Math.min(1, look.headingSize);
@@ -277,7 +278,12 @@ function drawItems(context: DrawContext<Params>, kit: Kit, { layout, motion, ite
       }
       return seen >= 1 ? parts : [{ kind: 'group', opacity: seen, children: parts }];
     });
-    nodes.push({ lit: Math.max(highlight, pulse), node: { kind: 'group', id, children } });
+    // Unseen: the camera that follows an item also takes in what is around it.
+    const around = spots.map(({ at: [x, y] }): DisplayNode => {
+      const [left, top] = [Math.max(area.x, x - 280 * u), Math.max(area.y, y - 130 * u)];
+      return { kind: 'rect', x: left, y: top, width: Math.min(area.x + area.width, x + 280 * u) - left, height: Math.min(area.y + area.height, y + 130 * u) - top, fill: 'none', plain: true };
+    });
+    nodes.push({ lit: Math.max(highlight, pulse), node: { kind: 'group', id, children: [...around, ...children] } });
   });
   return nodes.sort((a, b) => a.lit - b.lit).map(({ node }) => node);
 }

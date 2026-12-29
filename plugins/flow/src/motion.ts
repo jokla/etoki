@@ -54,6 +54,11 @@ const along = ({ points, at }: Path, share: number): Point => {
   return between(points[i - 1]!, points[i]!, long <= 0 ? 1 : (goal - at[i - 1]!) / long);
 };
 
+const firstHalf = (points: Point[]): Point[] => {
+  const path = pathOf(points);
+  return [...points.filter((_, i) => path.at[i]! < path.at.at(-1)! / 2), along(path, 0.5)];
+};
+
 export class Motion {
   readonly glide: number;
   private readonly ways: Map<string, Way>;
@@ -128,10 +133,14 @@ export class Motion {
     const from = this.layout.places.get(way.from)!;
     const to = this.layout.places.get(way.to)!;
     const points: Point[] = step.worker === undefined ? [] : [from.slots[step.worker]!, way.kind === 'back' ? [this.layout.ways.get(way.id)!.stops[0]![0], from.belt] : [from.right, from.belt]];
-    points.push(...this.layout.ways.get(way.id)!.points);
-    if (way.kind === 'back') points.push([points.at(-1)![0], to.belt]);
+    const course = this.layout.ways.get(way.id)!.points;
     const next = token.steps[i + 1];
-    if (next?.place === 'queue') points.push(...this.overTheHeap(to.zone!, this.inQueue(next, next.from).at));
+    // A swarm fans out halfway, each to its own place; one alone goes in where the way does.
+    const swarm = (this.together.get(step)?.count ?? 1) > 5 && next?.place === 'queue';
+    points.push(...(swarm ? firstHalf(course) : course));
+    if (way.kind === 'back') points.push([points.at(-1)![0], to.belt]);
+    if (swarm) points.push(this.inQueue(next, next.from).at);
+    else if (next?.place === 'queue') points.push(...this.overTheHeap(to.zone!, this.inQueue(next, next.from).at));
     else if (next?.place === 'work') points.push([to.left, to.belt], this.slot(next));
     path = pathOf(points);
     this.paths.set(step, path);
@@ -163,7 +172,8 @@ export class Motion {
           const late = Math.min(0.5, long / (1 + long));
           const start = (late * Math.floor(group.index / 5)) / Math.max(1, ranks - 1);
           share = Math.max(0, (share - start) / (1 - start));
-          aside = ((group.index % 5) - (Math.min(5, group.count) - 1) / 2) * wide * Math.min(smooth(share / 0.3), smooth((1 - share) / 0.3));
+// Mostly above its way: the count stands below.
+          aside = (Math.min(0.5, (group.count - 1) / 2) - (group.index % 5)) * wide * Math.min(smooth(share / 0.3), smooth((1 - share) / 0.3));
         }
         const [x, y] = along(path, share);
         const at: Point = [x, y + aside];

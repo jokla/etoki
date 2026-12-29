@@ -89,6 +89,10 @@ describe('a Script', () => {
     expect(says({ beats: beats('Now {line play later 2s} it goes.', 'And {line play start 0s} again.') })).toEqual([]);
   });
 
+  it('may dim all, or all but one item, while others have not set off', () => {
+    expect(says({ beats: beats('Now {line dim} it {line play jam 1s} goes, and then we see that {item-9 dim} one.', 'And {line dim} all of them.') })).toEqual([]);
+  });
+
   it('that shows only parts of the line, so that no item is ever seen', () => {
     const problems = says({ visible: false, beats: beats('The {write appear} writer {line play jam 2s} starts.') });
     expect(problems).toEqual([expect.stringMatching(/beat "b0": "line": the clock runs, but no item is seen.*\{line appear\}/)]);

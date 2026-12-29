@@ -58,7 +58,7 @@ Draws the whole flow from left to right and lays it out by itself. A dot is an i
 
 - Cue **`{line play jam}`** runs the clock from where it stands to a Mark, `{line play jam 6s}` in that time. Between plays it stands still. `{line play start 0s}` jumps, also back. A play has to end within its Beat: add `hold` if it does not.
 - Elements that take `appear`, `hide`, `highlight`, `dim`, `pulse` and `focus`: every source, station and end by its id; each queue as `<station>-queue` (`review-queue`); each connection as `<from>-<to>`, or by the `id` it was given; the way of failed items as `<station>-again`. `clock` takes `appear` and `hide`.
-- **One item** is `item-17`, with `highlight`, `dim`, `pulse` and `focus`. `{item-17 highlight}` makes it larger, with its number on it. `{item-17 focus zoom=1.6}` lets the camera go with it from place to place, until `{all focus}`. It must be in the picture at that word: it has set off, has not reached its end, and is not one of those behind a "+38". `etoki check` says where it is.
+- **One item** is `item-17`, with `highlight`, `dim`, `pulse` and `focus`. `{item-17 highlight}` makes it larger, with its number on it. `{item-17 focus}` lets the camera go with it from place to place, until `{all focus}`. It must be in the picture at that word: it has set off, has not reached its end, and is not one of those behind a "+38". `etoki check` says where it is.
 - Show the instance whole (`visible: true` or `{line appear}`), as items only show with it. Hide what comes later with `{auto-check hide}` on the first word, together with its queue and connections.
 - Parameter `throughput: 8` adds to each end how many arrive in a unit, on average over the 8 units before.
 
@@ -68,6 +68,6 @@ Up to six places in a row and three beneath each other stay large enough; keep l
 
 1. **Let it run well first.** Without a calm line, nobody sees that the next one is jammed.
 2. **Change one thing per Beat**, and stop the clock where the change has had its effect: that is the settled frame.
-3. **Point at one place** with `highlight` while it piles up. The movement shows the rest, so say why it happens instead of what moves.
-4. **Follow one item** by number for the human size of a queue: twelve hours of waiting for one hour of work.
+3. **Point at one place** with `highlight` while it piles up. The movement shows the rest, so say why it happens instead of what moves. `{line dim}` takes every highlight away again; put it where the next idea begins.
+4. **Follow one item** by number for the human size of a queue: eleven hours of waiting for one hour of work.
 5. Give a play 4 to 8 seconds. Many hours in few seconds is a blur, so play long stretches only when the shape of the queue is the point.

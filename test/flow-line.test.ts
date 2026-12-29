@@ -257,7 +257,7 @@ describe('one item', () => {
 
   it('is followed by the camera, from queue to worker to end', () => {
     const { frame: followed } = played(BUSY, {
-      beats: [`{ id: b0, duration: 5s, say: "{line play jam 2s} The line runs for a while now, and there it goes, {item-9 focus zoom=2} on." }`, `{ id: b1, duration: 7s, say: "{line play open 5s} So it goes on." }`],
+      beats: [`{ id: b0, duration: 5s, say: "{line play jam 2s} The line runs for a while now, and there it goes, {item-9 focus} on." }`, `{ id: b1, duration: 7s, say: "{line play open 5s} So it goes on." }`],
     });
     const places = new Set<string>();
     for (let time = 5; time < 11.8; time += 0.25) {
