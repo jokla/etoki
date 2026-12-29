@@ -114,7 +114,7 @@ Done when the author approves the outline or edits it. Their edits are the outli
 
 ## 5. Loop on `etoki check`
 
-Run `npx etoki check scripts/<name>.yaml`. Each problem names its file, field and fix, and an unsupported Cue names the actions the target does support. Fix every problem in the Script or Model and run it again.
+Run `npx etoki check scripts/<name>.yaml`. Each problem names its file, field and fix, and an unsupported Cue names the actions the target does support. It also inspects every Beat's settled frame for unreadable text, low contrast, overlapping labels, clipped text, empty Stages, and duplicate Element ids. Fix every problem in the Script or Model and run it again.
 
 Done when it prints `No problems found`. Then read its suggestions; one that says a file is outside the project folder is yours to fix, by copying the file into the project.
 

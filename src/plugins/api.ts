@@ -8,7 +8,7 @@ import type { PluginDefinition } from './plugin.ts';
 import type { PrepareFunction } from './prepare.ts';
 
 export { z } from 'zod';
-export { defineComponent, type CheckedBeat, type CheckFinding, type Component, type ComponentChecks, type DrawContext, type ElementDecl, type Picture } from '../components/component.ts';
+export { defineComponent, type CheckedBeat, type CheckFinding, type Component, type DrawContext, type ElementDecl, type Picture, type ReadabilityCheck } from '../components/component.ts';
 export { graph, GRAPH_ACTIONS } from '../components/graph.ts';
 export { latencyBar, LATENCY_BAR_ACTIONS, type LatencyBarData } from '../components/latency-bar.ts';
 export { timeline, TIMELINE_ACTIONS, type TimelineData } from '../components/timeline.ts';

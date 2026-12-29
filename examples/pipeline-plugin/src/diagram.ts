@@ -1,4 +1,4 @@
-import { GRAPH_ACTIONS, defineComponent, graph, z, type DisplayNode, type ElementDecl, type Theme } from 'etoki';
+import { GRAPH_ACTIONS, defineComponent, graph, kitOf, z, type Box, type DisplayNode, type ElementDecl, type Kit, type Theme } from 'etoki';
 import { connectionId, type Pipeline } from './model.ts';
 
 const Params = z
@@ -30,7 +30,7 @@ function asGraph(model: Pipeline) {
 }
 
 /** A stage's group holds its box or its emblem first; the GPU badge is added to the group, on the upper right corner of either. */
-function annotateStage(node: DisplayNode, model: Pipeline, theme: Theme): DisplayNode {
+function annotateStage(node: DisplayNode, model: Pipeline, theme: Theme, kit: Kit, area: Box): DisplayNode {
   if (node.kind !== 'group') return node;
   const stage = model.stages.find((s) => s.id === node.id);
   const first = node.children[0];
@@ -39,14 +39,17 @@ function annotateStage(node: DisplayNode, model: Pipeline, theme: Theme): Displa
   const s = first.kind === 'rect' ? box.height / NODE_HEIGHT : box.height / EMBLEM_SIZE;
   const children: DisplayNode[] = [...node.children];
   if (stage.gpu) {
-    const fontSize = Math.max(24, 34 * s);
-    const w = Math.max(76, 102 * s);
-    const h = Math.max(34, 46 * s);
+    const up = Math.max(1, Math.min(area.width / 1920, area.height / 918));
+    const headScale = Math.min(1, kit.look.headingSize);
+    const fontSize = Math.max((25 * up) / headScale, (34 * s) / headScale);
+    const textW = kit.width('GPU', fontSize, 600);
+    const w = Math.max(textW + 24 * Math.max(s, up * 0.7), 76 * up, 102 * s);
+    const h = Math.max(fontSize * headScale * 1.38, 36 * up, 46 * s);
     const x = box.x + box.width - w + 12 * s;
-    const y = box.y - h / 2;
+    const y = box.y - h * 0.75;
     children.push(
       { kind: 'rect', x, y, width: w, height: h, radius: 10 * s, fill: theme.accent, stroke: theme.ink, strokeWidth: 2 * s },
-      { kind: 'text', x: x + w / 2, y: y + h / 2 + fontSize * 0.35, lines: ['GPU'], fontSize, fontWeight: 600, align: 'middle', fill: theme.surface },
+      { kind: 'text', x: x + w / 2, y: y + h / 2 + fontSize * headScale * 0.35, lines: ['GPU'], fontSize, fontWeight: 600, align: 'middle', fill: theme.surface, room: textW },
     );
   }
   return { ...node, children };
@@ -67,8 +70,9 @@ export const diagram = defineComponent<Params>({
   icons: ({ model }) => (model as Pipeline).stages.flatMap(({ icon }) => icon ?? []),
   draw(context) {
     const pipeline = context.model as Pipeline;
+    const kit = kitOf(context);
     const drawn = graph.draw({ ...context, params: paramsFor(context.params), model: asGraph(pipeline) });
     if (drawn.kind !== 'group') return drawn;
-    return { ...drawn, children: drawn.children.map((c) => annotateStage(c, pipeline, context.theme)) };
+    return { ...drawn, children: drawn.children.map((c) => annotateStage(c, pipeline, context.theme, kit, context.area)) };
   },
 });

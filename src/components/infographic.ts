@@ -274,7 +274,7 @@ const scales = new WeakMap<Kit, WeakMap<object, Map<string, number>>>();
 /** Below this share of its usual size, text on a video is hard to read, however well it fits. */
 const SMALLEST = 0.5;
 /** On a frame 1080 high: what can be read at all, and with ease. */
-const LEGIBLE = 13;
+const LEGIBLE = 24;
 const READABLE = 28;
 
 function layoutOf(context: DrawContext<InfographicParams>): Layout {
@@ -310,9 +310,11 @@ export const infographic = defineComponent<InfographicParams>({
   check({ output, beats, at }) {
     const shown = beats[0];
     if (shown === undefined) return [];
-    const { fits, smallest } = layoutOf(at(shown.settled));
+    const ctx = at(shown.settled);
+    const kit = kitOf(ctx);
+    const { fits, smallest } = layoutOf(ctx);
     const fix = 'shorten the texts, show fewer items, or give it a larger "area"';
-    const size = (smallest * 1080) / output.height;
+    const size = (smallest * Math.min(1, kit.look.size) * 1080) / Math.min(output.width, output.height);
     if (!fits || size < LEGIBLE) return [{ problem: `what is in it does not fit its area even with small text; ${fix}` }];
     return size < READABLE ? [{ advice: `its text is only ${Math.round(size)} pixels high on a frame of 1080, which is hard to read on a phone; ${fix}` }] : [];
   },

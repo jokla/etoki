@@ -70,11 +70,11 @@ chapters:
 
 describe('stage areas', () => {
   it('reports two instances on screen together whose areas overlap, once, with how to fix it', () => {
-    const areaIssues = problemsOf(twoCards('', '')).filter((p) => p.includes('their areas overlap'));
-    expect(areaIssues).toHaveLength(1);
-    expect(areaIssues[0]).toContain('beat "a"');
-    expect(areaIssues[0]).toContain('"one" and "two" are both on screen and their areas overlap');
-    expect(areaIssues[0]).toContain('area');
+    const problems = problemsOf(twoCards('', ''));
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain('beat "a"');
+    expect(problems[0]).toContain('"one" and "two" are both on screen and their areas overlap');
+    expect(problems[0]).toContain('area');
   });
 
   it('accepts instances whose areas do not overlap, and areas that only touch', () => {

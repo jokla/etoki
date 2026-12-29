@@ -231,13 +231,14 @@ export function finishProject(read: ReadProject, options: LoadOptions = {}, prep
     const stage = resolveStage(scene, components, new Set(script.stage.filter((i) => i.model !== undefined && !Object.hasOwn(models, i.model)).map((i) => i.id)));
     const wrongIcons = stage.ok && root !== undefined ? readIcons(scene, stage.stage, root) : [];
     const band = stage.ok && modelsLoaded ? bandProblems(scene, stage.stage) : { problems: [], reported: new Set<string>() };
+    const areas = stage.ok ? areaProblems(scene, stage.stage) : { problems: [], reported: new Set<string>() };
     const found = stage.ok
       ? [
           ...wrongIcons,
           ...actionProblems(stage.stage, actions),
           ...band.problems,
-          ...areaProblems(scene, stage.stage),
-          ...(modelsLoaded ? readabilityProblems(scene, stage.stage, { bandReported: band.reported }) : []),
+          ...areas.problems,
+          ...(modelsLoaded ? readabilityProblems(scene, stage.stage, { bandReported: band.reported, areaReported: areas.reported, ...(fontFile !== undefined ? { fontFile } : {}) }) : []),
           ...(fileProblems.length === 0 ? componentProblems(scene, stage.stage, (a) => advice.push(`${show(absScript)}: ${a}`)) : []),
         ]
       : stage.problems;
@@ -403,10 +404,12 @@ function bandProblems(scene: Scene, stage: Stage): { problems: string[]; reporte
  * per pair, at its first Beat. Shapes listed after a picture may lie over it: that is how a
  * callout is put on Footage.
  */
-function areaProblems(scene: Scene, stage: Stage): string[] {
+function areaProblems(scene: Scene, stage: Stage): { problems: string[]; reported: Set<string> } {
   const problems: string[] = [];
   const reported = new Set<string>();
+  const pairs = new Set<string>();
   const eps = 1e-9;
+  const pairKey = (a: string, b: string) => (a < b ? `${a}\0${b}` : `${b}\0${a}`);
   const boxOf = (area: Area) => areaBox(area, stageArea(scene.output));
   const away = (inst: ResolvedInstance, time: number) => {
     const [now, home] = [stage.boxAt(inst, time, boxOf), boxOf(inst.area)];
@@ -432,6 +435,7 @@ function areaProblems(scene: Scene, stage: Stage): string[] {
             const covered = things.find((key) => stage.stateAt(key, time).visibility !== 'hidden' && overlap(boxes.get(key), boxes.get(mover.id)));
             if (covered === undefined) continue;
             reported.add(pair);
+            pairs.add(pairKey(a.id, b.id));
             problems.push(`beat "${beat.id}": "${mover.id}" was moved onto "${covered}"; give that place another "area" of the stage, make it smaller, or hide one of them`);
             continue;
           }
@@ -441,6 +445,7 @@ function areaProblems(scene: Scene, stage: Stage): string[] {
           if (!share) continue;
           if (a.component.picture !== undefined && b.component.picture === undefined) continue;
           reported.add(pair);
+          pairs.add(pairKey(a.id, b.id));
           if (a.component.picture === undefined && b.component.picture !== undefined) {
             problems.push(`beat "${beat.id}": "${b.id}" is drawn over "${a.id}", which is on screen in the same place; list "${a.id}" after "${b.id}" in the stage to put it on top, or give each its own "area"`);
             continue;
@@ -452,7 +457,7 @@ function areaProblems(scene: Scene, stage: Stage): string[] {
       }
     }
   }
-  return problems;
+  return { problems, reported: pairs };
 }
 
 const showArea = (a: { x: number; y: number; width: number; height: number }) =>

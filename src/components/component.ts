@@ -64,12 +64,7 @@ export type Media = Readonly<Record<string, MediaInfo>>;
 export type CheckFinding = { beat?: string; problem: string } | { beat?: string; advice: string };
 
 /** Readability checks a Component may opt out of when its drawing breaks them on purpose. Duplicate Element ids cannot be opted out. */
-export interface ComponentChecks {
-  smallText?: false;
-  contrast?: false;
-  overlap?: false;
-  outOfFrame?: false;
-}
+export type ReadabilityCheck = 'smallText' | 'contrast' | 'overlap' | 'outOfFrame';
 
 /** One Beat as a Component checks it: the Cues aimed at the instance itself, and when the Beat must have settled. */
 export interface CheckedBeat {
@@ -173,7 +168,7 @@ export interface Component<P = unknown, D = unknown> {
    * Readability checks this Component opts out of on settled frames (`smallText`, `contrast`,
    * `overlap`, `outOfFrame`). Duplicate Element ids cannot be opted out.
    */
-  checks?: ComponentChecks;
+  unchecked?: readonly ReadabilityCheck[];
   draw(context: DrawContext<P, D>): DisplayNode;
 }
 

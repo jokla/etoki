@@ -1,7 +1,8 @@
 import { z } from 'zod';
-import { mixColour, textWidth, type DisplayNode } from '../display/list.ts';
+import { mixColour, type DisplayNode } from '../display/list.ts';
 import { Id, parseDuration } from '../script/schema.ts';
 import { ACTION_PRESETS, type CoreAction } from '../stage/state.ts';
+import { kitOf } from '../styles/style.ts';
 import { defineComponent, type ElementDecl } from './component.ts';
 
 const BlockSchema = z
@@ -151,56 +152,74 @@ export const timeline = defineComponent<z.infer<typeof Params>>({
     const range = action === 'play' ? playRange(args) : undefined;
     return range === undefined ? undefined : (playLength(args) ?? (Math.abs(range.to - range.from) / 1000) * timelineData(model).timeScale);
   },
-  draw({ params, model, area, theme, state, cues, time }) {
+  draw(context) {
+    const { params, model, area, theme, state, cues, time } = context;
+    const kit = kitOf(context);
+    const up = Math.max(1, Math.min(area.width / 1920, area.height / 918));
+    const headScale = Math.min(1, kit.look.headingSize);
+    const bodyScale = Math.min(1, kit.look.size);
+    const labelFont = (LABEL_FONT * up) / headScale;
+    const blockFont = (BLOCK_FONT * up) / bodyScale;
+    const tickFont = (TICK_FONT * up) / bodyScale;
+    const nowFont = (TICK_FONT * up) / headScale;
+    const margin = MARGIN * up;
+    const laneGap = LANE_GAP * up;
+    const axis = AXIS * up;
+    const head = HEAD * up;
     const data = timelineData(model);
-    const labelWidth = Math.max(...data.lanes.map((l) => textWidth(l.label ?? l.id, LABEL_FONT, 600)), params.title === undefined ? 0 : textWidth(params.title, LABEL_FONT, 600)) + 40;
-    const left = area.x + MARGIN + labelWidth;
-    const right = area.x + area.width - MARGIN;
-    const laneHeight = Math.min(110, (area.height - 2 * MARGIN - HEAD - AXIS - LANE_GAP * (data.lanes.length - 1)) / data.lanes.length);
-    const height = HEAD + data.lanes.length * laneHeight + (data.lanes.length - 1) * LANE_GAP + AXIS;
-    const top = area.y + (area.height - height) / 2 + HEAD;
-    const bottom = top + data.lanes.length * laneHeight + (data.lanes.length - 1) * LANE_GAP;
+    const labelWidth = Math.max(...data.lanes.map((l) => kit.width(l.label ?? l.id, labelFont, 600)), params.title === undefined ? 0 : kit.width(params.title, labelFont, 600)) + 40 * up;
+    const left = area.x + margin + labelWidth;
+    const right = area.x + area.width - margin;
+    const laneHeight = Math.min(110 * up, (area.height - 2 * margin - head - axis - laneGap * (data.lanes.length - 1)) / data.lanes.length);
+    const height = head + data.lanes.length * laneHeight + (data.lanes.length - 1) * laneGap + axis;
+    const top = area.y + (area.height - height) / 2 + head;
+    const bottom = top + data.lanes.length * laneHeight + (data.lanes.length - 1) * laneGap;
     const x = (t: number) => left + (Math.min(data.length, Math.max(0, t)) / data.length) * (right - left);
     const muted = mixColour(theme.ink, theme.surface, 0.45);
 
     const children: DisplayNode[] = [];
-    if (params.title !== undefined) children.push({ kind: 'text', x: area.x + MARGIN, y: top - HEAD + 44, lines: [params.title], fontSize: LABEL_FONT, fontWeight: 600, fill: theme.ink });
+    if (params.title !== undefined) children.push({ kind: 'text', x: area.x + margin, y: top - head + 44 * up, lines: [params.title], fontSize: labelFont, fontWeight: 600, fill: theme.ink, room: kit.width(params.title, labelFont, 600) });
 
     // Axis and ticks under the lanes, with faint guides up through them.
-    const ticks = data.ticks ?? Array.from({ length: 11 }, (_, i) => (i * data.length) / 10);
-    children.push({ kind: 'line', points: [[left, bottom + 12], [right, bottom + 12]], stroke: theme.ink, strokeWidth: 2 });
+    const maxTickWidth = kit.width(ms(data.length), tickFont) + 20 * up;
+    const maxSteps = Math.max(2, Math.min(10, Math.floor((right - left) / Math.max(maxTickWidth, 1))));
+    const steps = ([10, 5, 4, 2] as const).find((n) => n <= maxSteps) ?? 2;
+    const ticks = data.ticks ?? Array.from({ length: steps + 1 }, (_, i) => (i * data.length) / steps);
+    children.push({ kind: 'line', points: [[left, bottom + 12 * up], [right, bottom + 12 * up]], stroke: theme.ink, strokeWidth: 2 * up });
     for (const t of ticks.filter((t) => t <= data.length + 1e-9)) {
+      const tickText = ms(t);
       children.push(
-        { kind: 'line', points: [[x(t), top], [x(t), bottom + 12]], stroke: muted, strokeWidth: 1, dash: [4, 8], opacity: 0.6 },
-        { kind: 'line', points: [[x(t), bottom + 12], [x(t), bottom + 24]], stroke: theme.ink, strokeWidth: 2 },
-        { kind: 'text', x: x(t), y: bottom + 24 + TICK_FONT, lines: [ms(t)], fontSize: TICK_FONT, align: 'middle', fill: muted },
+        { kind: 'line', points: [[x(t), top], [x(t), bottom + 12 * up]], stroke: muted, strokeWidth: 1 * up, dash: [4 * up, 8 * up], opacity: 0.6 },
+        { kind: 'line', points: [[x(t), bottom + 12 * up], [x(t), bottom + 24 * up]], stroke: theme.ink, strokeWidth: 2 * up },
+        { kind: 'text', x: x(t), y: bottom + 24 * up + tickFont * kit.look.size, lines: [tickText], fontSize: tickFont, align: 'middle', fill: muted, room: kit.width(tickText, tickFont) },
       );
     }
 
     data.lanes.forEach((lane, i) => {
-      const y = top + i * (laneHeight + LANE_GAP);
+      const y = top + i * (laneHeight + laneGap);
       const s = state(lane.id);
+      const laneLabel = lane.label ?? lane.id;
       const blocks: DisplayNode[] = [
-        { kind: 'rect', x: left, y, width: right - left, height: laneHeight, fill: mixColour(theme.surface, theme.background, 0.5), stroke: mixColour(theme.ink, theme.accent, s.highlight), strokeWidth: 1 + 3 * Math.max(s.highlight, s.pulse), opacity: 0.8 },
-        { kind: 'text', x: left - 24, y: y + laneHeight / 2 + LABEL_FONT * 0.35, lines: [lane.label ?? lane.id], fontSize: LABEL_FONT, fontWeight: 600, align: 'end', fill: theme.ink },
+        { kind: 'rect', x: left, y, width: right - left, height: laneHeight, fill: mixColour(theme.surface, theme.background, 0.5), stroke: mixColour(theme.ink, theme.accent, s.highlight), strokeWidth: (1 + 3 * Math.max(s.highlight, s.pulse)) * up, opacity: 0.8 },
+        { kind: 'text', x: left - 24 * up, y: y + laneHeight / 2 + labelFont * kit.look.headingSize * 0.35, lines: [laneLabel], fontSize: labelFont, fontWeight: 600, align: 'end', fill: theme.ink, room: kit.width(laneLabel, labelFont, 600) },
       ];
       for (const b of lane.blocks) {
         const bx = x(b.start);
         const bw = x(b.end) - bx;
         const bs = b.id === undefined ? undefined : state(b.id);
         const emphasis = bs === undefined ? 0 : Math.max(bs.highlight, bs.pulse);
-        const inset = 8;
+        const inset = 8 * up;
         const style = {
           plain: { fill: theme.surface, stroke: theme.ink, text: theme.ink, dash: undefined },
           busy: { fill: theme.accent, stroke: theme.ink, text: theme.surface, dash: undefined },
-          idle: { fill: theme.background, stroke: muted, text: muted, dash: [10, 8] },
+          idle: { fill: theme.background, stroke: muted, text: muted, dash: [10 * up, 8 * up] },
           overlap: { fill: theme.warning, stroke: theme.ink, text: theme.surface, dash: undefined },
         }[b.style];
         const parts: DisplayNode[] = [
-          { kind: 'rect', x: bx, y: y + inset, width: bw, height: laneHeight - 2 * inset, radius: 6, fill: style.fill, stroke: mixColour(style.stroke, theme.accent, emphasis), strokeWidth: 2 + 3 * emphasis, ...(style.dash ? { dash: style.dash } : {}) },
+          { kind: 'rect', x: bx, y: y + inset, width: bw, height: laneHeight - 2 * inset, radius: 6 * up, fill: style.fill, stroke: mixColour(style.stroke, theme.accent, emphasis), strokeWidth: (2 + 3 * emphasis) * up, ...(style.dash ? { dash: style.dash } : {}) },
         ];
-        if (b.label !== undefined && textWidth(b.label, BLOCK_FONT) + 16 <= bw) {
-          parts.push({ kind: 'text', x: bx + bw / 2, y: y + laneHeight / 2 + BLOCK_FONT * 0.35, lines: [b.label], fontSize: BLOCK_FONT, align: 'middle', fill: style.text });
+        if (b.label !== undefined && kit.width(b.label, blockFont) + 16 * up <= bw) {
+          parts.push({ kind: 'text', x: bx + bw / 2, y: y + laneHeight / 2 + blockFont * kit.look.size * 0.35, lines: [b.label], fontSize: blockFont, align: 'middle', fill: style.text, room: kit.width(b.label, blockFont) });
         }
         blocks.push({ kind: 'group', ...(b.id !== undefined ? { id: b.id } : {}), children: parts });
       }
@@ -210,12 +229,13 @@ export const timeline = defineComponent<z.infer<typeof Params>>({
     // The now line, on top, with its clock time above it.
     const now = clockAt(cues(), time, data.timeScale);
     const nx = x(now);
+    const nowText = ms(now);
     children.push({
       kind: 'group',
       id: 'now',
       children: [
-        { kind: 'line', points: [[nx, top - 16], [nx, bottom + 12]], stroke: theme.ink, strokeWidth: 4 },
-        { kind: 'text', x: nx, y: top - 26, lines: [ms(now)], fontSize: TICK_FONT, fontWeight: 600, align: 'middle', fill: theme.ink },
+        { kind: 'line', points: [[nx, top - 16 * up], [nx, bottom + 12 * up]], stroke: theme.ink, strokeWidth: 4 * up },
+        { kind: 'text', x: nx, y: top - 26 * up, lines: [nowText], fontSize: nowFont, fontWeight: 600, align: 'middle', fill: theme.ink, room: kit.width(nowText, nowFont, 600) },
       ],
     });
     return { kind: 'group', children };

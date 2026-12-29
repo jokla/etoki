@@ -349,6 +349,8 @@ plugins:
 
 A Plugin is a folder with a `package.json` whose `etoki` field names its entry file and its Director notes. See [examples/pipeline-plugin](examples/pipeline-plugin) for one with a Model, three Components and a scheduler simulator, and [examples/what-is-etoki](examples/what-is-etoki) for one that draws scenes with its own icons. In a Style, a filled box is drawn the Style's way and loses its `stroke`: draw an outline that must stay as a second box with `fill: 'none'`.
 
+`etoki check` inspects every Beat's settled frame from the display list for small text, low contrast, overlapping labels or shapes, text leaving the Stage or camera view, empty Stages, and duplicate Element ids (see [ADR 0013](docs/adr/0013-settled-frame-readability-checks.md)). A Component that breaks a readability rule on purpose may opt out with `unchecked: ['smallText' | 'contrast' | 'overlap' | 'outOfFrame']`, and miniature icon text or ornamental halos may carry `decorative: true` on `Text` or `Group`. Duplicate Element ids cannot be opted out.
+
 Three more modules are optional, for a Plugin that shows something made from a file, such as a CAD model. [test/fixtures/plugins/stencil](test/fixtures/plugins/stencil) is a small one that uses the first two; [plugins/3d](plugins/3d) uses all three.
 
 ```json
