@@ -15,6 +15,13 @@ import { contrast } from '../styles/colour.ts';
 import { lettersOf } from '../styles/font.ts';
 import { kitOf } from '../styles/style.ts';
 
+export interface ReadabilityResult {
+  /** Exact faults that stop `check`, `render`, `snapshot`, and `preview`. */
+  problems: string[];
+  /** Heuristic findings (contrast, overlap) printed as suggestions by `etoki check` without blocking renders. */
+  advice: string[];
+}
+
 export interface ReadabilityOptions {
   /** Element or instance keys already reported by `bandProblems` for crossing into the caption band. */
   bandReported?: ReadonlySet<string>;
@@ -427,9 +434,10 @@ function isRimPair(prev: DisplayNode | undefined, cur: Text): boolean {
   );
 }
 
-/** Inspect every Beat's settled frame and return all readability and structural problems found. */
-export function readabilityProblems(scene: Scene, stage: Stage, options: ReadabilityOptions = {}): string[] {
+/** Inspect every Beat's settled frame and return readability problems (errors) and advice (suggestions). */
+export function readabilityProblems(scene: Scene, stage: Stage, options: ReadabilityOptions = {}): ReadabilityResult {
   const problems: string[] = [];
+  const advice: string[] = [];
   const reportedDup = new Set<string>();
   const reportedSmall = new Set<string>();
   const reportedContrast = new Set<string>();
@@ -744,7 +752,7 @@ export function readabilityProblems(scene: Scene, stage: Stage, options: Readabi
                 const key = `${tx.elKey}:${tx.preview}`;
                 if (!reportedContrast.has(key)) {
                   reportedContrast.add(key);
-                  problems.push(
+                  advice.push(
                     `beat "${beat.id}": "${tx.elKey}" draws text "${tx.preview}" with low contrast (${ratio.toFixed(2)}:1 against ${behind}, minimum is ${MIN_CONTRAST.toFixed(1)}:1); change the project theme or Style colours (or use a higher-contrast fill or backing in the Component)`,
                   );
                 }
@@ -824,7 +832,7 @@ export function readabilityProblems(scene: Scene, stage: Stage, options: Readabi
           const pair = [`${a.elKey}:${a.preview}`, `${b.elKey}:${b.preview}`].sort().join('||');
           if (reportedOverlap.has(pair)) continue;
           reportedOverlap.add(pair);
-          problems.push(
+          advice.push(
             `beat "${beat.id}": text "${a.preview}" (in "${a.elKey}") overlaps text "${b.preview}" (in "${b.elKey}") by ${Math.round(ox)}×${Math.round(oy)} px; use shorter labels, fewer items, or a larger "area" (or adjust positions in the Component)`,
           );
         }
@@ -846,7 +854,7 @@ export function readabilityProblems(scene: Scene, stage: Stage, options: Readabi
           const key = `sh::${tx.elKey}:${tx.preview}::${sh.elKey}`;
           if (reportedOverlap.has(key)) continue;
           reportedOverlap.add(key);
-          problems.push(
+          advice.push(
             `beat "${beat.id}": text "${tx.preview}" (in "${tx.elKey}") overlaps Element "${sh.elKey}" by ${Math.round(ox)}×${Math.round(oy)} px; use shorter labels or give each Element more room`,
           );
         }
@@ -854,5 +862,5 @@ export function readabilityProblems(scene: Scene, stage: Stage, options: Readabi
     }
   }
 
-  return problems;
+  return { problems, advice };
 }

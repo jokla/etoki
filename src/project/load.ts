@@ -232,13 +232,18 @@ export function finishProject(read: ReadProject, options: LoadOptions = {}, prep
     const wrongIcons = stage.ok && root !== undefined ? readIcons(scene, stage.stage, root) : [];
     const band = stage.ok && modelsLoaded ? bandProblems(scene, stage.stage) : { problems: [], reported: new Set<string>() };
     const areas = stage.ok ? areaProblems(scene, stage.stage) : { problems: [], reported: new Set<string>() };
+    const readability =
+      stage.ok && modelsLoaded
+        ? readabilityProblems(scene, stage.stage, { bandReported: band.reported, areaReported: areas.reported, ...(fontFile !== undefined ? { fontFile } : {}) })
+        : { problems: [], advice: [] };
+    advice.push(...readability.advice.map((a) => `${show(absScript)}: ${a}`));
     const found = stage.ok
       ? [
           ...wrongIcons,
           ...actionProblems(stage.stage, actions),
           ...band.problems,
           ...areas.problems,
-          ...(modelsLoaded ? readabilityProblems(scene, stage.stage, { bandReported: band.reported, areaReported: areas.reported, ...(fontFile !== undefined ? { fontFile } : {}) }) : []),
+          ...readability.problems,
           ...(fileProblems.length === 0 ? componentProblems(scene, stage.stage, (a) => advice.push(`${show(absScript)}: ${a}`)) : []),
         ]
       : stage.problems;

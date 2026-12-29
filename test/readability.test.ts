@@ -1,7 +1,8 @@
 /**
- * Settled-frame readability checks: planted faults (small text, low contrast, text/Element
- * overlap, out-of-frame/camera clipping, empty Stage, duplicate Element ids), opt-outs,
- * CSS colour & inheritance edge cases, multi-Style / 4K / portrait coverage, and CLI exit codes.
+ * Settled-frame readability checks: planted faults (small text, out-of-frame/camera clipping,
+ * empty Stage, duplicate Element ids as hard errors; low contrast and text/Element overlap as
+ * advice), opt-outs, CSS colour & inheritance edge cases, multi-Style / 4K / portrait coverage,
+ * and CLI exit codes.
  */
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -15,7 +16,7 @@ import type { DisplayNode } from '../src/display/list.ts';
 import { frameRenderer } from '../src/frame/frame.ts';
 import type { Scene } from '../src/frame/scene.ts';
 import { finishProject, readProject } from '../src/project/load.ts';
-import { readabilityProblems } from '../src/project/readability.ts';
+import { readabilityProblems, type ReadabilityResult } from '../src/project/readability.ts';
 import type { Theme } from '../src/project/settings.ts';
 import { interFontFile } from '../src/render/fonts.ts';
 import { loadScript } from '../src/script/load.ts';
@@ -41,6 +42,9 @@ const DEFAULT_THEME: Theme = {
   caption: '#16181d',
   font: 'Inter',
 };
+
+const EMPTY_RESULT: ReadabilityResult = { problems: [], advice: [] };
+const READABILITY_ADVICE = /low contrast|overlaps/;
 
 function makeComponent(
   type: string,
@@ -68,7 +72,7 @@ function checkScene(
   beatsYaml: string,
   components: Component<any>[],
   opts: { width?: number; height?: number; theme?: Theme; style?: Scene['style'] } = {},
-): string[] {
+): ReadabilityResult {
   const script = loadScript(
     `etoki: 1
 title: Readability Test
@@ -91,7 +95,7 @@ ${beatsYaml}
     models: {},
   };
   const resolved = resolveStage(scene, registry);
-  if (!resolved.ok) return resolved.problems;
+  if (!resolved.ok) return { problems: resolved.problems, advice: [] };
   return readabilityProblems(scene, resolved.stage);
 }
 
@@ -108,7 +112,8 @@ describe('small text', () => {
       fontSize: 22,
       fill: '#111111',
     }));
-    const problems = checkScene(singleStage(), oneBeat(), [small]);
+    const { problems, advice } = checkScene(singleStage(), oneBeat(), [small]);
+    expect(advice).toEqual([]);
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain('beat "b1"');
     expect(problems[0]).toContain('"Tiny label"');
@@ -123,7 +128,7 @@ describe('small text', () => {
       fontSize: 24,
       fill: '#111111',
     }));
-    expect(checkScene(singleStage(), oneBeat(), [ok])).toEqual([]);
+    expect(checkScene(singleStage(), oneBeat(), [ok])).toEqual(EMPTY_RESULT);
   });
 
   it('scales the minimum font size proportionally with the shorter frame side', () => {
@@ -137,11 +142,11 @@ describe('small text', () => {
         fill: '#111111',
       }));
     // At 640×360, minimum is 24 * (360 / 1080) = 8 px.
-    expect(checkScene(singleStage(), oneBeat(), [label(7)], { width: 640, height: 360 })).toHaveLength(1);
-    expect(checkScene(singleStage(), oneBeat(), [label(9)], { width: 640, height: 360 })).toEqual([]);
+    expect(checkScene(singleStage(), oneBeat(), [label(7)], { width: 640, height: 360 }).problems).toHaveLength(1);
+    expect(checkScene(singleStage(), oneBeat(), [label(9)], { width: 640, height: 360 })).toEqual(EMPTY_RESULT);
     // In portrait 1080×1920, shorter side is 1080 so minimum stays 24 px.
-    expect(checkScene(singleStage(), oneBeat(), [label(25)], { width: 1080, height: 1920 })).toEqual([]);
-    expect(checkScene(singleStage(), oneBeat(), [label(22)], { width: 1080, height: 1920 })).toHaveLength(1);
+    expect(checkScene(singleStage(), oneBeat(), [label(25)], { width: 1080, height: 1920 })).toEqual(EMPTY_RESULT);
+    expect(checkScene(singleStage(), oneBeat(), [label(22)], { width: 1080, height: 1920 }).problems).toHaveLength(1);
   });
 
   it('allows normal-sized text moved aside via move, but still catches text that is tiny at home', () => {
@@ -159,7 +164,7 @@ describe('small text', () => {
       fontSize: 30,
       fill: '#111111',
     }), { actions: ['appear', 'hide', 'move'] });
-    expect(checkScene(stage, oneBeat('{demo move corner 0s} Moving aside.'), [normal])).toEqual([]);
+    expect(checkScene(stage, oneBeat('{demo move corner 0s} Moving aside.'), [normal])).toEqual(EMPTY_RESULT);
 
     const tiny = makeComponent('custom/box', () => ({
       kind: 'text',
@@ -169,13 +174,13 @@ describe('small text', () => {
       fontSize: 16,
       fill: '#111111',
     }), { actions: ['appear', 'hide', 'move'] });
-    const [problem] = checkScene(stage, oneBeat('{demo move corner 0s} Moving aside.'), [tiny]);
-    expect(problem).toContain('16.0 px');
+    const { problems } = checkScene(stage, oneBeat('{demo move corner 0s} Moving aside.'), [tiny]);
+    expect(problems[0]).toContain('16.0 px');
   });
 });
 
-describe('contrast', () => {
-  it('flags low-contrast text on background and low-opacity text', () => {
+describe('contrast (advice)', () => {
+  it('advises on low-contrast text and low-opacity text without blocking', () => {
     const pale = makeComponent('custom/box', () => ({
       kind: 'text',
       x: 200,
@@ -184,9 +189,10 @@ describe('contrast', () => {
       fontSize: 40,
       fill: '#cccccc',
     }));
-    const [p1] = checkScene(singleStage(), oneBeat(), [pale]);
-    expect(p1).toContain('low contrast');
-    expect(p1).toContain('minimum is 3.0:1');
+    const r1 = checkScene(singleStage(), oneBeat(), [pale]);
+    expect(r1.problems).toEqual([]);
+    expect(r1.advice[0]).toContain('low contrast');
+    expect(r1.advice[0]).toContain('minimum is 3.0:1');
 
     const transparent = makeComponent('custom/box', () => ({
       kind: 'text',
@@ -197,8 +203,9 @@ describe('contrast', () => {
       fill: '#000000',
       opacity: 0.15,
     }));
-    const [p2] = checkScene(singleStage(), oneBeat(), [transparent]);
-    expect(p2).toContain('low contrast');
+    const r2 = checkScene(singleStage(), oneBeat(), [transparent]);
+    expect(r2.problems).toEqual([]);
+    expect(r2.advice[0]).toContain('low contrast');
   });
 
   it('applies SVG group opacity when a fading group holds both backing shape and text', () => {
@@ -211,7 +218,9 @@ describe('contrast', () => {
       ],
     }));
     // On screen against white paper at 12% opacity, contrast drops to ~1.24:1.
-    expect(checkScene(singleStage(), oneBeat(), [fadingCard])[0]).toContain('low contrast');
+    const rCard = checkScene(singleStage(), oneBeat(), [fadingCard]);
+    expect(rCard.problems).toEqual([]);
+    expect(rCard.advice[0]).toContain('low contrast');
 
     const fadingBad = makeComponent('custom/box', () => ({
       kind: 'group',
@@ -221,14 +230,14 @@ describe('contrast', () => {
         { kind: 'text', x: 250, y: 162, lines: ['Label'], fontSize: 36, align: 'middle', fill: '#f8fafc' },
       ],
     }));
-    expect(checkScene(singleStage(), oneBeat(), [fadingBad])[0]).toContain('low contrast');
+    expect(checkScene(singleStage(), oneBeat(), [fadingBad]).advice[0]).toContain('low contrast');
 
     const fadingBare = makeComponent('custom/box', () => ({
       kind: 'group',
       opacity: 0.12,
       children: [{ kind: 'text', x: 250, y: 162, lines: ['Bare'], fontSize: 36, align: 'middle', fill: '#111111' }],
     }));
-    expect(checkScene(singleStage(), oneBeat(), [fadingBare])[0]).toContain('low contrast');
+    expect(checkScene(singleStage(), oneBeat(), [fadingBare]).advice[0]).toContain('low contrast');
 
     // A fading label group directly over a picture layer is safely skipped because the picture shows through.
     const fadingOverPicture = makeComponent('custom/box', () => ({
@@ -238,7 +247,7 @@ describe('contrast', () => {
         { kind: 'text', x: 250, y: 162, lines: ['Over picture'], fontSize: 36, align: 'middle', fill: '#1f2a44' },
       ],
     }), { picture: () => ({ box: { x: 0, y: 0, width: 800, height: 600 }, data: {} }) });
-    expect(checkScene(singleStage(), oneBeat(), [fadingOverPicture])).toEqual([]);
+    expect(checkScene(singleStage(), oneBeat(), [fadingOverPicture])).toEqual(EMPTY_RESULT);
   });
 
   it('measures contrast against hex, CSS named, and hsl() backing shapes, and skips unknown/path/line backings', () => {
@@ -251,15 +260,15 @@ describe('contrast', () => {
         ],
       }));
 
-    expect(checkScene(singleStage(), oneBeat(), [onBg('#111827', '#f8fafc')])).toEqual([]);
-    expect(checkScene(singleStage(), oneBeat(), [onBg('#e5e7eb', '#f8fafc')])[0]).toContain('low contrast');
-    expect(checkScene(singleStage(), oneBeat(), [onBg('hsl(220 60% 20%)', '#ffffff')])).toEqual([]);
-    expect(checkScene(singleStage(), oneBeat(), [onBg('hsl(220, 60%, 20%)', '#111111')])[0]).toContain('low contrast');
-    expect(checkScene(singleStage(), oneBeat(), [onBg('darkblue', '#ffffff')])).toEqual([]);
-    expect(checkScene(singleStage(), oneBeat(), [onBg('darkblue', '#111111')])[0]).toContain('low contrast');
+    expect(checkScene(singleStage(), oneBeat(), [onBg('#111827', '#f8fafc')])).toEqual(EMPTY_RESULT);
+    expect(checkScene(singleStage(), oneBeat(), [onBg('#e5e7eb', '#f8fafc')]).advice[0]).toContain('low contrast');
+    expect(checkScene(singleStage(), oneBeat(), [onBg('hsl(220 60% 20%)', '#ffffff')])).toEqual(EMPTY_RESULT);
+    expect(checkScene(singleStage(), oneBeat(), [onBg('hsl(220, 60%, 20%)', '#111111')]).advice[0]).toContain('low contrast');
+    expect(checkScene(singleStage(), oneBeat(), [onBg('darkblue', '#ffffff')])).toEqual(EMPTY_RESULT);
+    expect(checkScene(singleStage(), oneBeat(), [onBg('darkblue', '#111111')]).advice[0]).toContain('low contrast');
     // Unknown colour / gradient backing skips contrast safely instead of assuming white paper.
-    expect(checkScene(singleStage(), oneBeat(), [onBg('url(#grad)', '#ffffff')])).toEqual([]);
-    expect(checkScene(singleStage(), oneBeat(), [onBg('var(--brand)', '#ffffff')])).toEqual([]);
+    expect(checkScene(singleStage(), oneBeat(), [onBg('url(#grad)', '#ffffff')])).toEqual(EMPTY_RESULT);
+    expect(checkScene(singleStage(), oneBeat(), [onBg('var(--brand)', '#ffffff')])).toEqual(EMPTY_RESULT);
 
     const onPath = makeComponent('custom/box', () => ({
       kind: 'group',
@@ -268,7 +277,7 @@ describe('contrast', () => {
         { kind: 'text', x: 300, y: 170, lines: ['On path'], fontSize: 36, align: 'middle', fill: '#ffffff' },
       ],
     }));
-    expect(checkScene(singleStage(), oneBeat(), [onPath])).toEqual([]);
+    expect(checkScene(singleStage(), oneBeat(), [onPath])).toEqual(EMPTY_RESULT);
 
     const onFilledLine = makeComponent('custom/box', () => ({
       kind: 'group',
@@ -277,7 +286,7 @@ describe('contrast', () => {
         { kind: 'text', x: 300, y: 170, lines: ['On polygon'], fontSize: 36, align: 'middle', fill: '#ffffff' },
       ],
     }));
-    expect(checkScene(singleStage(), oneBeat(), [onFilledLine])).toEqual([]);
+    expect(checkScene(singleStage(), oneBeat(), [onFilledLine])).toEqual(EMPTY_RESULT);
   });
 
   it('respects fill and stroke inherited from enclosing groups and SVG default rect fill', () => {
@@ -289,7 +298,7 @@ describe('contrast', () => {
         { kind: 'text', x: 300, y: 170, lines: ['Inherited'], fontSize: 36, align: 'middle' },
       ],
     }));
-    expect(checkScene(singleStage(), oneBeat(), [inheritedWhite])).toEqual([]);
+    expect(checkScene(singleStage(), oneBeat(), [inheritedWhite])).toEqual(EMPTY_RESULT);
 
     const inheritedPale = makeComponent('custom/box', () => ({
       kind: 'group',
@@ -298,7 +307,9 @@ describe('contrast', () => {
         { kind: 'text', x: 300, y: 170, lines: ['Pale inherited'], fontSize: 36, align: 'middle' },
       ],
     }));
-    expect(checkScene(singleStage(), oneBeat(), [inheritedPale])[0]).toContain('low contrast');
+    const rPale = checkScene(singleStage(), oneBeat(), [inheritedPale]);
+    expect(rPale.problems).toEqual([]);
+    expect(rPale.advice[0]).toContain('low contrast');
 
     const inheritedStroke = makeComponent('custom/box', () => ({
       kind: 'group',
@@ -308,7 +319,7 @@ describe('contrast', () => {
         { kind: 'line', points: [[100, 100], [400, 100]] },
       ],
     }));
-    expect(checkScene(singleStage(), oneBeat(), [inheritedStroke])).toEqual([]);
+    expect(checkScene(singleStage(), oneBeat(), [inheritedStroke])).toEqual(EMPTY_RESULT);
 
     // Unfilled rect defaults to black fill in SVG (not empty Stage).
     const defaultRect = makeComponent('custom/box', () => ({
@@ -318,7 +329,7 @@ describe('contrast', () => {
       width: 200,
       height: 100,
     }));
-    expect(checkScene(singleStage(), oneBeat(), [defaultRect])).toEqual([]);
+    expect(checkScene(singleStage(), oneBeat(), [defaultRect])).toEqual(EMPTY_RESULT);
   });
 
   it('skips contrast on intentionally dimmed Elements', () => {
@@ -338,7 +349,7 @@ describe('contrast', () => {
         ],
       },
     );
-    expect(checkScene(singleStage(), oneBeat('{demo.main dim} Focus main.'), [comp])).toEqual([]);
+    expect(checkScene(singleStage(), oneBeat('{demo.main dim} Focus main.'), [comp])).toEqual(EMPTY_RESULT);
   });
 
   it('skips contrast for text directly over an uncovered picture layer, but checks text on a backing rect over it', () => {
@@ -354,7 +365,7 @@ describe('contrast', () => {
       }),
       { picture: () => ({ box: { x: 0, y: 0, width: 800, height: 600 }, data: {} }) },
     );
-    expect(checkScene(singleStage(), oneBeat(), [overPicture])).toEqual([]);
+    expect(checkScene(singleStage(), oneBeat(), [overPicture])).toEqual(EMPTY_RESULT);
 
     const badBadge = makeComponent(
       'custom/box',
@@ -367,12 +378,14 @@ describe('contrast', () => {
       }),
       { picture: () => ({ box: { x: 0, y: 0, width: 800, height: 600 }, data: {} }) },
     );
-    expect(checkScene(singleStage(), oneBeat(), [badBadge])[0]).toContain('low contrast');
+    const rBadge = checkScene(singleStage(), oneBeat(), [badBadge]);
+    expect(rBadge.problems).toEqual([]);
+    expect(rBadge.advice[0]).toContain('low contrast');
   });
 });
 
-describe('overlap', () => {
-  it('flags overlapping text nodes beyond 4 px and allows touching/<= 4 px overlap', () => {
+describe('overlap (advice)', () => {
+  it('advises on overlapping text nodes beyond 4 px without blocking and allows touching/<= 4 px overlap', () => {
     const colliding = makeComponent('custom/box', () => ({
       kind: 'group',
       children: [
@@ -380,10 +393,11 @@ describe('overlap', () => {
         { kind: 'text', x: 220, y: 205, lines: ['Second'], fontSize: 40, fill: '#111111' },
       ],
     }));
-    const [problem] = checkScene(singleStage(), oneBeat(), [colliding]);
-    expect(problem).toContain('overlaps text');
-    expect(problem).toContain('"First"');
-    expect(problem).toContain('"Second"');
+    const { problems, advice } = checkScene(singleStage(), oneBeat(), [colliding]);
+    expect(problems).toEqual([]);
+    expect(advice[0]).toContain('overlaps text');
+    expect(advice[0]).toContain('"First"');
+    expect(advice[0]).toContain('"Second"');
 
     const slight = makeComponent('custom/box', () => ({
       kind: 'group',
@@ -393,7 +407,7 @@ describe('overlap', () => {
         { kind: 'text', x: 200, y: 228, lines: ['Two'], fontSize: 40, fill: '#111111' },
       ],
     }));
-    expect(checkScene(singleStage(), oneBeat(), [slight])).toEqual([]);
+    expect(checkScene(singleStage(), oneBeat(), [slight])).toEqual(EMPTY_RESULT);
   });
 
   it('uses real Inter widths when unstyled so narrow words do not false-overlap and wide words are caught', () => {
@@ -405,7 +419,7 @@ describe('overlap', () => {
         { kind: 'text', x: 400, y: 200, lines: ['next'], fontSize: 40, fill: '#111111' },
       ],
     }));
-    expect(checkScene(singleStage(), oneBeat(), [narrow])).toEqual([]);
+    expect(checkScene(singleStage(), oneBeat(), [narrow])).toEqual(EMPTY_RESULT);
 
     // "MMMMMM" at 40 px is ~220 px in Inter (vs ~132 px at flat 0.55 em).
     const wide = makeComponent('custom/box', () => ({
@@ -415,10 +429,12 @@ describe('overlap', () => {
         { kind: 'text', x: 290, y: 200, lines: ['hit'], fontSize: 40, fill: '#111111' },
       ],
     }));
-    expect(checkScene(singleStage(), oneBeat(), [wide])[0]).toContain('overlaps text');
+    const rWide = checkScene(singleStage(), oneBeat(), [wide]);
+    expect(rWide.problems).toEqual([]);
+    expect(rWide.advice[0]).toContain('overlaps text');
   });
 
-  it('flags text overlapping foreign or same-Element occluding shapes, ignores transparent/10% washes, and allows enclosing containers', () => {
+  it('advises on text overlapping foreign or same-Element occluding shapes, ignores transparent/10% washes, and allows enclosing containers', () => {
     const foreign = makeComponent(
       'custom/box',
       () => ({
@@ -435,7 +451,9 @@ describe('overlap', () => {
         ],
       },
     );
-    expect(checkScene(singleStage(), oneBeat(), [foreign])[0]).toContain('overlaps Element "demo.card"');
+    const rForeign = checkScene(singleStage(), oneBeat(), [foreign]);
+    expect(rForeign.problems).toEqual([]);
+    expect(rForeign.advice[0]).toContain('overlaps Element "demo.card"');
 
     const sameElementCover = makeComponent(
       'custom/box',
@@ -449,7 +467,9 @@ describe('overlap', () => {
       }),
       { elements: () => [{ id: 'card', actions: ['appear'] }] },
     );
-    expect(checkScene(singleStage(), oneBeat(), [sameElementCover])[0]).toContain('overlaps Element "demo.card"');
+    const rCover = checkScene(singleStage(), oneBeat(), [sameElementCover]);
+    expect(rCover.problems).toEqual([]);
+    expect(rCover.advice[0]).toContain('overlaps Element "demo.card"');
 
     const washes = makeComponent(
       'custom/box',
@@ -469,7 +489,7 @@ describe('overlap', () => {
         ],
       },
     );
-    expect(checkScene(singleStage(), oneBeat(), [washes])).toEqual([]);
+    expect(checkScene(singleStage(), oneBeat(), [washes])).toEqual(EMPTY_RESULT);
 
     const container = makeComponent(
       'custom/box',
@@ -487,7 +507,7 @@ describe('overlap', () => {
         ],
       },
     );
-    expect(checkScene(singleStage(), oneBeat(), [container])).toEqual([]);
+    expect(checkScene(singleStage(), oneBeat(), [container])).toEqual(EMPTY_RESULT);
   });
 
   it('ignores text-vs-text overlap when an opaque card lies between the two labels', () => {
@@ -499,7 +519,9 @@ describe('overlap', () => {
         { kind: 'text', x: 200, y: 200, lines: ['Front'], fontSize: 40, fill: '#111111' },
       ],
     }));
-    expect(checkScene(singleStage(), oneBeat(), [comp]).filter((p) => p.includes('overlaps text'))).toEqual([]);
+    const result = checkScene(singleStage(), oneBeat(), [comp]);
+    expect(result.problems).toEqual([]);
+    expect(result.advice.filter((p) => p.includes('overlaps text'))).toEqual([]);
   });
 
   it('ignores overprint offset clones and rim halos created by dress() with real letter tables', () => {
@@ -518,7 +540,7 @@ describe('overlap', () => {
       },
       products: 'styled',
     };
-    expect(checkScene(singleStage(), oneBeat(), [comp], { style: overprintStyle })).toEqual([]);
+    expect(checkScene(singleStage(), oneBeat(), [comp], { style: overprintStyle })).toEqual(EMPTY_RESULT);
   });
 });
 
@@ -534,11 +556,11 @@ describe('out of frame and camera clipping', () => {
         align,
         fill: '#111111',
       }));
-    expect(checkScene(singleStage(), oneBeat(), [at(-10, 200)])[0]).toContain('past the left edge');
-    expect(checkScene(singleStage(), oneBeat(), [at(1930, 200, 'end')])[0]).toContain('past the right edge');
-    expect(checkScene(singleStage(), oneBeat(), [at(200, 15)])[0]).toContain('past the top edge');
-    expect(checkScene(singleStage(), oneBeat(), [at(200, 925)])[0]).toContain('past the bottom edge');
-    expect(checkScene(singleStage(), oneBeat(), [at(-1, 200)])).toEqual([]);
+    expect(checkScene(singleStage(), oneBeat(), [at(-10, 200)]).problems[0]).toContain('past the left edge');
+    expect(checkScene(singleStage(), oneBeat(), [at(1930, 200, 'end')]).problems[0]).toContain('past the right edge');
+    expect(checkScene(singleStage(), oneBeat(), [at(200, 15)]).problems[0]).toContain('past the top edge');
+    expect(checkScene(singleStage(), oneBeat(), [at(200, 925)]).problems[0]).toContain('past the bottom edge');
+    expect(checkScene(singleStage(), oneBeat(), [at(-1, 200)])).toEqual(EMPTY_RESULT);
   });
 
   it('flags text cut off by the focused camera and ignores completely off-camera text', () => {
@@ -560,7 +582,7 @@ describe('out of frame and camera clipping', () => {
         ],
       },
     );
-    expect(checkScene(singleStage(), oneBeat('{demo.hero focus 0s} Look closely.'), [offscreen])).toEqual([]);
+    expect(checkScene(singleStage(), oneBeat('{demo.hero focus 0s} Look closely.'), [offscreen])).toEqual(EMPTY_RESULT);
 
     const cutInHalf = makeComponent(
       'custom/box',
@@ -581,33 +603,34 @@ describe('out of frame and camera clipping', () => {
         elements: () => [{ id: 'hero', actions: ['appear', 'focus'] }],
       },
     );
-    const [problem] = checkScene(singleStage(), oneBeat('{demo.hero focus 0s} Look closely.'), [cutInHalf]);
-    expect(problem).toContain('cut off by the camera');
+    const { problems } = checkScene(singleStage(), oneBeat('{demo.hero focus 0s} Look closely.'), [cutInHalf]);
+    expect(problems[0]).toContain('cut off by the camera');
   });
 });
 
 describe('empty Stage', () => {
   it('flags a Beat whose Stage stays hidden or draws nothing', () => {
     const empty = makeComponent('custom/box', () => ({ kind: 'group', children: [] }));
-    const hiddenProblems = checkScene(
+    const hidden = checkScene(
       `  - id: demo\n    component: custom/box\n    visible: false`,
       `      - id: quiet\n        duration: 12s`,
       [empty],
     );
-    expect(hiddenProblems).toHaveLength(1);
-    expect(hiddenProblems[0]).toContain('beat "quiet"');
-    expect(hiddenProblems[0]).toContain('the Stage is empty');
+    expect(hidden.advice).toEqual([]);
+    expect(hidden.problems).toHaveLength(1);
+    expect(hidden.problems[0]).toContain('beat "quiet"');
+    expect(hidden.problems[0]).toContain('the Stage is empty');
 
-    const blankProblems = checkScene(singleStage(), oneBeat(), [empty]);
-    expect(blankProblems).toHaveLength(1);
-    expect(blankProblems[0]).toContain('the Stage is empty');
+    const blank = checkScene(singleStage(), oneBeat(), [empty]);
+    expect(blank.problems).toHaveLength(1);
+    expect(blank.problems[0]).toContain('the Stage is empty');
   });
 
   it('accepts a Beat showing only a visible picture layer', () => {
     const picOnly = makeComponent('custom/box', () => ({ kind: 'group', children: [] }), {
       picture: () => ({ box: { x: 100, y: 100, width: 640, height: 360 }, data: {} }),
     });
-    expect(checkScene(singleStage(), oneBeat(), [picOnly])).toEqual([]);
+    expect(checkScene(singleStage(), oneBeat(), [picOnly])).toEqual(EMPTY_RESULT);
   });
 });
 
@@ -625,7 +648,7 @@ describe('duplicate Element ids', () => {
         unchecked: allOff,
       },
     );
-    const pDecl = checkScene(singleStage(), oneBeat(), [dupDeclared]);
+    const pDecl = checkScene(singleStage(), oneBeat(), [dupDeclared]).problems;
     expect(pDecl.some((p) => p.includes('Element id "same" is declared 2 times'))).toBe(true);
 
     const dupDrawn = makeComponent(
@@ -642,7 +665,7 @@ describe('duplicate Element ids', () => {
         unchecked: allOff,
       },
     );
-    const pDrawn = checkScene(singleStage(), oneBeat(), [dupDrawn]);
+    const pDrawn = checkScene(singleStage(), oneBeat(), [dupDrawn]).problems;
     expect(pDrawn).toHaveLength(1);
     expect(pDrawn[0]).toContain('draws Element id "twice" 2 times');
 
@@ -656,7 +679,7 @@ describe('duplicate Element ids', () => {
         ],
       }),
     );
-    expect(checkScene(singleStage(), oneBeat(), [undeclared])).toEqual([]);
+    expect(checkScene(singleStage(), oneBeat(), [undeclared])).toEqual(EMPTY_RESULT);
   });
 });
 
@@ -667,18 +690,20 @@ describe('Plugin opt-outs', () => {
       () => ({ kind: 'text', x: 200, y: 200, lines: ['Subtle'], fontSize: 18, fill: '#cccccc' }),
       { unchecked: ['smallText'] },
     );
-    const p1 = checkScene(singleStage(), oneBeat(), [smallAndLow]);
-    expect(p1).toHaveLength(1);
-    expect(p1[0]).toContain('low contrast');
+    const r1 = checkScene(singleStage(), oneBeat(), [smallAndLow]);
+    expect(r1.problems).toEqual([]);
+    expect(r1.advice).toHaveLength(1);
+    expect(r1.advice[0]).toContain('low contrast');
 
     const contrastOff = makeComponent(
       'custom/box',
       () => ({ kind: 'text', x: 200, y: 200, lines: ['Subtle'], fontSize: 18, fill: '#cccccc' }),
       { unchecked: ['contrast'] },
     );
-    const p2 = checkScene(singleStage(), oneBeat(), [contrastOff]);
-    expect(p2).toHaveLength(1);
-    expect(p2[0]).toContain('18.0 px');
+    const r2 = checkScene(singleStage(), oneBeat(), [contrastOff]);
+    expect(r2.advice).toEqual([]);
+    expect(r2.problems).toHaveLength(1);
+    expect(r2.problems[0]).toContain('18.0 px');
 
     const overlapOff = makeComponent(
       'custom/box',
@@ -692,9 +717,10 @@ describe('Plugin opt-outs', () => {
       }),
       { unchecked: ['overlap'] },
     );
-    const p3 = checkScene(singleStage(), oneBeat(), [overlapOff]);
-    expect(p3).toHaveLength(1);
-    expect(p3[0]).toContain('past the left edge');
+    const r3 = checkScene(singleStage(), oneBeat(), [overlapOff]);
+    expect(r3.advice).toEqual([]);
+    expect(r3.problems).toHaveLength(1);
+    expect(r3.problems[0]).toContain('past the left edge');
 
     const outOff = makeComponent(
       'custom/box',
@@ -707,9 +733,10 @@ describe('Plugin opt-outs', () => {
       }),
       { unchecked: ['outOfFrame'] },
     );
-    const p4 = checkScene(singleStage(), oneBeat(), [outOff]);
-    expect(p4).toHaveLength(1);
-    expect(p4[0]).toContain('18.0 px');
+    const r4 = checkScene(singleStage(), oneBeat(), [outOff]);
+    expect(r4.advice).toEqual([]);
+    expect(r4.problems).toHaveLength(1);
+    expect(r4.problems[0]).toContain('18.0 px');
   });
 
   it('skips readability checks on decorative Text and Group nodes', () => {
@@ -724,15 +751,16 @@ describe('Plugin opt-outs', () => {
         },
       ],
     }));
-    expect(checkScene(singleStage(), oneBeat(), [dec])).toEqual([]);
+    expect(checkScene(singleStage(), oneBeat(), [dec])).toEqual(EMPTY_RESULT);
   });
 });
 
 describe('core Components and examples across Styles and sizes', () => {
-  it('passes examples/frame-scheduling in every Style and without a Style', () => {
+  it('passes examples/frame-scheduling in every Style and without a Style with no readability advice', () => {
     const script = join(repo, 'examples/frame-scheduling/scripts/frame-scheduling.yaml');
     for (const style of [undefined, ...STYLE_NAMES]) {
-      expect(() => finishProject(readProject(script, style)), `frame-scheduling (${style ?? 'none'})`).not.toThrow();
+      const project = finishProject(readProject(script, style));
+      expect(project.advice.filter((a) => READABILITY_ADVICE.test(a)), `frame-scheduling advice (${style ?? 'none'})`).toEqual([]);
     }
   });
 
@@ -753,7 +781,7 @@ describe('core Components and examples across Styles and sizes', () => {
     }
   });
 
-  it('passes core graph, illustrated graph, timeline, latency-bar, and callout at 4K and portrait', () => {
+  it('passes core graph, illustrated graph, timeline, latency-bar, and callout at 4K and portrait with no readability advice', () => {
     const cases: { name: string; stage: string; say?: string }[] = [
       {
         name: 'graph',
@@ -792,7 +820,8 @@ describe('core Components and examples across Styles and sizes', () => {
           join(dir, 'scripts/s.yaml'),
           `etoki: 1\ntitle: Size Test\n${c.name === 'timeline' ? 'models: { m: ../models.yaml }\n' : ''}stage:\n${c.stage}\nchapters:\n  - id: ch\n    beats:\n      - id: b1\n        say: ${JSON.stringify(c.say ?? 'Look.')}\n`,
         );
-        expect(() => finishProject(readProject(join(dir, 'scripts/s.yaml'))), `${c.name} at ${width}×${height}`).not.toThrow();
+        const project = finishProject(readProject(join(dir, 'scripts/s.yaml')));
+        expect(project.advice.filter((a) => READABILITY_ADVICE.test(a)), `${c.name} at ${width}×${height}`).toEqual([]);
       }
     }
   });
@@ -808,20 +837,22 @@ describe('core Components and examples across Styles and sizes', () => {
       `etoki: 1\ntitle: Chain\nstage:\n  - id: g\n    component: graph\n    visible: true\n    params:\n      nodes: [${nodes}]\n      connections: [${connections}]\nchapters:\n  - id: ch\n    beats:\n      - id: b1\n        say: Eight steps.\n`,
     );
     for (const style of [undefined, 'plain', 'blueprint'] as const) {
-      expect(() => finishProject(readProject(join(dir, 'scripts/s.yaml'), style)), `8-node chain (${style ?? 'none'})`).not.toThrow();
+      const project = finishProject(readProject(join(dir, 'scripts/s.yaml'), style));
+      expect(project.advice.filter((a) => READABILITY_ADVICE.test(a)), `8-node chain (${style ?? 'none'})`).toEqual([]);
     }
   });
 
   it('keeps infographic/scene laptop Voice and Rendering text readable in every Style including aurora and blueprint', async () => {
     const script = join(repo, 'examples/what-is-etoki/scripts/what-is-etoki.yaml');
     for (const style of [undefined, ...STYLE_NAMES]) {
-      await expect(loadVoicedProject(script, { ...localVoice(() => {}), style }), `what-is-etoki (${style ?? 'none'})`).resolves.toBeDefined();
+      const { project } = await loadVoicedProject(script, { ...localVoice(() => {}), style });
+      expect(project.advice.filter((a) => READABILITY_ADVICE.test(a)), `what-is-etoki (${style ?? 'none'})`).toEqual([]);
     }
   });
 });
 
 describe('etoki check CLI', () => {
-  it('exits non-zero and prints planted readability faults from a Plugin', () => {
+  it('exits non-zero for exact readability errors from a Plugin', () => {
     const dir = join(work, 'cli-faults');
     const pluginDir = join(dir, 'plugins/faulty');
     mkdirSync(join(dir, 'scripts'), { recursive: true });
@@ -877,8 +908,64 @@ chapters:
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain('draws Element id "dup" 2 times');
     expect(result.stderr).toContain('22.0 px');
-    expect(result.stderr).toContain('low contrast');
-    expect(result.stderr).toContain('overlaps text');
     expect(result.stderr).toContain('the Stage is empty');
+    expect(result.stderr).not.toContain('low contrast');
+    expect(result.stderr).not.toContain('overlaps text');
+  });
+
+  it('exits zero and prints Suggestion lines for low contrast and overlap', () => {
+    const dir = join(work, 'cli-advice');
+    const pluginDir = join(dir, 'plugins/hints');
+    mkdirSync(join(dir, 'scripts'), { recursive: true });
+    mkdirSync(pluginDir, { recursive: true });
+    writeFileSync(
+      join(pluginDir, 'package.json'),
+      JSON.stringify({ name: 'hints', type: 'module', etoki: { plugin: 'plugin.ts', notes: 'DIRECTOR.md' } }),
+    );
+    writeFileSync(join(pluginDir, 'DIRECTOR.md'), '# Hints\n');
+    writeFileSync(
+      join(pluginDir, 'plugin.ts'),
+      `import { defineComponent, definePlugin, z } from 'etoki';
+export default definePlugin({
+  name: 'hints',
+  components: [
+    defineComponent({
+      type: 'scene',
+      params: z.object({}).strict(),
+      actions: ['appear', 'hide'],
+      draw: () => ({
+        kind: 'group',
+        children: [
+          { kind: 'text', x: 200, y: 200, lines: ['First'], fontSize: 40, fill: '#111111' },
+          { kind: 'text', x: 205, y: 205, lines: ['Low contrast'], fontSize: 40, fill: '#dddddd' },
+        ],
+      }),
+    }),
+  ],
+});
+`,
+    );
+    writeFileSync(join(dir, 'etoki.yaml'), 'etoki: 1\nplugins:\n  - ./plugins/hints\n');
+    writeFileSync(
+      join(dir, 'scripts/hints.yaml'),
+      `etoki: 1
+title: Hints
+stage:
+  - id: ok
+    component: hints/scene
+    visible: true
+chapters:
+  - id: c
+    beats:
+      - id: b1
+        say: Heuristic suggestions only.
+`,
+    );
+
+    const result = spawnSync(process.execPath, ['--no-experimental-strip-types', cli, 'check', join(dir, 'scripts/hints.yaml')], { encoding: 'utf8' });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('No problems found');
+    expect(result.stdout).toMatch(/Suggestion:.*low contrast/);
+    expect(result.stdout).toMatch(/Suggestion:.*overlaps text/);
   });
 });
