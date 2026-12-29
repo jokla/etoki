@@ -46,6 +46,13 @@ Everything is in the GitHub project "Etoki Ideas & Roadmap" (number 2, owner `jo
 - **Do not implement an issue that has sub-issues** as if it were one ticket: work on those, or on all of them with `/implement-spec`.
 - **Ticket numbers in documents and code from before 28 December 2026** mean the old files in `.scratch/`, not GitHub issues. They are in the git history, at commit `f6edbd6`.
 
+## Closing work
+
+**Work is closed through a pull request**, for `/implement` and `/implement-spec` too: commit on a branch, never on `master`, and open a pull request.
+
+- Its body has a `Closes #<number>` for each issue it finishes; for a whole spec, the spec's issue and every sub-issue. GitHub closes them at the merge, so do not close them by hand.
+- After a review, the author approves the squash merge on GitHub. Then update the local `master` with `git pull --ff-only`.
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_
