@@ -1,0 +1,106 @@
+# Documentary-craft redo of Chapters 1 and 2 of frame-scheduling.yaml.
+# Applies the 3-layer playbook: hook on a real GPU collision, concrete numbers before the rule,
+# zero-redundancy anchor cards, locked semantic tones (1=I/O & budget, 2=headroom, 3=router, 4=GPU load),
+# focus close-up on the payoff, tracing frame 0 by number, and a 3-point takeaway.
+etoki: 1
+title: Why one GPU drops frames, and how staggering fixes it
+models:
+  naive: ../models/pipeline-collision.yaml
+  staggered: ../models/pipeline.yaml
+timing:
+  wordsPerMinute: 145
+  hold: 1.5s
+stage:
+  - id: clash
+    component: pipeline/schedule
+    model: naive
+    visible: true
+    params:
+      title: Naive 100 ms
+  - id: budget
+    component: infographic
+    params:
+      layout: figures
+      title: One frame vs. three models
+      items:
+        - { id: slot, value: "16.7 ms", label: Frame budget, icon: clock, tone: 1 }
+        - { id: load, value: "28 ms", label: Three models, icon: warning, tone: 4 }
+        - { id: gpu-count, value: "1", label: Shared GPU, icon: router, tone: 3 }
+  - id: diagram
+    component: pipeline/diagram
+    model: naive
+  - id: schedule
+    component: pipeline/schedule
+    model: staggered
+    params:
+      title: Staggered 100 ms
+  - id: rules
+    component: infographic
+    params:
+      layout: steps
+      title: Keeping 60 fps on one GPU
+      items:
+        - { id: rule-budget, label: 16.7 ms budget, icon: clock, tone: 1 }
+        - { id: rule-stagger, label: One model per frame, icon: router, tone: 3 }
+        - { id: rule-headroom, label: Two idle frames, icon: check, tone: 2 }
+
+chapters:
+  - id: the-clash
+    title: Why three models collide
+    beats:
+      - id: collision
+        say: >
+          Picture three AI models sharing one GPU at sixty frames per second.
+          Run them all on {clash.frame-0 highlight} frame zero, and they
+          {clash.overlap-0 highlight} collide on the GPU before {clash play 0ms..16.7ms 1.8s} the next frame arrives.
+        hold: 1.6s
+        snapshot: collision-hook
+      - id: closeup
+        say: >
+          Look closer at that {clash.overlap-0 focus} red overlap.
+          {all focus} {clash.detector-0 highlight} {clash.tracker-0 highlight} {clash.anonymizer-0 highlight} All three models hit the GPU on the exact same millisecond, fighting for one piece of hardware.
+        hold: 1.5s
+        snapshot: collision-closeup
+      - id: budget-math
+        say: >
+          {clash hide} {slot appear} Sixteen point seven milliseconds per frame is all you get,
+          yet those three models need {load appear} twenty-eight milliseconds on {gpu-count appear} one GPU.
+          Run back to back, frames overrun and drop.
+        hold: 1.6s
+        snapshot: true
+      - id: actors
+        say: >
+          {budget hide} {diagram appear} Meet the pipeline.
+          {camera-router flow} Sixty frames a second reach the {router highlight} frame router,
+          which splits work across {detector pulse} detector, {tracker pulse} tracker, and {anonymizer pulse} anonymizer
+          before the {compositor-display flow} display.
+        hold: 1.5s
+        snapshot: pipeline-actors
+
+  - id: the-stagger
+    title: Staggering one GPU cleanly
+    beats:
+      - id: trace-frame-zero
+        say: >
+          {diagram hide} {schedule appear} Here is the rule: one model per frame.
+          Follow {schedule.frame-0 highlight} frame zero. Only the {schedule.detector-0 highlight} detector runs,
+          finishing in {schedule play 0ms..16.7ms 1.5s} fourteen milliseconds with room to spare.
+        hold: 1.6s
+        snapshot: true
+      - id: headroom
+        say: >
+          {schedule dim} Frame one goes to the {schedule play 16.7ms..33.3ms 1s} tracker,
+          frame two to the {schedule play 33.3ms..50ms 1s} anonymizer,
+          and frame three {schedule play 50ms..66.7ms 1s} back to the detector.
+          {schedule.frame-4 highlight} Frames four and {schedule.frame-5 highlight} five stay
+          {schedule play 66.7ms..100ms 1.6s} idle. That headroom keeps the GPU on time.
+        hold: 1.8s
+        snapshot: staggered-headroom
+      - id: takeaway
+        say: >
+          Three habits keep sixty frames steady:
+          respect the {schedule hide} {rule-budget appear} frame budget,
+          assign {rule-stagger appear} one model per frame,
+          and leave {rule-headroom appear} idle headroom every cycle.
+        hold: 2s
+        snapshot: takeaway-rules

@@ -1,0 +1,29 @@
+# Naive schedule where all three AI models start on frame 0 and collide on the GPU.
+# Shares the exact stage rates and latencies of pipeline.yaml, with icons and locked tones:
+# tone 1 = video I/O path, tone 3 = frame router (scheduler), tone 4 = GPU models (contention).
+type: pipeline/pipeline
+stages:
+  - { id: camera, label: Camera, rate: 60, latency: 5, icon: camera, tone: 1 }
+  - { id: router, label: Frame router, rate: 60, latency: 1, icon: router, tone: 3 }
+  - { id: detector, label: Detector, rate: 20, latency: 14, gpu: true, icon: scan, tone: 4 }
+  - { id: tracker, label: Tracker, rate: 10, latency: 8, gpu: true, icon: target, tone: 4 }
+  - { id: anonymizer, label: Anonymizer, rate: 10, latency: 6, gpu: true, icon: shield, tone: 4 }
+  - { id: compositor, label: Compositor, rate: 60, latency: 2, icon: layers, tone: 1 }
+  - { id: display, label: Display, rate: 60, latency: 1, icon: screen, tone: 1 }
+connections:
+  - { from: camera, to: router, rate: 60 }
+  - { from: router, to: anonymizer, rate: 10 }
+  - { from: router, to: tracker, rate: 10 }
+  - { from: router, to: detector, rate: 20 }
+  - { from: anonymizer, to: compositor }
+  - { from: tracker, to: compositor }
+  - { from: detector, to: compositor }
+  - { from: compositor, to: display, rate: 60 }
+schedule:
+  cycle: 100
+  frameRate: 60
+  models:
+    - { model: detector, offset: 0 }
+    - { model: tracker, offset: 0 }
+    - { model: anonymizer, offset: 0 }
+timeScale: 60
