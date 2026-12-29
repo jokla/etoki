@@ -38,8 +38,9 @@ A Style has two parts ([ADR 0009](docs/adr/0009-styles-applied-by-the-engine.md)
 
 | Command | What it does |
 | --- | --- |
+| `npm run verify` | The canonical local verification gate: runs `typecheck`, `npm test`, and `npm run test:browsers`. Takes about 4–5 minutes |
 | `npm test` | Everything but the browsers and the install |
-| `npm run test:browsers` | The Presentation in other browsers: that it looks in Firefox and in WebKit, which Safari is built on, as it does in Chromium, and moves evenly in Firefox. Takes about 2 minutes |
+| `npm run test:browsers` | The Presentation in other browsers and on touch viewports: that it looks in Firefox and in WebKit (which Safari is built on) as it does in Chromium, moves evenly in Firefox, and passes phone/tablet Chromium and iPad WebKit touch playback, audio-clock, visual-SSIM, and planted-fault checks. Takes about 2 minutes |
 | `npm run typecheck` | Types |
 | `npm run test:install` | Packs Etoki, creates a project outside the repo, moves it, installs it again and renders. With `-- voice` or `-- 3d` it does so with the voice, or with the 3D Plugin |
 
