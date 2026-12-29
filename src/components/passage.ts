@@ -3,14 +3,15 @@
  * glides to its new place, what is new fades in. Both kinds of `graph` draw each thing as it is in either
  * Version, in pieces, and this gives what lies between the two. Pure: a moment depends on nothing before it.
  */
-import { bounds, type DisplayNode } from '../display/list.ts';
+import { bounds, type DisplayNode, type Group } from '../display/list.ts';
 import { lengthOf, piece, smooth, type Point } from '../styles/shapes.ts';
 
-/** Which of its Versions a diagram is on its way between, by their place in the list, and 0..1 how much of the time has passed. */
+/** Which of its Versions a diagram is on its way between, by their place in the list, 0..1 how much of the time has passed, and when it sets out and is there. */
 export interface Moment {
   from: number;
   to: number;
   passed: number;
+  during: readonly [number, number];
 }
 
 /** One moment of the way. */
@@ -40,11 +41,14 @@ export interface Piece {
   slot: string;
   /** All that sets it apart from the piece in the same slot of another Version, except where it is and how large. */
   look: string;
+  /** For a line: the way it runs. Between two ways it does not bend, but is drawn anew. */
+  route?: string;
   node: DisplayNode;
 }
+const nameOf = ({ slot, look, route = '' }: Piece) => [slot, look, route].filter((said) => said !== '').join(' ');
 
 /** The pieces of an element as they are drawn, each under a name that it keeps from frame to frame. */
-const drawnAs = (pieces: readonly Piece[]): DisplayNode[] => pieces.map(({ slot, look, node }) => ({ ...node, part: look === '' ? slot : `${slot} ${look}` }) as DisplayNode);
+const drawnAs = (pieces: readonly Piece[]): DisplayNode[] => pieces.map((one) => ({ ...one.node, part: nameOf(one) }) as DisplayNode);
 
 /** The same for an element that is not on its way. Only what may change has names for its parts: a graph with one Version is drawn as it always was. */
 export const atRest = (pieces: readonly Piece[], { versions }: Pick<Underway<unknown>, 'versions'>): DisplayNode[] => (versions.length > 1 ? drawnAs(pieces) : pieces.map(({ node }) => node));
@@ -83,20 +87,24 @@ const saysOther = (a: DisplayNode | undefined, b: DisplayNode | undefined) => (a
  * gives way to the other as both glide. A piece that only one Version has goes along with its element,
  * which is `apart` from where that Version draws it.
  */
-export function onTheWay(from: readonly Piece[], to: readonly Piece[], t: number, apart: { from: Point; to: Point } = { from: [0, 0], to: [0, 0] }): DisplayNode[] {
+export function onTheWay(from: readonly Piece[], to: readonly Piece[], t: number, apart: { from: Point; to: Point } = { from: [0, 0], to: [0, 0] }): Pick<Group, 'children' | 'place'> {
   const slots = new Set([...to, ...from].map(({ slot }) => slot));
-  return [...slots].flatMap((slot) => {
+  const children = [...slots].flatMap((slot) => {
     const [a, b] = [from.find((p) => p.slot === slot), to.find((p) => p.slot === slot)];
-    if (a !== undefined && b !== undefined && a.look === b.look) return drawnAs([{ ...b, node: placedBetween(b.node, a.node, b.node, t) }]);
+    if (a !== undefined && b !== undefined && nameOf(a) === nameOf(b)) return drawnAs([{ ...b, node: placedBetween(b.node, a.node, b.node, t) }]);
     const [out, come] = saysOther(a?.node, b?.node) ? inTurn(t) : overlapping(t);
     const one = (own: Piece | undefined, opacity: number, by: Point): DisplayNode[] => {
       if (own === undefined || opacity <= 0) return [];
-      const [node] = drawnAs([a !== undefined && b !== undefined ? { ...own, node: placedBetween(own.node, a.node, b.node, t) } : own]);
+      const [node] = drawnAs([a !== undefined && b !== undefined && a.route === b.route ? { ...own, node: placedBetween(own.node, a.node, b.node, t) } : own]);
       const seen = faded(node!, opacity);
       return [a !== undefined && b !== undefined ? seen : { kind: 'group', transform: { x: by[0], y: by[1] }, children: [seen] }];
     };
     return [...one(a, out, apart.from), ...one(b, come, apart.to)];
   });
+  // While one line gives way to another both are there, and a camera on them would leap to frame the two.
+  const [start, end] = [from, to].map((pieces) => bounds({ kind: 'group', children: pieces.map(({ node }) => node) }));
+  if (start === undefined || end === undefined) return { children };
+  return { children, place: { x: between(start.x, end.x, t), y: between(start.y, end.y, t), width: between(start.width, end.width, t), height: between(start.height, end.height, t) } };
 }
 
 /** A line whose two ends moved, `start` and `end` far: what lies between goes along, each point by its share of the way. */
@@ -150,10 +158,13 @@ export interface Underway<V> extends Passage {
   settled: boolean;
 }
 
-/** Where a diagram is at a moment. Its `nodes` decide whether anything stays to be looked at: one that is in both Versions and is `seen`. */
-export function underway<V>(versions: readonly V[], { from: before, to: after, passed }: Moment, nodes: (version: V) => readonly { id: string }[], seen: (id: string) => boolean): Underway<V> {
+/**
+ * Where a diagram is at a moment. Its `nodes` decide whether anything stays to be looked at: one that is in both
+ * Versions and is `seen` when it sets out or when it is there, so that the answer is the same all the way.
+ */
+export function underway<V>(versions: readonly V[], { from: before, to: after, passed, during: ends }: Moment, nodes: (version: V) => readonly { id: string }[], seen: (id: string, time: number) => boolean): Underway<V> {
   const [from, to] = [versions[before]!, versions[after]!];
-  const stays = nodes(from).some(({ id }) => nodes(to).some((node) => node.id === id) && seen(id));
+  const stays = nodes(from).some(({ id }) => nodes(to).some((node) => node.id === id) && ends.some((time) => seen(id, time)));
   return { versions, from, to, settled: passed >= 1, ...passageAt(passed, stays) };
 }
 

@@ -1,6 +1,6 @@
 import dagre from '@dagrejs/dagre';
 import { z } from 'zod';
-import { mixColour, pointAlong, type Box, type DisplayNode } from '../display/list.ts';
+import { mixColour, pointAlong, type Box, type DisplayNode, type Group } from '../display/list.ts';
 import { closest } from '../project/closest.ts';
 import { Id } from '../script/schema.ts';
 import { ACTION_PRESETS, seenOpacity, type CoreAction } from '../stage/state.ts';
@@ -524,9 +524,9 @@ function cachedLayouts(params: GraphParams, { versions }: Read, area: Box, kit: 
 const changing = (id: string, { names }: Read): Changing => ({ id, versions: names, grows: false });
 
 function momentOf(context: Pick<DrawContext<GraphParams>, 'id' | 'cues' | 'time'>, read: Read): Moment {
-  const { from, to, passed } = changeAt(context, changing(context.id, read));
+  const { from, to, passed, during } = changeAt(context, changing(context.id, read));
   const place = (version: string | undefined) => Math.max(0, read.names.indexOf(version ?? ''));
-  return { from: place(from), to: place(to), passed: from === to ? 1 : passed };
+  return { from: place(from), to: place(to), passed: from === to ? 1 : passed, during };
 }
 
 const idsIn = ({ nodes, connections, lanes }: PlainGraph) => [...(lanes ?? []), ...nodes, ...connections].map(({ id }) => id);
@@ -555,7 +555,7 @@ class Boxes {
     moment: Moment,
   ) {
     this.kit = kitOf(context);
-    this.way = underway(layouts, moment, ({ nodes }) => nodes, (id) => context.state(id).opacity > 0.5);
+    this.way = underway(layouts, moment, ({ nodes }) => nodes, (id, time) => context.state(id, time).opacity > 0.5);
   }
 
   draw(): DisplayNode {
@@ -564,9 +564,9 @@ class Boxes {
       kind: 'group',
       children: [
         // Lanes are bands behind everything else, labelled at their start.
-        ...allOf(way, ({ lanes }) => lanes, (lane) => this.group(lane.id, atRest(this.lane(lane), way)), (a, b) => this.group(a.id, onTheWay(this.lane(a), this.lane(b), this.way.glide))),
+        ...allOf(way, ({ lanes }) => lanes, (lane) => this.group(lane.id, atRest(this.lane(lane), way)), (a, b) => this.moving(a.id, onTheWay(this.lane(a), this.lane(b), way.glide))),
         ...allOf(way, ({ connections }) => connections, (c, layout) => this.group(c.id, atRest(this.connection(this.carry(c, layout)), way)), (a, b) => this.staying(a, b)),
-        ...allOf(way, ({ nodes }) => nodes, (n) => this.group(n.id, atRest(this.node(n), way), n.box), (a, b) => this.group(b.id, onTheWay(this.node(a), this.node(b), this.way.glide, this.apart(b.id)), this.boxNow(b.id))),
+        ...allOf(way, ({ nodes }) => nodes, (n) => this.group(n.id, atRest(this.node(n), way), n.box), (a, b) => this.moving(b.id, onTheWay(this.node(a), this.node(b), way.glide, this.apart(b.id)), this.boxNow(b.id))),
         ...this.tokens,
       ],
     };
@@ -581,6 +581,11 @@ class Boxes {
     const grow = 1 + PULSE * pulse;
     const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
     return { kind: 'group', id, transform: { x: cx - grow * cx, y: cy - grow * cy, scale: grow }, children };
+  }
+
+  /** An element on its way. */
+  private moving(id: string, { children, place }: Pick<Group, 'children' | 'place'>, box?: Box): DisplayNode {
+    return { ...(this.group(id, children, box) as Group), ...(place !== undefined ? { place } : {}) };
   }
 
   /** The box of a node at this moment, if one of the two Versions has it. */
@@ -604,7 +609,7 @@ class Boxes {
 
   /** A connection of one Version, its ends kept at its nodes wherever they are now. */
   private carry(c: LaidOutConnection, layout: Layout): LaidOutConnection {
-    if (this.way.settled) return c;
+    if (this.way.settled && layout === this.way.to) return c;
     const moved = (id: string, [x, y]: Point): Point => {
       const home = layout.nodes.find((n) => n.id === id)!.box;
       // A node of a third Version is not on its way.
@@ -627,7 +632,7 @@ class Boxes {
       if (a.course === 'free' && a.from !== a.to) points = outOf(outOf(points, this.boxNow(a.from)!).reverse(), this.boxNow(a.to)!).reverse();
       [from, to] = [{ ...from, points }, { ...to, points }];
     }
-    return this.group(b.id, onTheWay(this.connection(from, false), this.connection(to), this.way.glide));
+    return this.moving(b.id, onTheWay(this.connection(from, false), this.connection(to), this.way.glide));
   }
 
   private lane({ id, label, box: { x, y, width, height } }: LaidOutLane): Piece[] {
@@ -652,7 +657,7 @@ class Boxes {
       const there = after ? (before || this.way.settled ? 1 : this.way.coming) : before ? this.way.leaving : 0;
       if (there > 0) this.tokens.push({ kind: 'ellipse', role: 'flow-token', cx, cy, rx: TOKEN * scale, ry: TOKEN * scale, fill: theme.accent, opacity: seenOpacity(s) * there });
     }
-    const line: Piece = { slot: 'line', look: course === 'free' ? '' : course, node: { kind: 'line', points, arrow: 'end', stroke: mixColour(theme.ink, theme.accent, emphasis), strokeWidth: (4 + 4 * emphasis) * scale } };
+    const line: Piece = { slot: 'line', look: '', ...(course === 'free' ? {} : { route: course }), node: { kind: 'line', points, arrow: 'end', stroke: mixColour(theme.ink, theme.accent, emphasis), strokeWidth: (4 + 4 * emphasis) * scale } };
     if (label === undefined || labelAt === undefined) return [line];
     // The label sits on its own arrow, on a patch of background that interrupts the line.
     const font = LABEL_FONT * bodyCompOf(kit) * scale;
@@ -706,6 +711,19 @@ function absentees(beats: readonly CheckedBeat[], id: string, { names, versions 
   );
 }
 
+/** A `show` that takes away the one element a `dim` left clear, so that all that is shown lies in the shade. */
+function shaded(beats: readonly CheckedBeat[], at: (time: number) => Pick<DrawContext<GraphParams>, 'state'>, id: string, { names, versions }: Read): CheckFinding[] {
+  return beats.flatMap((beat) =>
+    (beat.targeted ?? []).flatMap((cue): CheckFinding[] => {
+      const shown = versions[names.indexOf(cue.args[0]!)];
+      if (cue.action !== 'show' || shown === undefined) return [];
+      const { state } = at(beat.settled);
+      if (!idsIn(shown).every((element) => state(element).dim > 0.5)) return [];
+      return [{ beat: beat.id, advice: `after {${[cue.key, cue.action, ...cue.args].join(' ')}} everything shown is still dimmed, because what was kept clear is gone; put {${id} dim} before it, which brings all of it back` }];
+    }),
+  );
+}
+
 /**
  * A graph diagram: nodes and connections, from params or a Model, laid out with dagre,
  * or in lanes when its nodes name one (each lane a labelled band, in order). Nodes with an
@@ -740,7 +758,7 @@ export const graph = defineComponent<GraphParams>({
     const read = readGraph(params, model);
     if (read.names.length === 0) return [];
     const { id } = at(0);
-    return [...changeFindings({ beats, at }, [changing(id, read)]), ...absentees(beats, id, read)];
+    return [...changeFindings({ beats, at }, [changing(id, read)]), ...absentees(beats, id, read), ...shaded(beats, at, id, read)];
   },
   draw(context) {
     const { params, model, area } = context;

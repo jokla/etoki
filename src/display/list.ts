@@ -180,6 +180,8 @@ export interface Group extends Base {
   children: DisplayNode[];
   /** Applied as translate, then scale about the origin. */
   transform?: { x?: number; y?: number; scale?: number };
+  /** The place it counts as taking up, for a camera that follows it, where that is not simply what is drawn. */
+  place?: Box;
   /** Decorative group whose descendant text is excluded from settled-frame readability checks (`smallText`, `contrast`, `overlap`, `outOfFrame`), while still counting as drawn artwork and keeping id uniqueness checks. */
   decorative?: true;
   /** Marks an intentionally dimmed group (e.g. unnamed code context lines) so contrast advice is skipped. */
@@ -294,7 +296,7 @@ export function bounds(node: DisplayNode): Box | undefined {
       return { x, y: top, width, height };
     }
     case 'group': {
-      const boxes = node.children.map(bounds).filter((b): b is Box => b !== undefined);
+      const boxes = node.place !== undefined ? [node.place] : node.children.map(bounds).filter((b): b is Box => b !== undefined);
       if (boxes.length === 0) return undefined;
       const x0 = Math.min(...boxes.map((b) => b.x));
       const y0 = Math.min(...boxes.map((b) => b.y));

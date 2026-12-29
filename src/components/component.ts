@@ -138,8 +138,8 @@ export interface Component<P = unknown, D = unknown> {
   /**
    * The elements (bare ids) that a Cue aimed at the whole instance makes appear, such as what is new in the
    * Version a `show` goes to. They are there from that moment, except one that a Cue of its own hid, and `draw`
-   * decides how they come. `earlier` holds the Cues at the instance that fired before this one. Asked only while
-   * the instance is on screen: one that is still hidden is built up as from the start.
+   * decides how they come. `earlier` holds the Cues at the instance that fired before this one. Asked only once
+   * the instance has been on screen: one that never was is still built up from the start.
    */
   brings?(cue: { action: string; args: readonly string[]; params: P; model: unknown; earlier: readonly ResolvedCue[] }): string[];
   /**

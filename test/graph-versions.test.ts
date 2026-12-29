@@ -221,6 +221,19 @@ describe('Cues at a diagram with Versions', () => {
     expect(seen(at(cue(4) + 0.95), 'limiter')).toBeLessThan(0.9);
   });
 
+  it('bring what is new while the diagram is off the stage for a while, but not before it ever was on it', () => {
+    const { at, settled } = load(tree(), { more: '', say: ['A {request appear} b {orders appear} c.', 'Gone {tree hide} for {tree show after 0s} now, back {request appear} again.'] });
+    expect(['request', 'orders', 'limiter', 'request-limiter'].map((id) => seen(at(settled[1]!), id))).toEqual([1, 1, 1, 1]);
+    const first = load(tree(), { more: '', say: ['First {tree show after 0s} so, {request appear} then.'] });
+    expect(['request', 'limiter'].map((id) => seen(first.at(first.settled[0]!), id))).toEqual([1, 0]);
+  });
+
+  it('keep a diagram that is built in part as it is through a clearing, by an element that is there', () => {
+    const { at, cue, settled } = load(tree(), { more: '', say: ['A {request appear} b {orders appear} c.', 'Now {all hide} {request appear} on.'] });
+    for (const time of [cue(2) + 0.1, cue(2) + 0.3, settled[1]!]) expect(['request', 'orders', 'store', 'retry-a'].map((id) => seen(at(time), id))).toEqual([1, 1, 0, 0]);
+    expect(Number(at(cue(2) + 0.2).querySelector('[data-etoki-id="tree"]')!.getAttribute('opacity') ?? 1)).toBe(1);
+  });
+
   it('point at what is new from the word it comes with, and carry a token along it', () => {
     const { at, cue } = load(tree(), { say: ['Now {tree show after} it {limiter highlight} is {request-limiter flow 1s} fine.'] });
     expect(el(at(cue(1) + 0.6), 'limiter')!.getAttribute('data-etoki-emphasis')).toBe('highlighted');
@@ -261,6 +274,71 @@ describe('Cues at a diagram with Versions', () => {
     const inner = (time: number) => el(at(time), 'store')!.querySelectorAll('path').length;
     expect(inner(cue(0) + 0.6)).toBe(inner(cue(0)));
   });
+});
+
+describe('nothing jumps', () => {
+  const STEP = 1 / 30;
+  /** The largest step from frame to frame: how far an element moves, and how much of it comes or goes. */
+  const steps = (doc: (time: number) => Document, from: number, to: number, ids: readonly string[]) => {
+    let [far, faded] = [0, 0];
+    let before = doc(from);
+    for (let time = from + STEP; time <= to; time += STEP) {
+      const now = doc(time);
+      for (const id of ids) {
+        far = Math.max(far, apart(centre(before, id), centre(now, id)));
+        faded = Math.max(faded, Math.abs(seen(before, id) - seen(now, id)));
+      }
+      before = now;
+    }
+    return { far, faded };
+  };
+  const view = (doc: Document) => doc.querySelector('[data-etoki-role="stage"]')!.getAttribute('viewBox')!.split(' ').map(Number);
+  const cameraSteps = (at: (time: number) => Document, from: number, to: number) => {
+    let most = 0;
+    let before = view(at(from));
+    for (let time = from + STEP; time <= to; time += STEP) {
+      const now = view(at(time));
+      most = Math.max(most, ...now.map((n, i) => Math.abs(n - before[i]!)));
+      before = now;
+    }
+    return most;
+  };
+
+  it('when the diagram appears on the word that changes it', () => {
+    const { at, cue } = load(tree(), { more: '', say: ['Now {tree appear} {tree show after} there.'] });
+    const { far, faded } = steps(at, cue(0) - 0.1, cue(0) + 1.3, ['request', 'store', 'limiter']);
+    expect(far).toBeLessThan(30);
+    // An appearing takes 0.4 s, so it goes faster.
+    expect(faded).toBeLessThan(0.25);
+  });
+
+  it('when what stays is hidden half way', () => {
+    const { at, cue } = load(tree(), { say: ['Now {tree show after 2s} {request hide +0.5s} {orders hide +0.5s} {store hide +0.5s} there.'] });
+    expect(steps(at, cue(0) - 0.1, cue(0) + 2.1, ['retry-a', 'limiter']).faded).toBeLessThan(0.2);
+  });
+
+  it.each([['boxes', tree()], ['emblems', tree({ icons: true })], ['lanes', tree({ lanes: true })]])('for a camera on a connection that leaves, in %s', (_, params) => {
+    const { at, cue } = load(params, { say: ['See {retry-a-orders focus} this.', 'Now {tree show after} it goes.'] });
+    expect(cameraSteps(at, cue(1) - 0.1, cue(1) + 1.4)).toBeLessThan(25);
+  });
+
+  it.each(['icon: server, ', '', 'lane: main, '])('for a camera on a connection that takes another way (%s)', (face) => {
+    const turned = `{ versions: [a, b], nodes: [{ ${face}id: x }, { ${face}id: y }, { ${face}id: m, in: b }], connections: [{ from: x, to: y }, { from: y, to: m, in: b }, { from: m, to: x, in: b }] }`;
+    const { at, cue } = load(turned, { say: ['See {x-y focus} this.', 'Now {tree show b} it turns.'] });
+    expect(cameraSteps(at, cue(1) - 0.1, cue(1) + 1.4)).toBeLessThan(120);
+  });
+});
+
+it('draws a connection between lanes anew where it runs another way, at right angles throughout', () => {
+  const turned = '{ versions: [before, after], nodes: [{ id: a, lane: one }, { id: b, lane: two }, { id: m, lane: one, in: after }], connections: [{ from: a, to: b }, { from: b, to: m, in: after }, { from: m, to: a, in: after }] }';
+  const { at, cue } = load(turned, { say: CHANGE });
+  for (let after = 0.1; after < 1.2; after += 0.1) {
+    for (const line of [...el(at(cue(0) + after), 'a-b')!.querySelectorAll('path, polyline')].map((shape) => (shape.getAttribute('d') ?? shape.getAttribute('points'))!)) {
+      const points = [...line.matchAll(/(-?[\d.]+)[ ,](-?[\d.]+)/g)].map(([, x, y]) => [Number(x), Number(y)] as const);
+      if (points.length < 4) continue;
+      points.slice(1).forEach(([x, y], i) => expect(Math.min(Math.abs(x - points[i]![0]), Math.abs(y - points[i]![1])), `${line} at ${after}`).toBeLessThan(0.6));
+    }
+  }
 });
 
 describe('where Versions come from', () => {
@@ -332,6 +410,12 @@ describe('etoki check', () => {
     const problems = problemsOf(write(params, { say }));
     expect(problems.join('\n')).toMatch(message);
     expect(problems).toHaveLength(1);
+  });
+
+  it('suggests to end a dim whose clear element leaves', () => {
+    const { project } = load(tree(), { say: ['Look {retry-a dim} here.', ...CHANGE] });
+    expect(project.advice.join()).toMatch(/after \{tree show after\} everything shown is still dimmed.*put \{tree dim\} before it/);
+    expect(load(tree(), { say: ['Look {retry-a dim} here.', 'So {tree dim} now {tree show after} it changes.'] }).project.advice).toEqual([]);
   });
 
   it('finds a show that is still moving when its Beat settles', () => {

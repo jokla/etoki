@@ -292,15 +292,15 @@ function clear(clearings: readonly Pick<ResolvedCue, 'args' | 'time' | 'order'>[
 /**
  * Let elements appear that a Cue at their whole instance brings (`Component.brings`), such as what is
  * new in a Version. They are there at once and whole: how they come is the Component's to draw. What a
- * Cue of its own hid stays hidden, and so does everything new while the instance itself is.
+ * Cue of its own hid stays hidden, and so does everything new in an instance that was never seen: it is
+ * still built up from the start.
  */
 function bring(direct: readonly ResolvedCue[], instances: readonly ResolvedInstance[], cuesByKey: Map<string, ResolvedCue[]>): void {
   for (const inst of instances) {
     if (inst.component.brings === undefined) continue;
     const own = direct.filter(({ key }) => key === inst.id).sort((a, b) => a.time - b.time);
     own.forEach((cue, i) => {
-      const seen = lastComeOrGone(cuesByKey.get(inst.id) ?? [], cue.time);
-      if (seen === undefined ? !inst.visible : seen.action === 'hide') return;
+      if (!inst.visible && lastComeOrGone(cuesByKey.get(inst.id) ?? [], cue.time) === undefined) return;
       for (const element of inst.component.brings!({ action: cue.action, args: cue.args, params: inst.params, model: inst.model, earlier: own.slice(0, i) })) {
         const key = `${inst.id}.${element}`;
         const cues = cuesByKey.get(key) ?? [];

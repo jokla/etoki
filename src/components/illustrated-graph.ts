@@ -364,15 +364,15 @@ export function drawIllustrated(context: DrawContext<unknown>, versions: readonl
   const network = material.network === true;
   const all = placedFor(versions, kit, area, direction, owner).map((placed, i) => ({ ...placed, graph: versions[i]!, byId: new Map(versions[i]!.nodes.map((node) => [node.id, node])) }));
   type Version = (typeof all)[number];
-  const now = underway(all, moment, ({ graph }) => graph.nodes, (id) => state(id).opacity > 0.5);
+  const now = underway(all, moment, ({ graph }) => graph.nodes, (id, time) => state(id, time).opacity > 0.5);
   const { from, to, settled, glide } = now;
   const { scale } = to;
 
   /** How far a node is at this moment from where a Version has it. */
   const apart = (id: string, version: Version): Point => {
     const [a, b] = [from.nodes.get(id)?.at, to.nodes.get(id)?.at];
-    if (settled || a === undefined || b === undefined) return [0, 0];
-    const [[x, y], home] = [pointBetween(a, b, glide), version.nodes.get(id)!.at];
+    if ((settled && version === to) || a === undefined || b === undefined) return [0, 0];
+    const [[x, y], home] = [settled ? b : pointBetween(a, b, glide), version.nodes.get(id)!.at];
     return [x - home[0], y - home[1]];
   };
 
@@ -388,7 +388,8 @@ export function drawIllustrated(context: DrawContext<unknown>, versions: readonl
       {
         slot: 'line',
         // One that now goes another way, or in other colours, is drawn anew.
-        look: [stops.length, over === undefined ? '' : 'back', ...tones, ...(network ? routes.map(({ tone }) => tone) : [])].join(' '),
+        look: [...tones, ...(network ? routes.map(({ tone }) => tone) : [])].join(' '),
+        route: `${stops.length}${over === undefined ? '' : ' back'}`,
         node: { kind: 'link', stops: carried(stops, ...ends), ...(over !== undefined ? { over: over + (down ? dx : dy) } : {}), ...(down ? { down } : {}), tones, drawn, highlight: Math.max(highlight, pulse), ...(flow !== undefined ? { flow } : {}), strokeWidth: widthOf(scale), ...(network ? { routes, slots: version.slots } : {}) },
       },
     ];
@@ -429,7 +430,7 @@ export function drawIllustrated(context: DrawContext<unknown>, versions: readonl
       now,
       ({ graph }) => kind(graph),
       (thing, version) => ({ kind: 'group', id: thing.id, children: atRest(pieces(thing, version), now) }),
-      (a, b) => ({ kind: 'group', id: b.id, children: onTheWay(pieces(a, from), pieces(b, to), glide, { from: shift(a.id, from), to: shift(b.id, to) }) }),
+      (a, b) => ({ kind: 'group', id: b.id, ...onTheWay(pieces(a, from), pieces(b, to), glide, { from: shift(a.id, from), to: shift(b.id, to) }) }),
     );
   // A link's own pieces have gone along with its nodes already.
   return { kind: 'group', children: [...each(({ connections }) => connections, link, () => [0, 0]), ...each(({ nodes }) => nodes, node, apart)] };
