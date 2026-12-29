@@ -19,6 +19,7 @@
     "test:browsers": "vitest run --config vitest.browsers.config.ts",
     "test:install": "node scripts/test-install.mjs",
     "typecheck": "tsc --noEmit",
+    "verify": "npm run typecheck && npm test && npm run test:browsers",
     "spike:svg-video": "esbuild spike/svg-video/run.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=out/spike/run.mjs && node out/spike/run.mjs",
     "spike:voice-engine": "esbuild spike/voice-engine/run.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=out/spike/voice-run.mjs && node out/spike/voice-run.mjs",
     "spike:three-d": "esbuild spike/three-d/run.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=out/spike/three-d-run.mjs && node out/spike/three-d-run.mjs",
