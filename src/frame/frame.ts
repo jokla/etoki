@@ -1,6 +1,6 @@
 import { captions as captionList, type Caption } from '../captions/vtt.ts';
 import type { ComponentRegistry, DrawContext, Picture } from '../components/component.ts';
-import { bounds, escape, num, toSvg, wrapText, type Box, type DisplayNode, type Group } from '../display/list.ts';
+import { arrowMarkerId, bounds, escape, num, toSvg, wrapText, type Box, type DisplayNode, type Group } from '../display/list.ts';
 import { sceneComponents } from '../plugins/plugin.ts';
 import { ProjectError } from '../project/problems.ts';
 import { resolveStage, type ResolvedInstance, type Stage } from '../stage/stage.ts';
@@ -185,16 +185,23 @@ function framePreparer(scene: Scene, registry: ComponentRegistry) {
     };
     const view = stage.cameraAt(time, area, boxOf);
     const svg = (shown: readonly DisplayNode[], parts: { background: boolean; band: boolean; untouched?: readonly PictureLayer[] }): string => {
+      const arrows = new Set<string>();
       const body =
         `<svg data-etoki-role="stage" x="${num(area.x)}" y="${num(area.y)}" width="${num(area.width)}" height="${num(area.height)}" viewBox="${num(view.x)} ${num(view.y)} ${num(view.width)} ${num(view.height)}" overflow="hidden">` +
-        shown.map((n) => toSvg(n, annotate)).join('') +
+        shown.map((n) => toSvg(n, annotate, arrows)).join('') +
         `</svg>`;
+      const arrowMarkers = [...arrows]
+        .map(
+          (colour) =>
+            `<marker id="${arrowMarkerId(colour)}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${escape(colour)}"/></marker>`,
+        )
+        .join('');
       const band = parts.band ? captionBandSvg(scene, drawCaptions ? captionAt(captions, time) : undefined, time) : '';
       const style = options.fontFaceCss ? `<style>${options.fontFaceCss}</style>` : '';
       return (
         `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${escape(scene.theme.font)}, sans-serif">` +
         style +
-        `<defs><marker id="etoki-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker></defs>` +
+        `<defs><marker id="etoki-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker>${arrowMarkers}</defs>` +
         (parts.background ? backdrop : '') +
         body +
         (parts.band && over !== '' ? besidePictures(over, parts.untouched ?? [], width, height) : '') +

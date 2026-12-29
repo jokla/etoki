@@ -281,17 +281,22 @@ export function pointAlong(points: readonly [number, number][], fraction: number
 /** Extra attributes written onto an addressable node, keyed by Etoki id (e.g. its state). */
 export type Annotate = (id: string) => Record<string, string> | undefined;
 
+/** SVG marker id for an arrow filled with `colour` (WebKit ignores `context-stroke` inside `<marker>`). */
+export const arrowMarkerId = (colour: string): string => `etoki-arrow-${colour.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+
 /**
  * Serialise a display list to SVG markup (no surrounding <svg>). Numbers are written
  * with fixed precision so output is byte-identical across platforms.
  */
-export function toSvg(node: DisplayNode, annotate?: Annotate): string {
-  return write(node, annotate);
+export function toSvg(node: DisplayNode, annotate?: Annotate, arrows?: Set<string>): string {
+  return write(node, annotate, arrows);
 }
 
-function write(node: DisplayNode, annotate: Annotate | undefined): string {
+function write(node: DisplayNode, annotate: Annotate | undefined, arrows: Set<string> | undefined, inheritedStroke?: string, hidden = false): string {
   if (node.kind === 'art') return (node.opacity ?? 1) === 1 ? node.svg : `<g opacity="${num(node.opacity!)}">${node.svg}</g>`;
   if (node.kind === 'emblem' || node.kind === 'link') throw new Error('the engine has to turn an emblem or link into shapes (dress) before it can be written');
+  const stroke = node.stroke ?? inheritedStroke;
+  const nowHidden = hidden || node.opacity === 0;
   const attrs = paintAttrs(node);
   if (node.role !== undefined) attrs.unshift(['data-etoki-role', node.role]);
   if (node.id !== undefined) {
@@ -304,7 +309,12 @@ function write(node: DisplayNode, annotate: Annotate | undefined): string {
     case 'ellipse':
       return tag('ellipse', [['cx', num(node.cx)], ['cy', num(node.cy)], ['rx', num(node.rx)], ['ry', num(node.ry)], ...attrs]);
     case 'line': {
-      const marker: Attr[] = node.arrow ? [['marker-end', 'url(#etoki-arrow)'], ...(node.arrow === 'both' ? [['marker-start', 'url(#etoki-arrow)'] as Attr] : [])] : [];
+      let markerId = 'etoki-arrow';
+      if (node.arrow && arrows !== undefined && stroke !== undefined) {
+        if (!nowHidden) arrows.add(stroke);
+        markerId = nowHidden ? 'etoki-arrow' : arrowMarkerId(stroke);
+      }
+      const marker: Attr[] = node.arrow ? [['marker-end', `url(#${markerId})`], ...(node.arrow === 'both' ? [['marker-start', `url(#${markerId})`] as Attr] : [])] : [];
       const fill: Attr[] = node.fill === undefined ? [['fill', 'none']] : [];
       return tag('polyline', [['points', node.points.map(([x, y]) => `${num(x)},${num(y)}`).join(' ')], ...fill, ...marker, ...attrs]);
     }
@@ -325,7 +335,7 @@ function write(node: DisplayNode, annotate: Annotate | undefined): string {
     case 'group': {
       const t = node.transform;
       const transform: Attr[] = t && (t.x || t.y || (t.scale !== undefined && t.scale !== 1)) ? [['transform', `translate(${num(t.x ?? 0)} ${num(t.y ?? 0)})${t.scale !== undefined && t.scale !== 1 ? ` scale(${num(t.scale)})` : ''}`]] : [];
-      return `<g${attrString([...transform, ...attrs])}>${node.children.map((c) => write(c, annotate)).join('')}</g>`;
+      return `<g${attrString([...transform, ...attrs])}>${node.children.map((c) => write(c, annotate, arrows, stroke, nowHidden)).join('')}</g>`;
     }
   }
 }
