@@ -36,6 +36,8 @@ export interface ResolvedCue {
   time: number;
   /** Its place in the Script, from 0: of two Cues at the same moment, the one written later has the last word. */
   order: number;
+  /** What it brings in is there at once, not piece by piece as things arrive in a Style. */
+  whole?: true;
 }
 
 /** How far a fully dimmed element fades back (its opacity drops by this share). */
@@ -54,9 +56,12 @@ export function ease(x: number): number {
   return x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2;
 }
 
+/** Whether a Cue argument says how long, such as `1s` or `200ms`. */
+export const isDuration = (arg: string): boolean => /^\d+(\.\d+)?(ms|s)$/.test(arg);
+
 /** A Cue's transition length: its first duration argument (e.g. `{note appear 1s}`) or the default. */
 export function transitionLength(args: readonly string[]): number {
-  const arg = args.find((a) => /^\d+(\.\d+)?(ms|s)$/.test(a));
+  const arg = args.find(isDuration);
   return arg !== undefined ? parseDuration(arg) : DEFAULT_TRANSITION;
 }
 
