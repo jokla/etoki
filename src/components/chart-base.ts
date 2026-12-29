@@ -9,8 +9,16 @@ import { Attempt, LEADING } from './fitting.ts';
 import { formatNumber, numberFormat, type NumberFormat } from './numbers.ts';
 import { changeAt, everyVersion, type Change } from './versions.ts';
 
-/** The most room between a limit's line and its name: enough to lead from one to the other. */
-const LEAD = 22;
+/** The most room between a line and its name: enough to lead from one to the other. */
+export const LEAD = 22;
+
+/** What is written at the end of a line. */
+export interface Name {
+  lines: string[];
+  value?: string | undefined;
+  width: number;
+  height: number;
+}
 
 export abstract class Chart extends Attempt<ChartParams> {
   protected readonly data: ChartData;
@@ -73,8 +81,8 @@ export abstract class Chart extends Attempt<ChartParams> {
     this.elements.clear();
   }
 
-  /** The names of the series, each beside its colour, in as many rows as they need. Gives what is left below. */
-  protected key(inside: Box, series: readonly { id: string; label: string; tone: number }[]): Box {
+  /** The names of the series, each beside a sample of its colour, in as many rows as they need. Gives what is left below. */
+  protected key(inside: Box, series: readonly { id: string; label: string; tone: number }[], sample = (x: number, y: number, side: number, tone: number): DisplayNode => ({ kind: 'rect', role: 'key', x, y, width: side, height: side, radius: 8 * this.k, fill: toneOf(this.kit.look, tone) })): Box {
     const { k, kit } = this;
     const [size, swatch, gap] = [this.size(44, 400), 36 * k, 60 * k];
     let [x, y] = [inside.x, inside.y];
@@ -83,7 +91,7 @@ export abstract class Chart extends Attempt<ChartParams> {
       if (wide > inside.width) this.fits = false;
       if (x > inside.x && x + wide > inside.x + inside.width) [x, y] = [inside.x, y + 62 * k];
       const { shapes, texts } = this.parts(id);
-      shapes.push({ kind: 'rect', role: 'key', x, y, width: swatch, height: swatch, radius: 8 * k, fill: toneOf(kit.look, tone) });
+      shapes.push(sample(x, y, swatch, tone));
       texts.push(...this.text(x + swatch + 16 * k, y + swatch / 2 + size * kit.look.size * 0.36, [label], size, 400, { fill: this.ink(id) }));
       x += wide + gap;
     }
@@ -93,27 +101,36 @@ export abstract class Chart extends Attempt<ChartParams> {
 
   // Limits, which any layout with a scale that runs upwards can draw.
 
-  /** Room on the right for the names of the limits; gives what is left for the plot. */
-  protected besideLimits(inside: Box): { plot: Box; names: { lines: string[]; value: string; height: number }[] } {
+  /** The most room for the names on the right. */
+  protected column = (inside: Box): number => Math.max(inside.width * 0.24, 200 * this.k);
+
+  /** The limits as they are written at their ends: the name, and the value under it unless the chart has no numbers. */
+  protected limitNames(most: number, numbers = true): Name[] {
     const { k, kit, data: { limits = [], decimals } } = this;
-    if (limits.length === 0) return { plot: inside, names: [] };
     const [name, number] = [this.size(42, 400), this.size(48, 600)];
-    const most = Math.max(inside.width * 0.24, 200 * k);
     const names = limits.map((limit) => {
       const lines = this.lines(limit.label, most, name, 400);
-      return { lines, value: formatNumber(limit.value, { ...numberFormat([limit.value], this.data), ...(decimals === undefined ? {} : { decimals }) }), height: lines.length * name * LEADING + number * Math.max(1, kit.look.headingSize) * 0.9 };
+      const value = numbers ? formatNumber(limit.value, { ...numberFormat([limit.value], this.data), ...(decimals === undefined ? {} : { decimals }) }) : undefined;
+      return {
+        lines,
+        value,
+        width: Math.max(...lines.map((line) => kit.width(line, name)), value === undefined ? 0 : kit.width(value, number, 600)),
+        height: lines.length * name * LEADING + (value === undefined ? 0 : number * Math.max(1, kit.look.headingSize) * 0.9),
+      };
     });
-    const wide = Math.max(...names.flatMap(({ lines, value }) => [...lines.map((line) => kit.width(line, name)), kit.width(value, number, 600)]));
-    if (wide > most) this.fits = false;
-    return { plot: { ...inside, width: inside.width - wide - (LEAD + 34) * k }, names };
+    if (names.some(({ width }) => width > most)) this.fits = false;
+    return names;
   }
 
+  /** What is left for the plot beside the names on its right. */
+  protected beside = (inside: Box, names: readonly { width: number }[]): Box => (names.length === 0 ? inside : { ...inside, width: inside.width - Math.max(...names.map(({ width }) => width)) - (LEAD + 34) * this.k });
+
   /** The limits across the plot, each named at its end; names that would touch move apart, and their lines lead to them. */
-  protected drawLimits(plot: Box, scale: Scale, names: readonly { lines: string[]; value: string; height: number }[]): void {
+  protected drawLimits(plot: Box, scale: Scale, names: readonly Name[], placed?: readonly number[]): void {
     const { k, kit, data: { limits = [] } } = this;
     const [name, number] = [this.size(42, 400), this.size(48, 600)];
     const levels = limits.map(({ value }) => plot.y + plot.height * (1 - scale.at(value)));
-    const middles = apart(levels.map((at, i) => ({ at, height: names[i]!.height })), 24 * k, this.context.area.y + 20 * k, plot.y + plot.height + 40 * k);
+    const middles = placed ?? apart(levels.map((at, i) => ({ at, height: names[i]!.height })), 24 * k, this.context.area.y + 20 * k, plot.y + plot.height + 40 * k);
     if (middles === undefined) this.fits = false;
     const right = plot.x + plot.width;
     limits.forEach(({ id }, i) => {
@@ -127,7 +144,7 @@ export abstract class Chart extends Attempt<ChartParams> {
       shapes.push({ kind: 'line', role: 'limit', points: [[plot.x, y], ...end], stroke: this.ink(id), strokeWidth: (4 + 3 * lit) * k });
       texts.push(
         ...this.text(x, top + name * kit.look.size * 0.8, lines, name, 400, { fill: this.ink(id, kit.quiet) }),
-        ...this.text(x, top + height - number * kit.look.headingSize * 0.12, [value], number, 600, { fill: this.ink(id) }),
+        ...(value === undefined ? [] : this.text(x, top + height - number * kit.look.headingSize * 0.12, [value], number, 600, { fill: this.ink(id) })),
       );
     });
   }

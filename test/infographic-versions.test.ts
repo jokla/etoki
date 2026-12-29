@@ -263,7 +263,7 @@ describe('etoki check', () => {
 
   it('reports a reveal of what is already seen, which would jump back to nothing', () => {
     const problems = (say: string, more = '') => problemsOf(write(FIGURES, { say: [say], more }));
-    expect(problems('One {rounds appear} two {rounds reveal} three.')).toEqual([expect.stringMatching(/beat "b0": "info": \{info.rounds reveal\} comes when "rounds" is already on screen, so it would jump back to zero; put it on the word where it appears, or leave it out/)]);
+    expect(problems('One {rounds appear} two {rounds reveal} three.')).toEqual([expect.stringMatching(/beat "b0": "info": \{info.rounds reveal\} comes when "rounds" is already on screen, so it would jump back to nothing; put it on the word where it appears, or leave it out/)]);
     expect(problems('One {rounds appear} two {info appear} {info reveal} three.')).toEqual([expect.stringMatching(/\{info reveal\} comes when "rounds" is already on screen/)]);
     expect(problems('One two {info reveal} three.', 'visible: true,')).toEqual([expect.stringMatching(/already on screen/)]);
     // Seen from the very start, and grown from there; or gone and back.

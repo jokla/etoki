@@ -12,10 +12,15 @@ export const CHART_ACTIONS = {
 } as const satisfies Record<string, readonly CoreAction[]>;
 
 /** What to do instead where a Cue finds nothing to change. */
-const INSTEAD = {
-  show: 'write its value as a number for each, e.g. value: { before: 28, after: 14 }',
+const instead = ({ layout, series = [] }: ChartData) => ({
+  show:
+    layout !== 'lines'
+      ? 'write its value as a number for each, e.g. value: { before: 28, after: 14 }'
+      : series.some(({ shape }) => shape !== undefined)
+        ? 'write one of its numbers for each, e.g. height: { before: 1, after: 0.2 }'
+        : 'write its points as a list for each, e.g. points: { before: [[1, 2.1], [2, 1.8]], after: [[1, 1.4], [2, 0.9]] }',
   reveal: 'use "appear"',
-};
+});
 
 /**
  * What goes past the end where amounts stand on each other and Cues change them one by one: no
@@ -24,9 +29,10 @@ const INSTEAD = {
 function stackFindings(data: ChartData, beats: readonly CheckedBeat[], at: (time: number) => DrawContext<ChartParams>): CheckFinding[] {
   const gauge = data.layout === 'gauge';
   if (!gauge && data.stacked !== true) return [];
+  const { items = [] } = data;
   const all = changing(data);
-  const stacks = gauge ? [{ id: undefined, parts: data.items.flatMap((item) => valuesOf(data, item)) }] : data.items.map((item) => ({ id: item.id, parts: valuesOf(data, item) }));
-  const end = gauge ? data.total! : Math.max(data.max ?? 0, ...data.items.map((item) => highest(data, item)), ...(data.limits ?? []).map(({ value }) => value));
+  const stacks = gauge ? [{ id: undefined, parts: items.flatMap((item) => valuesOf(data, item)) }] : items.map((item) => ({ id: item.id, parts: valuesOf(data, item) }));
+  const end = gauge ? data.total! : Math.max(data.max ?? 0, ...items.map((item) => highest(data, item)), ...(data.limits ?? []).map(({ value }) => value));
   for (const beat of beats) {
     for (const cue of beat.targeted ?? []) {
       const context = at(cue.time + (changeLength(cue) ?? transitionLength(cue.args)));
@@ -42,8 +48,9 @@ function stackFindings(data: ChartData, beats: readonly CheckedBeat[], at: (time
 }
 
 /**
- * A chart: amounts drawn to scale, as bars or in a gauge, with named limits across them. They
- * change between their Versions on `show` and grow from zero on `reveal`; the scale stays.
+ * A chart: amounts drawn to scale, as bars, in a gauge or as lines, with named limits across them.
+ * They change between their Versions on `show`, and on `reveal` grow from zero or are drawn from left
+ * to right; the scale stays. A line that is a shape is an illustration, which carries no numbers.
  * Elements: each item id, or each series id in a chart that has them, and each limit id.
  */
 export const chart = defineComponent<ChartParams>({
@@ -54,7 +61,10 @@ export const chart = defineComponent<ChartParams>({
     const data = chartData(params, model);
     return [...changing(data).map(({ id }) => ({ id, actions: CHART_ACTIONS.value })), ...(data.limits ?? []).map(({ id }) => ({ id, actions: CHART_ACTIONS.limit }))];
   },
-  checkCue: ({ params, model, ...cue }) => changeProblem(cue, changing(chartData(params, model)), INSTEAD),
+  checkCue({ params, model, ...cue }) {
+    const data = chartData(params, model);
+    return changeProblem(cue, changing(data), instead(data));
+  },
   cueLength: changeLength,
   check({ params, model, output, beats, at }) {
     const shown = beats[0];

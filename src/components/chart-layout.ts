@@ -7,6 +7,7 @@ import { Chart } from './chart-base.ts';
 import { chartData, highest, valuesOf, type ChartParams } from './chart-data.ts';
 import { scaleFromZero } from './chart-scale.ts';
 import type { DrawContext } from './component.ts';
+import { Lines } from './chart-lines.ts';
 import { fitted, LEADING } from './fitting.ts';
 import { formatNumber, numberFormat, widestNumber } from './numbers.ts';
 import { numberAt, type Versioned } from './versions.ts';
@@ -25,7 +26,7 @@ interface Span {
 }
 
 /** What a number written at a bar has to keep clear of, by its height. */
-interface Lines {
+interface Crossing {
   /** The zero line. */
   base: number;
   limits: readonly number[];
@@ -104,10 +105,12 @@ class Amounts extends Chart {
 
   private bars(inside: Box): void {
     const { k, kit, data } = this;
-    const { items, series, stacked = false, limits = [] } = data;
+    const { items = [], series, stacked = false, limits = [] } = data;
     const named = (series ?? []).map((one, i) => ({ ...one, tone: one.tone ?? (i % TONES) + 1 }));
     const columns = items.map((item, i): Piece[] => valuesOf(data, item).map((one, j) => ({ ...one, tone: named[j]?.tone ?? item.tone ?? (i % TONES) + 1 })));
-    const { plot: beside, names } = this.besideLimits(series === undefined ? inside : this.key(inside, named));
+    const below = series === undefined ? inside : this.key(inside, named);
+    const names = this.limitNames(this.column(below));
+    const beside = this.beside(below, names);
 
     // Across: a place for every item, with one bar in it or several.
     const place = beside.width / items.length;
@@ -135,7 +138,7 @@ class Amounts extends Chart {
 
     const base = plot.y + plot.height;
     const y = (at: number) => base - plot.height * scale.at(at);
-    const lines: Lines = { base, limits: limits.map((limit) => y(limit.value)) };
+    const lines: Crossing = { base, limits: limits.map((limit) => y(limit.value)) };
     items.forEach((item, i) => {
       const middle = plot.x + (i + 0.5) * place;
       const left = middle - group / 2;
@@ -153,7 +156,7 @@ class Amounts extends Chart {
   }
 
   /** One bar with its number, which is above it, or in it where a limit or the trace is in the way. */
-  private bar(piece: Piece, { x, width }: { x: number; width: number }, y: (at: number) => number, lines: Lines, size: number): void {
+  private bar(piece: Piece, { x, width }: { x: number; width: number }, y: (at: number) => number, lines: Crossing, size: number): void {
     const { kit } = this;
     const [now, first] = [this.now(piece), this.atFirst(piece)];
     const box = (amount: number): Box => ({ x, y: y(amount), width, height: lines.base - y(amount) });
@@ -190,7 +193,7 @@ class Amounts extends Chart {
   }
 
   /** The bars of an item on top of each other, with what they add up to above them. */
-  private stackedBar(pieces: readonly Piece[], { x, width }: { x: number; width: number }, y: (at: number) => number, lines: Lines, size: number, totalSize: number, under: number | undefined): void {
+  private stackedBar(pieces: readonly Piece[], { x, width }: { x: number; width: number }, y: (at: number) => number, lines: Crossing, size: number, totalSize: number, under: number | undefined): void {
     const { k, kit } = this;
     const [spans, before] = [this.stack(pieces, this.now), this.stack(pieces, this.atFirst)];
     const [from, to] = (['from', 'to'] as const).map((side) => this.stack(pieces, (piece) => this.still(piece, side)));
@@ -242,12 +245,13 @@ class Amounts extends Chart {
 
   private gauge(inside: Box): void {
     const { k, kit, data } = this;
-    const pieces = data.items.map(({ id, value, tone }, i): Piece => ({ id, tone: tone ?? (i % TONES) + 1, value: value! }));
+    const { items = [] } = data;
+    const pieces = items.map(({ id, value, tone }, i): Piece => ({ id, tone: tone ?? (i % TONES) + 1, value: value! }));
     const one = pieces.length === 1;
     const place = inside.width / pieces.length;
     const [swatch, label, whole] = [36 * k, this.size(46, 400), this.size(50, 600)];
     const room = place - swatch - 60 * k;
-    const words = data.items.map((item) => this.lines(item.label, room, label, 400));
+    const words = items.map((item) => this.lines(item.label, room, label, 400));
     const value = Math.min(this.size(96, 600), room / widestNumber([0, ...this.numbers()], this.format, this.widest));
     if (value < this.size(46, 600)) this.fits = false;
 
@@ -291,4 +295,7 @@ class Amounts extends Chart {
   }
 }
 
-export const chartLayout = (context: DrawContext<ChartParams>): Chart => fitted(context, chartData(context.params, context.model), Amounts);
+export function chartLayout(context: DrawContext<ChartParams>): Chart {
+  const data = chartData(context.params, context.model);
+  return data.layout === 'lines' ? fitted(context, data, Lines) : fitted(context, data, Amounts);
+}
