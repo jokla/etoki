@@ -1,7 +1,7 @@
 /** `flow/line`: a flow drawn as it runs. The Model says what happens, the Script's Cues move the clock, and this draws the moment. */
 import { ACTION_PRESETS, contrast, defineComponent, kitOf, mixColour, sinceAppeared, toneOf, z, type DisplayNode, type DrawContext, type ElementDecl, type Kit } from 'etoki';
 import { checkFlow, checkPlay } from './check.ts';
-import { clockAt, playsOf } from './clock.ts';
+import { nowAt, playsOf, type Now } from './clock.ts';
 import { layoutOf, type Layout, type Place, type Point } from './layout.ts';
 import { queueId, type Flow, type Sends } from './model.ts';
 import { gliding, Motion, progress, seat, slotChanges } from './motion.ts';
@@ -104,14 +104,15 @@ export const line = defineComponent<Params>({
     const flow = modelOf(context.model);
     const kit = kitOf(context);
     const drawn = drawnFor(context);
-    const clock = clockAt(playsOf(flow, context.cues()), context.time);
+    const now = nowAt(flow, playsOf(flow, context.cues()), context.time);
+    const { clock } = now;
     const moment = drawn.run.at(clock);
     const { layout, run } = drawn;
     const { look } = kit;
     const children: DisplayNode[] = [];
 
     // Closed ways lie under open ones where they share a stretch.
-    const ways = flow.ways.map((way) => ({ ...way, open: openness(drawn, way.from, way.to, clock) })).sort((a, b) => a.open - b.open);
+    const ways = flow.ways.map((way) => ({ ...way, open: openness(drawn, way.from, way.to, now) })).sort((a, b) => a.open - b.open);
     for (const { id, from, to, open } of ways) {
       const { stops, over } = layout.ways.get(id)!;
       const { highlight, pulse } = context.state(id);
@@ -126,8 +127,8 @@ export const line = defineComponent<Params>({
       const through = over === undefined ? undefined : arrivals(run, id, clock - over, clock) / Math.min(over, Math.max(1, clock));
       children.push(drawEmblem(context, kit, drawn, layout.places.get(id)!, icon ?? endIcon(flow, id), tone ?? 1, { figure: moment.done[id]!, ...(through !== undefined ? { below: `${through.toFixed(1)} per ${flow.clock.unit ?? 'unit'}` } : {}) }));
     }
-    for (const { id, icon, tone } of flow.stations) children.push(drawStation(context, kit, drawn, layout.places.get(id)!, icon ?? DEFAULT_ICONS.station, tone ?? 1, clock));
-    children.push(...drawItems(context, kit, drawn, clock));
+    for (const { id, icon, tone } of flow.stations) children.push(drawStation(context, kit, drawn, layout.places.get(id)!, icon ?? DEFAULT_ICONS.station, tone ?? 1, now));
+    children.push(...drawItems(context, kit, drawn, now));
     if (flow.clock.unit !== undefined) {
       const { unit, length } = flow.clock;
       const text = `${unit[0]!.toUpperCase()}${unit.slice(1)} ${length >= 10 ? Math.floor(clock + 1e-6) : (Math.floor(clock * 10 + 1e-6) / 10).toFixed(1)}`;
@@ -141,11 +142,11 @@ const toneIn = (flow: Flow, id: string) => [...flow.sources, ...flow.stations, .
 const endIcon = (flow: Flow, id: string) => (flow.ways.every((w) => w.to !== id || w.kind === 'lost') ? DEFAULT_ICONS.lost : DEFAULT_ICONS.end);
 
 /** 0..1: whether items go this way now. A way with a share of 0 is closed. */
-function openness({ run, motion }: Drawn, from: string, to: string, clock: number): number {
+function openness({ run, motion }: Drawn, from: string, to: string, now: Now): number {
   const changes = run.sends[from];
   if (changes === undefined) return 1;
   const open = (sends: Sends) => (typeof sends === 'object' && run.flow.ways.some((w) => w.from === from && w.to === to && w.kind === 'out') ? Number((sends[to] ?? 0) > 0) : 1);
-  return gliding(changes.map(({ at, to: sends }) => ({ at, to: open(sends) })), clock, motion.glide);
+  return gliding(changes.map(({ at, to: sends }) => ({ at, to: open(sends) })), now, motion.glide);
 }
 
 /** How many reached an end after one moment and before another. */
@@ -202,18 +203,19 @@ function drawEmblem(context: DrawContext<Params>, kit: Kit, { layout }: Drawn, {
 
 const labelText = (kit: Kit, { fonts }: Layout, { x, y, lines }: Place['label']): DisplayNode => ({ kind: 'text', x, y, lines, fontSize: fonts.label, lineHeight: fonts.label * kit.look.headingSize * 1.12, fontWeight: 600, align: 'middle', fill: kit.look.ink, room: Math.max(...lines.map((l) => kit.width(l, fonts.label, 600))) });
 
-function drawStation(context: DrawContext<Params>, kit: Kit, { layout, run, motion, slots }: Drawn, place: Place, icon: string, tone: number, clock: number): DisplayNode {
+function drawStation(context: DrawContext<Params>, kit: Kit, { layout, run, motion, slots }: Drawn, place: Place, icon: string, tone: number, now: Now): DisplayNode {
+  const { clock } = now;
   const { u, fonts } = layout;
   const { look } = kit;
   const { highlight, pulse } = context.state(place.id);
   const lit = Math.max(highlight, pulse);
-  const halted = gliding([{ at: -Infinity, to: 0 }, ...run.halts[place.id]!.flatMap(([from, to]) => [{ at: from, to: 1 }, ...(Number.isFinite(to) ? [{ at: to, to: 0 }] : [])])], clock, motion.glide);
+  const halted = gliding([{ at: -Infinity, to: 0 }, ...run.halts[place.id]!.flatMap(([from, to]) => [{ at: from, to: 1 }, ...(Number.isFinite(to) ? [{ at: to, to: 0 }] : [])])], now, motion.glide);
   const card = place.card!;
   const r = 25 * u;
   const children: DisplayNode[] = [
     { kind: 'rect', ...card, radius: 18 * u, tone, highlight: lit },
     ...place.slots.flatMap(([cx, cy], k): DisplayNode[] => {
-      const there = gliding(slots.get(place.id)![k]!, clock, motion.glide);
+      const there = gliding(slots.get(place.id)![k]!, now, motion.glide);
       return there <= 0 ? [] : [{ kind: 'ellipse', role: 'worker', cx, cy, rx: r, ry: r, fill: look.paper, stroke: mixColour(look.paper, look.ink, 0.35), strokeWidth: 2 * u, opacity: there }];
     }),
     ...run.tokens.flatMap((token): DisplayNode[] => {
@@ -248,7 +250,7 @@ function drawStation(context: DrawContext<Params>, kit: Kit, { layout, run, moti
 }
 
 /** Every item that has set off, by number, with those that are pointed at on top. One that reached its end is only seen while it is pointed at. */
-function drawItems(context: DrawContext<Params>, kit: Kit, { layout, motion, items, run }: Drawn, clock: number): DisplayNode[] {
+function drawItems(context: DrawContext<Params>, kit: Kit, { layout, motion, items, run }: Drawn, now: Now): DisplayNode[] {
   const { look } = kit;
   const { area } = context;
   const { u, radius } = layout;
@@ -257,7 +259,7 @@ function drawItems(context: DrawContext<Params>, kit: Kit, { layout, motion, ite
   const nodes: { node: DisplayNode; lit: number }[] = [];
   items.forEach((copies, i) => {
     const id = `item-${i + 1}`;
-    const spots = copies.flatMap((token) => motion.spot(token, clock) ?? []);
+    const spots = copies.flatMap((token) => motion.spot(token, now) ?? []);
     if (spots.length === 0) return;
     const { highlight, pulse } = context.state(id);
     const base = sourceTone.get(copies[0]!.source)!;

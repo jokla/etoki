@@ -38,3 +38,28 @@ export function playsOf(flow: Flow, cues: readonly Pick<ResolvedCue, 'action' | 
   }
   return plays;
 }
+
+/** A moment of the video, as a flow sees it. */
+export interface Now {
+  clock: number;
+  /**
+   * How long ago something happened, in units of the clock, where the time that the clock stood still since then
+   * counts too: at a Mark, a short step such as that to a worker is still finished, and nothing jumps when the
+   * clock goes on. With `until`, as it was at that moment, before the clock went past it.
+   */
+  since(moment: number, until?: number): number;
+}
+
+export function nowAt(flow: Flow, plays: readonly Play[], time: number): Now {
+  const clock = clockAt(plays, time);
+  let rests: { at: number; length: number }[] = [];
+  plays.forEach(({ time: start, from, to, length }, i) => {
+    if (start > time) return;
+    // After a jump, what lies before it is not remembered.
+    if (length <= 0 || to < from) rests = [];
+    const [ends, next] = [start + length, plays[i + 1]?.time ?? Infinity];
+    if (ends < Math.min(next, time)) rests.push({ at: to, length: Math.min(next, time) - ends });
+  });
+  const stood = (moment: number, until: number) => rests.reduce((sum, { at, length }) => (at > moment && at <= until ? sum + length : sum), 0);
+  return { clock, since: (moment, until = clock) => until - moment + stood(moment, until) * flow.clock.speed };
+}

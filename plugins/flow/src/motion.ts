@@ -3,25 +3,32 @@
  * how it gets there: evenly along a way, and up a queue or to a worker in a short glide. All of it follows from the
  * finished run, so any moment can be asked for alone, and nothing jumps from one moment to the next.
  */
+import type { Now } from './clock.ts';
 import type { Layout, Point, Zone } from './layout.ts';
 import type { Way } from './model.ts';
 import type { Run, Step, Token } from './simulate.ts';
 
-export interface Spot {
+interface Pose {
   at: Point;
   /** 0..1 */
   opacity: number;
+}
+
+export interface Spot extends Pose {
   /** 0..1, how far it is marked as failed. */
   failed: number;
 }
 
-/** Seconds of video, at the Model's own speed, that a step up a queue, a sign or a change of colour takes. */
-const GLIDE = 0.35;
+/** Seconds of video, at the Model's own speed, that a step into or up a queue, a sign or a change of colour takes at most. So long after the clock stops, all is in its place. */
+export const GLIDE = 0.35;
 
 const smooth = (x: number) => {
   const t = Math.min(1, Math.max(0, x));
   return t * t * (3 - 2 * t);
 };
+const even = (x: number) => Math.min(1, Math.max(0, x));
+/** For what comes in with some speed. */
+const slowing = (x: number) => 1 - (1 - even(x)) ** 2;
 const between = ([ax, ay]: Point, [bx, by]: Point, t: number): Point => [ax + (bx - ax) * t, ay + (by - ay) * t];
 
 /** The middle of a place in a queue; the first is next to the station. Between two whole numbers it is on its way. */
@@ -54,17 +61,14 @@ const along = ({ points, at }: Path, share: number): Point => {
   return between(points[i - 1]!, points[i]!, long <= 0 ? 1 : (goal - at[i - 1]!) / long);
 };
 
-const firstHalf = (points: Point[]): Point[] => {
-  const path = pathOf(points);
-  return [...points.filter((_, i) => path.at[i]! < path.at.at(-1)! / 2), along(path, 0.5)];
-};
-
 export class Motion {
   readonly glide: number;
+  /** The same for the step from the way into the queue. */
+  private readonly entry: number;
   private readonly ways: Map<string, Way>;
   /** Every stay in a station's queue, in the order of the queue. */
   private readonly queues = new Map<string, Step[]>();
-  private readonly paths = new Map<Step, Path>();
+  private readonly paths = new Map<string, Path>();
   /** Those that set off together, which would otherwise be drawn as one. */
   private readonly together = new Map<Step, { index: number; count: number }>();
 
@@ -75,6 +79,7 @@ export class Motion {
     const { speed, travel } = run.flow.clock;
     // An item has reached its worker before much of the work is done.
     this.glide = Math.min(GLIDE * speed, travel, ...run.flow.stations.map((s) => s.takes * 0.35));
+    this.entry = Math.min(GLIDE * speed, travel);
     this.ways = new Map(run.flow.ways.map((w) => [w.id, w]));
     for (const { id } of run.flow.stations) this.queues.set(id, []);
     const groups = new Map<string, Step[]>();
@@ -90,12 +95,12 @@ export class Motion {
   }
 
   /** How many are ahead of this one, where one that has just gone still counts a little while the others move up. */
-  private ahead(step: Step, clock: number): number {
+  private ahead(step: Step, now: Now, until: number): number {
     let sum = 0;
     for (const other of this.queues.get(step.id)!) {
       if (other.order! >= step.order!) break;
-      if (other.to > clock) sum++;
-      else if (other.to >= step.from) sum += 1 - smooth((clock - other.to) / this.glide);
+      if (other.to > until) sum++;
+      else if (other.to >= step.from) sum += 1 - smooth(now.since(other.to, until) / this.glide);
     }
     return sum;
   }
@@ -106,18 +111,18 @@ export class Motion {
     return Math.max(0, waiting - places);
   }
 
-  private inQueue(step: Step, clock: number): { at: Point; opacity: number } {
+  /** The place in the queue that is its own, `index` places from the station. */
+  private seatOf(step: Step, index: number): Pose {
     const zone = this.layout.places.get(step.id)!.zone!;
-    const index = this.ahead(step, clock);
     // All that are not drawn wait at the place behind the last one that is.
     return { at: seat(zone, this.layout.pitch, Math.min(index, zone.places)), opacity: zone.overflows ? Math.min(1, Math.max(0, zone.places - index)) : 1 };
   }
 
-  /** From where a way ends to a place in the queue, over those who are there already. */
+  /** Into a place in the queue, over those who are there already. */
   private overTheHeap({ left, belt }: Zone, [x, y]: Point): Point[] {
     const { pitch } = this.layout;
     const row = Math.round((belt - y) / pitch);
-    if (row === 0) return [[x, y]];
+    if (row === 0) return [[left, belt], [x, y]];
     // Every other row is filled from the left, where items come from.
     const above = row % 2 === 1 && x - left > pitch ? y - pitch * 0.95 : y;
     return [[left - pitch * 0.1, above], [x, above], [x, y]];
@@ -125,90 +130,85 @@ export class Motion {
 
   private slot = (step: Step): Point => this.layout.places.get(step.id)!.slots[step.worker!]!;
 
-  private path(token: Token, i: number): Path {
-    const step = token.steps[i]!;
-    let path = this.paths.get(step);
+  /** The way as items take it: from the worker to just outside the next queue, so that only those who are counted stand in it. */
+  private path(step: Step): Path {
+    const key = `${step.id} ${step.worker}`;
+    let path = this.paths.get(key);
     if (path !== undefined) return path;
     const way = this.ways.get(step.id)!;
-    const from = this.layout.places.get(way.from)!;
-    const to = this.layout.places.get(way.to)!;
-    const points: Point[] = step.worker === undefined ? [] : [from.slots[step.worker]!, way.kind === 'back' ? [this.layout.ways.get(way.id)!.stops[0]![0], from.belt] : [from.right, from.belt]];
-    const course = this.layout.ways.get(way.id)!.points;
-    const next = token.steps[i + 1];
-    // A swarm fans out halfway, each to its own place; one alone goes in where the way does.
-    const swarm = (this.together.get(step)?.count ?? 1) > 5 && next?.place === 'queue';
-    points.push(...(swarm ? firstHalf(course) : course));
-    if (way.kind === 'back') points.push([points.at(-1)![0], to.belt]);
-    if (swarm) points.push(this.inQueue(next, next.from).at);
-    else if (next?.place === 'queue') points.push(...this.overTheHeap(to.zone!, this.inQueue(next, next.from).at));
-    else if (next?.place === 'work') points.push([to.left, to.belt], this.slot(next));
+    const [from, to, course] = [this.layout.places.get(way.from)!, this.layout.places.get(way.to)!, this.layout.ways.get(way.id)!];
+    const points: Point[] = step.worker === undefined ? [] : [from.slots[step.worker]!, way.kind === 'back' ? [course.stops[0]![0], from.belt] : [from.right, from.belt]];
+    if (to.zone === undefined) points.push(...course.points);
+    else {
+      const door = to.zone.left - this.layout.radius - 8 * this.layout.u;
+      points.push(...course.points.filter(([x], i) => x < door || i === 0 || way.kind === 'back'), [door, to.belt]);
+    }
     path = pathOf(points);
-    this.paths.set(step, path);
+    this.paths.set(key, path);
     return path;
   }
 
+  /** On a way, `share` of it done. */
+  private onWay(step: Step, share: number): Pose {
+    const path = this.path(step);
+    const long = path.at.at(-1)!;
+    const isEnd = this.layout.places.get(this.ways.get(step.id)!.to)!.kind === 'end';
+    const group = this.together.get(step);
+    let [behind, aside] = [0, 0];
+    if (group !== undefined) {
+      // A swarm: five abreast, one rank after the other, mostly above its way, for the count stands below.
+      const wide = this.layout.pitch * 0.86;
+      behind = Math.floor(group.index / 5) * Math.min(wide, (long * 0.6) / Math.ceil(group.count / 5));
+      aside = (Math.min(0.5, (group.count - 1) / 2) - (group.index % 5)) * wide * smooth(share / 0.3) * (isEnd ? smooth((1 - share) / 0.3) : 1);
+    }
+    const done = Math.max(0, share * long - behind) / long;
+    const [x, y] = along(path, done);
+    const leaves = step.worker === undefined ? smooth(done / 0.3) : 1;
+    return { at: [x, y + aside], opacity: leaves * (isEnd ? 1 - smooth((share - 0.7) / 0.3) : 1) };
+  }
+
+  /** Where step `i` of an item has brought it by a moment, by which the step before it is over. */
+  private pose(token: Token, i: number, now: Now, until: number): Pose {
+    const step = token.steps[i]!;
+    if (step.place === 'way') return this.onWay(step, Math.min(1, (until - step.from) / this.run.flow.clock.travel));
+    const start = this.pose(token, i - 1, now, step.from);
+    if (step.place === 'end') return { at: start.at, opacity: 0 };
+    const since = now.since(step.from, until);
+    const arrives = token.steps[i - 1]!.place === 'way';
+    const swarm = arrives && (this.together.get(token.steps[i - 1]!)?.count ?? 1) > 5;
+    const to = this.layout.places.get(step.id)!;
+    if (step.place === 'queue') {
+      const goal = this.seatOf(step, this.ahead(step, now, until));
+      const share = slowing(since / this.entry);
+      if (share >= 1) return goal;
+      // The way in leads to the place that was free then, and moves with it as the queue moves up.
+      const free = this.seatOf(step, this.ahead(step, now, step.from)).at;
+      const [x, y] = along(pathOf([start.at, ...(swarm ? [free] : this.overTheHeap(to.zone!, free))]), share);
+      return { at: [x + (goal.at[0] - free[0]) * share, y + (goal.at[1] - free[1]) * share], opacity: start.opacity + (goal.opacity - start.opacity) * share };
+    }
+    // One that is taken on while it still walks up the queue goes on at an even pace.
+    const moving = arrives || now.since(token.steps[i - 1]!.from, step.from) < this.entry;
+    // Work that is over sooner than that is reached sooner.
+    const share = (moving ? even : smooth)(since / (arrives ? Math.min(this.entry, step.to - step.from) : Math.min(this.glide, (step.to - step.from) * 0.8)));
+    const slot = this.slot(step);
+    const at = share >= 1 ? slot : arrives ? along(pathOf([start.at, [to.left, to.belt], slot]), share) : between(start.at, slot, share);
+    return { at, opacity: start.opacity + (1 - start.opacity) * share };
+  }
+
   /** Where an item or one of its copies is; undefined before it sets off. */
-  spot(token: Token, clock: number): Spot | undefined {
-    const i = token.steps.findLastIndex((s) => s.from < clock);
+  spot(token: Token, now: Now): Spot | undefined {
+    const i = token.steps.findLastIndex((s) => s.from < now.clock);
     const step = token.steps[i];
     if (step === undefined) return undefined;
-    const { travel } = this.run.flow.clock;
-    const before = token.steps[i - 1];
-    const since = clock - step.from;
-    const changed = smooth(since / this.glide);
-    const failed = step.failed === (before?.failed ?? false) ? Number(step.failed) : step.failed ? changed : 1 - changed;
-    switch (step.place) {
-      case 'way': {
-        const way = this.ways.get(step.id)!;
-        const path = this.path(token, i);
-        let share = Math.min(1, since / travel);
-        let aside = 0;
-        const group = this.together.get(step);
-        if (group !== undefined) {
-          // A swarm: five abreast, one rank after the other. All arrive together, when they are counted.
-          const wide = this.layout.pitch * 0.86;
-          const ranks = Math.ceil(group.count / 5);
-          const long = ((ranks - 1) * wide) / path.at.at(-1)!;
-          const late = Math.min(0.5, long / (1 + long));
-          const start = (late * Math.floor(group.index / 5)) / Math.max(1, ranks - 1);
-          share = Math.max(0, (share - start) / (1 - start));
-          // Mostly above its way: the count stands below.
-          aside = (Math.min(0.5, (group.count - 1) / 2) - (group.index % 5)) * wide * Math.min(smooth(share / 0.3), smooth((1 - share) / 0.3));
-        }
-        const [x, y] = along(path, share);
-        const at: Point = [x, y + aside];
-        const next = token.steps[i + 1];
-        const arrives = this.layout.places.get(way.to)!.kind === 'end' ? 0 : next?.place === 'queue' ? this.inQueue(next, next.from).opacity : 1;
-        const leaves = step.worker === undefined ? smooth(share / 0.3) : 1;
-        return { at, opacity: leaves * (1 - (1 - arrives) * smooth((share - 0.7) / 0.3)), failed };
-      }
-      case 'queue':
-        return { ...this.inQueue(step, clock), failed };
-      case 'work': {
-        const slot = this.slot(step);
-        if (before?.place !== 'queue') return { at: slot, opacity: 1, failed };
-        const { at, opacity } = this.inQueue(before, step.from);
-        // Work that is over sooner than that is reached sooner.
-        const share = smooth(since / Math.min(this.glide, (step.to - step.from) * 0.8));
-        return { at: between(at, slot, share), opacity: opacity + (1 - opacity) * share, failed };
-      }
-      case 'end': {
-        const { points } = this.path(token, i - 1);
-        return { at: points.at(-1)!, opacity: 0, failed };
-      }
-    }
+    const changed = smooth(now.since(step.from) / this.glide);
+    const failed = step.failed === (token.steps[i - 1]?.failed ?? false) ? Number(step.failed) : step.failed ? changed : 1 - changed;
+    return { ...this.pose(token, i, now, now.clock), failed };
   }
 }
 
-/** What changes at moments of the clock as a number that glides: what comes is there when its moment does, and what goes stays until then, so neither is missing while it counts. */
-export function gliding(changes: readonly { at: number; to: number }[], clock: number, glide: number): number {
-  let value = changes[0]?.to ?? 0;
-  changes.slice(1).forEach(({ at, to }, i) => {
-    const start = to > changes[i]!.to ? at - glide : at;
-    value += (to - value) * smooth((clock - start) / glide);
-  });
-  return value;
-}
+/** What changes at moments of the clock, as a number that glides from each to the next. */
+export const gliding = (changes: readonly { at: number; to: number }[], now: Now, glide: number): number =>
+  changes.slice(1).reduce((value, { at, to }) => (at < now.clock ? value + (to - value) * smooth(now.since(at) / glide) : value), changes[0]?.to ?? 0);
 
 /** How much of its work on an item a station has done by a moment, 0..1; it stands still in a halt. */
 export function progress(run: Run, step: Step, clock: number): number {

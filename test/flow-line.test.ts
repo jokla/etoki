@@ -110,9 +110,10 @@ describe('a moment of a flow', () => {
     expect(roles(at(20), 'review', 'halted')).toHaveLength(0);
   });
 
-  it('keeps that sign from the moment of the halt to that of the resume', () => {
+  it('keeps that sign until the resume', () => {
     const whole = (clock: number) => Number(roles(at(clock), 'review', 'halted')[0]?.getAttribute('opacity') ?? (roles(at(clock), 'review', 'halted').length > 0 ? 1 : 0));
-    for (const clock of [14, 15, 17.9, 18]) expect(whole(clock), `at ${clock}`).toBeGreaterThan(0.99);
+    expect(whole(14)).toBe(0);
+    for (const clock of [14.4, 16, 17.9, 18]) expect(whole(clock), `at ${clock}`).toBeGreaterThan(0.99);
   });
 
   it('marks a failed item with a cross, until it succeeds', () => {
@@ -124,7 +125,7 @@ describe('a moment of a flow', () => {
 
   it('has a place for each worker, and one more when one is hired', () => {
     expect(roles(at(20), 'review', 'worker')).toHaveLength(1);
-    expect(roles(at(24), 'review', 'worker')).toHaveLength(3);
+    expect(roles(at(24.5), 'review', 'worker')).toHaveLength(3);
     expect(roles(at(39), 'review', 'worker')).toHaveLength(1);
   });
 
@@ -191,27 +192,36 @@ describe('between two frames', () => {
   }, 60_000);
 });
 
-describe('a queue that is longer than its place', () => {
-  const { at } = played(LONG, { area: '{ x: 0.05, y: 0, width: 0.65, height: 1 }' });
-  const run = simulate(FlowModel.parse(parse(LONG)));
+describe('at every Mark', () => {
+  // Marks all over the clock: at moments when things happen, just after them, and in between.
+  const clocks = [1, 2.05, 3, 4.6, 7, 9.1, 9.5, 10, 10.02, 11, 11.5, 12, 13, 14, 14.1, 16.3, 18, 18.1, 19, 20, 21.55, 22, 23, 24, 24.1, 26, 27.7, 29, 30.05, 32, 32.1, 34, 36.6, 39];
+  const marked = (model: string) => `${model.slice(0, model.indexOf('marks:'))}marks: { ${clocks.map((c, i) => `m${i}: ${c}`).join(', ')} }`;
 
-  it('counts those it does not draw, so that together they are all', () => {
-    for (const clock of [4, 12, 20]) {
-      const doc = at(clock);
-      for (const id of ['review', 'test']) {
-        const [box, more] = [boxOf(doc, `line.${id}-queue`), roles(doc, `${id}-queue`, 'not-drawn')[0]];
-        const right = boxOf(doc, `line.${id}`)[0];
-        // Those in the queue stand left of the station, at the height of its row.
-        const queued = run.at(clock).waiting[id]!;
-        const drawn = queued - Number(more?.textContent?.slice(1) ?? 0);
-        const seen = [...itemsIn(doc).values()].filter((i) => i.opacity > 0.5 && i.x > box[0] && i.x < right && i.y > box[1] && i.y < box[1] + box[3]);
-        expect(figureOf(doc, `${id}-queue`)).toBe(queued);
-        // One on its way in or to its worker is there as well.
-        expect(Math.abs(seen.length - drawn), `${id} at ${clock}`).toBeLessThanOrEqual(3);
+  /** The dots that stand in a queue, by where they are drawn, and the number it says it does not draw. */
+  function standing(doc: Document, id: string): { dots: number; more: number; said: number } {
+    const [x, y, width, height] = boxOf(doc, `line.${id}-queue`);
+    const dots = [...itemsIn(doc).values()].filter((i) => i.opacity > 0 && i.x > x - 12 && i.x < x + width && i.y > y && i.y < y + height).length;
+    return { dots, more: Number(roles(doc, `${id}-queue`, 'not-drawn')[0]?.textContent?.slice(1) ?? 0), said: figureOf(doc, `${id}-queue`) };
+  }
+
+  it.each<[string, string, string[], string | undefined, string]>([
+    ['played to', BUSY, ['write', 'review', 'bot'], undefined, '1s'],
+    ['jumped to', BUSY, ['write', 'review', 'bot'], undefined, '0s'],
+    ['played to, in Blueprint', BUSY, ['write', 'review', 'bot'], 'blueprint', '3s'],
+    ['played to, with copies and more than there is room for', LONG, ['review', 'test'], undefined, '1s'],
+  ])('%s, the dots in a queue and those it says it does not draw are as many as its number', (_, model, queues, style, length) => {
+    const area = model === LONG ? { area: '{ x: 0.05, y: 0, width: 0.65, height: 1 }' } : {};
+    const { project, frame } = played(marked(model), { ...area, ...(style !== undefined ? { style } : {}), beats: clocks.map((_, i) => `{ id: b${i}, duration: 4s, say: "{line play m${i} ${length}} It is there." }`) });
+    let most = 0;
+    project.timeline.chapters[0]!.beats.forEach((beat, i) => {
+      const doc = frame(beat.end - 0.01);
+      for (const id of queues) {
+        const { dots, more, said } = standing(doc, id);
+        expect(dots + more, `${id} at ${clocks[i]}`).toBe(said);
+        most = Math.max(most, more);
       }
-    }
-    expect(roles(at(4), 'test-queue', 'not-drawn')[0]!.textContent).toMatch(/^\+\d+$/);
-    expect(roles(at(39.9), 'review-queue', 'not-drawn')).toHaveLength(0);
+    });
+    if (model === LONG) expect(most).toBeGreaterThan(20);
   });
 });
 

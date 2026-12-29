@@ -41,7 +41,7 @@ All times are in the clock's unit, from 0.
 - **`ends`** count what arrives.
 - **`connections`** go from left to right, and never round: only `fails` sends an item back. A station or source with several ways out needs **`sends`**: `in-turn`, `copies` (each item goes down every way, under one number; one that fails and is sent `back` to before that station is copied again), or whole-number shares, `{ review: 1, auto-check: 3 }`. A share of 0 closes a way, which is drawn pale.
 - **`events`** happen at a time: `do: halt` and `do: resume`, `workers: 3` or a new `sends` at a `station`; `burst: 30` or a new `sends` at a `source`. Work in a halted station stands still, and nothing leaves it.
-- **`marks`** name moments for Cues. `start` and `end` always exist. A Mark shows the moment just before what happens at it: put one a little after an event to show its effect.
+- **`marks`** name moments for Cues. `start` and `end` always exist. A Mark shows the moment just before what happens at it: put one a little after an event to show its effect. What just reaches a queue then stands outside it, so the dots in a queue are always as many as its number says; give the clock 0.35 s to stand still, for the last ones to take their places.
 
 Things take `label`, `icon` and `tone`, as in a `graph`. Items have the colour of their source. **Nothing is left to chance**: the same Model always gives the same run. Items are numbered from 1 in the order they set off, so a number stays the same item until you change what happens before it. At most 400, copies included.
 

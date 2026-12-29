@@ -1,8 +1,9 @@
 /** What `etoki check` says about a flow's Cues and its picture. What is wrong with the Model itself is said by model.ts. */
 import { closest, type CheckedBeat, type CheckFinding, type Component, type DrawContext, type ResolvedCue } from 'etoki';
-import { clockAt, marksOf, playsOf, secondsOf } from './clock.ts';
+import { clockAt, marksOf, nowAt, playsOf, secondsOf } from './clock.ts';
 import { drawnFor, type LineParams } from './line.ts';
 import type { Flow } from './model.ts';
+import { GLIDE } from './motion.ts';
 import { stepAt, type Token } from './simulate.ts';
 
 /** Shown for less than this, a way from one place to the next is a flicker. */
@@ -48,7 +49,8 @@ function checkPlays(flow: Flow, beats: readonly CheckedBeat[]): CheckFinding[] {
       const left = before === undefined ? 0 : before.time + before.length - play.time;
       if (left > 1e-6) found.push({ beat, problem: `{play ${mark}} starts ${shown(left)} s before the play before it has ended; put it on a later word, or make that one shorter` });
       else if (play.to < play.from - 1e-9 && play.length > 0) found.push({ beat, problem: `{play ${mark}} goes back in time: the clock stands at ${shown(play.from)}, and the Mark is at ${shown(play.to)}; a flow does not run backwards, so jump there with {play ${mark} 0s}, or play to a later Mark` });
-      const over = play.time + play.length - settled;
+      // The last short steps are over a little after the clock stops.
+      const over = play.time + play.length + (play.to === play.from ? 0 : GLIDE) - settled;
       if (over > 1e-6) found.push({ beat, problem: `the flow still runs when the Beat ends, for ${(Math.ceil(over * 10) / 10).toFixed(1)} s more; add that much to the Beat's "hold", or give {play ${mark}} a shorter time` });
     }
   }
@@ -83,9 +85,10 @@ function checkItems(flow: Flow, beats: readonly CheckedBeat[], at: (time: number
     for (const { key, action, time } of targeted) {
       const item = Number(ITEM.exec(key)?.[1] ?? 0);
       if (item === 0) continue;
-      const clock = clockAt(plays, time);
+      const now = nowAt(flow, plays, time);
+      const { clock } = now;
       const copies = items[item - 1]!;
-      const spots = copies.flatMap((token) => motion.spot(token, clock) ?? []);
+      const spots = copies.flatMap((token) => motion.spot(token, now) ?? []);
       if (spots.some((spot) => spot.opacity > 0.05)) continue;
       const why = whyNotSeen(copies, clock, flow, (station) => motion.hidden(station, run.at(clock).waiting[station]!));
       found.push({ beat, problem: `{item-${item} ${action}}: item ${item} is not in the picture then: ${why}, or name another item` });
