@@ -44,13 +44,13 @@ chapters:
         snapshot: before
       - id: prune
         say: >
-          So let one layer retry, and only once. The storm {path show bounded 1.5s} becomes a single path,
-          with an end to it.
+          So let one layer retry, and only once. The storm {path show bounded 1.8s} becomes a single path,
+          all the way to a receipt.
         hold: 1.4s
         snapshot: after
       - id: recover
         say: >
-          One tap is {app-gateway flow} at most {gateway-payments flow} two calls,
-          and payments {payments highlight} gets the time it needs to recover.
+          One tap is {app-payments flow} at most two calls, payments {payments highlight} gets time to recover,
+          and the answer {ledger-receipt flow} arrives.
         hold: 1.6s
         snapshot: true

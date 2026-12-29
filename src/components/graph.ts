@@ -9,7 +9,7 @@ import type { Point } from '../styles/shapes.ts';
 import { kitOf, type Kit } from '../styles/style.ts';
 import { defineComponent, sinceAppeared, type CheckedBeat, type CheckFinding, type DrawContext, type ElementDecl } from './component.ts';
 import { drawIllustrated } from './illustrated-graph.ts';
-import { allOf, atRest, carried, carriedSquare, evened, onTheWay, pointBetween, underway, type Moment, type Piece, type Underway } from './passage.ts';
+import { allOf, atRest, carried, carriedSquare, drift, evened, onTheWay, pointBetween, quietly, seenOf, underway, type Moment, type Piece, type Underway } from './passage.ts';
 import { changeAt, changeFindings, changeLength, changeProblem, everyVersion, hasVersions, type Changing, type Versioned } from './versions.ts';
 
 /** What a node or connection says, or a map with what it says in each Version it is in. */
@@ -546,6 +546,8 @@ function outOf(points: readonly Point[], box: Box): Point[] {
 class Boxes {
   private readonly kit: Kit;
   private readonly way: Underway<Layout>;
+  /** How far the diagram as a whole goes. */
+  private readonly whole: Point;
   /** Tokens travel on top of the nodes they leave and reach. */
   private readonly tokens: DisplayNode[] = [];
 
@@ -556,6 +558,11 @@ class Boxes {
   ) {
     this.kit = kitOf(context);
     this.way = underway(layouts, moment, ({ nodes }) => nodes, (id, time) => context.state(id, time).opacity > 0.5);
+    const { from, to } = this.way;
+    this.whole = drift(from.nodes.flatMap(({ id, box: a }): Point[] => {
+      const b = to.nodes.find((n) => n.id === id)?.box;
+      return b === undefined ? [] : [[b.x + b.width / 2 - a.x - a.width / 2, b.y + b.height / 2 - a.y - a.height / 2]];
+    }));
   }
 
   draw(): DisplayNode {
@@ -565,8 +572,8 @@ class Boxes {
       children: [
         // Lanes are bands behind everything else, labelled at their start.
         ...allOf(way, ({ lanes }) => lanes, (lane) => this.group(lane.id, atRest(this.lane(lane), way)), (a, b) => this.moving(a.id, onTheWay(this.lane(a), this.lane(b), way.glide))),
-        ...allOf(way, ({ connections }) => connections, (c, layout) => this.group(c.id, atRest(this.connection(this.carry(c, layout)), way)), (a, b) => this.staying(a, b)),
-        ...allOf(way, ({ nodes }) => nodes, (n) => this.group(n.id, atRest(this.node(n), way), n.box), (a, b) => this.moving(b.id, onTheWay(this.node(a), this.node(b), way.glide, this.apart(b.id)), this.boxNow(b.id))),
+        ...allOf(way, ({ connections }) => connections, (c, layout) => this.group(c.id, atRest(quietly(this.connection(this.carry(c, layout)), seenOf(way, layout)), way)), (a, b) => this.staying(a, b)),
+        ...allOf(way, ({ nodes }) => nodes, (n) => this.lone(n), (a, b) => this.moving(b.id, onTheWay(this.node(a), this.node(b), way.glide, this.apart(b.id)), this.boxNow(b.id))),
         ...this.tokens,
       ],
     };
@@ -583,6 +590,12 @@ class Boxes {
     return { kind: 'group', id, transform: { x: cx - grow * cx, y: cy - grow * cy, scale: grow }, children };
   }
 
+  /** A node that is in one of the Versions alone, or that rests. */
+  private lone(node: LaidOutNode): DisplayNode {
+    const box = this.boxNow(node.id) ?? node.box;
+    return this.group(node.id, atRest(this.node({ ...node, box }), this.way), box);
+  }
+
   /** An element on its way. */
   private moving(id: string, { children, place }: Pick<Group, 'children' | 'place'>, box?: Box): DisplayNode {
     return { ...(this.group(id, children, box) as Group), ...(place !== undefined ? { place } : {}) };
@@ -591,7 +604,12 @@ class Boxes {
   /** The box of a node at this moment, if one of the two Versions has it. */
   private boxNow(id: string): Box | undefined {
     const [a, b] = [this.way.from, this.way.to].map(({ nodes }) => nodes.find((n) => n.id === id)?.box);
-    if (a === undefined || b === undefined || this.way.settled) return b ?? a;
+    if (b !== undefined && this.way.settled) return b;
+    if (a === undefined || b === undefined) {
+      // What only one of them has goes along with the whole.
+      const [box, gone] = [b ?? a, this.way.settled ? 1 : this.way.glide - (b === undefined ? 0 : 1)];
+      return box && { ...box, x: box.x + this.whole[0] * gone, y: box.y + this.whole[1] * gone };
+    }
     const [[x, y], [width, height]] = [pointBetween([a.x, a.y], [b.x, b.y], this.way.glide), pointBetween([a.width, a.height], [b.width, b.height], this.way.glide)];
     return { x, y, width, height };
   }

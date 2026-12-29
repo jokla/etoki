@@ -6,13 +6,13 @@ nodes:
   - { id: try-3, label: Try 3, icon: "tabler:refresh", tone: 4, in: storm }
   - { id: try-2, label: Try 2, icon: "tabler:refresh", tone: 4, in: storm }
   - { id: try-1, label: Try 1, icon: "tabler:refresh", tone: 4, in: storm }
-  - { id: gateway, label: Gateway, note: "one retry, then stop", icon: filter, tone: 3, in: bounded }
   - id: payments
     label: Payments
     note: { storm: overloaded, bounded: steady }
     icon: { storm: warning, bounded: server }
     tone: { storm: 4, bounded: 2 }
   - { id: ledger, label: Ledger, icon: database, tone: 2 }
+  - { id: receipt, label: Receipt, icon: "tabler:receipt", tone: 3, in: bounded }
 connections:
   - { from: app, to: try-3, in: storm }
   - { from: app, to: try-2, in: storm }
@@ -20,6 +20,6 @@ connections:
   - { from: try-3, to: payments, label: 3 calls, in: storm }
   - { from: try-2, to: payments, label: 3 calls, in: storm }
   - { from: try-1, to: payments, label: 3 calls, in: storm }
-  - { from: app, to: gateway, in: bounded }
-  - { from: gateway, to: payments, label: 2 at most, in: bounded }
+  - { from: app, to: payments, label: 2 at most, in: bounded }
   - { from: payments, to: ledger }
+  - { from: ledger, to: receipt, in: bounded }

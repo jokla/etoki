@@ -9,7 +9,7 @@ import { course } from '../styles/materials/material.ts';
 import { kitOf, type Kit } from '../styles/style.ts';
 import { LINE_GAP } from '../styles/materials/transit.ts';
 import { sinceAppeared, type DrawContext } from './component.ts';
-import { allOf, atRest, carried, onTheWay, pointBetween, underway, type Moment, type Piece } from './passage.ts';
+import { allOf, atRest, carried, drift, onTheWay, pointBetween, quietly, seenOf, underway, type Moment, type Piece } from './passage.ts';
 
 type Point = [number, number];
 
@@ -368,12 +368,16 @@ export function drawIllustrated(context: DrawContext<unknown>, versions: readonl
   const { from, to, settled, glide } = now;
   const { scale } = to;
 
+  const whole = drift([...from.nodes].flatMap(([id, { at }]) => (to.nodes.has(id) ? [[to.nodes.get(id)!.at[0] - at[0], to.nodes.get(id)!.at[1] - at[1]] as Point] : [])));
   /** How far a node is at this moment from where a Version has it. */
   const apart = (id: string, version: Version): Point => {
+    if ((settled && version === to) || (version !== from && version !== to)) return [0, 0];
     const [a, b] = [from.nodes.get(id)?.at, to.nodes.get(id)?.at];
-    if ((settled && version === to) || a === undefined || b === undefined) return [0, 0];
-    const [[x, y], home] = [settled ? b : pointBetween(a, b, glide), version.nodes.get(id)!.at];
-    return [x - home[0], y - home[1]];
+    const home = version.nodes.get(id)!.at;
+    const way: Point = a !== undefined && b !== undefined ? [b[0] - a[0], b[1] - a[1]] : whole;
+    const gone = (settled ? 1 : glide) - (version === to ? 1 : 0);
+    // To the pixel where it ends, whatever is lost on the way.
+    return a !== undefined && b !== undefined && settled ? [b[0] - home[0], b[1] - home[1]] : [way[0] * gone, way[1] * gone];
   };
 
   const link = ({ id, from: start, to: end, label }: IllustratedConnection, version: Version): Piece[] => {
@@ -429,9 +433,14 @@ export function drawIllustrated(context: DrawContext<unknown>, versions: readonl
     allOf(
       now,
       ({ graph }) => kind(graph),
-      (thing, version) => ({ kind: 'group', id: thing.id, children: atRest(pieces(thing, version), now) }),
+      (thing, version) => {
+        const [x, y] = shift(thing.id, version);
+        return { kind: 'group', id: thing.id, ...(x !== 0 || y !== 0 ? { transform: { x, y } } : {}), children: atRest(pieces(thing, version), now) };
+      },
       (a, b) => ({ kind: 'group', id: b.id, ...onTheWay(pieces(a, from), pieces(b, to), glide, { from: shift(a.id, from), to: shift(b.id, to) }) }),
     );
+  const isLone = (id: string) => !(from.links.has(id) && to.links.has(id));
+  const links = (connection: IllustratedConnection, version: Version) => (isLone(connection.id) ? quietly(link(connection, version), seenOf(now, version)) : link(connection, version));
   // A link's own pieces have gone along with its nodes already.
-  return { kind: 'group', children: [...each(({ connections }) => connections, link, () => [0, 0]), ...each(({ nodes }) => nodes, node, apart)] };
+  return { kind: 'group', children: [...each(({ connections }) => connections, links, () => [0, 0]), ...each(({ nodes }) => nodes, node, apart)] };
 }

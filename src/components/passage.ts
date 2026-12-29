@@ -27,12 +27,13 @@ export interface Passage {
 const during = (passed: number, from: number, to: number) => smooth((passed - from) / (to - from));
 
 /**
- * Three movements that overlap, so that they read as one: room is made, taken, and then filled.
+ * Three movements that overlap, so that they read as one: room is made, taken, and filled. What is new is
+ * seen before what leaves is gone, or for a moment what stays would stand there in pieces, joined to nothing.
  * Where nothing `stays` to be looked at meanwhile, the one fades straight into the other.
  */
 const passageAt = (passed: number, stays: boolean): Passage =>
   stays
-    ? { leaving: 1 - during(passed, 0, 0.42), glide: during(passed, 0.1, 0.84), coming: during(passed, 0.58, 1) }
+    ? { leaving: 1 - during(passed, 0, 0.8), glide: during(passed, 0.1, 0.9), coming: during(passed, 0.2, 1) }
     : { leaving: 1 - during(passed, 0, 1), glide: 1, coming: during(passed, 0, 1) };
 
 /** Something an element is drawn with. */
@@ -149,6 +150,18 @@ function unseen(id: string, drawn: DisplayNode): DisplayNode {
   return { kind: 'group', id, opacity: 0, children: box === undefined ? [] : [{ kind: 'rect', ...box, fill: 'none' }] };
 }
 
+/**
+ * How far the picture as a whole moves, given how far each thing that stays does: the part of the way they all go,
+ * across and down. What leaves and what is new go along with it, so that a straight line to them stays straight.
+ */
+export function drift(ways: readonly Point[]): Point {
+  const shared = (along: readonly number[]) => (along.length === 0 ? 0 : Math.max(0, Math.min(...along)) + Math.min(0, Math.max(...along)));
+  return [shared(ways.map(([x]) => x)), shared(ways.map(([, y]) => y))];
+}
+
+/** Words on a connection that comes or goes: they pass over what stays, so they are the first to go and the last to come. */
+export const quietly = (pieces: readonly Piece[], opacity: number): Piece[] => pieces.map((one) => (one.node.kind === 'text' ? { ...one, node: faded(one.node, opacity) } : one));
+
 /** A moment of the way between two of a diagram's `versions`, each as it is laid out. */
 export interface Underway<V> extends Passage {
   versions: readonly V[];
@@ -167,6 +180,9 @@ export function underway<V>(versions: readonly V[], { from: before, to: after, p
   const stays = nodes(from).some(({ id }) => nodes(to).some((node) => node.id === id) && ends.some((time) => seen(id, time)));
   return { versions, from, to, settled: passed >= 1, ...passageAt(passed, stays) };
 }
+
+/** How much is seen of something that only `version` has; what is not drawn at all counts as whole. */
+export const seenOf = <V>({ from, to, settled, leaving, coming }: Underway<V>, version: V): number => (settled ? 1 : version === from ? leaving : version === to ? coming : 1);
 
 /**
  * All elements of one `kind`. What leaves and what is new lie under what `stays`; what is only in other

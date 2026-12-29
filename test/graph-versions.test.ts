@@ -112,22 +112,29 @@ describe.each(KINDS)('a diagram of %s with Versions', (_, params) => {
     }
   });
 
-  it('first leaves room, then moves what stays, then fills it', () => {
+  it('lets what is old go first and what is new come last, while what stays moves', () => {
     const { at, cue } = load(params, { say: CHANGE });
-    const [early, middle, late] = [0.15, 0.55, 1.05].map((after) => at(cue(0) + after)) as [Document, Document, Document];
+    const [early, middle, late] = [0.2, 0.6, 1].map((after) => at(cue(0) + after)) as [Document, Document, Document];
     const [start, end] = [at(cue(0)), at(cue(0) + 1.2)];
-    expect(seen(early, 'retry-a')).toBeGreaterThan(0);
     expect(seen(early, 'retry-a')).toBeLessThan(1);
     expect(seen(early, 'limiter')).toBe(0);
-    expect(seen(middle, 'retry-a')).toBe(0);
-    expect(seen(middle, 'limiter')).toBe(0);
-    expect(seen(late, 'limiter')).toBeGreaterThan(0);
+    expect(seen(late, 'retry-a')).toBe(0);
     expect(seen(late, 'limiter')).toBeLessThan(1);
     for (const id of STAY) for (const doc of [early, middle, late]) expect(seen(doc, id), id).toBe(1);
     // What stays lies between its two places.
     for (const id of ['request', 'orders', 'store']) {
       const [a, m, b] = [start, middle, end].map((doc) => centre(doc, id));
       expect(apart(a!, m!) + apart(m!, b!), id).toBeCloseTo(apart(a!, b!), 0);
+    }
+  });
+
+  it('never stands there in pieces: at every moment, what leaves or what is new is clearly seen, connections too', () => {
+    const { at, cue } = load(params, { say: CHANGE });
+    for (let after = 0; after <= 1.2; after += 1 / 30) {
+      const doc = at(cue(0) + after);
+      for (const [old, fresh] of [['retry-a', 'limiter'], ['request-retry-a', 'request-limiter'], ['retry-a-orders', 'limiter-orders']] as const) {
+        expect(Math.max(seen(doc, old), seen(doc, fresh)), `${old} or ${fresh} at ${after}`).toBeGreaterThan(0.3);
+      }
     }
   });
 
