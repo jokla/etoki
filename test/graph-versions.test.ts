@@ -1,0 +1,340 @@
+/** Versions of a diagram, moved between by `show` (ADR 0016), through the frame function and as reported problems. */
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import { excalidrawSnapshot } from '../src/frame/excalidraw.ts';
+import { frameRenderer } from '../src/frame/frame.ts';
+import { captionBand } from '../src/frame/scene.ts';
+import { loadProject } from '../src/project/load.ts';
+import { directorNotes } from '../src/project/notes.ts';
+import { STYLE_NAMES } from '../src/styles/look.ts';
+import { boxOf, frames, overlap, problemsOf, writeProject } from './support/project.ts';
+
+const work = mkdtempSync(join(tmpdir(), 'etoki-graph-versions-'));
+afterAll(() => rmSync(work, { recursive: true, force: true }));
+let counter = 0;
+const STYLES = [undefined, ...STYLE_NAMES];
+
+interface Options {
+  say?: string[];
+  style?: string | undefined;
+  more?: string;
+  hold?: string;
+  settings?: string;
+  files?: Record<string, string>;
+  component?: string;
+  models?: string;
+}
+const write = (params: string, { say = ['Look at this.'], style, more = 'visible: true,', hold = '3s', settings = '', files = {}, component = 'graph', models = '' }: Options = {}) =>
+  writeProject(join(work, `p${counter++}`), {
+    settings: `${style === undefined ? '' : `theme: { style: ${style} }\n`}${settings}`,
+    files,
+    script: `etoki: 1
+title: Versions
+${models}stage:
+  - { id: tree, component: ${component}, ${more} params: ${params} }
+chapters:
+  - id: one
+    beats:
+${say.map((text, i) => `      - { id: b${i}, say: ${JSON.stringify(text)}, hold: ${hold} }`).join('\n')}
+`,
+  });
+const load = (params: string, options?: Options) => {
+  const project = loadProject(write(params, options));
+  const beats = project.timeline.chapters.flatMap((c) => c.beats);
+  const cue = (n: number) => beats.flatMap((b) => b.cues)[n]!.time;
+  return { project, at: frames(project), cue, settled: beats.map((b) => b.end - 0.02) };
+};
+
+/** Two retries on the way to a service, or one limiter; with icons, lanes and a direction as asked. */
+const tree = ({ icons = false, lanes = false, direction = 'right', versions = 'before, after' } = {}) => {
+  const node = (id: string, icon: string, lane: string, rest: string) => `{ id: ${id}, ${icons ? `icon: ${icon}, ` : ''}${lanes ? `lane: ${lane}, ` : ''}${rest} }`;
+  return `{ direction: ${direction}, versions: [${versions}], nodes: [
+    ${node('request', 'camera', '{ before: front, after: back }', 'label: Request')},
+    ${node('retry-a', 'clock', 'front', 'label: Retry 1, in: before')},
+    ${node('retry-b', 'clock', 'back', 'label: Retry 2, in: before')},
+    ${node('limiter', 'filter', 'back', 'label: Limiter, in: after')},
+    ${node('orders', '{ before: cloud, after: server }', 'front', 'label: Orders, tone: { before: 4, after: 2 }, note: { before: overloaded, after: steady }')},
+    ${node('store', 'database', 'front', 'label: Store')}
+  ], connections: [
+    { from: request, to: retry-a, in: before }, { from: request, to: retry-b, in: before },
+    { from: retry-a, to: orders, in: before }, { from: retry-b, to: orders, in: before },
+    { from: request, to: limiter, in: after }, { from: limiter, to: orders, in: after },
+    { from: orders, to: store, label: { before: 90 a second, after: 30 a second } }
+  ] }`.replace(/\n */g, ' ');
+};
+const ONLY_BEFORE = ['retry-a', 'retry-b', 'request-retry-a', 'request-retry-b', 'retry-a-orders', 'retry-b-orders'];
+const ONLY_AFTER = ['limiter', 'request-limiter', 'limiter-orders'];
+const STAY = ['request', 'orders', 'store', 'orders-store'];
+const CHANGE = ['Now {tree show after} it changes.'];
+
+const el = (doc: Document, id: string) => doc.querySelector(`[data-etoki-id="tree.${id}"]`);
+/** How much of an element is seen: 0 when it is not drawn at all. */
+const seen = (doc: Document, id: string) => (el(doc, id) === null ? 0 : Number(el(doc, id)!.getAttribute('opacity') ?? 1));
+const box = (doc: Document, id: string) => boxOf(doc, `tree.${id}`);
+const centre = (doc: Document, id: string) => {
+  const [x, y, w, h] = box(doc, id);
+  return [x + w / 2, y + h / 2] as const;
+};
+const apart = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!);
+/** The words of an element, with how much of each is seen. */
+const words = (doc: Document, id: string) =>
+  [...el(doc, id)!.querySelectorAll('text')].map((text) => {
+    let opacity = 1;
+    for (let node: Element | null = text; node !== null && node !== el(doc, id); node = node.parentElement) opacity *= Number(node.getAttribute('opacity') ?? 1);
+    return { said: text.textContent!, opacity, size: Number(text.getAttribute('font-size')) };
+  });
+
+const KINDS = [
+  ['boxes', tree()],
+  ['boxes that run down', tree({ direction: 'down' })],
+  ['lanes', tree({ lanes: true })],
+  ['lanes that run down, with icons', tree({ lanes: true, icons: true, direction: 'down' })],
+  ['emblems', tree({ icons: true })],
+  ['emblems that run down', tree({ icons: true, direction: 'down' })],
+] as const;
+
+describe.each(KINDS)('a diagram of %s with Versions', (_, params) => {
+  it('shows the first, moves to the one a Cue names, and can go back', () => {
+    const { at, cue, settled } = load(params, { say: [...CHANGE, 'And {tree show before} back.'] });
+    const start = at(cue(0));
+    for (const id of [...ONLY_BEFORE, ...STAY]) expect(seen(start, id), id).toBe(1);
+    for (const id of ONLY_AFTER) expect(seen(start, id), id).toBe(0);
+    const end = at(settled[0]!);
+    for (const id of [...ONLY_AFTER, ...STAY]) expect(seen(end, id), id).toBe(1);
+    for (const id of ONLY_BEFORE) expect(seen(end, id), id).toBe(0);
+    expect(words(end, 'orders').map(({ said }) => said).join(' ')).toMatch(/Orders.*steady/);
+    const back = at(settled[1]!);
+    for (const id of [...ONLY_BEFORE, ...STAY]) {
+      expect(seen(back, id), id).toBe(1);
+      expect(box(back, id), id).toEqual(box(start, id));
+    }
+  });
+
+  it('first leaves room, then moves what stays, then fills it', () => {
+    const { at, cue } = load(params, { say: CHANGE });
+    const [early, middle, late] = [0.15, 0.55, 1.05].map((after) => at(cue(0) + after)) as [Document, Document, Document];
+    const [start, end] = [at(cue(0)), at(cue(0) + 1.2)];
+    expect(seen(early, 'retry-a')).toBeGreaterThan(0);
+    expect(seen(early, 'retry-a')).toBeLessThan(1);
+    expect(seen(early, 'limiter')).toBe(0);
+    expect(seen(middle, 'retry-a')).toBe(0);
+    expect(seen(middle, 'limiter')).toBe(0);
+    expect(seen(late, 'limiter')).toBeGreaterThan(0);
+    expect(seen(late, 'limiter')).toBeLessThan(1);
+    for (const id of STAY) for (const doc of [early, middle, late]) expect(seen(doc, id), id).toBe(1);
+    // What stays lies between its two places.
+    for (const id of ['request', 'orders', 'store']) {
+      const [a, m, b] = [start, middle, end].map((doc) => centre(doc, id));
+      expect(apart(a!, m!) + apart(m!, b!), id).toBeCloseTo(apart(a!, b!), 0);
+    }
+  });
+
+  it('takes 1.2 s, or as long as the Cue says', () => {
+    const end = (say: string) => {
+      const { at, cue } = load(params, { say: [say], hold: '4s' });
+      return (after: number) => seen(at(cue(0) + after), 'limiter');
+    };
+    expect(end(CHANGE[0]!)(1.19)).toBeLessThan(1);
+    expect(end(CHANGE[0]!)(1.2)).toBe(1);
+    expect(end('Now {tree show after 3s} slowly.')(2.9)).toBeLessThan(1);
+    expect(end('Now {tree show after 3s} slowly.')(3)).toBe(1);
+    expect(end('Now {tree show after 0s} at once.')(0)).toBe(1);
+  });
+
+  it('keeps its words one size, and puts the arrows of what stays at their nodes throughout', () => {
+    const { at, cue } = load(params, { say: CHANGE });
+    const sizes = new Set<number>();
+    for (let after = 0; after <= 1.2; after += 0.05) {
+      const doc = at(cue(0) + after);
+      for (const { size } of words(doc, 'request')) sizes.add(size);
+      const [link, from, to] = ['orders-store', 'orders', 'store'].map((id) => box(doc, id));
+      const near = (node: readonly number[]) => Math.max(0, node[0]! - (link![0] + link![2]), link![0] - (node[0]! + node[2]!), node[1]! - (link![1] + link![3]), link![1] - (node[1]! + node[3]!));
+      for (const node of [from!, to!]) expect(near(node), `at ${after}`).toBeLessThan(75);
+    }
+    expect(sizes.size).toBe(1);
+  });
+
+  it('writes a changed text in the place of the old one, and never leaves two to be read at once', () => {
+    const { at, cue } = load(params, { say: CHANGE });
+    const notes = (after: number) => Object.fromEntries(words(at(cue(0) + after), 'orders').filter(({ said }) => /overloaded|steady/i.test(said)).map(({ said, opacity }) => [said.toLowerCase(), opacity]));
+    expect(notes(0)).toEqual({ overloaded: 1 });
+    expect(notes(1.2)).toEqual({ steady: 1 });
+    for (let after = 0; after <= 1.2; after += 0.05) expect(Object.values(notes(after)).filter((opacity) => opacity > 0.5).length).toBeLessThan(2);
+  });
+
+  it('draws a moment the same whichever was drawn before it', () => {
+    const path = write(params, { say: CHANGE });
+    const [one, other] = [loadProject(path), loadProject(path)].map((project) => frameRenderer(project.scene, project.components));
+    const start = loadProject(path).timeline.chapters[0]!.beats[0]!.cues[0]!.time;
+    const times = [0, 0.1, 0.3, 0.5, 0.7, 0.9, 1.1, 1.2, 2].map((after) => start + after);
+    const forwards = times.map((time) => one!(time));
+    const backwards = [...times].reverse().map((time) => other!(time)).reverse();
+    expect(backwards).toEqual(forwards);
+  });
+});
+
+describe('the movement in every Style', () => {
+  describe.each(STYLES)('%s', (style) => {
+    it.each(KINDS)('has no problem or suggestion and no jump: %s', (_, params) => {
+      const { project, at, cue, settled } = load(params, { say: [...CHANGE, 'And {tree show before} back.'], style });
+      expect(project.advice).toEqual([]);
+      for (const time of settled) {
+        const doc = at(time);
+        const there = [...ONLY_BEFORE, ...ONLY_AFTER, ...STAY].filter((id) => !id.includes('-') || id.startsWith('retry-') && id.length === 7).filter((id) => seen(doc, id) === 1);
+        there.forEach((id, i) => {
+          expect(box(doc, id)[1] + box(doc, id)[3]).toBeLessThanOrEqual(captionBand(project.scene.output).y);
+          there.slice(i + 1).forEach((other) => expect(overlap(box(doc, id), box(doc, other)), `${id} and ${other}`).toBe(false));
+        });
+      }
+      // From frame to frame nothing moves or fades by more than a part of its way.
+      const STEP = 1 / 30;
+      for (const n of [0, 1]) {
+        let before = at(cue(n) - STEP);
+        const travel = STAY.map((id) => apart(centre(before, id), centre(at(cue(n) + 1.3), id)));
+        for (let time = cue(n); time <= cue(n) + 1.3; time += STEP) {
+          const doc = at(time);
+          STAY.forEach((id, i) => expect(apart(centre(before, id), centre(doc, id)), `${id} at ${time - cue(n)}`).toBeLessThan(6 + travel[i]! * 0.14));
+          for (const id of [...ONLY_BEFORE, ...ONLY_AFTER]) expect(Math.abs(seen(before, id) - seen(doc, id)), id).toBeLessThan(0.2);
+          before = doc;
+        }
+      }
+    });
+  });
+});
+
+describe('Cues at a diagram with Versions', () => {
+  it('leave out of a Version what a Cue of its own hides', () => {
+    const { at, settled } = load(tree(), { say: ['Now {tree show after} {limiter hide} but for one.', 'And {limiter appear} now.'] });
+    expect(seen(at(settled[0]!), 'limiter')).toBe(0);
+    expect(seen(at(settled[0]!), 'request-limiter')).toBe(1);
+    expect(seen(at(settled[1]!), 'limiter')).toBe(1);
+  });
+
+  it('build the first Version node by node, then bring what is new with the change', () => {
+    const { at, cue, settled } = load(tree(), { more: '', say: ['A {request appear} request, {orders appear} orders, {store appear} a store {orders-store appear}.', ...CHANGE] });
+    const start = at(settled[0]!);
+    expect(['request', 'orders', 'store', 'orders-store'].map((id) => seen(start, id))).toEqual([1, 1, 1, 1]);
+    expect(seen(start, 'retry-a')).toBe(0);
+    for (const id of ONLY_AFTER) expect(seen(at(settled[1]!), id), id).toBe(1);
+    expect(seen(at(cue(4) + 0.95), 'limiter')).toBeLessThan(0.9);
+  });
+
+  it('point at what is new from the word it comes with, and carry a token along it', () => {
+    const { at, cue } = load(tree(), { say: ['Now {tree show after} it {limiter highlight} is {request-limiter flow 1s} fine.'] });
+    expect(el(at(cue(1) + 0.6), 'limiter')!.getAttribute('data-etoki-emphasis')).toBe('highlighted');
+    expect(at(cue(2) + 0.5).querySelector('[data-etoki-role="flow-token"]')).not.toBeNull();
+  });
+
+  it('keep the camera where it looks when that node leaves', () => {
+    const { at, cue } = load(tree(), { say: ['See {retry-a focus} this.', 'Now {tree show after} it goes.'] });
+    const view = (time: number) => at(time).querySelector('[data-etoki-role="stage"]')!.getAttribute('viewBox');
+    expect(view(cue(1) + 0.1)).toBe(view(cue(1) - 0.05));
+    expect(view(cue(1) + 1.5)).toBe(view(cue(1) - 0.05));
+  });
+
+  it('go through three Versions, in any order', () => {
+    const three = `{ versions: [a, b, c], nodes: [{ id: x }, { id: y, in: [b, c] }, { id: z, in: c }], connections: [{ from: x, to: y, in: [b, c] }, { from: y, to: z, in: c }] }`;
+    const { at, settled } = load(three, { say: ['To {tree show c} all.', 'To {tree show b} two.', 'To {tree show a} one.'] });
+    expect(settled.map((time) => ['x', 'y', 'z', 'x-y', 'y-z'].filter((id) => seen(at(time), id) === 1))).toEqual([['x', 'y', 'z', 'x-y', 'y-z'], ['x', 'y', 'x-y'], ['x']]);
+  });
+
+  it('fade one Version straight into another that has none of its nodes, never through nothing', () => {
+    const swap = '{ versions: [a, b], nodes: [{ id: x, in: a }, { id: y, in: b }] }';
+    const { at, cue } = load(swap, { say: ['Now {tree show b} it swaps.'] });
+    for (let after = 0; after <= 1.2; after += 0.05) {
+      const doc = at(cue(0) + after);
+      expect(1 - (1 - seen(doc, 'x')) * (1 - seen(doc, 'y')), `at ${after}`).toBeGreaterThan(0.6);
+    }
+  });
+
+  it('do not let an emblem that stays arrive again', () => {
+    const { at, cue } = load(tree({ icons: true }), { say: CHANGE, style: 'diorama' });
+    for (let after = 0; after < 1.2; after += 0.1) expect(seen(at(cue(0) + after), 'request')).toBe(1);
+    const inner = (time: number) => el(at(time), 'store')!.querySelectorAll('path').length;
+    expect(inner(cue(0) + 0.6)).toBe(inner(cue(0)));
+  });
+});
+
+describe('where Versions come from', () => {
+  const plain = `versions: [before, after]\nnodes: [{ id: a }, { id: b, in: after }]\nconnections: [{ from: a, to: b, in: after }]\n`;
+
+  it('a Model', () => {
+    const { at, settled } = load('{}', { say: CHANGE, models: 'models: { two: ../models/two.yaml }\n', more: 'model: two, visible: true,', files: { 'models/two.yaml': plain } });
+    expect(seen(at(0), 'b')).toBe(0);
+    expect(seen(at(settled[0]!), 'b')).toBe(1);
+  });
+
+  it('a Plugin that draws with the core graph and hands its hooks on', () => {
+    const plugin = `import { defineComponent, definePlugin, graph, GRAPH_ACTIONS, z } from 'etoki';
+const params = { direction: 'right', versions: ['before', 'after'], nodes: [{ id: 'a' }, { id: 'b', in: 'after' }], connections: [{ from: 'a', to: 'b', in: 'after' }] };
+const own = (context) => ({ ...context, params });
+const map = defineComponent({
+  type: 'map',
+  params: z.object({}),
+  actions: GRAPH_ACTIONS.instance,
+  elements: (given) => graph.elements(own(given)),
+  checkCue: (cue) => graph.checkCue(own(cue)),
+  cueLength: (cue) => graph.cueLength(own(cue)),
+  brings: (cue) => graph.brings(own(cue)),
+  check: (given) => graph.check(own(given)),
+  draw: (context) => graph.draw(own(context)),
+});
+export default definePlugin({ name: 'maps', components: [map] });
+`;
+    const options = { settings: 'plugins: [./plugins/maps]', component: 'maps/map', files: { 'plugins/maps/package.json': '{ "name": "maps", "etoki": {} }', 'plugins/maps/plugin.ts': plugin, 'plugins/maps/DIRECTOR.md': '# maps\n' } };
+    const { at, cue, settled } = load('{}', { say: CHANGE, ...options });
+    expect(seen(at(cue(0) + 0.95), 'b')).toBeGreaterThan(0);
+    expect(seen(at(cue(0) + 0.95), 'b')).toBeLessThan(1);
+    expect(seen(at(settled[0]!), 'b')).toBe(1);
+    expect(problemsOf(write('{}', { say: ['Now {tree show aftr}.'], ...options })).join()).toMatch(/did you mean "after"/);
+  });
+});
+
+it.each([tree(), tree({ icons: true }), tree({ lanes: true })])('exports the Version shown to Excalidraw, as shapes that can be edited', (params) => {
+  const { project, settled } = load(params, { say: CHANGE });
+  const { elements } = JSON.parse(excalidrawSnapshot(project.scene, settled[0]!)) as { elements: { id: string; type: string; text?: string }[] };
+  const said = elements.filter(({ type }) => type === 'text').map(({ text }) => text).join(' ');
+  expect(said).toMatch(/Limiter/);
+  expect(said).toMatch(/steady/);
+  expect(said).not.toMatch(/Retry|overloaded/);
+  expect(elements.filter(({ type }) => type === 'arrow')).toHaveLength(3);
+});
+
+describe('etoki check', () => {
+  const nodes = '{ id: a }, { id: b, in: after }';
+  const graph = (more: string) => `{ versions: [before, after], ${more} }`;
+  const OK = graph(`nodes: [${nodes}]`);
+  it.each<[string, string, string[], RegExp]>([
+    ['an unknown Version in a Cue', OK, ['Now {tree show aftr}.'], /there is no Version "aftr"; did you mean "after"\? \(Versions: before, after\)/],
+    ['an unknown Version in "in"', graph('nodes: [{ id: a }, { id: b, in: aftr }]'), ['x'], /there is no Version "aftr"; did you mean "after"\?/],
+    ['an unknown Version in a map', graph('nodes: [{ id: a, label: { before: A, aftr: B } }]'), ['x'], /there is no Version "aftr"; did you mean "after"\?/],
+    ['a map that lacks one', graph('nodes: [{ id: a, tone: { before: 2 } }]'), ['x'], /the tone of "a" has no value for the Version "after"/],
+    ['a map without a list of Versions', '{ nodes: [{ id: a, label: { one: A, two: B } }] }', ['x'], /list the names of the graph's Versions first.*versions: \[one, two\]/],
+    ['"in" without a list of Versions', '{ nodes: [{ id: a }, { id: b, in: after }] }', ['x'], /list the names of the graph's Versions first/],
+    ['a connection whose node is not there', graph(`nodes: [${nodes}], connections: [{ from: a, to: b }]`), ['x'], /connection "a-b" is in the Version "before", but its node "b" is not; give the connection in: after/],
+    ['a Version without nodes', graph('nodes: [{ id: a, in: before }]'), ['x'], /no node is in the Version "after"/],
+    ['two Versions that are the same', graph('nodes: [{ id: a }]'), ['x'], /the Versions "before" and "after" are the same/],
+    ['only one Version', '{ versions: [only], nodes: [{ id: a }] }', ['x'], /name at least two Versions/],
+    ['a node written twice', graph('nodes: [{ id: a, in: before }, { id: a, in: after }]'), ['x'], /node id "a" is used twice; write a node once/],
+    ['show on a graph without Versions', '{ nodes: [{ id: a }] }', ['Now {tree show after}.'], /no Versions to show|has Versions to show/],
+    ['show on a node', OK, ['Now {a show after}.'], /show/],
+    ['a Cue at a node of another Version', graph(`nodes: [${nodes}]`), ['See {b highlight} it.'], /"b", which is not in the Version "before" shown then \(only in after\).*\{tree show after\}/],
+    ['a show that cuts another short', OK, ['Now {tree show after} and {tree show before} back.'], /starts before \{tree show after\} has ended/],
+  ])('finds %s', (_, params, say, message) => {
+    const problems = problemsOf(write(params, { say }));
+    expect(problems.join('\n')).toMatch(message);
+    expect(problems).toHaveLength(1);
+  });
+
+  it('finds a show that is still moving when its Beat settles', () => {
+    expect(problemsOf(write(OK, { say: ['Now {tree show after 5s}.'], hold: '0.5s' })).join('\n')).toMatch(/\{tree show after 5s\} is still moving when the Beat settles/);
+  });
+});
+
+it('etoki notes tells the Director how a diagram changes', () => {
+  const notes = directorNotes(write(tree()));
+  expect(notes).toContain('versions: [before, after]');
+  expect(notes).toMatch(/`\{<instance> show after\}` goes to another Version/);
+});

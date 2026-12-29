@@ -32,7 +32,7 @@ const during = (passed: number, from: number, to: number) => smooth((passed - fr
 export const passageAt = (passed: number, stays: boolean): Passage =>
   stays
     ? { leaving: 1 - during(passed, 0, 0.42), glide: during(passed, 0.1, 0.84), coming: during(passed, 0.58, 1) }
-    : { leaving: 1 - during(passed, 0, 0.7), glide: 1, coming: during(passed, 0.3, 1) };
+    : { leaving: 1 - during(passed, 0, 1), glide: 1, coming: during(passed, 0, 1) };
 
 /** Something an element is drawn with. */
 export interface Piece {
@@ -72,6 +72,8 @@ const pointsOf = (node: DisplayNode) => (node.kind === 'link' ? node.stops : nod
 const overlapping = (t: number) => [1 - t * t, 1 - (1 - t) ** 2] as const;
 /** Two texts in one place could not be read, so one mostly makes way first. */
 const inTurn = (t: number) => [1 - during(t, 0, 0.6), during(t, 0.4, 1)] as const;
+/** Words that stay and only change their colour, with the box they are on, are not in each other's way. */
+const saysOther = (a: DisplayNode | undefined, b: DisplayNode | undefined) => (a ?? b)!.kind === 'text' && !(a?.kind === 'text' && b?.kind === 'text' && a.lines.join('\n') === b.lines.join('\n'));
 
 /**
  * An element that stays, on its way: a piece that looks the same in both Versions glides, one that changes
@@ -83,7 +85,7 @@ export function onTheWay(from: readonly Piece[], to: readonly Piece[], t: number
   return [...slots].flatMap((slot) => {
     const [a, b] = [from.find((p) => p.slot === slot), to.find((p) => p.slot === slot)];
     if (a !== undefined && b !== undefined && a.look === b.look) return drawnAs([{ ...b, node: placedBetween(b.node, a.node, b.node, t) }]);
-    const [out, come] = (a ?? b)!.node.kind === 'text' ? inTurn(t) : overlapping(t);
+    const [out, come] = saysOther(a?.node, b?.node) ? inTurn(t) : overlapping(t);
     const one = (own: Piece | undefined, opacity: number, by: Point): DisplayNode[] => {
       if (own === undefined || opacity <= 0) return [];
       const [node] = drawnAs([a !== undefined && b !== undefined ? { ...own, node: placedBetween(own.node, a.node, b.node, t) } : own]);
@@ -104,6 +106,18 @@ export function carried(points: readonly Point[], start: Point, end: Point): Poi
     const [dx, dy] = pointBetween(start, end, run / total);
     return [x + dx, y + dy];
   });
+}
+
+/** The same for a line of right angles, from one side of a lane to another: its first and last stretch stay `level`, or stay upright. */
+export function carriedSquare(points: readonly Point[], start: Point, end: Point, level: boolean): Point[] {
+  const [from, to] = [points[0]!, points.at(-1)!];
+  // A straight one has its two corners in one place.
+  const middle = pointBetween(from, to, 0.5);
+  const [a, b] = points.length === 4 ? [points[1]!, points[2]!] : [middle, middle];
+  const [dx, dy] = pointBetween(start, end, 0.5);
+  const first: Point = [from[0] + start[0], from[1] + start[1]];
+  const last: Point = [to[0] + end[0], to[1] + end[1]];
+  return [first, level ? [a[0] + dx, first[1]] : [first[0], a[1] + dy], level ? [b[0] + dx, last[1]] : [last[0], b[1] + dy], last];
 }
 
 /** Two lines with as many points each, at the same shares of their lengths, so that one can turn into the other. */

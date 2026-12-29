@@ -9,7 +9,7 @@ import type { Point } from '../styles/shapes.ts';
 import { kitOf, type Kit } from '../styles/style.ts';
 import { defineComponent, sinceAppeared, type CheckedBeat, type CheckFinding, type DrawContext, type ElementDecl } from './component.ts';
 import { drawIllustrated } from './illustrated-graph.ts';
-import { allOf, carried, drawnAs, evened, onTheWay, passageAt, pointBetween, type Moment, type Piece } from './passage.ts';
+import { allOf, carried, carriedSquare, drawnAs, evened, onTheWay, passageAt, pointBetween, type Moment, type Piece } from './passage.ts';
 import { changeAt, changeFindings, changeLength, changeProblem, everyVersion, hasVersions, type Changing, type Versioned } from './versions.ts';
 
 /** What a node or connection says, or a map with what it says in each Version it is in. */
@@ -627,16 +627,16 @@ class Boxes {
     };
     const [start, end] = [moved(c.from, c.points[0]!), moved(c.to, c.points.at(-1)!)];
     const [dx, dy] = pointBetween(start, end, 0.5);
-    return { ...c, points: carried(c.points, start, end), ...(c.labelAt !== undefined ? { labelAt: [c.labelAt[0] + dx, c.labelAt[1] + dy] } : {}) };
+    const right = this.context.params.direction !== 'down';
+    const points = c.course === 'free' ? carried(c.points, start, end) : carriedSquare(c.points, start, end, (c.course === 'along') === right);
+    return { ...c, points, ...(c.labelAt !== undefined ? { labelAt: [c.labelAt[0] + dx, c.labelAt[1] + dy] } : {}) };
   }
 
   /** A connection that stays: it bends from one way to the other, or is drawn anew where it now runs another way altogether. */
   private changed(a: LaidOutConnection, b: LaidOutConnection): DisplayNode {
     let [from, to] = [this.carry(a, this.from), this.carry(b, this.to)];
     if (a.course === b.course) {
-      // A straight one between lanes has its two corners in one place.
-      const bent = ({ points }: LaidOutConnection): Point[] => (points.length === 2 && a.course !== 'free' ? [points[0]!, pointAlong(points, 0.5), pointAlong(points, 0.5), points[1]!] : points);
-      const [way, goal] = evened(bent(from), bent(to));
+      const [way, goal] = evened(from.points, to.points);
       let points = way.map((p, i) => pointBetween(p, goal[i]!, this.glide));
       if (a.course === 'free' && a.from !== a.to) points = outOf(outOf(points, this.now(a.from)).reverse(), this.now(a.to)).reverse();
       [from, to] = [{ ...from, points }, { ...to, points }];

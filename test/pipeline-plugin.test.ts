@@ -108,6 +108,12 @@ describe('changing the Model', () => {
   });
 });
 
+it('says that a Pipeline has no Versions to show', () => {
+  const script = copy();
+  writeFileSync(script, readFileSync(script, 'utf8').replace(/say: (.*)/, 'say: "{diagram show after} So."'));
+  expect(() => loadProject(script)).toThrow(/there is no|has Versions to show|no Versions to show/);
+});
+
 describe('a Pipeline Model with problems', () => {
   function problems(edit: (m: string) => string): string[] {
     try {
