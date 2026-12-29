@@ -1,0 +1,166 @@
+/**
+ * Values that Cues change (ADR 0015): `{rounds show after}` brings a value to another of its Versions
+ * and `{rounds reveal}` lets it grow from nothing, aimed at one Element or at the whole instance.
+ * What a value is (a number, a list of points, on or off) and how it is drawn is its Component's.
+ */
+import { closest } from '../project/closest.ts';
+import { Id } from '../script/schema.ts';
+import { ease, transitionLength, type ResolvedCue } from '../stage/state.ts';
+import { DEFAULT_SHOW_TRANSITION } from './code.ts';
+import type { CheckedBeat, CheckFinding, DrawContext } from './component.ts';
+
+/** A value, or one for each Version: `2.08` or `{ before: 2.08, after: 1.32 }`. */
+export type Versioned<T> = T | Readonly<Record<string, T>>;
+
+const hasVersions = <T>(value: Versioned<T>): value is Readonly<Record<string, T>> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Everything a value can be, in the order its Versions are written. */
+export const everyVersion = <T>(value: Versioned<T>): T[] => (hasVersions(value) ? Object.values(value) : [value]);
+
+/** An Element whose value Cues change. */
+export interface Changing {
+  id: string;
+  /** The names of its Versions, the one shown at the start first; none when its value is fixed. */
+  versions: readonly string[];
+  /** Whether `reveal` lets it grow from nothing. */
+  grows: boolean;
+}
+
+/** Where a value is on its way at one moment. */
+export interface Change {
+  /** The Versions it comes from and goes to; undefined for a fixed value. */
+  from: string | undefined;
+  to: string | undefined;
+  /** 0..1, eased: how far it is from the one to the other. */
+  progress: number;
+  /** 0..1, eased: how much of it has grown since its `reveal`; 1 without one. */
+  grown: number;
+  /** 0..1: how far it has left its first Version, for the trace of where it started. */
+  away: number;
+}
+
+const DURATION = /^\d+(\.\d+)?(ms|s)$/;
+const changes = (cue: Pick<ResolvedCue, 'action'>) => cue.action === 'show' || cue.action === 'reveal';
+
+/** Seconds a `show` or `reveal` takes, for `Component.cueLength`; undefined for other actions. */
+export function changeLength({ action, args }: { action: string; args: readonly string[] }): number | undefined {
+  if (!changes({ action })) return undefined;
+  return args.some((arg) => DURATION.test(arg)) ? transitionLength(args) : DEFAULT_SHOW_TRANSITION;
+}
+
+/** Where a value is at the time of `context`: from the Cues before it alone, so any moment can be asked for on its own. */
+export function changeAt({ cues, time }: Pick<DrawContext<never>, 'cues' | 'time'>, { id, versions }: Changing): Change {
+  const first = versions[0];
+  const change: Change = { from: first, to: first, progress: 1, grown: 1, away: 0 };
+  for (const cue of [...cues(), ...cues(id)].filter(changes).sort((a, b) => a.time - b.time || a.order - b.order)) {
+    const length = changeLength(cue)!;
+    const progress = length <= 0 ? 1 : ease(Math.min(1, Math.max(0, (time - cue.time) / length)));
+    if (cue.action === 'reveal') change.grown = progress;
+    else if (versions.includes(cue.args[0]!)) Object.assign(change, { from: change.to, to: cue.args[0], progress });
+  }
+  const left = (version: string | undefined) => (version === first ? 0 : 1);
+  return { ...change, away: left(change.from) + (left(change.to) - left(change.from)) * change.progress };
+}
+
+/** A number on its way between its Versions, and grown from zero. */
+export function numberAt(value: Versioned<number>, { from, to, progress, grown }: Change): number {
+  if (!hasVersions(value)) return value * grown;
+  const [start, end] = [value[from!]!, value[to!]!];
+  return (progress >= 1 ? end : start + (end - start) * progress) * grown;
+}
+
+// What `etoki check` says.
+
+/** What is wrong with a value, for the `error` of its schema: a map whose Versions cannot be read, else `otherwise`. */
+export function versionedProblem(value: unknown, otherwise: string): string {
+  if (!hasVersions(value)) return otherwise;
+  for (const [name, one] of Object.entries(value)) {
+    const id = Id.safeParse(name);
+    if (!id.success) return `Version "${name}": ${id.error.issues[0]!.message}`;
+    if (typeof one === 'string') return `Version "${name}" is a text; write it as a number, with what goes around it in "prefix" and "suffix"`;
+  }
+  return otherwise;
+}
+
+/** The names of an instance's Versions, in the order the first of its values writes them, which all values then follow. */
+export const versionNames = (values: readonly Versioned<unknown>[]): string[] => Object.keys(values.find(hasVersions) ?? {});
+
+/** What is wrong with the names of the Versions in an instance, by the value it is wrong in: they all have to be the same. */
+export function versionNameProblems(values: readonly { id: string; value: Versioned<unknown> }[]): { index: number; problem: string }[] {
+  const named = values.map(({ value }) => (hasVersions(value) ? Object.keys(value) : undefined));
+  // The names most values have are the ones meant; of two values, those of the first.
+  const like = (a: readonly string[], b: readonly string[] | undefined) => b !== undefined && a.length === b.length && a.every((name) => b.includes(name));
+  const votes = (names: readonly string[]) => named.filter((other) => like(names, other)).length;
+  const meant = named.reduce<string[]>((best, names) => (names !== undefined && (best.length === 0 || votes(names) > votes(best)) ? names : best), []);
+  return named.flatMap((names, index) => {
+    if (names === undefined) return [];
+    if (names.length === 0) return [{ index, problem: 'name at least one Version, such as { before: 2.08, after: 1.32 }' }];
+    const { id } = values[index]!;
+    const extra = names.filter((name) => !meant.includes(name));
+    const lacking = meant.filter((name) => !names.includes(name));
+    const typos = lacking.map((name) => closest(name, extra));
+    const others = extra.filter((name) => !typos.includes(name));
+    return [
+      ...lacking.map((name, i) => `"${id}" has no Version "${name}"${typos[i] !== undefined ? `; did you mean that by "${typos[i]}"?` : ', which others have; every value has the same Versions or a single number'}`),
+      ...others.map((name) => `"${id}" has a Version "${name}" that others lack; every value has the same Versions (here: ${meant.join(', ')})`),
+    ].map((problem) => ({ index, problem }));
+  });
+}
+
+/**
+ * What is wrong with a `show` or `reveal`, for `Component.checkCue`. `instead` says what to do
+ * where there is nothing to show or to grow, which only the Component knows.
+ */
+export function changeProblem({ element, action, args }: { element: string | undefined; action: string; args: readonly string[] }, changing: readonly Changing[], instead: { show: string; reveal: string }): string | undefined {
+  if (!changes({ action })) return undefined;
+  const aimedAt = changing.filter(({ id }) => element === undefined || id === element);
+  if (action === 'reveal') {
+    if (!aimedAt.some(({ grows }) => grows)) return `${element === undefined ? 'nothing in it can' : `"${element}" cannot`} grow from zero; ${instead.reveal}`;
+    return args.length > 1 || args.some((arg) => !DURATION.test(arg)) ? '"reveal" takes only how long it lasts, e.g. "reveal 1s"' : undefined;
+  }
+  const versions = aimedAt.find((one) => one.versions.length > 0)?.versions;
+  if (versions === undefined) return `${element === undefined ? 'nothing in it has' : `"${element}" has no`} Versions to show; ${instead.show}`;
+  const [version, ...rest] = args;
+  const such = `e.g. "show ${versions.at(-1)} 1s"`;
+  if (version === undefined || DURATION.test(version)) return `say which Version to show (${versions.join(', ')}), ${such}`;
+  if (!versions.includes(version)) {
+    const near = closest(version, versions);
+    return `there is no Version "${version}"${near !== undefined ? `; did you mean "${near}"?` : ''} (Versions: ${versions.join(', ')})`;
+  }
+  return rest.length > 1 || rest.some((arg) => !DURATION.test(arg)) ? `write the Version and, if wanted, how long it takes, ${such}` : undefined;
+}
+
+const EPSILON = 1e-6;
+/** Rounded up, so that adding it is enough. */
+const seconds = (length: number) => `${Math.ceil(length * 100 - EPSILON) / 100}s`;
+const written = ({ key, action, args }: ResolvedCue) => `{${[key, action, ...args].join(' ')}}`;
+
+/**
+ * What is wrong with the `show` and `reveal` Cues of an instance together, for `Component.check`:
+ * one that has not ended when its Beat settles, one that cuts another short, and a `reveal` of
+ * what is already seen. Cues at the instance and at the Element count alike.
+ */
+export function changeFindings({ beats, at }: { beats: readonly CheckedBeat[]; at(time: number): Pick<DrawContext<never>, 'state'> }, changing: readonly Changing[]): CheckFinding[] {
+  const findings: CheckFinding[] = [];
+  const cues = beats.flatMap((beat) => (beat.targeted ?? []).filter(changes).map((cue) => ({ beat, cue, end: cue.time + changeLength(cue)! }))).sort((a, b) => a.cue.time - b.cue.time || a.cue.order - b.cue.order);
+  const moves = (cue: ResolvedCue, { id, versions, grows }: Changing) => (!cue.key.includes('.') || cue.key.endsWith(`.${id}`)) && (cue.action === 'reveal' ? grows : versions.length > 0);
+  cues.forEach(({ beat, cue, end }, i) => {
+    const moved = changing.filter((one) => moves(cue, one));
+    if (end > beat.settled + EPSILON) {
+      findings.push({ beat: beat.id, problem: `${written(cue)} is still moving when the Beat settles (${seconds(end - beat.settled)} left); add that much to the Beat's "hold" or make the Cue shorter` });
+    }
+    // One is enough to say: what holds for one value of an instance mostly holds for all.
+    for (const one of moved) {
+      const last = cues.slice(0, i).findLast((earlier) => moves(earlier.cue, one));
+      if (last === undefined || last.end <= cue.time + EPSILON) continue;
+      findings.push({ beat: beat.id, problem: `${written(cue)} starts before ${written(last.cue)} has ended (${seconds(last.end - cue.time)} left), and both change "${one.id}"; let that one finish, or make it shorter` });
+      break;
+    }
+    if (cue.action !== 'reveal' || cue.time <= 0) return;
+    const { state } = at(cue.time);
+    const before = cue.time - EPSILON;
+    const seen = state(undefined, before).opacity > 0 ? moved.find(({ id }) => state(id, before).opacity > 0) : undefined;
+    if (seen !== undefined) findings.push({ beat: beat.id, problem: `${written(cue)} comes when "${seen.id}" is already on screen, so it would jump back to zero; put it on the word where it appears, or leave it out` });
+  });
+  return findings;
+}

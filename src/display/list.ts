@@ -100,6 +100,8 @@ export interface Text extends Base {
   mono?: true;
   /** Optional inline styled runs for a single-line `Text` node. When present, concatenated span texts should equal `lines[0]`. */
   spans?: readonly TextSpan[];
+  /** A number that counts: digits of equal width where the font has them, so what stands beside them keeps still. */
+  tabular?: true;
   /** Decorative text (e.g. miniature icon art or Style halos/shadows) excluded from settled-frame readability checks (`smallText`, `contrast`, `overlap`, `outOfFrame`), while still counting as drawn artwork and keeping id uniqueness checks. */
   decorative?: true;
 }
@@ -393,6 +395,7 @@ function write(node: DisplayNode, annotate: Annotate | undefined, arrows: Set<st
         ['y', num(node.y)],
         ['font-size', num(node.fontSize)],
         ...(node.mono === true ? [['font-family', `${MONO_FONT}, monospace`] as Attr, ['xml:space', 'preserve'] as Attr, ['style', 'font-variant-ligatures:none'] as Attr] : []),
+        ...(node.tabular === true ? [['style', 'font-variant-numeric:tabular-nums'] as Attr] : []),
         ...(node.fontWeight === 600 ? [['font-weight', '600'] as Attr] : []),
         ...(anchor !== 'start' ? [['text-anchor', anchor] as Attr] : []),
         ...(node.turn ? [['transform', `rotate(${num(node.turn)} ${num(node.x)} ${num(node.y)})`] as Attr] : []),
