@@ -32,6 +32,11 @@ interface Base extends Paint {
    * so tests and exporters can find it. Not a Cue target.
    */
   role?: string;
+  /**
+   * What it is among the things of its element, such as "label", for a drawing whose things come and
+   * go: a Style then leaves the same to chance in every frame. Without one, its place in the order counts.
+   */
+  part?: string;
 }
 
 export interface Rect extends Base {
@@ -162,6 +167,7 @@ export interface Art {
   kind: 'art';
   id?: undefined;
   role?: undefined;
+  part?: undefined;
   opacity?: number;
   svg: string;
   box: Box;

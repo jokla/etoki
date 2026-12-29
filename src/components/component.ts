@@ -136,6 +136,13 @@ export interface Component<P = unknown, D = unknown> {
    */
   cueLength?(cue: { element: string | undefined; action: string; args: readonly string[]; params: P; model: unknown; media: Media; time: number; earlier: readonly ResolvedCue[] }): number | undefined;
   /**
+   * The elements (bare ids) that a Cue aimed at the whole instance makes appear, such as what is new in the
+   * Version a `show` goes to. They are there from that moment, except one that a Cue of its own hid, and `draw`
+   * decides how they come. `earlier` holds the Cues at the instance that fired before this one. Asked only while
+   * the instance is on screen: one that is still hidden is built up as from the start.
+   */
+  brings?(cue: { action: string; args: readonly string[]; params: P; model: unknown; earlier: readonly ResolvedCue[] }): string[];
+  /**
    * Checks what needs the whole Script: params against the files, or Cues against the Cues
    * before them and the time their Beat has. Beats come in order; `at` gives what the instance
    * is drawn from at a time (its elements' Cues included), for checks of its state. Returns what

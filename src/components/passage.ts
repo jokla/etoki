@@ -1,0 +1,155 @@
+/**
+ * How a diagram gets from one of its Versions to another (ADR 0016): what leaves fades out, what stays
+ * glides to its new place, what is new fades in. Both kinds of `graph` draw each thing as it is in either
+ * Version, in pieces, and this gives what lies between the two. Pure: a moment depends on nothing before it.
+ */
+import { bounds, type DisplayNode } from '../display/list.ts';
+import { lengthOf, piece, smooth, type Point } from '../styles/shapes.ts';
+
+/** Which of its Versions a diagram is on its way between, by their place in the list, and 0..1 how much of the time has passed. */
+export interface Moment {
+  from: number;
+  to: number;
+  passed: number;
+}
+
+/** One moment of the way. */
+export interface Passage {
+  /** 1..0: how much is still seen of what leaves. */
+  leaving: number;
+  /** 0..1: how far what stays has come. */
+  glide: number;
+  /** 0..1: how much is seen of what is new. */
+  coming: number;
+}
+
+const during = (passed: number, from: number, to: number) => smooth((passed - from) / (to - from));
+
+/**
+ * Three movements that overlap, so that they read as one: room is made, taken, and then filled.
+ * Where nothing `stays` to be looked at meanwhile, the one fades straight into the other.
+ */
+export const passageAt = (passed: number, stays: boolean): Passage =>
+  stays
+    ? { leaving: 1 - during(passed, 0, 0.42), glide: during(passed, 0.1, 0.84), coming: during(passed, 0.58, 1) }
+    : { leaving: 1 - during(passed, 0, 0.7), glide: 1, coming: during(passed, 0.3, 1) };
+
+/** Something an element is drawn with. */
+export interface Piece {
+  /** What it is there for: "box", "label". An element has one of each at most. */
+  slot: string;
+  /** All that sets it apart from the piece in the same slot of another Version, except where it is and how large. */
+  look: string;
+  node: DisplayNode;
+}
+
+/** The pieces of an element as they are drawn, each under a name that it keeps from frame to frame. */
+export const drawnAs = (pieces: readonly Piece[]): DisplayNode[] => pieces.map(({ slot, look, node }) => ({ ...node, part: look === '' ? slot : `${slot} ${look}` }) as DisplayNode);
+
+export const faded = <N extends DisplayNode>(node: N, opacity: number): N => (opacity >= 1 ? node : { ...node, opacity: (node.opacity ?? 1) * opacity });
+
+const between = (a: number, b: number, t: number) => a + (b - a) * t;
+export const pointBetween = ([x0, y0]: Point, [x1, y1]: Point, t: number): Point => [between(x0, x1, t), between(y0, y1, t)];
+
+/** `node` on its way between two places: all that is measured in pixels lies between that of `from` and `to`. */
+function placedBetween(node: DisplayNode, from: DisplayNode, to: DisplayNode, t: number): DisplayNode {
+  const out: Record<string, unknown> = { ...node };
+  const [a, b] = [from as unknown as Record<string, unknown>, to as unknown as Record<string, unknown>];
+  for (const key of ['x', 'y', 'width', 'height', 'radius', 'cx', 'cy', 'size', 'lines', 'room', 'over'] as const) {
+    if (typeof a[key] === 'number' && typeof b[key] === 'number') out[key] = between(a[key], b[key], t);
+  }
+  const [way, goal] = [pointsOf(from), pointsOf(to)];
+  if (way !== undefined && way.length === goal?.length) out[from.kind === 'link' ? 'stops' : 'points'] = way.map((p, i) => pointBetween(p, goal[i]!, t));
+  if (from.kind === 'link' && to.kind === 'link' && from.routes !== undefined && from.routes.length === to.routes?.length) {
+    out['routes'] = (node.kind === 'link' ? node.routes! : from.routes).map((route, i) => ({ ...route, slot: between(from.routes![i]!.slot, to.routes![i]!.slot, t) }));
+    out['slots'] = between(from.slots ?? 1, to.slots ?? 1, t);
+  }
+  return out as unknown as DisplayNode;
+}
+const pointsOf = (node: DisplayNode) => (node.kind === 'link' ? node.stops : node.kind === 'line' ? node.points : undefined);
+
+/** Shapes lie over each other while one takes the other's place, so that nothing shows through them. */
+const overlapping = (t: number) => [1 - t * t, 1 - (1 - t) ** 2] as const;
+/** Two texts in one place could not be read, so one mostly makes way first. */
+const inTurn = (t: number) => [1 - during(t, 0, 0.6), during(t, 0.4, 1)] as const;
+
+/**
+ * An element that stays, on its way: a piece that looks the same in both Versions glides, one that changes
+ * gives way to the other as both glide. A piece that only one Version has goes along with its element,
+ * which is `apart` from where that Version draws it.
+ */
+export function onTheWay(from: readonly Piece[], to: readonly Piece[], t: number, apart: { from: Point; to: Point } = { from: [0, 0], to: [0, 0] }): DisplayNode[] {
+  const slots = new Set([...to, ...from].map(({ slot }) => slot));
+  return [...slots].flatMap((slot) => {
+    const [a, b] = [from.find((p) => p.slot === slot), to.find((p) => p.slot === slot)];
+    if (a !== undefined && b !== undefined && a.look === b.look) return drawnAs([{ ...b, node: placedBetween(b.node, a.node, b.node, t) }]);
+    const [out, come] = (a ?? b)!.node.kind === 'text' ? inTurn(t) : overlapping(t);
+    const one = (own: Piece | undefined, opacity: number, by: Point): DisplayNode[] => {
+      if (own === undefined || opacity <= 0) return [];
+      const [node] = drawnAs([a !== undefined && b !== undefined ? { ...own, node: placedBetween(own.node, a.node, b.node, t) } : own]);
+      const seen = faded(node!, opacity);
+      return [a !== undefined && b !== undefined ? seen : { kind: 'group', transform: { x: by[0], y: by[1] }, children: [seen] }];
+    };
+    return [...one(a, out, apart.from), ...one(b, come, apart.to)];
+  });
+}
+
+/** A line whose two ends moved, `start` and `end` far: what lies between goes along, each point by its share of the way. */
+export function carried(points: readonly Point[], start: Point, end: Point): Point[] {
+  if ([...start, ...end].every((d) => d === 0)) return [...points];
+  const total = lengthOf(points) || 1;
+  let run = 0;
+  return points.map(([x, y], i) => {
+    if (i > 0) run += Math.hypot(x - points[i - 1]![0], y - points[i - 1]![1]);
+    const [dx, dy] = pointBetween(start, end, run / total);
+    return [x + dx, y + dy];
+  });
+}
+
+/** Two lines with as many points each, at the same shares of their lengths, so that one can turn into the other. */
+export function evened(a: readonly Point[], b: readonly Point[]): [Point[], Point[]] {
+  if (a.length === b.length) return [[...a], [...b]];
+  const sharesOf = (points: readonly Point[]) => {
+    const total = lengthOf(points) || 1;
+    return points.map((_, i) => lengthOf(points.slice(0, i + 1)) / total);
+  };
+  const shares = [...new Set([...sharesOf(a), ...sharesOf(b)].map((share) => Math.round(share * 1e6) / 1e6))].sort((x, y) => x - y);
+  const at = (points: readonly Point[], share: number): Point => (share <= 0 ? points[0]! : share >= 1 ? points.at(-1)! : piece(points, 0, share).at(-1)!);
+  return [shares.map((share) => at(a, share)), shares.map((share) => at(b, share))];
+}
+
+/** An element that is not in the Version shown: nothing to see, but a place for a camera that still looks there. */
+export function unseen(id: string, drawn: DisplayNode): DisplayNode {
+  const box = bounds(drawn);
+  return { kind: 'group', id, opacity: 0, children: box === undefined ? [] : [{ kind: 'rect', ...box, fill: 'none' }] };
+}
+
+/** One kind of element, as the Versions a diagram is between have it, and `others` as each of its Versions does. */
+interface Kind<T> extends Omit<Passage, 'glide'> {
+  from: readonly T[];
+  to: readonly T[];
+  settled: boolean;
+  others: readonly (readonly T[])[];
+}
+
+/**
+ * All elements of one kind. What leaves and what is new lie under what `stays`; what is only in other
+ * Versions is there unseen. `lone` draws one as a Version has it: the one left, the one gone to, or any by its place.
+ */
+export function allOf<T extends { id: string }>({ from, to, settled, leaving, coming, others }: Kind<T>, lone: (thing: T, version: 'from' | 'to' | number) => DisplayNode, stays: (a: T, b: T) => DisplayNode): DisplayNode[] {
+  const [before, after] = [from, to].map((things) => new Map(things.map((thing) => [thing.id, thing])));
+  const seen = settled
+    ? to.map((thing) => lone(thing, 'to'))
+    : [
+        ...from.filter(({ id }) => !after!.has(id)).map((thing) => faded(lone(thing, 'from'), leaving)),
+        ...to.filter(({ id }) => !before!.has(id)).map((thing) => faded(lone(thing, 'to'), coming)),
+        ...to.filter(({ id }) => before!.has(id)).map((thing) => stays(before!.get(thing.id)!, thing)),
+      ];
+  const rest = new Map<string, DisplayNode>();
+  const missing = (things: readonly T[], version: 'from' | number) => {
+    for (const thing of things) if (!after!.has(thing.id) && (settled || !before!.has(thing.id)) && !rest.has(thing.id)) rest.set(thing.id, unseen(thing.id, lone(thing, version)));
+  };
+  missing(from, 'from');
+  others.forEach(missing);
+  return [...rest.values(), ...seen];
+}

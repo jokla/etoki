@@ -234,6 +234,7 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry, unloaded
   });
   for (const cues of cuesByKey.values()) cues.sort((a, b) => a.time - b.time);
   clear(clearings, instances, cuesByKey);
+  bring(direct, instances, cuesByKey);
   bringWhole(instances, cuesByKey);
   cameraCues.sort((a, b) => a.time - b.time);
   for (const cues of moves.values()) cues.sort((a, b) => a.time - b.time);
@@ -268,6 +269,9 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry, unloaded
 /** Whether two Cues fire at the same moment. */
 const together = (a: number, b: number): boolean => Math.abs(a - b) < 1e-6;
 
+/** The last Cue in a list that decides whether something is there at a time, counting those at that very moment. */
+const lastComeOrGone = (cues: readonly ResolvedCue[], time: number) => cues.filter((c) => (c.action === 'appear' || c.action === 'hide') && (c.time <= time || together(c.time, time))).at(-1);
+
 /**
  * Give each instance that a clearing takes away a `hide` of its own: every one that is seen or
  * on its way in by then, except those that appear at the same moment (an element's appear also
@@ -278,10 +282,36 @@ function clear(clearings: readonly Pick<ResolvedCue, 'args' | 'time' | 'order'>[
     for (const inst of instances) {
       const cues = cuesByKey.get(inst.id) ?? [];
       if (cues.some((c) => c.action === 'appear' && together(c.time, time))) continue;
-      const last = cues.filter((c) => (c.action === 'appear' || c.action === 'hide') && (c.time <= time || together(c.time, time))).at(-1);
+      const last = lastComeOrGone(cues, time);
       if (last === undefined ? !inst.visible : last.action === 'hide') continue;
       cuesByKey.set(inst.id, [...cues, { key: inst.id, action: 'hide', args, time, order }].sort((a, b) => a.time - b.time));
     }
+  }
+}
+
+/**
+ * Let elements appear that a Cue at their whole instance brings (`Component.brings`), such as what is
+ * new in a Version. They are there at once and whole: how they come is the Component's to draw. What a
+ * Cue of its own hid stays hidden, and so does everything new while the instance itself is.
+ */
+function bring(direct: readonly ResolvedCue[], instances: readonly ResolvedInstance[], cuesByKey: Map<string, ResolvedCue[]>): void {
+  for (const inst of instances) {
+    if (inst.component.brings === undefined) continue;
+    const own = direct.filter(({ key }) => key === inst.id).sort((a, b) => a.time - b.time);
+    own.forEach((cue, i) => {
+      const seen = lastComeOrGone(cuesByKey.get(inst.id) ?? [], cue.time);
+      if (seen === undefined ? !inst.visible : seen.action === 'hide') return;
+      for (const element of inst.component.brings!({ action: cue.action, args: cue.args, params: inst.params, model: inst.model, earlier: own.slice(0, i) })) {
+        const key = `${inst.id}.${element}`;
+        const cues = cuesByKey.get(key) ?? [];
+        const last = lastComeOrGone(cues, cue.time);
+        // An `appear` on the same word says the same.
+        const same = last?.action === 'appear' && together(last.time, cue.time);
+        if (last === undefined ? inst.visible : !same) continue;
+        const brought: ResolvedCue = { key, action: 'appear', args: ['0s'], time: cue.time, order: cue.order, whole: true };
+        cuesByKey.set(key, [...cues.filter((c) => c !== last), brought].sort((a, b) => a.time - b.time));
+      }
+    });
   }
 }
 

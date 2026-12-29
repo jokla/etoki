@@ -9,6 +9,7 @@ import { course } from '../styles/materials/material.ts';
 import { kitOf, type Kit } from '../styles/style.ts';
 import { LINE_GAP } from '../styles/materials/transit.ts';
 import { sinceAppeared, type DrawContext } from './component.ts';
+import { allOf, carried, drawnAs, onTheWay, passageAt, pointBetween, type Moment, type Piece } from './passage.ts';
 
 type Point = [number, number];
 
@@ -100,8 +101,9 @@ function roomOf(node: IllustratedNode, kit: Kit, direction: Direction, scale: nu
 /**
  * Ranks and order come from dagre. The scale is the largest at which everything fits, and what room
  * is then left goes between the nodes. Works along the flow and across it, and turns that at the end.
+ * `limits` keep the scale, and how much larger a node is drawn, to what another Version has room for.
  */
-function place({ nodes, connections }: IllustratedGraph, kit: Kit, area: Box, direction: Direction): Placed {
+function place({ nodes, connections }: IllustratedGraph, kit: Kit, area: Box, direction: Direction, limits: { scale?: number; grow?: ReadonlyMap<string, number> } = {}): Placed {
   const down = direction === 'down';
   const up = upscaleFor(area);
   const g = new dagre.graphlib.Graph({ multigraph: true });
@@ -150,7 +152,7 @@ function place({ nodes, connections }: IllustratedGraph, kit: Kit, area: Box, di
       else hi = mid;
     }
   }
-  const scale = lo;
+  const scale = Math.min(lo, limits.scale ?? Infinity);
   const { rooms, deep, thick, most, words, gap, over, length, breadth, allDeep } = measure(scale);
 
   // Along the flow.
@@ -176,7 +178,7 @@ function place({ nodes, connections }: IllustratedGraph, kit: Kit, area: Box, di
   const turn = (a: number, b: number): Point => (down ? [b, a] : [a, b]);
   // What stands alone in its rank is where everything passes: it is drawn larger, as far as its gaps and the labels in them allow.
   const free = Math.max(0, Math.min(between * 0.45, words === 0 ? Infinity : between - words - 24 * scale));
-  const growOf = (id: string) => (!down && most > 1 && inRank(rankOf.get(id)!).length === 1 && !passes.some((p) => p.rank === rankOf.get(id)) ? Math.min(1.42, 1 + free / (scale * EMBLEM)) : 1);
+  const growOf = (id: string) => (!down && most > 1 && inRank(rankOf.get(id)!).length === 1 && !passes.some((p) => p.rank === rankOf.get(id)) ? Math.min(1.42, 1 + free / (scale * EMBLEM), limits.grow?.get(id) ?? Infinity) : 1);
   const placedNodes = new Map(nodes.map(({ id }) => [id, { at: turn(along[rankOf.get(id)!]!, across(g.node(id).y as number)), grow: growOf(id) }]));
 
   const { routes, calls, slots } = kit.material.network === true ? network(nodes, connections, placedNodes, down) : { routes: new Map<string, { slot: number; tone: number }[]>(), calls: new Map<string, number[]>(), slots: 1 };
@@ -323,50 +325,84 @@ function network(nodes: readonly IllustratedNode[], connections: readonly Illust
   return { routes, calls, slots: Math.max(1, ways.length) };
 }
 
+/** Each Version laid out by itself, all at the scale of the one that needs the smallest, with every emblem as large as it can be in all that it is in. */
+function placeAll(versions: readonly IllustratedGraph[], kit: Kit, area: Box, direction: Direction): Placed[] {
+  const alone = versions.map((graph) => place(graph, kit, area, direction));
+  if (versions.length === 1) return alone;
+  const scale = Math.min(...alone.map((placed) => placed.scale));
+  const grow = new Map<string, number>();
+  for (const { nodes } of versions.map((graph) => place(graph, kit, area, direction, { scale }))) for (const [id, node] of nodes) grow.set(id, Math.min(node.grow, grow.get(id) ?? Infinity));
+  return versions.map((graph) => place(graph, kit, area, direction, { scale, grow }));
+}
+
 /** Kept by what decides a layout and does not change from frame to frame. */
-const layouts = new WeakMap<Kit, WeakMap<object, Map<string, Placed>>>();
-function placedFor(graph: IllustratedGraph, kit: Kit, area: Box, direction: Direction, owner: object): Placed {
+const layouts = new WeakMap<Kit, WeakMap<object, Map<string, Placed[]>>>();
+function placedFor(versions: readonly IllustratedGraph[], kit: Kit, area: Box, direction: Direction, owner: object): Placed[] {
   let byOwner = layouts.get(kit);
   if (byOwner === undefined) layouts.set(kit, (byOwner = new WeakMap()));
   let byArea = byOwner.get(owner);
   if (byArea === undefined) byOwner.set(owner, (byArea = new Map()));
-  const key = [area.x, area.y, area.width, area.height].join(' ');
+  const key = [area.x, area.y, area.width, area.height, direction].join(' ');
   let placed = byArea.get(key);
-  if (placed === undefined) byArea.set(key, (placed = place(graph, kit, area, direction)));
+  if (placed === undefined) byArea.set(key, (placed = placeAll(versions, kit, area, direction)));
   return placed;
 }
 
 /** Pixels a second at which links are drawn, however long they are. */
 const PACE = 900;
 
-/** `owner` is an object that stays the same from frame to frame, to keep the layout by: the instance's params. */
-export function drawIllustrated(context: DrawContext<unknown>, graph: IllustratedGraph, direction: Direction, owner: object): DisplayNode {
+/**
+ * `versions` are the graph in each of its Versions, or the one there is. `owner` is an object that stays
+ * the same from frame to frame, to keep the layouts by: the instance's params.
+ */
+export function drawIllustrated(context: DrawContext<unknown>, versions: readonly IllustratedGraph[], moment: Moment, direction: Direction, owner: object): DisplayNode {
   const { area, state } = context;
   const kit = kitOf(context);
   const up = upscaleFor(area);
   const { look, material } = kit;
   const down = direction === 'down';
-  const { scale, nodes, links, slots, calls } = placedFor(graph, kit, area, direction, owner);
-  const byId = new Map(graph.nodes.map((node) => [node.id, node]));
-  const lineWidth = widthOf(scale);
   const network = material.network === true;
-  const children: DisplayNode[] = [];
+  const all = placedFor(versions, kit, area, direction, owner).map((placed, i) => ({ ...placed, graph: versions[i]!, byId: new Map(versions[i]!.nodes.map((node) => [node.id, node])) }));
+  type Version = (typeof all)[number];
+  const [from, to] = [all[moment.from]!, all[moment.to]!];
+  const { scale } = to;
+  const settled = moment.passed >= 1;
+  const { leaving, glide, coming } = passageAt(moment.passed, from.graph.nodes.some(({ id }) => to.nodes.has(id) && state(id).opacity > 0.5));
+  // Only what may change has names for its parts: a graph without Versions is drawn as it always was.
+  const element = (id: string, pieces: readonly Piece[]): DisplayNode => ({ kind: 'group', id, children: versions.length > 1 ? drawnAs(pieces) : pieces.map(({ node }) => node) });
 
-  for (const { id, from, to, label } of graph.connections) {
+  /** How far a node is at this moment from where a Version has it. */
+  const apart = (id: string, version: Version): Point => {
+    const [a, b] = [from.nodes.get(id)?.at, to.nodes.get(id)?.at];
+    if (settled || a === undefined || b === undefined) return [0, 0];
+    const [[x, y], home] = [pointBetween(a, b, glide), version.nodes.get(id)!.at];
+    return [x - home[0], y - home[1]];
+  };
+
+  const link = ({ id, from: start, to: end, label }: IllustratedConnection, version: Version): Piece[] => {
     const { highlight, pulse, flow } = state(id);
-    const { stops, over, routes, label: at } = links.get(id)!;
+    const { stops, over, routes, label: at } = version.links.get(id)!;
     const drawn = smooth(sinceAppeared(context, id) / Math.min(0.9, Math.max(0.35, lengthOf(stops) / PACE)));
-    const parts: DisplayNode[] = [
-      { kind: 'link', stops, ...(over !== undefined ? { over } : {}), ...(down ? { down } : {}), tones: [byId.get(from)!.tone, byId.get(to)!.tone], drawn, highlight: Math.max(highlight, pulse), ...(flow !== undefined ? { flow } : {}), strokeWidth: lineWidth, ...(network ? { routes, slots } : {}) },
+    const tones: [number, number] = [version.byId.get(start)!.tone, version.byId.get(end)!.tone];
+    // Its ends keep to its nodes, wherever they are now.
+    const ends = [apart(start, version), apart(end, version)] as const;
+    const [dx, dy] = pointBetween(...ends, 0.5);
+    const pieces: Piece[] = [
+      {
+        slot: 'line',
+        // One that now goes another way, or in other colours, is drawn anew.
+        look: [stops.length, over === undefined ? '' : 'back', ...tones, ...(network ? routes.map(({ tone }) => tone) : [])].join(' '),
+        node: { kind: 'link', stops: carried(stops, ...ends), ...(over !== undefined ? { over: over + (down ? dx : dy) } : {}), ...(down ? { down } : {}), tones, drawn, highlight: Math.max(highlight, pulse), ...(flow !== undefined ? { flow } : {}), strokeWidth: widthOf(scale), ...(network ? { routes, slots: version.slots } : {}) },
+      },
     ];
     if (label !== undefined) {
       const fontSize = linkLabelFont(scale, kit, up);
-      parts.push({ kind: 'text', x: at![0], y: at![1] + fontSize * kit.look.size * 0.34, lines: [label], fontSize, align: 'middle', fill: kit.quiet, rim: true, room: kit.width(label, fontSize) });
+      pieces.push({ slot: 'label', look: label, node: { kind: 'text', x: at![0] + dx, y: at![1] + dy + fontSize * kit.look.size * 0.34, lines: [label], fontSize, align: 'middle', fill: kit.quiet, rim: true, room: kit.width(label, fontSize) } });
     }
-    children.push({ kind: 'group', id, children: parts });
-  }
+    return pieces;
+  };
 
-  for (const { id, label, note, icon, tone } of graph.nodes) {
+  const node = ({ id, label, note, icon, tone }: IllustratedNode, { nodes, slots, calls }: Version): Piece[] => {
     const { at, grow } = nodes.get(id)!;
     const { highlight, pulse } = state(id);
     const size = EMBLEM * scale * grow;
@@ -379,20 +415,24 @@ export function drawIllustrated(context: DrawContext<unknown>, graph: Illustrate
     const labelFont = nodeLabelFont(scale, kit, up);
     const noteFont = nodeNoteFont(scale, kit, up);
     const gap = noteOffset(labelFont, noteFont, kit);
-    const words = (x: number, y: number, align: 'start' | 'middle'): Text[] => [
-      { kind: 'text', x, y, lines: [label], fontSize: labelFont, fontWeight: 600, align, fill: look.ink, rim: true, room: kit.width(label, labelFont, 600) },
-      ...(note === undefined ? [] : [{ kind: 'text', x, y: y + gap, lines: [note], fontSize: noteFont, align, fill: kit.quiet, rim: true, room: kit.width(note, noteFont) } satisfies Text]),
+    const words = (x: number, y: number, align: 'start' | 'middle'): Piece[] => [
+      { slot: 'label', look: label, node: { kind: 'text', x, y, lines: [label], fontSize: labelFont, fontWeight: 600, align, fill: look.ink, rim: true, room: kit.width(label, labelFont, 600) } },
+      ...(note === undefined ? [] : [{ slot: 'note', look: note, node: { kind: 'text', x, y: y + gap, lines: [note], fontSize: noteFont, align, fill: kit.quiet, rim: true, room: kit.width(note, noteFont) } } satisfies Piece]),
     ];
-    children.push({
-      kind: 'group',
-      id,
-      children: [
-        // What Components that build on this one hang things on, as on the box of a node without an icon.
-        { kind: 'rect', x: cx - size * 0.45, y: cy - size * 0.45, width: size * 0.9, height: size * 0.6, fill: 'none' },
-        { kind: 'emblem', cx, cy, size, ...(icon !== undefined ? { icon } : {}), tone, highlight: Math.max(highlight, pulse), since: sinceAppeared(context, id), ...(lines !== undefined ? { lines } : {}), ...(down ? { down } : {}) },
-        ...(down ? words(cx + size / 2 + BESIDE * scale + Math.max(0, wide), cy + (note === undefined ? labelFont * kit.look.headingSize * 0.34 : labelFont * kit.look.headingSize * 0.34 - gap * 0.5), 'start') : words(cx, cy + size * 0.6 + wide + labelFont * kit.look.headingSize * 0.86, 'middle')),
-      ],
-    });
-  }
-  return { kind: 'group', children };
+    return [
+      // What Components that build on this one hang things on, as on the box of a node without an icon.
+      { slot: 'box', look: '', node: { kind: 'rect', x: cx - size * 0.45, y: cy - size * 0.45, width: size * 0.9, height: size * 0.6, fill: 'none' } },
+      { slot: 'emblem', look: `${tone} ${icon ?? ''}`, node: { kind: 'emblem', cx, cy, size, ...(icon !== undefined ? { icon } : {}), tone, highlight: Math.max(highlight, pulse), since: sinceAppeared(context, id), ...(lines !== undefined ? { lines } : {}), ...(down ? { down } : {}) } },
+      ...(down ? words(cx + size / 2 + BESIDE * scale + Math.max(0, wide), cy + (note === undefined ? labelFont * kit.look.headingSize * 0.34 : labelFont * kit.look.headingSize * 0.34 - gap * 0.5), 'start') : words(cx, cy + size * 0.6 + wide + labelFont * kit.look.headingSize * 0.86, 'middle')),
+    ];
+  };
+
+  const each = <T extends { id: string }>(kind: (graph: IllustratedGraph) => readonly T[], pieces: (thing: T, version: Version) => Piece[], shift: (id: string, version: Version) => Point) =>
+    allOf(
+      { from: kind(from.graph), to: kind(to.graph), settled, leaving, coming, others: all.map(({ graph }) => kind(graph)) },
+      (thing, which) => element(thing.id, pieces(thing, which === 'from' ? from : which === 'to' ? to : all[which]!)),
+      (a, b) => ({ kind: 'group', id: b.id, children: onTheWay(pieces(a, from), pieces(b, to), glide, { from: shift(a.id, from), to: shift(b.id, to) }) }),
+    );
+  // A link's own pieces have gone along with its nodes already.
+  return { kind: 'group', children: [...each(({ connections }) => connections, link, () => [0, 0]), ...each(({ nodes }) => nodes, node, apart)] };
 }

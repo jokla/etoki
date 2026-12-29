@@ -52,7 +52,7 @@ class Dresser {
       const same = children.length === node.children.length && children.every((child, i) => child === node.children[i]);
       return [same ? node : { ...node, children }];
     }
-    const key = `${scope.name}#${scope.count++}`;
+    const key = `${scope.name}#${node.part ?? scope.count++}`;
     switch (node.kind) {
       case 'emblem':
         return [this.plainly ? this.emblemShapes(node) : this.art(node, seen, boxOf(node), () => this.emblem(node, key), this.ground(toneOf(this.kit.look, node.tone), true))];

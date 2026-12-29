@@ -12,7 +12,7 @@ import type { CheckedBeat, CheckFinding, DrawContext } from './component.ts';
 /** A value, or one for each Version: `2.08` or `{ before: 2.08, after: 1.32 }`. */
 export type Versioned<T> = T | Readonly<Record<string, T>>;
 
-const hasVersions = <T>(value: Versioned<T>): value is Readonly<Record<string, T>> => typeof value === 'object' && value !== null && !Array.isArray(value);
+export const hasVersions = <T>(value: Versioned<T>): value is Readonly<Record<string, T>> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** Everything a value can be, in the order its Versions are written. */
 export const everyVersion = <T>(value: Versioned<T>): T[] => (hasVersions(value) ? Object.values(value) : [value]);
@@ -33,6 +33,8 @@ export interface Change {
   to: string | undefined;
   /** 0..1, eased: how far it is from the one to the other. */
   progress: number;
+  /** 0..1: how much of the time it takes to get there has passed. */
+  passed: number;
   /** 0..1, eased: how much of it has grown since its `reveal`; 1 without one. */
   grown: number;
   /** 0..1: how far it has left its first Version, for the trace of where it started. */
@@ -51,12 +53,13 @@ export function changeLength({ action, args }: { action: string; args: readonly 
 /** Where a value is at the time of `context`: from the Cues before it alone, so any moment can be asked for on its own. */
 export function changeAt({ cues, time }: Pick<DrawContext<never>, 'cues' | 'time'>, { id, versions }: Changing): Change {
   const first = versions[0];
-  const change: Change = { from: first, to: first, progress: 1, grown: 1, away: 0 };
+  const change: Change = { from: first, to: first, progress: 1, passed: 1, grown: 1, away: 0 };
   for (const cue of [...cues(), ...cues(id)].filter(changes).sort((a, b) => a.time - b.time || a.order - b.order)) {
     const length = changeLength(cue)!;
-    const progress = length <= 0 ? 1 : ease(Math.min(1, Math.max(0, (time - cue.time) / length)));
+    const passed = length <= 0 ? 1 : Math.min(1, Math.max(0, (time - cue.time) / length));
+    const progress = ease(passed);
     if (cue.action === 'reveal') change.grown = progress;
-    else if (versions.includes(cue.args[0]!)) Object.assign(change, { from: change.to, to: cue.args[0], progress });
+    else if (versions.includes(cue.args[0]!)) Object.assign(change, { from: change.to, to: cue.args[0], progress, passed });
   }
   const left = (version: string | undefined) => (version === first ? 0 : 1);
   return { ...change, away: left(change.from) + (left(change.to) - left(change.from)) * change.progress };
