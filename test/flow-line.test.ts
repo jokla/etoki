@@ -297,7 +297,7 @@ describe('in every Style', () => {
   it.each([undefined, ...STYLE_NAMES])('it is readable in every state: %s', (style) => {
     const options = style === undefined ? {} : { style };
     const quiet = (advice: readonly string[]) => advice.filter((a) => !a.includes('outside the project folder'));
-    expect(quiet(played(BUSY, { ...options, beats: beats(MARKS, ' {item-9 highlight}'), params: '{ throughput: 10 }' }).project.advice)).toEqual([]);
+    expect(quiet(played(BUSY, { ...options, beats: beats(MARKS, ' {item-5 highlight}'), params: '{ throughput: 10 }' }).project.advice)).toEqual([]);
     expect(quiet(played(LONG, { ...options, beats: beats(['jam 0s', 'later 0s']) }).project.advice)).toEqual([]);
   });
 });

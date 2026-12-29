@@ -4,7 +4,7 @@ etoki: 1
 plugins:
   - ../../plugins/flow
 theme:
-  style: plain
+  style: transit
 voice:
   name: af_heart
   speed: 0.95

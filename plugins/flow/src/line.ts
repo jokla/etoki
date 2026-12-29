@@ -273,7 +273,8 @@ function drawItems(context: DrawContext<Params>, kit: Kit, { layout, motion, ite
       if (failed > 0 && highlight < 1) parts.push(cross([x, y], r * 0.42, mark, Math.max(3 * u, r * 0.24), failed * (1 - highlight)));
       if (failed > 0 && highlight > 0) {
         // Beside the number, not over it.
-        const [bx, by, b] = [x + r * 0.86, y - r * 0.86, 13 * u];
+        const b = 13 * u;
+        const [bx, by] = [Math.max(x + r * 0.86, x + kit.width(number, font, 600) / 2 + b * 0.7), y - r - 2 * u];
         parts.push({ kind: 'group', opacity: failed * highlight, children: [{ kind: 'ellipse', role: 'failed', cx: bx, cy: by, rx: b, ry: b, fill: look.warning, stroke: mark, strokeWidth: 2 * u }, cross([bx, by], b * 0.42, mark, 3.4 * u, 1)] });
       }
       return seen >= 1 ? parts : [{ kind: 'group', opacity: seen, children: parts }];
