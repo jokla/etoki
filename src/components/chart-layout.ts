@@ -1,14 +1,15 @@
-/** Lays out a chart in its area: bars or a gauge, with limits across and a trace of where values started. */
-import { mixColour, textWidth, type Box, type DisplayNode } from '../display/list.ts';
+/** Lays out a chart of amounts drawn as lengths: bars, with limits across, or a gauge, each with a trace of where its values started. */
+import { mixColour, type Box, type DisplayNode } from '../display/list.ts';
 import { readable } from '../styles/colour.ts';
 import { TONES, toneOf } from '../styles/look.ts';
 import { lettersOn } from '../styles/style.ts';
-import { amounts, changing, chartData, highest, valuesOf, type ChartData, type ChartParams } from './chart-data.ts';
-import { scaleFromZero, type Scale } from './chart-scale.ts';
+import { Chart } from './chart-base.ts';
+import { chartData, highest, valuesOf, type ChartParams } from './chart-data.ts';
+import { scaleFromZero } from './chart-scale.ts';
 import type { DrawContext } from './component.ts';
-import { Attempt, fitted, LEADING } from './fitting.ts';
-import { formatNumber, numberFormat, widestNumber, type NumberFormat } from './numbers.ts';
-import { changeAt, everyVersion, numberAt, type Change, type Versioned } from './versions.ts';
+import { fitted, LEADING } from './fitting.ts';
+import { formatNumber, numberFormat, widestNumber } from './numbers.ts';
+import { numberAt, type Versioned } from './versions.ts';
 
 /** An amount drawn as a length: the part of a bar or of a gauge that one Element has. */
 interface Piece {
@@ -30,75 +31,16 @@ interface Lines {
   limits: readonly number[];
 }
 
-/** The most room between a limit's line and its name: enough to lead from one to the other. */
-const LEAD = 22;
-
 /** The bars of a stack stand on each other, so where they started is beside them, not behind: this wide, as a share of them. */
 const GHOST = 0.24;
 /** How far inside a bar the outline of where it started is, where that was less. */
 const INSET = 5;
 
-class Chart extends Attempt<ChartParams> {
-  private readonly data: ChartData;
-  private readonly format: NumberFormat;
-  private readonly changes: ReadonlyMap<string, Change>;
-  private readonly first: string | undefined;
-  /** Whether any value can leave a trace, for which there is room from the start. */
-  private readonly traced: boolean;
-  /** What belongs to an Element: its shapes, in a group of their own so that no text is taken for the label of one, then its texts. */
-  private readonly elements = new Map<string, { shapes: DisplayNode[]; texts: DisplayNode[] }>();
-
+class Amounts extends Chart {
   constructor(context: DrawContext<ChartParams>, k: number) {
     super(context, k);
-    this.data = chartData(context.params, context.model);
-    const values = changing(this.data);
-    this.changes = new Map(values.map((one) => [one.id, settledFrom(changeAt(context, one))]));
-    this.first = values.find(({ versions }) => versions.length > 0)?.versions[0];
-    this.traced = this.first !== undefined && this.data.trace !== false;
-    this.format = numberFormat(this.numbers(), this.data);
-    const inside = this.title(this.data.title);
-    if (this.data.layout === 'gauge') this.gauge(inside);
-    else this.bars(inside);
-  }
-
-  // What all layouts share.
-
-  /** Every number a value can be. */
-  private numbers = (): number[] => amounts(this.data).flatMap(({ value }) => everyVersion(value));
-
-  /** A size of text as it is seen, whatever the Style's font does to it. */
-  private size = (size: number, weight: 400 | 600): number => (size * this.k) / Math.min(1, weight === 600 ? this.kit.look.headingSize : this.kit.look.size);
-
-  /** How far letters of weight 600 reach above and below the line they stand on. */
-  private reach(size: number, text = formatNumber(1000, this.format)): { up: number; down: number } {
-    const seen = size * this.kit.look.headingSize;
-    return { up: seen * 0.74, down: seen * (/[gjpqy,;()|_$]/.test(text) ? 0.2 : 0.04) };
-  }
-
-  /** How wide a number gets at a size of 1, in the Style's font and in the plain one of an editable Snapshot, which does not carry the Style. */
-  private widest = (text: string): number => Math.max(this.kit.width(text, 1, 600), textWidth(text, 1, 600));
-
-  private lit(id: string): number {
-    const { highlight, pulse } = this.context.state(id);
-    return Math.max(highlight, pulse);
-  }
-
-  /** The colour of an Element's words, which show that it is highlighted even where it has nothing else to show. */
-  private ink(id: string, usual = this.kit.look.ink): string {
-    const { look } = this.kit;
-    return mixColour(usual, readable(look.accent, look.paper, 4.5), this.lit(id));
-  }
-
-  private parts(id: string): { shapes: DisplayNode[]; texts: DisplayNode[] } {
-    let parts = this.elements.get(id);
-    if (parts === undefined) this.elements.set(id, (parts = { shapes: [], texts: [] }));
-    return parts;
-  }
-
-  /** Draws what was put into the Elements so far. */
-  private flush(): void {
-    for (const [id, { shapes, texts }] of this.elements) this.nodes.push({ kind: 'group', id, children: [...(shapes.length > 0 ? [{ kind: 'group' as const, children: shapes }] : []), ...texts] });
-    this.elements.clear();
+    if (this.data.layout === 'gauge') this.gauge(this.inside);
+    else this.bars(this.inside);
   }
 
   /**
@@ -156,65 +98,6 @@ class Chart extends Attempt<ChartParams> {
     if (less) return [this.outline(first, this.kit.quiet, away), ...bar];
     const inset = INSET * this.k;
     return [...bar, this.outline({ x: first.x + inset, y: first.y + inset, width: first.width - 2 * inset, height: first.height - 2 * inset }, this.onTone(piece.tone), away)];
-  }
-
-  /** The names of the series, each beside its colour, in as many rows as they need. Gives what is left below. */
-  private key(inside: Box, series: readonly { id: string; label: string; tone: number }[]): Box {
-    const { k, kit } = this;
-    const [size, swatch, gap] = [this.size(44, 400), 36 * k, 60 * k];
-    let [x, y] = [inside.x, inside.y];
-    for (const { id, label, tone } of series) {
-      const wide = swatch + 16 * k + kit.width(label, size);
-      if (wide > inside.width) this.fits = false;
-      if (x > inside.x && x + wide > inside.x + inside.width) [x, y] = [inside.x, y + 62 * k];
-      const { shapes, texts } = this.parts(id);
-      shapes.push({ kind: 'rect', role: 'key', x, y, width: swatch, height: swatch, radius: 8 * k, fill: toneOf(kit.look, tone) });
-      texts.push(...this.text(x + swatch + 16 * k, y + swatch / 2 + size * kit.look.size * 0.36, [label], size, 400, { fill: this.ink(id) }));
-      x += wide + gap;
-    }
-    const used = y + swatch + 44 * k - inside.y;
-    return { ...inside, y: inside.y + used, height: inside.height - used };
-  }
-
-  // Limits, which any layout with a scale that runs upwards can draw.
-
-  /** Room on the right for the names of the limits; gives what is left for the plot. */
-  private besideLimits(inside: Box): { plot: Box; names: { lines: string[]; value: string; height: number }[] } {
-    const { k, kit, data: { limits = [], decimals } } = this;
-    if (limits.length === 0) return { plot: inside, names: [] };
-    const [name, number] = [this.size(42, 400), this.size(48, 600)];
-    const most = Math.max(inside.width * 0.24, 200 * k);
-    const names = limits.map((limit) => {
-      const lines = this.lines(limit.label, most, name, 400);
-      return { lines, value: formatNumber(limit.value, { ...numberFormat([limit.value], this.data), ...(decimals === undefined ? {} : { decimals }) }), height: lines.length * name * LEADING + number * Math.max(1, kit.look.headingSize) * 0.9 };
-    });
-    const wide = Math.max(...names.flatMap(({ lines, value }) => [...lines.map((line) => kit.width(line, name)), kit.width(value, number, 600)]));
-    if (wide > most) this.fits = false;
-    return { plot: { ...inside, width: inside.width - wide - (LEAD + 34) * k }, names };
-  }
-
-  /** The limits across the plot, each named at its end; names that would touch move apart, and their lines lead to them. */
-  private drawLimits(plot: Box, scale: Scale, names: readonly { lines: string[]; value: string; height: number }[]): void {
-    const { k, kit, data: { limits = [] } } = this;
-    const [name, number] = [this.size(42, 400), this.size(48, 600)];
-    const levels = limits.map(({ value }) => plot.y + plot.height * (1 - scale.at(value)));
-    const middles = apart(levels.map((at, i) => ({ at, height: names[i]!.height })), 24 * k, this.context.area.y + 20 * k, plot.y + plot.height + 40 * k);
-    if (middles === undefined) this.fits = false;
-    const right = plot.x + plot.width;
-    limits.forEach(({ id }, i) => {
-      const lit = this.lit(id);
-      const [y, middle] = [levels[i]!, middles?.[i] ?? levels[i]!];
-      const { lines, value, height } = names[i]!;
-      const x = right + (LEAD + 34) * k;
-      const top = middle - height / 2;
-      const { shapes, texts } = this.parts(id);
-      const end: [number, number][] = Math.abs(middle - y) < 1 ? [[x - 14 * k, y]] : [[right + 8 * k, y], [x - 14 * k, middle]];
-      shapes.push({ kind: 'line', role: 'limit', points: [[plot.x, y], ...end], stroke: this.ink(id), strokeWidth: (4 + 3 * lit) * k });
-      texts.push(
-        ...this.text(x, top + name * kit.look.size * 0.8, lines, name, 400, { fill: this.ink(id, kit.quiet) }),
-        ...this.text(x, top + height - number * kit.look.headingSize * 0.12, [value], number, 600, { fill: this.ink(id) }),
-      );
-    });
   }
 
   // Bars.
@@ -408,19 +291,4 @@ class Chart extends Attempt<ChartParams> {
   }
 }
 
-/** A change that has ended starts, as far as anything is laid out by it, where it ended. */
-const settledFrom = (change: Change): Change => (change.progress >= 1 ? { ...change, from: change.to } : change);
-
-/** Moves things as little as it takes for them not to touch, between `top` and `bottom`; undefined where they have no room. */
-function apart(things: readonly { at: number; height: number }[], gap: number, top: number, bottom: number): number[] | undefined {
-  const order = things.map((thing, i) => ({ ...thing, i })).sort((a, b) => a.at - b.at || a.i - b.i);
-  if (order.reduce((sum, { height }) => sum + height, 0) + gap * (order.length - 1) > bottom - top) return undefined;
-  const placed: number[] = [];
-  let free = top;
-  for (const { at, height, i } of order) free = (placed[i] = Math.max(at, free + height / 2)) + height / 2 + gap;
-  free = bottom;
-  for (const { height, i } of order.toReversed()) free = (placed[i] = Math.min(placed[i]!, free - height / 2)) - height / 2 - gap;
-  return placed;
-}
-
-export const chartLayout = (context: DrawContext<ChartParams>): Chart => fitted(context, chartData(context.params, context.model), Chart);
+export const chartLayout = (context: DrawContext<ChartParams>): Chart => fitted(context, chartData(context.params, context.model), Amounts);

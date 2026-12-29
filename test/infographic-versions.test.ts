@@ -221,7 +221,7 @@ describe('etoki check', () => {
   });
 
   it.each([
-    ['a Version that one value lacks', two('{ before: 1, after: 2 }', '{ before: 1 }'), /params.items.1.value: "b" has no Version "after", which others have; every value has the same Versions or a single number/],
+    ['a Version that one value lacks', two('{ before: 1, after: 2 }', '{ before: 1 }'), /params.items.1.value: "b" has no Version "after", which others have; every value has the same Versions, or none/],
     ['a misspelt Version', two('{ before: 1, after: 2 }', '{ before: 1, aftr: 2 }'), /params.items.1.value: "b" has no Version "after"; did you mean that by "aftr"\?/],
     ['a Version that only one value has', two('{ before: 1, after: 2 }', '{ before: 1, after: 2, later: 3 }'), /"b" has a Version "later" that others lack/],
     ['no Versions at all', one('value: {}'), /params.items.0.value: name at least one Version/],

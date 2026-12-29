@@ -101,7 +101,7 @@ export function versionNameProblems(values: readonly { id: string; value: Versio
     const typos = lacking.map((name) => closest(name, extra));
     const others = extra.filter((name) => !typos.includes(name));
     return [
-      ...lacking.map((name, i) => `"${id}" has no Version "${name}"${typos[i] !== undefined ? `; did you mean that by "${typos[i]}"?` : ', which others have; every value has the same Versions or a single number'}`),
+      ...lacking.map((name, i) => `"${id}" has no Version "${name}"${typos[i] !== undefined ? `; did you mean that by "${typos[i]}"?` : ', which others have; every value has the same Versions, or none'}`),
       ...others.map((name) => `"${id}" has a Version "${name}" that others lack; every value has the same Versions (here: ${meant.join(', ')})`),
     ].map((problem) => ({ index, problem }));
   });

@@ -1,56 +1,14 @@
 /** The core chart: amounts drawn to scale as bars or in a gauge, through the frame function. */
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { excalidrawSnapshot } from '../src/frame/excalidraw.ts';
 import { animationEnds, frameRenderer } from '../src/frame/frame.ts';
 import { captionBand } from '../src/frame/scene.ts';
 import { loadProject } from '../src/project/load.ts';
-import { STYLE_NAMES } from '../src/styles/look.ts';
+import { load, number, parts, STYLES, values, work, write } from './support/chart.ts';
 import { boxOf, frames, overlap, problemsOf, writeProject, type Rect } from './support/project.ts';
 
-const work = mkdtempSync(join(tmpdir(), 'etoki-chart-'));
-afterAll(() => rmSync(work, { recursive: true, force: true }));
 let counter = 0;
-const STYLES = [undefined, ...STYLE_NAMES];
-
-interface Options {
-  /** The narration of each Beat. */
-  say?: string[];
-  style?: string | undefined;
-  /** What else the instance says. */
-  more?: string;
-  hold?: string;
-  /** The Model it draws, as YAML. */
-  model?: string;
-}
-const write = (params: string, { say = ['Look at this.'], style, more = 'visible: true,', hold = '2s', model }: Options = {}) =>
-  writeProject(join(work, `p${counter++}`), {
-    settings: style === undefined ? '' : `theme: { style: ${style} }`,
-    files: model === undefined ? {} : { 'models/data.yaml': model },
-    script: `etoki: 1
-title: Chart
-${model === undefined ? '' : 'models: { data: ../models/data.yaml }\n'}stage:
-  - { id: load, component: chart, ${model === undefined ? '' : 'model: data, '}${more} params: ${params} }
-chapters:
-  - id: one
-    beats:
-${say.map((text, i) => `      - { id: b${i}, say: ${JSON.stringify(text)}, hold: ${hold} }`).join('\n')}
-`,
-  });
-
-const load = (params: string, options?: Options) => {
-  const project = loadProject(write(params, options));
-  const beats = project.timeline.chapters.flatMap((c) => c.beats);
-  const cue = (n: number) => beats.flatMap((b) => b.cues)[n]!.time;
-  return { project, at: frames(project), cue, end: project.timeline.duration - 0.05, settled: beats.map((b) => b.end - 0.02) };
-};
-
-const parts = (doc: Document, id: string, role: string) => [...doc.querySelectorAll(`[data-etoki-id="${id === 'load' ? id : `load.${id}`}"] [data-etoki-role="${role}"]`)];
-const number = (el: Element, name: string) => Number(el.getAttribute(name));
-/** What the values of an Element say, from left to right. */
-const values = (doc: Document, id: string) => parts(doc, id, 'value').map((el) => el.textContent);
 const heights = (doc: Document, id: string, role = 'bar') => parts(doc, id, role).map((el) => number(el, 'height'));
 const height = (doc: Document, id: string) => heights(doc, id)[0] ?? 0;
 
@@ -404,7 +362,7 @@ export default definePlugin({ name: 'rates', components: [defineComponent({
 })] });
 `;
     const project = (cue: string) =>
-      writeProject(join(work, `p${counter++}`), {
+      writeProject(join(work, `rates${counter++}`), {
         settings: 'plugins: [./rates]',
         files: { 'rates/package.json': '{ "name": "rates", "etoki": {} }', 'rates/plugin.ts': plugin, 'rates/DIRECTOR.md': '# Rates\n', 'models/data.yaml': 'rates: [1, 2]\n' },
         script: `etoki: 1\ntitle: Rates\nmodels: { data: ../models/data.yaml }\nstage:\n  - { id: load, component: rates/load, model: data, visible: true }\nchapters:\n  - id: one\n    beats:\n      - { id: b0, say: "Now ${cue} it moves.", hold: 2s }\n`,
