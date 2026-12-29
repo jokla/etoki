@@ -278,6 +278,7 @@ export function drawContext(scene: Scene, stage: Stage, inst: ResolvedInstance, 
     ...(scene.style !== undefined ? { style: scene.style } : {}),
     since: (elementId) => stage.sinceAppeared(key(elementId), time),
     media: scene.media ?? {},
+    ...(scene.sources !== undefined ? { sources: scene.sources } : {}),
     surfaces: stage.instances.flatMap((other) => (other.on?.instance === inst.id ? [other.on.element] : [])),
   };
 }

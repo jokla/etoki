@@ -1,0 +1,78 @@
+etoki: 1
+title: One off-by-one bug, and the test that missed it
+timing:
+  wordsPerMinute: 145
+  hold: 1.5s
+stage:
+  - id: impl
+    component: code
+    visible: true
+    area: { x: 0.02, y: 0.04, width: 0.47, height: 0.92 }
+    params:
+      versions:
+        buggy:
+          file: ../src/rate-limit-before.ts
+          title: rate-limit.ts (before)
+          lines:
+            bug-check: "recent.length <= limit"
+        fixed:
+          file: ../src/rate-limit-after.ts
+          title: rate-limit.ts (after)
+          lines:
+            guard: "if (limit <= 0)"
+            fixed-check: "recent.length < limit"
+  - id: tests
+    component: code
+    visible: true
+    area: { x: 0.51, y: 0.04, width: 0.47, height: 0.92 }
+    params:
+      versions:
+        initial:
+          file: ../src/rate-limit-test-before.ts
+          title: rate-limit.test.ts (before)
+          lines:
+            happy-path:
+              from: "checkHappyPath"
+              to: "return ok === true;"
+        regression:
+          file: ../src/rate-limit-test-after.ts
+          title: rate-limit.test.ts (after)
+          lines:
+            happy-path:
+              from: "checkHappyPath"
+              to: "return ok === true;"
+            boundary-test:
+              from: "checkAtLimit"
+              to: "return blocked === false;"
+
+chapters:
+  - id: walkthrough
+    title: Catching an off-by-one boundary bug
+    beats:
+      - id: bug-and-test
+        say: >
+          Here is a real rate limiter next to its test.
+          The function looks clean, and the test suite is green.
+        hold: 1.5s
+        snapshot: true
+      - id: spotlight
+        say: >
+          Spotlight the {impl.bug-check dim} {impl.bug-check highlight} comparison on line eleven:
+          less-than-or-equal allows one extra request past the limit.
+          The passing test only checks the {tests.happy-path dim} {tests.happy-path highlight} happy path below the limit.
+        hold: 1.5s
+        snapshot: true
+      - id: fixed-code
+        say: >
+          {impl dim} {tests dim} Fix the boundary in place:
+          {impl show fixed 1.8s} add a zero-limit guard and change
+          the check to {impl.guard highlight} {impl.fixed-check highlight} strict less-than.
+        hold: 1.8s
+        snapshot: true
+      - id: summary
+        say: >
+          Now update the test suite to {tests show regression 1.6s} import the fix
+          and check the {tests.boundary-test highlight} exact limit boundary
+          so this off-by-one bug can never slip back in.
+        hold: 1.8s
+        snapshot: true

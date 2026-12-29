@@ -6,6 +6,7 @@
 import { relative } from 'node:path';
 import { z } from 'zod';
 import type { Component } from '../components/component.ts';
+import { CODE_ACTIONS } from '../components/code.ts';
 import { GRAPH_ACTIONS, GraphDataSchema } from '../components/graph.ts';
 import { LATENCY_BAR_ACTIONS, LatencyBarDataSchema } from '../components/latency-bar.ts';
 import { TIMELINE_ACTIONS, TimelineDataSchema } from '../components/timeline.ts';
@@ -99,6 +100,12 @@ function styleNotes(root: string): string[] {
 
 /** What a core Component's params schema cannot say on its own. */
 const CORE_DETAILS: Record<string, () => string[]> = {
+  code: () => [
+    'Shows real source files on disk in embedded JetBrains Mono with syntax colours derived from the active Style (contrast-clamped for legibility on both light and dark Styles). Use `file` for a single file, or `versions` (an ordered map of named files) to transition between versions.',
+    'Use optional `range` to slice an excerpt from a larger file. Name lines under `lines` to expose them as Elements: exact substring match (survives edits without touching the file), 1-based line number (`12`) or range (`"12..15"`), `{ from, to }` endpoints, or optional stripped in-file comment anchors (`@anchor` matching `// etoki:anchor`, `# etoki:anchor`, or `etoki:start anchor`..`etoki:end anchor`).',
+    `Cue \`{<instance> show <version> <duration>}\` transitions between named \`versions\`: unchanged lines slide to their new positions while removed lines fade out and added lines fade in. Settled frames contain only the active version. Elements: each named line id (${CODE_ACTIONS.line.join(', ')}).`,
+    '',
+  ],
   footage: () => [
     'Shows a finished video, such as a recording or a cinematic render, fitted whole into its area. The file is an MP4 with H.264 video, its path relative to the Script. It stands at `start` until a Cue plays it.',
     'Name the moments the narration needs in `marks`, e.g. `marks: { lid-off: 4.2s }`. Cue `{<instance> play lid-off}` plays the video at normal speed from where it stands up to that Mark and freezes there; `{<instance> play}` plays to the end. It must freeze before the Beat ends (give the Beat a longer `hold` if `etoki check` says so), and it never goes back to an earlier Mark. `{<instance> dim}` fades the video itself, and `{<instance> appear}` brings it back.',

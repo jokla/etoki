@@ -5,10 +5,10 @@
  * and duplicate Element ids.
  */
 import { readFileSync } from 'node:fs';
-import { bounds, mixColour, textWidth, type Box, type DisplayNode, type Text } from '../display/list.ts';
+import { MONO_ADVANCE, bounds, isWideCodePoint, mixColour, textWidth, type Box, type DisplayNode, type Text } from '../display/list.ts';
 import { drawContext, drawStage, movedTransform, pictureAt } from '../frame/frame.ts';
 import { settledTime, stageArea, type Scene } from '../frame/scene.ts';
-import { DEFAULT_FONT, interFontFile } from '../render/fonts.ts';
+import { DEFAULT_FONT, interFontFile, monoFontFile } from '../render/fonts.ts';
 import type { ResolvedInstance, Stage } from '../stage/stage.ts';
 import { seenOpacity } from '../stage/state.ts';
 import { contrast } from '../styles/colour.ts';
@@ -39,7 +39,7 @@ interface CollectedText {
   y0: number;
   x1: number;
   y1: number;
-  fill: string;
+  fills: string[];
   fontSize: number;
   homeFontSize: number;
   opacity: number;
@@ -359,21 +359,28 @@ function transformBox(box: Box, tx: number, ty: number, scale: number) {
  * the font's letter fractions times `node.fontSize` directly. Without a Style, we use
  * the real Inter (or custom `fontFile`) glyph advances instead of the flat 0.55 em estimate.
  */
+function sumAdvances(line: string, lookup: (ch: string) => number): number {
+  let sum = 0;
+  for (const ch of line) sum += lookup(ch);
+  return sum;
+}
+
 function dressedLineWidth(line: string, node: Text, scene: Scene, fontFile?: string): number {
+  if (node.mono === true) {
+    const advances = fontAdvances(monoFontFile(node.fontWeight === 600 ? 700 : 400), line);
+    const fallback = (ch: string) => (isWideCodePoint(ch.codePointAt(0)!) ? 1.0 : MONO_ADVANCE);
+    return sumAdvances(line, (ch) => advances?.get(ch) ?? fallback(ch)) * node.fontSize;
+  }
   const style = scene.style;
   if (style !== undefined) {
     const letters = node.fontWeight === 600 ? style.letters.heading : style.letters.body;
-    let sum = 0;
-    for (const ch of line) sum += letters[ch] ?? UNKNOWN_LETTER;
-    return sum * node.fontSize;
+    return sumAdvances(line, (ch) => letters[ch] ?? UNKNOWN_LETTER) * node.fontSize;
   }
   const weight: 400 | 600 = node.fontWeight === 600 ? 600 : 400;
   const path = scene.theme.font !== DEFAULT_FONT && fontFile !== undefined ? fontFile : interFontFile(weight);
   const advances = fontAdvances(path, line);
   if (advances === undefined) return textWidth(line, node.fontSize, node.fontWeight);
-  let sum = 0;
-  for (const ch of line) sum += advances.get(ch) ?? UNKNOWN_LETTER;
-  return sum * node.fontSize;
+  return sumAdvances(line, (ch) => advances.get(ch) ?? UNKNOWN_LETTER) * node.fontSize;
 }
 
 /** Ink-tight bounding box of a dressed `Text` node in Stage coordinates. */
@@ -554,9 +561,10 @@ export function readabilityProblems(scene: Scene, stage: Stage, options: Readabi
             const isDec = decorative || node.decorative === true;
             const nextFill = node.fill ?? inheritedFill;
             const nextStroke = node.stroke ?? inheritedStroke;
+            const groupDimmed = dimmed || node.dimmed === true;
             node.children.forEach((child, idx) => {
               const rim = child.kind === 'text' && isRimPair(node.children[idx - 1], child);
-              walk(child, curKey, op, nextFill, nextStroke, nx, ny, ns, isDec, dimmed, rim);
+              walk(child, curKey, op, nextFill, nextStroke, nx, ny, ns, isDec, groupDimmed, rim);
             });
             return;
           }
@@ -576,12 +584,22 @@ export function readabilityProblems(scene: Scene, stage: Stage, options: Readabi
             if (intersects(box.x0, box.y0, box.x1, box.y1, view)) hasVisibleDrawing = true;
             if (decorative || node.decorative === true) return;
             const drawnSize = node.fontSize * scale;
+            const fills: string[] = [];
+            if (node.spans !== undefined && node.spans.length > 0) {
+              for (const span of node.spans) {
+                if (span.text.trim() === '') continue;
+                const spanFill = span.fill ?? effectiveFill;
+                if (spanFill !== 'none' && !fills.includes(spanFill)) fills.push(spanFill);
+              }
+            } else if (effectiveFill !== 'none') {
+              fills.push(effectiveFill);
+            }
             texts.push({
               instId: inst.id,
               elKey: curKey,
               preview: previewText(node.lines),
               ...box,
-              fill: effectiveFill,
+              fills,
               fontSize: drawnSize,
               homeFontSize: drawnSize / moveScale,
               opacity: op,
@@ -711,51 +729,54 @@ export function readabilityProblems(scene: Scene, stage: Stage, options: Readabi
           }
         }
 
-        if (inView && !tx.optOutContrast && !tx.dimmed && tx.fill !== 'none') {
-          const parsedFg = parseColour(tx.fill);
-          if (parsedFg !== undefined) {
-            let behind = defaultBg;
-            let skipContrast = false;
-            if (tx.hasRim) {
-              behind = parseColour(kit.look.paper)?.hex ?? defaultBg;
-            } else {
-              const cx = (tx.x0 + tx.x1) / 2;
-              const cy = (tx.y0 + tx.y1) / 2;
-              let unknownBackingOrder = -1;
-              let knownOpaqueOrder = -1;
-              for (const pic of pictures) {
-                if (pic.paintOrder < tx.paintOrder && covers(pic, cx, cy) && pic.paintOrder > unknownBackingOrder) {
-                  unknownBackingOrder = pic.paintOrder;
-                }
+        if (inView && !tx.optOutContrast && !tx.dimmed && tx.fills.length > 0) {
+          let behind = defaultBg;
+          let skipContrast = false;
+          if (tx.hasRim) {
+            behind = parseColour(kit.look.paper)?.hex ?? defaultBg;
+          } else {
+            const cx = (tx.x0 + tx.x1) / 2;
+            const cy = (tx.y0 + tx.y1) / 2;
+            let unknownBackingOrder = -1;
+            let knownOpaqueOrder = -1;
+            for (const pic of pictures) {
+              if (pic.paintOrder < tx.paintOrder && covers(pic, cx, cy) && pic.paintOrder > unknownBackingOrder) {
+                unknownBackingOrder = pic.paintOrder;
               }
-              for (const sh of shapes) {
-                if (sh.paintOrder >= tx.paintOrder || sh.ground === undefined || !covers(sh, cx, cy)) continue;
-                if (!sh.exact) {
-                  unknownBackingOrder = Math.max(unknownBackingOrder, sh.paintOrder);
-                  continue;
-                }
-                const parsedBg = parseColour(sh.ground);
-                if (parsedBg === undefined) {
-                  unknownBackingOrder = Math.max(unknownBackingOrder, sh.paintOrder);
-                  continue;
-                }
-                const eff = parsedBg.alpha * sh.opacity;
-                behind = mixColour(behind, parsedBg.hex, eff);
-                if (eff >= 0.99) knownOpaqueOrder = sh.paintOrder;
-              }
-              skipContrast = unknownBackingOrder > knownOpaqueOrder;
             }
-            if (!skipContrast) {
+            for (const sh of shapes) {
+              if (sh.paintOrder >= tx.paintOrder || sh.ground === undefined || !covers(sh, cx, cy)) continue;
+              if (!sh.exact) {
+                unknownBackingOrder = Math.max(unknownBackingOrder, sh.paintOrder);
+                continue;
+              }
+              const parsedBg = parseColour(sh.ground);
+              if (parsedBg === undefined) {
+                unknownBackingOrder = Math.max(unknownBackingOrder, sh.paintOrder);
+                continue;
+              }
+              const eff = parsedBg.alpha * sh.opacity;
+              behind = mixColour(behind, parsedBg.hex, eff);
+              if (eff >= 0.99) knownOpaqueOrder = sh.paintOrder;
+            }
+            skipContrast = unknownBackingOrder > knownOpaqueOrder;
+          }
+          if (!skipContrast) {
+            let worstRatio = Infinity;
+            for (const fillColour of tx.fills) {
+              const parsedFg = parseColour(fillColour);
+              if (parsedFg === undefined) continue;
               const fg = mixColour(behind, parsedFg.hex, parsedFg.alpha * tx.opacity);
               const ratio = contrast(fg, behind);
-              if (ratio < MIN_CONTRAST - 0.01) {
-                const key = `${tx.elKey}:${tx.preview}`;
-                if (!reportedContrast.has(key)) {
-                  reportedContrast.add(key);
-                  advice.push(
-                    `beat "${beat.id}": "${tx.elKey}" draws text "${tx.preview}" with low contrast (${ratio.toFixed(2)}:1 against ${behind}, minimum is ${MIN_CONTRAST.toFixed(1)}:1); change the project theme or Style colours (or use a higher-contrast fill or backing in the Component)`,
-                  );
-                }
+              if (ratio < worstRatio) worstRatio = ratio;
+            }
+            if (worstRatio < MIN_CONTRAST - 0.01) {
+              const key = `${tx.elKey}:${tx.preview}`;
+              if (!reportedContrast.has(key)) {
+                reportedContrast.add(key);
+                advice.push(
+                  `beat "${beat.id}": "${tx.elKey}" draws text "${tx.preview}" with low contrast (${worstRatio.toFixed(2)}:1 against ${behind}, minimum is ${MIN_CONTRAST.toFixed(1)}:1); change the project theme or Style colours (or use a higher-contrast fill or backing in the Component)`,
+                );
               }
             }
           }

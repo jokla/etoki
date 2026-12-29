@@ -44,6 +44,8 @@ export interface DrawContext<P, D = unknown> {
   since?(elementId?: string): number;
   /** The files the stage shows, by name as the Script writes them. */
   media: Media;
+  /** Loaded UTF-8 text of source files declared by `Component.textFiles`, keyed by path as written in the Script. */
+  sources?: Sources;
   /** The instance's elements that another instance's picture is drawn on (`on`), in stage order. */
   surfaces: readonly string[];
   /**
@@ -60,6 +62,9 @@ export const sinceAppeared = (context: Pick<DrawContext<any>, 'since'>, elementI
 
 export type Media = Readonly<Record<string, MediaInfo>>;
 
+/** Loaded UTF-8 text of source files declared by `Component.textFiles`, keyed by path as written in the Script. */
+export type Sources = Readonly<Record<string, string>>;
+
 /** What `Component.check` found: a problem, or a suggestion. */
 export type CheckFinding = { beat?: string; problem: string } | { beat?: string; advice: string };
 
@@ -72,7 +77,16 @@ export interface CheckedBeat {
   /** The time of the Beat's settled frame, by which its animations should be over. */
   settled: number;
   cues: readonly ResolvedCue[];
+  /** All Cues in this Beat targeting the instance or any of its Elements (including `focus`), in script order. */
+  targeted?: readonly ResolvedCue[];
 }
+
+/**
+ * Which 0-based lines of a source file an instance needs kept in `Scene.sources`. `bridges` is given
+ * every line kept for any instance, and returns text to write in place of removed lines, for a
+ * comment or string that opens or closes on one of them.
+ */
+export type NeededSourceLines = 'all' | { keep: ReadonlySet<number>; bridges?(keep: ReadonlySet<number>): ReadonlyMap<number, string> };
 
 /**
  * The picture an instance shows at one moment: where its pixels go and what they show, as
@@ -128,11 +142,19 @@ export interface Component<P = unknown, D = unknown> {
    * is wrong, written for the author, with the Beat it is in, if any; an `advice` instead of a
    * `problem` is a suggestion, which `etoki check` prints and nothing stops at.
    */
-  check?(input: { params: P; model: unknown; media: Media; output: { width: number; height: number }; beats: readonly CheckedBeat[]; at(time: number): DrawContext<P> }): CheckFinding[];
+  check?(input: { params: P; model: unknown; media: Media; sources?: Sources; output: { width: number; height: number }; beats: readonly CheckedBeat[]; at(time: number): DrawContext<P> }): CheckFinding[];
   /** The icons that `draw` names, so that loading finds them and says which do not exist. */
   icons?(input: { params: P; model: unknown }): string[];
   /** Names of the params that hold a video file's path, relative to the Script. `loadProject` checks the files and serves them to the render page. */
   files?: readonly (keyof P & string)[];
+  /** Text source files (relative to the Script) to load into `Scene.sources` at project-load time. */
+  textFiles?(params: P): readonly { path: string; param: string }[];
+  /**
+   * Optional hook returning which 0-based lines each referenced source file needs in `Scene.sources`
+   * after validation passes, so private lines outside an excerpt `range` are never embedded in
+   * exported Presentations. Without it, every file from `textFiles` is kept whole.
+   */
+  neededLines?(input: { params: P; sources: Sources }): Readonly<Record<string, NeededSourceLines>>;
   /**
    * The pixels the instance shows at a time, for a Component that draws more than shapes. The
    * engine places it in stage order under what `draw` returns, and applies appear, hide and the

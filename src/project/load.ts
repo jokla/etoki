@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { parse as parseYaml, YAMLParseError } from 'yaml';
 import type { z } from 'zod';
-import type { CheckedBeat, ComponentRegistry } from '../components/component.ts';
+import type { CheckedBeat, ComponentRegistry, NeededSourceLines } from '../components/component.ts';
 import { drawContext, elementBoxes } from '../frame/frame.ts';
 import type { Box } from '../display/list.ts';
 import { areaBox, captionBand, preparedName, settledTime, stageArea, type MediaInfo, type Scene } from '../frame/scene.ts';
@@ -209,8 +209,13 @@ export function finishProject(read: ReadProject, options: LoadOptions = {}, prep
   const media: Record<string, MediaInfo> = {};
   const fileProblems = readFiles(script, components, dirname(absScript), show, files, media);
   problems.push(...fileProblems.map((p) => `${show(absScript)}: ${p}`));
+  const textSources: Record<string, string> = {};
+  const textFilePaths: string[] = [];
+  const textProblems = readTextFiles(script, components, dirname(absScript), show, textFilePaths, textSources);
+  problems.push(...textProblems.map((p) => `${show(absScript)}: ${p}`));
+  const allSources = [...prepared.sources, ...textFilePaths];
   let scene: Scene | undefined;
-  const advice: string[] = root === undefined || settings === undefined || script === undefined ? [] : portabilityAdvice({ root, script: show(absScript), settings, scriptDir: dirname(absScript), models: script.models, footage: files, sources: prepared.sources, style: style?.files ?? [] });
+  const advice: string[] = root === undefined || settings === undefined || script === undefined ? [] : portabilityAdvice({ root, script: show(absScript), settings, scriptDir: dirname(absScript), models: script.models, footage: files, sources: allSources, style: style?.files ?? [] });
   advice.push(...(style?.advice ?? []));
   if (settings !== undefined && script !== undefined && timeline !== undefined) {
     // Frames name the font by family; a font file gets its own family name.
@@ -225,6 +230,7 @@ export function finishProject(read: ReadProject, options: LoadOptions = {}, prep
       stage: script.stage,
       models,
       ...(Object.keys(media).length > 0 ? { media } : {}),
+      ...(Object.keys(textSources).length > 0 ? { sources: textSources } : {}),
       ...(Object.keys(preparedFiles).length > 0 ? { prepared: preparedFiles } : {}),
       plugins: plugins.map((p) => (p.painters !== undefined && showsPicture(p) ? { ...p.bundle, painters: p.painters } : p.bundle)),
     };
@@ -251,9 +257,13 @@ export function finishProject(read: ReadProject, options: LoadOptions = {}, prep
   }
 
   if (problems.length > 0 || root === undefined || settings === undefined || script === undefined || timeline === undefined || scene === undefined) {
-    throw new ProjectError(problems, prepared.sources);
+    throw new ProjectError(problems, allSources);
   }
-  return { root, settings, scriptPath: absScript, scriptName: basename(absScript, extname(absScript)), script, timeline, scene, components, plugins, files, sources: prepared.sources, advice, givenTheme: read.givenTheme, ...(fontFile !== undefined ? { fontFile } : {}), ...(style !== undefined ? { style } : {}) };
+  if (scene.sources !== undefined) {
+    const resolved = resolveStage(scene, components);
+    if (resolved.ok) pruneSceneSources(scene, resolved.stage);
+  }
+  return { root, settings, scriptPath: absScript, scriptName: basename(absScript, extname(absScript)), script, timeline, scene, components, plugins, files, sources: allSources, advice, givenTheme: read.givenTheme, ...(fontFile !== undefined ? { fontFile } : {}), ...(style !== undefined ? { style } : {}) };
 }
 
 /**
@@ -329,6 +339,42 @@ function readFiles(script: Script | undefined, components: ComponentRegistry, sc
   return problems;
 }
 
+/**
+ * Find and read UTF-8 source text files declared by `Component.textFiles`, relative to the Script,
+ * into `sources` (normalizing CRLF to LF) and `paths` (for `etoki preview` watching and portability advice).
+ */
+function readTextFiles(
+  script: Script | undefined,
+  components: ComponentRegistry,
+  scriptDir: string,
+  show: (file: string) => string,
+  paths: string[],
+  sources: Record<string, string>,
+): string[] {
+  const problems: string[] = [];
+  for (const inst of script?.stage ?? []) {
+    const component = components.get(inst.component);
+    if (component?.textFiles === undefined) continue;
+    const parsed = component.params.safeParse(inst.params);
+    if (!parsed.success) continue;
+    for (const { path, param } of component.textFiles(parsed.data)) {
+      if (typeof path !== 'string' || path === '') continue;
+      const file = resolve(scriptDir, path);
+      // Track the path before checking existence so `etoki preview` reloads when a missing source file is created.
+      if (!paths.includes(file)) paths.push(file);
+      const where = `stage "${inst.id}": params.${param}`;
+      if (statSync(file, { throwIfNoEntry: false })?.isFile() !== true) {
+        problems.push(`${where}: file "${path}" not found (looked for ${show(file)})`);
+        continue;
+      }
+      if (!Object.hasOwn(sources, path)) {
+        sources[path] = readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+      }
+    }
+  }
+  return problems;
+}
+
 /** Put the icons that the stage names into the Scene; one problem per name there is no icon for. */
 function readIcons(scene: Scene, stage: Stage, root: string): string[] {
   const problems: string[] = [];
@@ -354,19 +400,81 @@ function componentProblems(scene: Scene, stage: Stage, advise: (advice: string) 
   const timed = scene.timeline.chapters.flatMap((c) => c.beats);
   // By where they are written, not by when they fire: a Beat's last Cue may fire at the moment the next Beat starts.
   const beatOf = timed.flatMap((beat) => beat.cues.map(() => beat));
+  const keys = new Set<string>();
+  const bare = new Map<string, string[]>();
+  for (const inst of stage.instances) {
+    keys.add(inst.id);
+    for (const el of inst.elements) {
+      const key = `${inst.id}.${el.id}`;
+      keys.add(key);
+      bare.set(el.id, [...(bare.get(el.id) ?? []), key]);
+    }
+  }
+  const canonicalKey = (target: string): string | undefined => {
+    if (keys.has(target) && (target.includes('.') || !bare.has(target))) return target;
+    const candidates = bare.get(target);
+    if (candidates !== undefined && candidates.length === 1 && !keys.has(target)) return candidates[0];
+    return undefined;
+  };
+  let written = 0;
+  const targetedByBeat = timed.map((beat) =>
+    beat.cues.flatMap((cue) => {
+      const order = written++;
+      const key = canonicalKey(cue.target);
+      if (key === undefined) return [];
+      return [{ key, action: cue.action, args: [...cue.args], time: cue.time, order }];
+    }),
+  );
   return stage.instances.flatMap((inst) => {
     if (inst.component.check === undefined) return [];
     const cues = stage.cuesAt(inst.id, Infinity);
-    const beats: CheckedBeat[] = timed.map((beat) => ({
+    const owns = (key: string) => key === inst.id || key.startsWith(`${inst.id}.`);
+    const beats: CheckedBeat[] = timed.map((beat, bi) => ({
       id: beat.id,
       settled: settledTime(beat, scene.output.fps),
       cues: cues.filter((cue) => beatOf[cue.order] === beat),
+      targeted: targetedByBeat[bi]!.filter((cue) => owns(cue.key)),
     }));
-    const found = inst.component.check({ params: inst.params, model: inst.model, media: scene.media ?? {}, output: scene.output, beats, at: (time) => drawContext(scene, stage, inst, time) });
+    const found = inst.component.check({ params: inst.params, model: inst.model, media: scene.media ?? {}, sources: scene.sources ?? {}, output: scene.output, beats, at: (time) => drawContext(scene, stage, inst, time) });
     const where = (beat: string | undefined) => (beat === undefined ? `stage "${inst.id}"` : `beat "${beat}": "${inst.id}"`);
     for (const finding of found) if ('advice' in finding) advise(`${where(finding.beat)}: ${finding.advice}`);
     return found.flatMap((finding) => ('problem' in finding ? [`${where(finding.beat)}: ${finding.problem}`] : []));
   });
+}
+
+/**
+ * Strip lines outside displayed excerpt ranges from `scene.sources` after checks pass,
+ * so private lines outside a `range` are never embedded in exported Presentations.
+ */
+function pruneSceneSources(scene: Scene, stage: Stage): void {
+  const sources = scene.sources;
+  if (sources === undefined) return;
+  const merged = new Map<string, NeededSourceLines>();
+  for (const inst of stage.instances) {
+    const needed: Readonly<Record<string, NeededSourceLines>> =
+      inst.component.neededLines?.({ params: inst.params, sources }) ??
+      Object.fromEntries((inst.component.textFiles?.(inst.params) ?? []).map(({ path }) => [path, 'all' as const]));
+    for (const [path, spec] of Object.entries(needed)) {
+      const prev = merged.get(path);
+      if (prev === 'all' || spec === 'all') merged.set(path, 'all');
+      else merged.set(path, prev === undefined ? spec : { ...spec, ...prev, keep: new Set([...prev.keep, ...spec.keep]) });
+    }
+  }
+  for (const [path, spec] of merged) {
+    if (spec === 'all' || !Object.hasOwn(sources, path)) continue;
+    const rawLines = sources[path]!.split('\n');
+    if (rawLines.length > 0 && rawLines.at(-1) === '') rawLines.pop();
+    let last = -1;
+    for (const idx of spec.keep) if (idx > last) last = idx;
+    if (last < 0) {
+      sources[path] = '';
+      continue;
+    }
+    const bridges = spec.bridges?.(spec.keep);
+    const out: string[] = [];
+    for (let i = 0; i <= last; i++) out.push((spec.keep.has(i) ? rawLines[i] : bridges?.get(i)) ?? '');
+    sources[path] = `${out.join('\n')}\n`;
+  }
 }
 
 /** A Component may only support actions that exist, so a typo in a Plugin is caught here, not at render. */

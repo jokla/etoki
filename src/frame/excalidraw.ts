@@ -218,7 +218,7 @@ class Exporter {
       text,
       originalText: text,
       fontSize,
-      fontFamily: FONT_FAMILY,
+      fontFamily: node.mono === true ? 3 : FONT_FAMILY,
       textAlign: placed.textAlign,
       verticalAlign: placed.verticalAlign,
       lineHeight: ratio,

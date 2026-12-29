@@ -46,6 +46,8 @@ export interface Rect extends Base {
   tone?: number;
   /** 0..1: how far a Style shows it highlighted. Without one, `stroke` and `strokeWidth` do. */
   highlight?: number;
+  /** Keep this rect as plain geometry even in a Style (e.g. code highlight bands and gutter bars). */
+  plain?: true;
 }
 
 export interface Ellipse extends Base {
@@ -61,6 +63,13 @@ export interface Line extends Base {
   kind: 'line';
   points: [number, number][];
   arrow?: 'end' | 'both';
+}
+
+/** One styled run within a single-line `Text` node (used for syntax-highlighted code). */
+export interface TextSpan {
+  text: string;
+  fill?: string;
+  fontWeight?: 400 | 600;
 }
 
 export interface Text extends Base {
@@ -87,6 +96,10 @@ export interface Text extends Base {
   title?: number;
   /** Degrees, clockwise, turned about its anchor point. */
   turn?: number;
+  /** Monospace text (embedded JetBrains Mono): preserves whitespace and bypasses Style casing, tilt, and size scaling. */
+  mono?: true;
+  /** Optional inline styled runs for a single-line `Text` node. When present, concatenated span texts should equal `lines[0]`. */
+  spans?: readonly TextSpan[];
   /** Decorative text (e.g. miniature icon art or Style halos/shadows) excluded from settled-frame readability checks (`smallText`, `contrast`, `overlap`, `outOfFrame`), while still counting as drawn artwork and keeping id uniqueness checks. */
   decorative?: true;
 }
@@ -161,6 +174,8 @@ export interface Group extends Base {
   transform?: { x?: number; y?: number; scale?: number };
   /** Decorative group whose descendant text is excluded from settled-frame readability checks (`smallText`, `contrast`, `overlap`, `outOfFrame`), while still counting as drawn artwork and keeping id uniqueness checks. */
   decorative?: true;
+  /** Marks an intentionally dimmed group (e.g. unnamed code context lines) so contrast advice is skipped. */
+  dimmed?: true;
 }
 
 export type DisplayNode = Rect | Ellipse | Line | Text | Path | Group | EmblemNode | LinkNode | Art;
@@ -178,6 +193,40 @@ export interface Box {
  * by this estimate (not by a font engine) so layout is identical in Node and every browser.
  */
 const AVERAGE_ADVANCE = 0.55;
+
+/** Fixed advance width of embedded JetBrains Mono as a fraction of font size. */
+export const MONO_ADVANCE = 0.6;
+
+/** CSS font-family name used for embedded JetBrains Mono (capitalised so it can never collide with `etoki-*` theme/style font names). */
+export const MONO_FONT = 'EtokiMono';
+
+/** Whether a Unicode code point renders full-width (~1 em) in CJK / East Asian / emoji fallback fonts. */
+export function isWideCodePoint(cp: number): boolean {
+  return (
+    (cp >= 0x1100 && cp <= 0x115f) || // Hangul Jamo
+    (cp >= 0x2e80 && cp <= 0x303e) || // CJK Radicals, Kangxi, Symbols/Punctuation
+    (cp >= 0x3040 && cp <= 0x33ff) || // Hiragana, Katakana, Bopomofo, Hangul Compat, Enclosed CJK
+    (cp >= 0x3400 && cp <= 0x4dbf) || // CJK Unified Ideographs Ext A
+    (cp >= 0x4e00 && cp <= 0x9fff) || // CJK Unified Ideographs
+    (cp >= 0xa000 && cp <= 0xa4cf) || // Yi
+    (cp >= 0xac00 && cp <= 0xd7a3) || // Hangul Syllables
+    (cp >= 0xf900 && cp <= 0xfaff) || // CJK Compatibility Ideographs
+    (cp >= 0xfe10 && cp <= 0xfe6f) || // CJK Compatibility Forms / Small Forms
+    (cp >= 0xff01 && cp <= 0xff60) || // Fullwidth Forms
+    (cp >= 0xffe0 && cp <= 0xffe6) || // Fullwidth Signs
+    (cp >= 0x1f300 && cp <= 0x1faff) || // Emoji blocks
+    (cp >= 0x20000 && cp <= 0x3fffd) // CJK Ext B..I
+  );
+}
+
+/** Width of monospace text accounting for full-width CJK/emoji fallback glyphs (~1.0 em). */
+export function monoTextWidth(text: string, fontSize: number): number {
+  let em = 0;
+  for (const ch of text) {
+    em += isWideCodePoint(ch.codePointAt(0)!) ? 1.0 : MONO_ADVANCE;
+  }
+  return em * fontSize;
+}
 
 export function textWidth(text: string, fontSize: number, fontWeight: 400 | 600 = 400): number {
   return text.length * fontSize * AVERAGE_ADVANCE * (fontWeight === 600 ? 1.04 : 1);
@@ -223,7 +272,12 @@ export function bounds(node: DisplayNode): Box | undefined {
       return node.box;
     case 'text': {
       const lineHeight = node.lineHeight ?? node.fontSize * 1.25;
-      const width = node.room ?? Math.max(0, ...node.lines.map((l) => textWidth(l, node.fontSize, node.fontWeight)));
+      const width =
+        node.room ??
+        Math.max(
+          0,
+          ...node.lines.map((l) => (node.mono === true ? monoTextWidth(l, node.fontSize) : textWidth(l, node.fontSize, node.fontWeight))),
+        );
       const align = node.align ?? 'start';
       const x = align === 'middle' ? node.x - width / 2 : align === 'end' ? node.x - width : node.x;
       // Ascent of about 0.8 em above the first baseline, descent of about 0.25 em below the last.
@@ -334,8 +388,29 @@ function write(node: DisplayNode, annotate: Annotate | undefined, arrows: Set<st
     case 'text': {
       const lineHeight = node.lineHeight ?? node.fontSize * 1.25;
       const anchor = node.align ?? 'start';
-      const head: Attr[] = [['x', num(node.x)], ['y', num(node.y)], ['font-size', num(node.fontSize)], ...(node.fontWeight === 600 ? [['font-weight', '600'] as Attr] : []), ...(anchor !== 'start' ? [['text-anchor', anchor] as Attr] : []), ...(node.turn ? [['transform', `rotate(${num(node.turn)} ${num(node.x)} ${num(node.y)})`] as Attr] : []), ...attrs];
-      const body = node.lines.length === 1 ? escape(node.lines[0]!) : node.lines.map((line, i) => `<tspan x="${num(node.x)}" dy="${i === 0 ? 0 : num(lineHeight)}">${escape(line)}</tspan>`).join('');
+      const head: Attr[] = [
+        ['x', num(node.x)],
+        ['y', num(node.y)],
+        ['font-size', num(node.fontSize)],
+        ...(node.mono === true ? [['font-family', `${MONO_FONT}, monospace`] as Attr, ['xml:space', 'preserve'] as Attr, ['style', 'font-variant-ligatures:none'] as Attr] : []),
+        ...(node.fontWeight === 600 ? [['font-weight', '600'] as Attr] : []),
+        ...(anchor !== 'start' ? [['text-anchor', anchor] as Attr] : []),
+        ...(node.turn ? [['transform', `rotate(${num(node.turn)} ${num(node.x)} ${num(node.y)})`] as Attr] : []),
+        ...attrs,
+      ];
+      const body =
+        node.spans !== undefined
+          ? node.spans
+              .map((span) => {
+                const spanAttrs: Attr[] = [];
+                if (span.fill !== undefined && span.fill !== node.fill) spanAttrs.push(['fill', span.fill]);
+                if (span.fontWeight === 600) spanAttrs.push(['font-weight', '600']);
+                return spanAttrs.length > 0 ? `<tspan${attrString(spanAttrs)}>${escape(span.text)}</tspan>` : escape(span.text);
+              })
+              .join('')
+          : node.lines.length === 1
+            ? escape(node.lines[0]!)
+            : node.lines.map((line, i) => `<tspan x="${num(node.x)}" dy="${i === 0 ? 0 : num(lineHeight)}">${escape(line)}</tspan>`).join('');
       return `<text${attrString(head)}>${body}</text>`;
     }
     case 'group': {
@@ -373,5 +448,12 @@ export function num(n: number): string {
 }
 
 export function escape(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  // Strip XML 1.0 forbidden control characters (0x00-0x08, 0x0B, 0x0C, 0x0E-0x1F, 0x7F)
+  // so no Component can emit malformed SVG that fails browser decoding.
+  return text
+    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
