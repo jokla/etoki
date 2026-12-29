@@ -79,7 +79,7 @@ Chapter: <id> "<title>"
   Beat <id>: <the one idea, in one line>; on screen: <what appears or changes>
 ```
 
-Each Beat carries one idea and ends on a settled frame a viewer can pause on. A Chapter is what an author would put on one slide. Keep narration short: around 15 to 35 words per Beat.
+Each Beat carries **one idea** and ends on a settled frame a viewer can pause on. A Chapter is what an author would put on one slide. Apply **Layer 1** and **audience fit** from [Documentary craft](#documentary-craft): hook Chapter 1 with a broken expectation or concrete failure before naming the rule, shape Chapters as a narrative arc instead of flat lists, and keep narration short and conversational (around 15 to 35 words per Beat).
 
 In a project without a Style, ask which one it should have in the same message.
 
@@ -97,7 +97,7 @@ Done when the author approves the outline or edits it. Their edits are the outli
 - When no icon fits, draw one into `icons/<name>.svg` for the whole project: `<path>`s only, `viewBox="0 0 24 24"`, `stroke-width="2"`, `stroke="currentColor"`, `fill="none"`. Look at it in a Snapshot.
 - Never write colours or sizes to imitate a Style; what the author wants different belongs in the project's style file.
 
-**Script** (`scripts/<name>.yaml`): `etoki: 1`, `title`, `models` (a name mapped to a path relative to the Script, e.g. `system: ../models/system.yaml`), `stage`, and `chapters` of Beats. Rules the schema cannot show:
+**Script** (`scripts/<name>.yaml`): `etoki: 1`, `title`, `models` (a name mapped to a path relative to the Script, e.g. `system: ../models/system.yaml`), `stage`, and `chapters` of Beats. Apply **Layers 2 and 3** of [Documentary craft](#documentary-craft) as you write. Rules the schema cannot show:
 
 - **Cues** sit inline in `say`: `{target action [args] [+offset]}`. A Cue is not spoken and fires on the word after it, so put it right before the word it belongs to: `the {api highlight} API answers`. The offset (`+0.3s`, `-200ms`) comes last. A duration arg (`{level fill 1s}`) sets the transition length. On the first word of the Script, a Cue with `0s` sets what the video opens with (`{rig view scene 0s}`).
 - **Targets** are a stage instance id (the whole Component) or an element id it exposes (a graph's node and connection ids). Qualify an element as `instance.element` when two instances share the id. `{all focus}` sends the camera back to the whole stage.
@@ -108,7 +108,7 @@ Done when the author approves the outline or edits it. Their edits are the outli
 - **`{<instance> move <place> 1s}`** takes a whole instance to one of its `places` (`places: { corner: { x: 0.8, y: 0, width: 0.2, height: 0.2 } }` in the stage), as large as fits, and `{<instance> move home 1s}` brings it back to its own area. Use it to keep the overview in view, small, while a detail is explained. Once moved it may lie over the empty part of another instance's area; `etoki check` reports it on top of a drawn element, but cannot see what a picture (Footage, an Assembly) shows there, so look at the Snapshot. List it after what it should lie over.
 - Ids of Chapters, Beats, Snapshots and stage instances are unique across the Script.
 - `snapshot: true` (or a name) on a Beat exports its settled frame for the author's documents. Mark the Beats that summarise a Chapter.
-- `hold` keeps a settled frame longer after its narration; give a Beat that ends on a busy frame `hold: 2s`.
+- `hold` keeps a settled frame longer after its narration; give dense Beats a `1.4s`–`2s` breathing `hold` so the frame can land.
 
 **Parts as code** (`assets/<name>.ts`, 3D Plugin only): when the product has no CAD file, you may write it with replicad, as the Plugin's notes say. Name the file to the author before the first `check` and say that it is a program that runs on their machine.
 
@@ -124,10 +124,10 @@ If `etoki.yaml` has a `voice` section, the project is voiced: speech sets the le
 
 Run `npx etoki snapshot scripts/<name>.yaml --every-beat`, then open every PNG in `out/<name>/snapshots/` (one per Beat, named after its Snapshot or the Beat id) with your image-reading tool. For each, check against the outline:
 
-- the Beat's idea is visible on its own, without the narration;
-- every element the narration names is on screen, and nothing appears before it is introduced;
-- labels are readable and nothing overlaps or is cut off;
-- the emphasis (highlight, dim, focus) lands on what the narration is about.
+- the Beat's idea is visible on its own, without the narration, and Beat 1 opens on a visible Stage rather than a blank frame;
+- every element the narration names is on screen, nothing appears before it is introduced, and cards stay to short anchor words rather than repeating spoken sentences;
+- labels are readable and nothing overlaps, clips, or adds decorative clutter;
+- the emphasis (`highlight`, `dim`, `focus`) lands on what the narration is about.
 
 Fix what fails in the Script or Model, then repeat steps 5 and 6.
 
@@ -151,3 +151,35 @@ The author asks for changes in plain words ("make the database light up later", 
 | a different look of everything | `theme` in `etoki.yaml`, or the project's style file (propose it; it changes every video of the project) |
 
 Say which lines you changed, then run steps 5 and 6 again before handing back.
+
+## Documentary craft
+
+Make every explainer effortless to follow even for a tired viewer watching passively. Use these three layers together across steps 3, 4 and 6:
+
+### Layer 1 — Story and hook
+
+1. **Hook with a broken expectation:** Open Chapter 1 on a real incident, paradox, or misconception that makes the viewer care why the mechanism matters — not a taxonomy, bullet list, or empty Stage.
+2. **Concrete case before the rule:** Prove why a problem hurts on one tangible failure, race, or bottleneck before naming the architecture, checklist, or pattern. *(Code-level bug proofs unlock further with the future Code Component, #30.)*
+3. **Narrative arc over flat lists:** Shape Chapters as *problem → mechanism → resolution → 3-point takeaway* rather than enumerating peer bullets.
+
+### Layer 2 — Effortless comprehension
+
+4. **Voice explains; screen anchors:** Keep on-screen labels and cards to 1–4 anchor words. Let the narration explain; never dump spoken sentences into card body text while saying the same thing.
+5. **Tight Cue and label contiguity:** Fire every Cue on the exact spoken word it illustrates. Place labels directly on diagram Elements rather than in a separate legend.
+6. **Locked Tones and signaling:** Assign one consistent meaning per `tone` (1–5) across the whole Script (e.g. healthy vs. bottleneck vs. subsystem) and steer attention with `highlight` and `dim`.
+7. **Strip clutter:** Every Element on Stage must carry meaning. Keep any future ambient sound or cues whisper-quiet under speech (#36).
+8. **Segment and pre-train:** Keep **one idea per Beat**, introduce key actors before running a complex flow, and give dense Beats a `1.4s`–`2s` breathing `hold` so working memory resets.
+9. **Conversational peer voice:** Narrate like a senior peer over coffee (*"Picture this…"*, *"Here is the rule…"*) rather than textbook prose. For dense technical topics, propose a calm `voice.speed` (`0.93`–`0.96`) in `etoki.yaml` and fix acronyms in `voice.pronounce`.
+10. **Audience fit:** Match scaffolding to who watches. Skip basic definitions for experienced engineers (unneeded scaffolding causes overload); keep actor introductions for newcomers.
+
+**Leave out:** talking-head avatars (steer the eye with `highlight`, `dim`, and `focus`), 3D on abstract software diagrams (reserve `plugins/3d` for physical spatial Assemblies), and quizzes inside lean-back videos (at most a brief rhetorical question + `1.5s` `hold`; save interactive stepping for the Presentation).
+
+### Layer 3 — Dynamic visual craft
+
+Use every visual habit that today's Components and the project's Plugins support, and **never pretend** a capability exists when no installed Component or Plugin draws it:
+
+11. **Open on a striking picture** *(works today)*: Pair the Chapter 1 hook with a visible Stage from frame 0 (`visible: true` or a `0s` Cue), never a blank frame.
+12. **Move closer for the key moment** *(works today)*: Zoom onto the payoff Element with `{<element> focus}`, then pull back with `{all focus}`.
+13. **Follow one concrete case by number** *(partial today; full motion needs #35)*: Trace one named frame, request, order, or PR through a diagram or timeline (for example *frame 0*). Continuous moving tokens, queue pile-ups, and jams need a domain Plugin or the future Flow simulator Plugin (#35).
+14. **Show the real quantity and visible state change** *(partial today; #30, #35, #38)*: Prefer measured scales, simulated collisions, and visible state changes over static boxes whenever a Component or Plugin computes them (such as `pipeline/schedule` overlaps or `latency-bar`). Real code diffs need #30, live flow jams need #35, and smooth crossfades or before→after state morphs need #38.
+15. **Count it live** *(needs a domain Plugin or #37)*: Animate numbers, bars, and curves on Cues rather than printing static totals. Core Components do not animate live counters yet (#37); until then, reveal static `infographic` `figures` or `latency-bar` segments on Cues without claiming live animation.
