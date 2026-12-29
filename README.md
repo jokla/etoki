@@ -133,6 +133,38 @@ chapters:
 - **Timing:** a Beat lasts its narration plus its `hold` (default `1s`). A Beat with no narration needs a fixed `duration`, such as `duration: 2s`.
 - **Snapshots:** `snapshot: <name>` exports the Beat's settled frame as a Snapshot.
 
+### From one picture to the next
+
+`{all hide}` clears the stage: everything goes, except what appears on the same word. Together they are a crossfade, between two Chapters or within one:
+
+```yaml
+say: "{all hide} {after appear} Now the other side of it."
+```
+
+It takes 0.4 s, or as long as you say (`{all hide 1s}`), and `{all hide 0s}` is a cut. To keep an instance, such as a logo, let it `appear` on that word too.
+
+A diagram that changes does not have to be replaced: give the `graph` Versions, and `show` moves it from one to another.
+
+```yaml
+stage:
+  - id: path
+    component: graph
+    params:
+      versions: [before, after]        # the first one is shown at the start
+      nodes:
+        - { id: app, label: App }
+        - { id: retry, label: Retry, in: before }
+        - { id: limiter, label: Limiter, in: after }
+        - { id: orders, label: Orders, note: { before: overloaded, after: steady }, tone: { before: 4, after: 2 } }
+      connections:
+        - { from: app, to: retry, in: before }
+        - { from: retry, to: orders, in: before }
+        - { from: app, to: limiter, in: after }
+        - { from: limiter, to: orders, in: after }
+```
+
+`{path show after}` takes away what is only in `before`, lets what stays glide to its new place, and brings in what is new, in 1.2 s or the duration you give. `in` names one Version or a list, and what has none is always there. A label, note, icon, tone or lane can have one value for each Version. [examples/retry-storm](examples/retry-storm) uses both.
+
 ### Footage
 
 `footage` shows a video, such as a screen recording, and plays it along with the narration:
