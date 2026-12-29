@@ -46,26 +46,26 @@ stage:
 
 chapters:
   - id: the-clash
-    title: Why three models drop frames
+    title: Why three models collide
     beats:
       - id: collision
         say: >
           Picture three AI models sharing one GPU at sixty frames per second.
           Run them all on {clash.frame-0 highlight} frame zero, and they
-          {clash.overlap-0 highlight} collide before {clash play 0ms..16.7ms 1.8s} the next frame arrives.
+          {clash.overlap-0 highlight} collide on the GPU before {clash play 0ms..16.7ms 1.8s} the next frame arrives.
         hold: 1.6s
         snapshot: collision-hook
       - id: closeup
         say: >
           Look closer at that {clash.overlap-0 focus} red overlap.
-          Two models fight for the same millisecond, so frames pile up and drop.
+          {all focus} {clash.detector-0 highlight} {clash.tracker-0 highlight} {clash.anonymizer-0 highlight} All three models hit the GPU on the exact same millisecond, fighting for one piece of hardware.
         hold: 1.5s
         snapshot: collision-closeup
       - id: budget-math
         say: >
-          {all focus} {clash hide} Here is why.
-          You get {slot appear} sixteen point seven milliseconds per frame,
-          yet the three models want {load appear} twenty-eight milliseconds on {gpu-count appear} one GPU.
+          {clash hide} {slot appear} Sixteen point seven milliseconds per frame is all you get,
+          yet those three models need {load appear} twenty-eight milliseconds on {gpu-count appear} one GPU.
+          Run back to back, frames overrun and drop.
         hold: 1.6s
         snapshot: true
       - id: actors
@@ -83,22 +83,23 @@ chapters:
       - id: trace-frame-zero
         say: >
           {diagram hide} {schedule appear} Here is the rule: one model per frame.
-          Follow {schedule.frame-0 highlight} frame zero. Only the {schedule.detector-0 dim} detector runs,
+          Follow {schedule.frame-0 highlight} frame zero. Only the {schedule.detector-0 highlight} detector runs,
           finishing in {schedule play 0ms..16.7ms 1.5s} fourteen milliseconds with room to spare.
         hold: 1.6s
         snapshot: true
       - id: headroom
         say: >
-          {schedule dim} Frame one goes to the tracker, frame two to the anonymizer,
-          {schedule play 16.7ms..50ms 1.6s} frame three back to the detector.
+          {schedule dim} Frame one goes to the {schedule play 16.7ms..33.3ms 1s} tracker,
+          frame two to the {schedule play 33.3ms..50ms 1s} anonymizer,
+          and frame three {schedule play 50ms..66.7ms 1s} back to the detector.
           {schedule.frame-4 highlight} Frames four and {schedule.frame-5 highlight} five stay
-          {schedule play 50ms..100ms 1.8s} idle. That headroom keeps the GPU on time.
+          {schedule play 66.7ms..100ms 1.6s} idle. That headroom keeps the GPU on time.
         hold: 1.8s
         snapshot: staggered-headroom
       - id: takeaway
         say: >
-          {schedule hide} Three habits keep sixty frames steady:
-          respect the {rule-budget appear} frame budget,
+          Three habits keep sixty frames steady:
+          respect the {schedule hide} {rule-budget appear} frame budget,
           assign {rule-stagger appear} one model per frame,
           and leave {rule-headroom appear} idle headroom every cycle.
         hold: 2s

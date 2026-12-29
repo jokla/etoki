@@ -124,10 +124,12 @@ If `etoki.yaml` has a `voice` section, the project is voiced: speech sets the le
 
 Run `npx etoki snapshot scripts/<name>.yaml --every-beat`, then open every PNG in `out/<name>/snapshots/` (one per Beat, named after its Snapshot or the Beat id) with your image-reading tool. For each, check against the outline:
 
-- the Beat's idea is visible on its own, without the narration, and Beat 1 opens on a visible Stage rather than a blank frame;
+- the Beat's idea is visible on its own, without the narration;
 - every element the narration names is on screen, nothing appears before it is introduced, and cards stay to short anchor words rather than repeating spoken sentences;
 - labels are readable and nothing overlaps, clips, or adds decorative clutter;
 - the emphasis (`highlight`, `dim`, `focus`) lands on what the narration is about.
+
+Snapshots only capture each Beat's settled last frame, so check the Script itself for two timing bugs they cannot show: Beat 1 opens non-blank (`visible: true` on an opening instance or a `0s` Cue on the first word), and every `{<instance> hide}` fires on the same word as the next Component's first `appear` so the Stage never flashes empty mid-Beat.
 
 Fix what fails in the Script or Model, then repeat steps 5 and 6.
 
@@ -159,7 +161,7 @@ Make every explainer effortless to follow even for a tired viewer watching passi
 ### Layer 1 — Story and hook
 
 1. **Hook with a broken expectation:** Open Chapter 1 on a real incident, paradox, or misconception that makes the viewer care why the mechanism matters — not a taxonomy, bullet list, or empty Stage.
-2. **Concrete case before the rule:** Prove why a problem hurts on one tangible failure, race, or bottleneck before naming the architecture, checklist, or pattern. *(Code-level bug proofs unlock further with the future Code Component, #30.)*
+2. **Concrete case before the rule:** Prove why a problem hurts on one tangible failure, race, or bottleneck before naming the architecture, checklist, or pattern. *(No core Code Component exists yet, so use a diagram, timeline, or Footage rather than pretending to animate real code.)*
 3. **Narrative arc over flat lists:** Shape Chapters as *problem → mechanism → resolution → 3-point takeaway* rather than enumerating peer bullets.
 
 ### Layer 2 — Effortless comprehension
@@ -167,12 +169,12 @@ Make every explainer effortless to follow even for a tired viewer watching passi
 4. **Voice explains; screen anchors:** Keep on-screen labels and cards to 1–4 anchor words. Let the narration explain; never dump spoken sentences into card body text while saying the same thing.
 5. **Tight Cue and label contiguity:** Fire every Cue on the exact spoken word it illustrates. Place labels directly on diagram Elements rather than in a separate legend.
 6. **Locked Tones and signaling:** Assign one consistent meaning per `tone` (1–5) across the whole Script (e.g. healthy vs. bottleneck vs. subsystem) and steer attention with `highlight` and `dim`.
-7. **Strip clutter:** Every Element on Stage must carry meaning. Keep any future ambient sound or cues whisper-quiet under speech (#36).
+7. **Strip clutter:** Every Element on Stage must carry meaning. *(Core does not mix ambient music or sound effects yet; keep Footage sound off unless it explains something.)*
 8. **Segment and pre-train:** Keep **one idea per Beat**, introduce key actors before running a complex flow, and give dense Beats a `1.4s`–`2s` breathing `hold` so working memory resets.
 9. **Conversational peer voice:** Narrate like a senior peer over coffee (*"Picture this…"*, *"Here is the rule…"*) in plain sentences without em-dashes (`—`) so local speech cadence and captions stay natural. For dense technical topics, propose a calm `voice.speed` (`0.93`–`0.96`) in `etoki.yaml` and fix acronyms in `voice.pronounce`.
 10. **Audience fit:** Match scaffolding to who watches. Skip basic definitions for experienced engineers (unneeded scaffolding causes overload); keep actor introductions for newcomers.
 
-**Leave out:** talking-head avatars (steer the eye with `highlight`, `dim`, and `focus`), 3D on abstract software diagrams (reserve `plugins/3d` for physical spatial Assemblies), and quizzes inside lean-back videos (at most a brief rhetorical question + `1.5s` `hold`; save interactive stepping for the Presentation).
+**Leave out:** talking-head avatars (steer the eye with `highlight`, `dim`, and `focus`), 3D on abstract software diagrams (reserve the 3D Plugin, `etoki-plugin-3d`, for physical spatial Assemblies), and quizzes inside lean-back videos (at most a brief rhetorical question + `1.5s` `hold`; save interactive stepping for the Presentation).
 
 ### Layer 3 — Dynamic visual craft
 
@@ -180,6 +182,6 @@ Use every visual habit that today's Components and the project's Plugins support
 
 11. **Open on a striking picture** *(works today)*: Pair the Chapter 1 hook with a visible Stage from frame 0 (`visible: true` or a `0s` Cue), never a blank frame.
 12. **Move closer for the key moment** *(works today)*: Zoom onto the payoff Element with `{<element> focus}`, then pull back with `{all focus}`.
-13. **Follow one concrete case by number** *(partial today; full motion needs #35)*: Trace one named frame, request, order, or PR through a diagram or timeline (for example *frame 0*). Continuous moving tokens, queue pile-ups, and jams need a domain Plugin or the future Flow simulator Plugin (#35).
-14. **Show the real quantity and visible state change** *(partial today; #30, #35, #38)*: Prefer measured scales, simulated collisions, and visible state changes over static boxes whenever a Component or Plugin computes them (such as `pipeline/schedule` overlaps or `latency-bar`). Real code diffs need #30, live flow jams need #35, and smooth crossfades or before→after state morphs need #38.
-15. **Count it live** *(needs a domain Plugin or #37)*: Animate numbers, bars, and curves on Cues rather than printing static totals. Core Components do not animate live counters yet (#37); until then, reveal static `infographic` `figures` or `latency-bar` segments on Cues without claiming live animation.
+13. **Follow one concrete case by number** *(partial today)*: Trace one named frame, request, order, or PR through a diagram or timeline (for example *frame 0*). Continuous moving tokens, queue pile-ups, and jams need a domain Plugin; core Components do not simulate flow yet.
+14. **Show the real quantity and visible state change** *(partial today)*: Prefer measured scales, simulated collisions, and visible state changes over static boxes whenever a Component or Plugin computes them (such as `pipeline/schedule` overlaps or `latency-bar`). Real code diffs, live queue jams, and smooth before-to-after Stage morphing are not in core yet.
+15. **Count it live** *(needs a domain Plugin)*: Animate numbers, bars, and curves on Cues rather than printing static totals. No core Component animates counters or charts yet; until one is installed, reveal static `infographic` `figures` or `latency-bar` segments on Cues without claiming live animation.
