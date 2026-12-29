@@ -154,7 +154,7 @@ export function syntaxPalette(look: Look, surface: string): Record<TokenKind, st
   };
 }
 
-function push(tokens: Token[], kind: TokenKind, text: string): void {
+function appendToken(tokens: Token[], kind: TokenKind, text: string): void {
   if (text === '') return;
   const prev = tokens.at(-1);
   if (prev !== undefined && prev.kind === kind) {
@@ -164,12 +164,23 @@ function push(tokens: Token[], kind: TokenKind, text: string): void {
   }
 }
 
-/** Tokenize an array of lines preserving multi-line block comment state across lines. */
+interface LexState {
+  inBlockComment: boolean;
+  inTemplate: boolean;
+  inTripleQuote: '"""' | "'''" | null;
+}
+
+const freshLexState = (): LexState => ({ inBlockComment: false, inTemplate: false, inTripleQuote: null });
+
+/**
+ * Tokenize an array of lines preserving multi-line block comment, template literal,
+ * and Python triple-quoted string state across lines.
+ */
 export function tokenizeFile(lines: readonly string[], language: CodeLanguage): Token[][] {
   if (language === 'plain') {
     return lines.map((line) => (line === '' ? [] : [{ kind: 'plain', text: line }]));
   }
-  const state = { inBlockComment: false };
+  const state = freshLexState();
   return lines.map((line) => {
     if (language === 'yaml') return tokenizeYamlLine(line);
     if (language === 'json') return tokenizeJsonLine(line);
@@ -177,25 +188,42 @@ export function tokenizeFile(lines: readonly string[], language: CodeLanguage): 
   });
 }
 
+/**
+ * Return the minimal opening delimiter (`/*`, `` ` ``, `"""`, `'''`) needed on the line
+ * immediately preceding `beforeLineIdx` so a pruned excerpt keeps accurate multi-line syntax state
+ * without embedding any excluded source text.
+ */
+export function multiLineOpenerAt(lines: readonly string[], language: CodeLanguage, beforeLineIdx: number): string | undefined {
+  if (language === 'plain' || language === 'yaml' || language === 'json' || beforeLineIdx <= 0) return undefined;
+  const state = freshLexState();
+  for (let i = 0; i < Math.min(beforeLineIdx, lines.length); i++) {
+    tokenizeCodeLine(lines[i]!, language, state);
+  }
+  if (state.inBlockComment) return '/*';
+  if (state.inTemplate) return '`';
+  if (state.inTripleQuote !== null) return state.inTripleQuote;
+  return undefined;
+}
+
 function tokenizeYamlLine(line: string): Token[] {
   const tokens: Token[] = [];
   let i = 0;
   // Leading indent.
   while (i < line.length && (line[i] === ' ' || line[i] === '\t')) i++;
-  if (i > 0) push(tokens, 'plain', line.slice(0, i));
+  if (i > 0) appendToken(tokens, 'plain', line.slice(0, i));
 
   // Whole-line comment.
   if (line[i] === '#') {
-    push(tokens, 'comment', line.slice(i));
+    appendToken(tokens, 'comment', line.slice(i));
     return tokens;
   }
 
   // Optional list dash.
   if (line[i] === '-' && (i + 1 === line.length || line[i + 1] === ' ')) {
-    push(tokens, 'plain', '-');
+    appendToken(tokens, 'plain', '-');
     i++;
     while (i < line.length && line[i] === ' ') {
-      push(tokens, 'plain', ' ');
+      appendToken(tokens, 'plain', ' ');
       i++;
     }
   }
@@ -203,8 +231,8 @@ function tokenizeYamlLine(line: string): Token[] {
   // Key: value detection.
   const keyMatch = /^([A-Za-z0-9_.-]+)(\s*:)(\s|$)/.exec(line.slice(i));
   if (keyMatch !== null) {
-    push(tokens, 'keyword', keyMatch[1]!);
-    push(tokens, 'plain', keyMatch[2]!);
+    appendToken(tokens, 'keyword', keyMatch[1]!);
+    appendToken(tokens, 'plain', keyMatch[2]!);
     i += keyMatch[1]!.length + keyMatch[2]!.length;
   }
 
@@ -212,19 +240,19 @@ function tokenizeYamlLine(line: string): Token[] {
   while (i < line.length) {
     const ch = line[i]!;
     if (ch === '#' && (i === 0 || /\s/.test(line[i - 1]!))) {
-      push(tokens, 'comment', line.slice(i));
+      appendToken(tokens, 'comment', line.slice(i));
       break;
     }
     if (ch === '"' || ch === "'") {
       const end = readQuoted(line, i, ch);
-      push(tokens, 'string', line.slice(i, end));
+      appendToken(tokens, 'string', line.slice(i, end));
       i = end;
       continue;
     }
     if (/[0-9]/.test(ch) && (i === 0 || /[\s:,[\]{}]/.test(line[i - 1]!))) {
       const m = /^-?\d+(?:\.\d+)?(?:ms|s)?/.exec(line.slice(i));
       if (m !== null && (i + m[0].length === line.length || /[\s#,\]}]/.test(line[i + m[0].length]!))) {
-        push(tokens, 'number', m[0]);
+        appendToken(tokens, 'number', m[0]);
         i += m[0].length;
         continue;
       }
@@ -232,12 +260,12 @@ function tokenizeYamlLine(line: string): Token[] {
     if (/[A-Za-z_]/.test(ch) && (i === 0 || /[\s:,[\]{}]/.test(line[i - 1]!))) {
       const m = /^[A-Za-z_][A-Za-z0-9_-]*/.exec(line.slice(i));
       if (m !== null) {
-        push(tokens, YAML_WORDS.has(m[0].toLowerCase()) ? 'keyword' : 'plain', m[0]);
+        appendToken(tokens, YAML_WORDS.has(m[0].toLowerCase()) ? 'keyword' : 'plain', m[0]);
         i += m[0].length;
         continue;
       }
     }
-    push(tokens, 'plain', ch);
+    appendToken(tokens, 'plain', ch);
     i++;
   }
   return tokens;
@@ -251,14 +279,14 @@ function tokenizeJsonLine(line: string): Token[] {
     if (ch === '"') {
       const end = readQuoted(line, i, '"');
       const rest = line.slice(end).trimStart();
-      push(tokens, rest.startsWith(':') ? 'keyword' : 'string', line.slice(i, end));
+      appendToken(tokens, rest.startsWith(':') ? 'keyword' : 'string', line.slice(i, end));
       i = end;
       continue;
     }
     if ((ch === '-' && /[0-9]/.test(line[i + 1] ?? '')) || /[0-9]/.test(ch)) {
       const m = /^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/.exec(line.slice(i));
       if (m !== null) {
-        push(tokens, 'number', m[0]);
+        appendToken(tokens, 'number', m[0]);
         i += m[0].length;
         continue;
       }
@@ -266,38 +294,70 @@ function tokenizeJsonLine(line: string): Token[] {
     if (/[A-Za-z]/.test(ch)) {
       const m = /^[A-Za-z]+/.exec(line.slice(i));
       if (m !== null) {
-        push(tokens, JSON_WORDS.has(m[0]) ? 'keyword' : 'plain', m[0]);
+        appendToken(tokens, JSON_WORDS.has(m[0]) ? 'keyword' : 'plain', m[0]);
         i += m[0].length;
         continue;
       }
     }
-    push(tokens, 'plain', ch);
+    appendToken(tokens, 'plain', ch);
     i++;
   }
   return tokens;
 }
 
+function readDelimited(line: string, start: number, delim: string): { end: number; closed: boolean } {
+  let i = start;
+  while (i < line.length) {
+    if (line[i] === '\\' && i + 1 < line.length) {
+      i += 2;
+      continue;
+    }
+    if (line.startsWith(delim, i)) {
+      return { end: i + delim.length, closed: true };
+    }
+    i++;
+  }
+  return { end: line.length, closed: false };
+}
+
 function tokenizeCodeLine(
   line: string,
   language: Exclude<CodeLanguage, 'plain' | 'yaml' | 'json'>,
-  state: { inBlockComment: boolean },
+  state: LexState,
 ): Token[] {
   const tokens: Token[] = [];
   const words = KEYWORDS[language];
   const hasCComments = C_LIKE_COMMENTS.has(language);
   const hasHashComments = HASH_COMMENTS.has(language);
+  const hasTemplates = language === 'ts' || language === 'go';
   let i = 0;
 
   while (i < line.length) {
     if (state.inBlockComment) {
       const close = line.indexOf('*/', i);
       if (close === -1) {
-        push(tokens, 'comment', line.slice(i));
+        appendToken(tokens, 'comment', line.slice(i));
         break;
       }
-      push(tokens, 'comment', line.slice(i, close + 2));
+      appendToken(tokens, 'comment', line.slice(i, close + 2));
       i = close + 2;
       state.inBlockComment = false;
+      continue;
+    }
+
+    if (state.inTripleQuote !== null) {
+      const { end, closed } = readDelimited(line, i, state.inTripleQuote);
+      appendToken(tokens, 'string', line.slice(i, end));
+      i = end;
+      if (closed) state.inTripleQuote = null;
+      continue;
+    }
+
+    if (state.inTemplate) {
+      const { end, closed } = readDelimited(line, i, '`');
+      appendToken(tokens, 'string', line.slice(i, end));
+      i = end;
+      if (closed) state.inTemplate = false;
       continue;
     }
 
@@ -305,28 +365,73 @@ function tokenizeCodeLine(
     const next = line[i + 1];
 
     if (hasCComments && ch === '/' && next === '/') {
-      push(tokens, 'comment', line.slice(i));
+      appendToken(tokens, 'comment', line.slice(i));
       break;
     }
     if (hasCComments && ch === '/' && next === '*') {
       const close = line.indexOf('*/', i + 2);
       if (close === -1) {
-        push(tokens, 'comment', line.slice(i));
+        appendToken(tokens, 'comment', line.slice(i));
         state.inBlockComment = true;
         break;
       }
-      push(tokens, 'comment', line.slice(i, close + 2));
+      appendToken(tokens, 'comment', line.slice(i, close + 2));
       i = close + 2;
       continue;
     }
-    if (hasHashComments && ch === '#') {
-      push(tokens, 'comment', line.slice(i));
+    if (hasHashComments && ch === '#' && (language !== 'bash' || i === 0 || /\s/.test(line[i - 1]!))) {
+      appendToken(tokens, 'comment', line.slice(i));
       break;
     }
 
-    if (ch === '"' || ch === "'" || (ch === '`' && (language === 'ts' || language === 'go'))) {
+    // Python triple-quoted strings / docstrings.
+    if (language === 'python' && (line.startsWith('"""', i) || line.startsWith("'''", i))) {
+      const delim = line.slice(i, i + 3) as '"""' | "'''";
+      const { end, closed } = readDelimited(line, i + 3, delim);
+      appendToken(tokens, 'string', line.slice(i, end));
+      i = end;
+      if (!closed) state.inTripleQuote = delim;
+      continue;
+    }
+
+    // Multi-line JS/TS/Go template / raw strings.
+    if (ch === '`' && hasTemplates) {
+      const { end, closed } = readDelimited(line, i + 1, '`');
+      appendToken(tokens, 'string', line.slice(i, end));
+      i = end;
+      if (!closed) state.inTemplate = true;
+      continue;
+    }
+
+    // Rust lifetimes vs char literals.
+    if (language === 'rust' && ch === "'") {
+      const charLit = /^'(?:\\.|[^'\\])'/.exec(line.slice(i));
+      if (charLit !== null) {
+        appendToken(tokens, 'string', charLit[0]);
+        i += charLit[0].length;
+        continue;
+      }
+      const lifetime = /^'[A-Za-z_][A-Za-z0-9_]*/.exec(line.slice(i));
+      if (lifetime !== null) {
+        appendToken(tokens, 'type', lifetime[0]);
+        i += lifetime[0].length;
+        continue;
+      }
+      appendToken(tokens, 'plain', ch);
+      i++;
+      continue;
+    }
+
+    // JSX / English apostrophe inside a word (e.g. `Don't`).
+    if (language === 'ts' && ch === "'" && i > 0 && /[A-Za-z]/.test(line[i - 1]!) && /[A-Za-z]/.test(line[i + 1] ?? '')) {
+      appendToken(tokens, 'plain', ch);
+      i++;
+      continue;
+    }
+
+    if (ch === '"' || ch === "'") {
       const end = readQuoted(line, i, ch);
-      push(tokens, 'string', line.slice(i, end));
+      appendToken(tokens, 'string', line.slice(i, end));
       i = end;
       continue;
     }
@@ -334,7 +439,7 @@ function tokenizeCodeLine(
     if (/[0-9]/.test(ch)) {
       const m = /^(?:0[xXbBoO][0-9a-fA-F_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?)/.exec(line.slice(i));
       if (m !== null) {
-        push(tokens, 'number', m[0]);
+        appendToken(tokens, 'number', m[0]);
         i += m[0].length;
         continue;
       }
@@ -345,19 +450,19 @@ function tokenizeCodeLine(
       const word = m[0];
       const after = line.slice(i + word.length);
       if (words.has(word)) {
-        push(tokens, 'keyword', word);
+        appendToken(tokens, 'keyword', word);
       } else if (BUILTIN_TYPES.has(word) || /^[A-Z][A-Za-z0-9_]*$/.test(word)) {
-        push(tokens, 'type', word);
+        appendToken(tokens, 'type', word);
       } else if (/^\s*\(/.test(after)) {
-        push(tokens, 'fn', word);
+        appendToken(tokens, 'fn', word);
       } else {
-        push(tokens, 'plain', word);
+        appendToken(tokens, 'plain', word);
       }
       i += word.length;
       continue;
     }
 
-    push(tokens, 'plain', ch);
+    appendToken(tokens, 'plain', ch);
     i++;
   }
 

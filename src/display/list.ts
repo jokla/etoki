@@ -197,8 +197,36 @@ const AVERAGE_ADVANCE = 0.55;
 /** Fixed advance width of embedded JetBrains Mono as a fraction of font size. */
 export const MONO_ADVANCE = 0.6;
 
-/** CSS font-family name used for embedded JetBrains Mono. */
-export const MONO_FONT = 'etoki-mono';
+/** CSS font-family name used for embedded JetBrains Mono (capitalised so it can never collide with `etoki-*` theme/style font names). */
+export const MONO_FONT = 'EtokiMono';
+
+/** Whether a Unicode code point renders full-width (~1 em) in CJK / East Asian / emoji fallback fonts. */
+export function isWideCodePoint(cp: number): boolean {
+  return (
+    (cp >= 0x1100 && cp <= 0x115f) || // Hangul Jamo
+    (cp >= 0x2e80 && cp <= 0x303e) || // CJK Radicals, Kangxi, Symbols/Punctuation
+    (cp >= 0x3040 && cp <= 0x33ff) || // Hiragana, Katakana, Bopomofo, Hangul Compat, Enclosed CJK
+    (cp >= 0x3400 && cp <= 0x4dbf) || // CJK Unified Ideographs Ext A
+    (cp >= 0x4e00 && cp <= 0x9fff) || // CJK Unified Ideographs
+    (cp >= 0xa000 && cp <= 0xa4cf) || // Yi
+    (cp >= 0xac00 && cp <= 0xd7a3) || // Hangul Syllables
+    (cp >= 0xf900 && cp <= 0xfaff) || // CJK Compatibility Ideographs
+    (cp >= 0xfe10 && cp <= 0xfe6f) || // CJK Compatibility Forms / Small Forms
+    (cp >= 0xff01 && cp <= 0xff60) || // Fullwidth Forms
+    (cp >= 0xffe0 && cp <= 0xffe6) || // Fullwidth Signs
+    (cp >= 0x1f300 && cp <= 0x1faff) || // Emoji blocks
+    (cp >= 0x20000 && cp <= 0x3fffd) // CJK Ext B..I
+  );
+}
+
+/** Width of monospace text accounting for full-width CJK/emoji fallback glyphs (~1.0 em). */
+export function monoTextWidth(text: string, fontSize: number): number {
+  let em = 0;
+  for (const ch of text) {
+    em += isWideCodePoint(ch.codePointAt(0)!) ? 1.0 : MONO_ADVANCE;
+  }
+  return em * fontSize;
+}
 
 export function textWidth(text: string, fontSize: number, fontWeight: 400 | 600 = 400): number {
   return text.length * fontSize * AVERAGE_ADVANCE * (fontWeight === 600 ? 1.04 : 1);
@@ -248,7 +276,7 @@ export function bounds(node: DisplayNode): Box | undefined {
         node.room ??
         Math.max(
           0,
-          ...node.lines.map((l) => (node.mono === true ? l.length * node.fontSize * MONO_ADVANCE : textWidth(l, node.fontSize, node.fontWeight))),
+          ...node.lines.map((l) => (node.mono === true ? monoTextWidth(l, node.fontSize) : textWidth(l, node.fontSize, node.fontWeight))),
         );
       const align = node.align ?? 'start';
       const x = align === 'middle' ? node.x - width / 2 : align === 'end' ? node.x - width : node.x;
@@ -420,5 +448,12 @@ export function num(n: number): string {
 }
 
 export function escape(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  // Strip XML 1.0 forbidden control characters (0x00-0x08, 0x0B, 0x0C, 0x0E-0x1F, 0x7F)
+  // so no Component can emit malformed SVG that fails browser decoding.
+  return text
+    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }

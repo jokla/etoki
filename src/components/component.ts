@@ -77,7 +77,12 @@ export interface CheckedBeat {
   /** The time of the Beat's settled frame, by which its animations should be over. */
   settled: number;
   cues: readonly ResolvedCue[];
+  /** All Cues in this Beat targeting the instance or any of its Elements (including `focus`), in script order. */
+  targeted?: readonly ResolvedCue[];
 }
+
+/** Which 0-based lines of a source file an instance needs kept in `Scene.sources` (plus optional minimal openers for multi-line constructs entering a slice). */
+export type NeededSourceLines = 'all' | { keep: ReadonlySet<number>; openers?: ReadonlyMap<number, string> };
 
 /**
  * The picture an instance shows at one moment: where its pixels go and what they show, as
@@ -110,14 +115,14 @@ export interface Component<P = unknown, D = unknown> {
   /** Cue actions the whole instance supports. */
   actions: readonly string[];
   /** Addressable elements inside an instance. */
-  elements?(input: { params: P; model: unknown; sources?: Sources }): ElementDecl[];
+  elements?(input: { params: P; model: unknown }): ElementDecl[];
   /**
    * Checks the arguments of a Cue aimed at the instance (`element` undefined) or one of its
    * elements, once its action is known to be supported. `model` is the Model the instance draws,
    * for arguments that name something in it, such as a view. Returns what is wrong, written for
    * the author, or undefined if the Cue is fine.
    */
-  checkCue?(cue: { element: string | undefined; action: string; args: readonly string[]; params: P; model: unknown; sources?: Sources }): string | undefined;
+  checkCue?(cue: { element: string | undefined; action: string; args: readonly string[]; params: P; model: unknown }): string | undefined;
   /**
    * Seconds of animation a Cue aimed at the instance (`element` undefined) or one of its elements
    * starts, for an action whose length is not a plain transition (e.g. a timeline's `play`).
@@ -125,7 +130,7 @@ export interface Component<P = unknown, D = unknown> {
    * once its last animation has ended. `earlier` holds the Cues with the same target that
    * fired before this one, for a length that depends on where they left off.
    */
-  cueLength?(cue: { element: string | undefined; action: string; args: readonly string[]; params: P; model: unknown; media: Media; sources?: Sources; time: number; earlier: readonly ResolvedCue[] }): number | undefined;
+  cueLength?(cue: { element: string | undefined; action: string; args: readonly string[]; params: P; model: unknown; media: Media; time: number; earlier: readonly ResolvedCue[] }): number | undefined;
   /**
    * Checks what needs the whole Script: params against the files, or Cues against the Cues
    * before them and the time their Beat has. Beats come in order; `at` gives what the instance
@@ -140,6 +145,12 @@ export interface Component<P = unknown, D = unknown> {
   files?: readonly (keyof P & string)[];
   /** Text source files (relative to the Script) to load into `Scene.sources` at project-load time. */
   textFiles?(params: P): readonly { path: string; param: string }[];
+  /**
+   * Optional hook returning which 0-based lines each referenced source file needs in `Scene.sources`
+   * after validation passes, so private lines outside an excerpt `range` are never embedded in
+   * exported Presentations.
+   */
+  neededLines?(input: { params: P; sources: Sources }): Readonly<Record<string, NeededSourceLines>>;
   /**
    * The pixels the instance shows at a time, for a Component that draws more than shapes. The
    * engine places it in stage order under what `draw` returns, and applies appear, hide and the

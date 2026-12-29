@@ -26,15 +26,24 @@ stage:
     visible: true
     area: { x: 0.51, y: 0.04, width: 0.47, height: 0.92 }
     params:
-      file: ../src/rate-limit-test.ts
-      title: rate-limit.test.ts
-      lines:
-        happy-path:
-          from: "checkHappyPath"
-          to: "return ok === true;"
-        boundary-test:
-          from: "checkAtLimit"
-          to: "return blocked === false;"
+      versions:
+        initial:
+          file: ../src/rate-limit-test-before.ts
+          title: rate-limit.test.ts (before)
+          lines:
+            happy-path:
+              from: "checkHappyPath"
+              to: "return ok === true;"
+        regression:
+          file: ../src/rate-limit-test-after.ts
+          title: rate-limit.test.ts (after)
+          lines:
+            happy-path:
+              from: "checkHappyPath"
+              to: "return ok === true;"
+            boundary-test:
+              from: "checkAtLimit"
+              to: "return blocked === false;"
 
 chapters:
   - id: walkthrough
@@ -56,13 +65,14 @@ chapters:
       - id: fixed-code
         say: >
           {impl dim} {tests dim} Fix the boundary in place:
-          {impl show fixed 1.8s} add a {impl.guard highlight} zero-limit guard and change
-          the check to {impl.fixed-check highlight} strict less-than.
+          {impl show fixed 1.8s} add a zero-limit guard and change
+          the check to {impl.guard highlight} {impl.fixed-check highlight} strict less-than.
         hold: 1.8s
         snapshot: true
       - id: summary
         say: >
-          Now test the {tests.boundary-test highlight} exact limit boundary
+          Now update the test suite to {tests show regression 1.6s} import the fix
+          and check the {tests.boundary-test highlight} exact limit boundary
           so this off-by-one bug can never slip back in.
-        hold: 1.6s
+        hold: 1.8s
         snapshot: true

@@ -5,7 +5,7 @@
  * and duplicate Element ids.
  */
 import { readFileSync } from 'node:fs';
-import { bounds, mixColour, textWidth, type Box, type DisplayNode, type Text } from '../display/list.ts';
+import { MONO_ADVANCE, bounds, isWideCodePoint, mixColour, textWidth, type Box, type DisplayNode, type Text } from '../display/list.ts';
 import { drawContext, drawStage, movedTransform, pictureAt } from '../frame/frame.ts';
 import { settledTime, stageArea, type Scene } from '../frame/scene.ts';
 import { DEFAULT_FONT, interFontFile, monoFontFile } from '../render/fonts.ts';
@@ -39,7 +39,6 @@ interface CollectedText {
   y0: number;
   x1: number;
   y1: number;
-  fill: string;
   fills: string[];
   fontSize: number;
   homeFontSize: number;
@@ -360,30 +359,28 @@ function transformBox(box: Box, tx: number, ty: number, scale: number) {
  * the font's letter fractions times `node.fontSize` directly. Without a Style, we use
  * the real Inter (or custom `fontFile`) glyph advances instead of the flat 0.55 em estimate.
  */
+function sumAdvances(line: string, lookup: (ch: string) => number): number {
+  let sum = 0;
+  for (const ch of line) sum += lookup(ch);
+  return sum;
+}
+
 function dressedLineWidth(line: string, node: Text, scene: Scene, fontFile?: string): number {
   if (node.mono === true) {
     const advances = fontAdvances(monoFontFile(node.fontWeight === 600 ? 700 : 400), line);
-    if (advances !== undefined) {
-      let sum = 0;
-      for (const ch of line) sum += advances.get(ch) ?? 0.6;
-      return sum * node.fontSize;
-    }
-    return line.length * node.fontSize * 0.6;
+    const fallback = (ch: string) => (isWideCodePoint(ch.codePointAt(0)!) ? 1.0 : MONO_ADVANCE);
+    return sumAdvances(line, (ch) => advances?.get(ch) ?? fallback(ch)) * node.fontSize;
   }
   const style = scene.style;
   if (style !== undefined) {
     const letters = node.fontWeight === 600 ? style.letters.heading : style.letters.body;
-    let sum = 0;
-    for (const ch of line) sum += letters[ch] ?? UNKNOWN_LETTER;
-    return sum * node.fontSize;
+    return sumAdvances(line, (ch) => letters[ch] ?? UNKNOWN_LETTER) * node.fontSize;
   }
   const weight: 400 | 600 = node.fontWeight === 600 ? 600 : 400;
   const path = scene.theme.font !== DEFAULT_FONT && fontFile !== undefined ? fontFile : interFontFile(weight);
   const advances = fontAdvances(path, line);
   if (advances === undefined) return textWidth(line, node.fontSize, node.fontWeight);
-  let sum = 0;
-  for (const ch of line) sum += advances.get(ch) ?? UNKNOWN_LETTER;
-  return sum * node.fontSize;
+  return sumAdvances(line, (ch) => advances.get(ch) ?? UNKNOWN_LETTER) * node.fontSize;
 }
 
 /** Ink-tight bounding box of a dressed `Text` node in Stage coordinates. */
@@ -602,7 +599,6 @@ export function readabilityProblems(scene: Scene, stage: Stage, options: Readabi
               elKey: curKey,
               preview: previewText(node.lines),
               ...box,
-              fill: effectiveFill,
               fills,
               fontSize: drawnSize,
               homeFontSize: drawnSize / moveScale,
