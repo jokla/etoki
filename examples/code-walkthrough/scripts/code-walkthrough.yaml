@@ -56,9 +56,9 @@ chapters:
       - id: fixed-code
         say: >
           {impl dim} {tests dim} Fix the boundary in place:
-          {impl show fixed 0.8s} add a {impl.guard highlight} zero-limit guard and change
+          {impl show fixed 1.8s} add a {impl.guard highlight} zero-limit guard and change
           the check to {impl.fixed-check highlight} strict less-than.
-        hold: 1.6s
+        hold: 1.8s
         snapshot: true
       - id: summary
         say: >

@@ -369,9 +369,20 @@ chapters:
 
     const render = frameRenderer(project.scene, project.components);
     const swapCue = project.timeline.chapters[0]!.beats[0]!.cues[0]!;
-    const early = render(swapCue.time + 0.2);
-    const late = render(swapCue.time + 0.8);
+    const hold = render(swapCue.time + 0.1);
+    const early = render(swapCue.time + 0.32);
+    const late = render(swapCue.time + 0.72);
     const settled = render(settledTime(project.timeline.chapters[0]!.beats[0]!, project.scene.output.fps));
+
+    // Removed line holds at full opacity early so the viewer sees what is leaving.
+    const removedOpacity = (svg: string) => {
+      const m = /data-etoki-role="code-line-removed"(?:\s+opacity="([\d.]+)")?/.exec(svg);
+      return m ? Number(m[1] ?? 1) : 0;
+    };
+    expect(removedOpacity(hold)).toBe(1);
+    expect(removedOpacity(early)).toBeGreaterThan(0);
+    expect(removedOpacity(early)).toBeLessThan(1);
+    expect(removedOpacity(late)).toBe(0);
 
     // Mid-transition contains transitional roles.
     expect(early).toContain('data-etoki-role="code-line-stay"');
@@ -392,7 +403,36 @@ chapters:
     expect(settled).toContain('data-etoki-id="c.fixed"');
     expect(settled).not.toContain('data-etoki-id="c.old"');
     // Determinism: rendering backward equals forward.
-    expect(render(swapCue.time + 0.2)).toBe(early);
+    expect(render(swapCue.time + 0.32)).toBe(early);
+  });
+
+  it('uses a 1.2s default duration when show omits an explicit duration', () => {
+    const before = 'const a = 1;\n';
+    const after = 'const a = 2;\n';
+    const project = open(
+      `etoki: 1
+title: DefaultShow
+stage:
+  - id: c
+    component: code
+    visible: true
+    params:
+      versions:
+        before: { file: ../before.ts }
+        after: { file: ../after.ts }
+chapters:
+  - id: ch
+    beats:
+      - id: swap
+        say: "Go {c show after} forward."
+        hold: 2s
+`,
+      { 'before.ts': before, 'after.ts': after },
+    );
+    const render = frameRenderer(project.scene, project.components);
+    const swapCue = project.timeline.chapters[0]!.beats[0]!.cues[0]!;
+    expect(render(swapCue.time + 0.8)).toContain('data-etoki-role="code-line-added"');
+    expect(render(swapCue.time + 1.25)).not.toContain('data-etoki-role="code-line-added"');
   });
 });
 

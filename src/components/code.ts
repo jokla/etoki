@@ -99,12 +99,23 @@ interface ResolvedVersion {
 }
 
 const DEFAULT_VERSION_ID = 'default';
+/** Default duration for `{code show <version>}` transitions when no explicit duration is given. */
+export const DEFAULT_SHOW_TRANSITION = 1.2;
 const MAX_CODE_FONT = 36;
 const MIN_READABLE_1080 = 24;
 const LINE_HEIGHT_RATIO = 1.45;
 const HEADER_FONT = 26;
 const DURATION_RE = /^\d+(\.\d+)?(ms|s)$/;
 const LINE_RANGE_RE = /^(\d+)\.\.(\d+)$/;
+
+function showLength(args: readonly string[]): number {
+  const arg = args.find((a) => DURATION_RE.test(a));
+  return arg !== undefined ? transitionLength(args) : DEFAULT_SHOW_TRANSITION;
+}
+
+function clamp01(value: number): number {
+  return Math.min(1, Math.max(0, value));
+}
 
 // Comment anchor patterns (standalone line markers and inline trailing markers).
 const STANDALONE_START_RE = /^\s*(?:\/\/|#|--|\/\*)\s*etoki:start\s+([a-z][a-z0-9-]*)\s*(?:\*\/)?\s*$/;
@@ -370,8 +381,8 @@ function versionStateAt(
     const targetId = cue.args[0];
     const target = versions.find((v) => v.spec.id === targetId);
     if (target === undefined) continue;
-    const len = transitionLength(cue.args);
-    const p = len <= 0 ? 1 : Math.min(1, Math.max(0, (time - cue.time) / len));
+    const len = showLength(cue.args);
+    const p = len <= 0 ? 1 : clamp01((time - cue.time) / len);
     from = current;
     current = target;
     progress = p;
@@ -538,7 +549,7 @@ export const code = defineComponent<CodeParams>({
     return undefined;
   },
   cueLength({ action, args }) {
-    return action === 'show' ? transitionLength(args) : undefined;
+    return action === 'show' ? showLength(args) : undefined;
   },
   check({ params, sources = {}, beats, output, at }): CheckFinding[] {
     const findings: CheckFinding[] = [];
@@ -555,7 +566,7 @@ export const code = defineComponent<CodeParams>({
       for (const cue of beat.cues) {
         if (cue.action !== 'show') continue;
         allShowCues.push(cue);
-        const len = transitionLength(cue.args);
+        const len = showLength(cue.args);
         const over = cue.time + len - beat.settled;
         if (over > 1e-6) {
           const need = `${Math.ceil(over * 100 - 1e-6) / 100}s`;
@@ -749,14 +760,18 @@ export const code = defineComponent<CodeParams>({
       return { kind: 'group', children };
     }
 
-    // Active version transition: LCS diff sliding unchanged lines, phasing out removed, phasing in added.
+    // Active version transition: 3-phase choreography so removals read clearly before lines slide.
+    //   0.00..0.14: removed lines hold at full opacity with a warning tint
+    //   0.14..0.42: removed lines ease out (1 -> 0)
+    //   0.28..0.78: unchanged lines slide smoothly from old y to new y
+    //   0.58..0.88: added lines ease in (0 -> 1) with an arrival tint fading to 0 by 1.00
     const diff = diffLines(from.lines, to.lines);
-    const e = ease(progress);
-    const removeOpacity = Math.max(0, 1 - ease(Math.min(1, progress / 0.45)));
-    const addOpacity = progress <= 0.45 ? 0 : ease(Math.min(1, (progress - 0.45) / 0.55));
-    const addTintOpacity = progress <= 0.45 ? 0 : Math.sin(Math.PI * Math.min(1, (progress - 0.45) / 0.55));
-    const removeTintOpacity = Math.max(0, 1 - progress / 0.45);
-    const removeTintBg = mixColour(panelGround, kit.look.warning, 0.16);
+    const removeOpacity = progress <= 0.14 ? 1 : progress >= 0.42 ? 0 : 1 - ease(clamp01((progress - 0.14) / 0.28));
+    const removeTintOpacity = progress <= 0.14 ? 1 : progress >= 0.42 ? 0 : 1 - clamp01((progress - 0.14) / 0.28);
+    const slide = ease(clamp01((progress - 0.28) / 0.50));
+    const addOpacity = progress <= 0.58 ? 0 : progress >= 0.88 ? 1 : ease(clamp01((progress - 0.58) / 0.30));
+    const addTintOpacity = progress <= 0.58 ? 0 : Math.sin(Math.PI * clamp01((progress - 0.58) / 0.42));
+    const removeTintBg = mixColour(panelGround, kit.look.warning, 0.18);
 
     const movedNodes: DisplayNode[] = [];
     for (const entry of diff) {
@@ -813,7 +828,7 @@ export const code = defineComponent<CodeParams>({
       } else {
         const yFrom = baselineFor(entry.fromIndex, metrics);
         const yTo = baselineFor(entry.toIndex, metrics);
-        const base = yFrom + (yTo - yFrom) * e;
+        const base = yFrom + (yTo - yFrom) * slide;
         movedNodes.push({
           kind: 'group',
           role: 'code-line-stay',
