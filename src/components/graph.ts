@@ -9,7 +9,7 @@ import type { Point } from '../styles/shapes.ts';
 import { kitOf, type Kit } from '../styles/style.ts';
 import { defineComponent, sinceAppeared, type CheckedBeat, type CheckFinding, type DrawContext, type ElementDecl } from './component.ts';
 import { drawIllustrated } from './illustrated-graph.ts';
-import { allOf, carried, carriedSquare, drawnAs, evened, onTheWay, passageAt, pointBetween, type Moment, type Piece } from './passage.ts';
+import { allOf, atRest, carried, carriedSquare, evened, onTheWay, pointBetween, underway, type Moment, type Piece, type Underway } from './passage.ts';
 import { changeAt, changeFindings, changeLength, changeProblem, everyVersion, hasVersions, type Changing, type Versioned } from './versions.ts';
 
 /** What a node or connection says, or a map with what it says in each Version it is in. */
@@ -105,9 +105,9 @@ export const GraphDataSchema = z
 
 export type GraphData = z.infer<typeof GraphDataSchema>;
 
-type Raised = z.input<typeof NodeSchema>;
+type WrittenNode = z.input<typeof NodeSchema>;
 interface AsWritten {
-  nodes: readonly Raised[];
+  nodes: readonly WrittenNode[];
   connections: readonly z.infer<typeof ConnectionSchema>[];
   lanes?: readonly z.infer<typeof LaneSchema>[] | undefined;
   versions?: readonly string[] | undefined;
@@ -134,12 +134,12 @@ function versionProblems(graph: AsWritten, wrong: (path: (string | number)[], me
     if (using !== undefined) wrong(using, `list the names of the graph's Versions first, the one shown at the start in front, e.g. versions: [${maps[0] === undefined ? 'before, after' : Object.keys(maps[0].value).join(', ')}]`);
     return;
   }
-  const said = problemsBefore(versions, wrong);
+  const wrongList = listProblems(versions, wrong);
   const unknown = (version: string) => {
     const near = closest(version, versions);
     return `there is no Version "${version}"${near === undefined ? '' : `; did you mean "${near}"?`} (Versions: ${versions.join(', ')})`;
   };
-  let clear = !said;
+  let clear = !wrongList;
   const report: typeof wrong = (path, message) => {
     clear = false;
     wrong(path, message);
@@ -172,8 +172,8 @@ function versionProblems(graph: AsWritten, wrong: (path: (string | number)[], me
   });
 }
 
-/** What is wrong with the list of Versions itself. */
-function problemsBefore(versions: readonly string[], wrong: (path: (string | number)[], message: string) => void): boolean {
+/** What is wrong with the list of Versions itself; whether anything is. */
+function listProblems(versions: readonly string[], wrong: (path: (string | number)[], message: string) => void): boolean {
   if (versions.length < 2) wrong(['versions'], 'name at least two Versions, such as [before, after], or leave the list out');
   const twice = versions.findIndex((version, i) => versions.indexOf(version) < i);
   if (twice >= 0) wrong(['versions', twice], `the Version "${versions[twice]}" is listed twice`);
@@ -545,73 +545,57 @@ function outOf(points: readonly Point[], box: Box): Point[] {
 /** Draws a graph of boxes, with or without lanes. */
 class Boxes {
   private readonly kit: Kit;
-  private readonly from: Layout;
-  private readonly to: Layout;
-  private readonly settled: boolean;
-  private readonly glide: number;
-  private readonly leaving: number;
-  private readonly coming: number;
+  private readonly way: Underway<Layout>;
   /** Tokens travel on top of the nodes they leave and reach. */
   private readonly tokens: DisplayNode[] = [];
 
   constructor(
     private readonly context: DrawContext<GraphParams>,
-    private readonly read: Read,
-    private readonly all: readonly Layout[],
-    { from, to, passed }: Moment,
+    layouts: readonly Layout[],
+    moment: Moment,
   ) {
     this.kit = kitOf(context);
-    [this.from, this.to] = [all[from]!, all[to]!];
-    this.settled = passed >= 1;
-    const stays = this.from.nodes.some(({ id }) => this.to.nodes.some((n) => n.id === id) && context.state(id).opacity > 0.5);
-    ({ leaving: this.leaving, glide: this.glide, coming: this.coming } = passageAt(passed, stays));
+    this.way = underway(layouts, moment, ({ nodes }) => nodes, (id) => context.state(id).opacity > 0.5);
   }
 
   draw(): DisplayNode {
+    const { way } = this;
     return {
       kind: 'group',
       children: [
         // Lanes are bands behind everything else, labelled at their start.
-        ...this.each(({ lanes }) => lanes, (lane) => this.group(lane.id, this.named(this.lane(lane))), (a, b) => this.group(a.id, onTheWay(this.lane(a), this.lane(b), this.glide))),
-        ...this.each(({ connections }) => connections, (c, layout) => this.group(c.id, this.named(this.connection(this.carry(c, layout)))), (a, b) => this.changed(a, b)),
-        ...this.each(({ nodes }) => nodes, (n) => this.group(n.id, this.named(this.node(n)), n.box), (a, b) => this.group(b.id, onTheWay(this.node(a), this.node(b), this.glide, this.apart(b.id)), this.now(b.id))),
+        ...allOf(way, ({ lanes }) => lanes, (lane) => this.group(lane.id, atRest(this.lane(lane), way)), (a, b) => this.group(a.id, onTheWay(this.lane(a), this.lane(b), this.way.glide))),
+        ...allOf(way, ({ connections }) => connections, (c, layout) => this.group(c.id, atRest(this.connection(this.carry(c, layout)), way)), (a, b) => this.staying(a, b)),
+        ...allOf(way, ({ nodes }) => nodes, (n) => this.group(n.id, atRest(this.node(n), way), n.box), (a, b) => this.group(b.id, onTheWay(this.node(a), this.node(b), this.way.glide, this.apart(b.id)), this.boxNow(b.id))),
         ...this.tokens,
       ],
     };
   }
 
-  private each<T extends { id: string }>(kind: (layout: Layout) => readonly T[], lone: (thing: T, layout: Layout) => DisplayNode, stays: (a: T, b: T) => DisplayNode): DisplayNode[] {
-    const { from, to, settled, leaving, coming, all } = this;
-    return allOf({ from: kind(from), to: kind(to), settled, leaving, coming, others: all.map(kind) }, (thing, which) => lone(thing, which === 'from' ? from : which === 'to' ? to : all[which]!), stays);
-  }
-
-  /** Only what may change has names for its parts: a graph without Versions is drawn as it always was. */
-  private named = (pieces: readonly Piece[]): DisplayNode[] => (this.read.names.length > 0 ? drawnAs(pieces) : pieces.map(({ node }) => node));
-
   /** An element. A pulse swells one that has a `box`, a node, about its centre. */
   private group(id: string, children: DisplayNode[], box?: Box): DisplayNode {
     const { pulse } = this.context.state(id);
     const only = children[0]!;
-    if (this.read.names.length === 0 && children.length === 1 && only.kind === 'line') return { ...only, id };
+    if (this.way.versions.length === 1 && children.length === 1 && only.kind === 'line') return { ...only, id };
     if (box === undefined || pulse <= 0) return { kind: 'group', id, children };
     const grow = 1 + PULSE * pulse;
     const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
     return { kind: 'group', id, transform: { x: cx - grow * cx, y: cy - grow * cy, scale: grow }, children };
   }
 
-  /** The box of a node at this moment. */
-  private now(id: string): Box {
-    const [a, b] = [this.from, this.to].map(({ nodes }) => nodes.find((n) => n.id === id)?.box);
-    if (a === undefined || b === undefined || this.settled) return (b ?? a)!;
-    const [[x, y], [width, height]] = [pointBetween([a.x, a.y], [b.x, b.y], this.glide), pointBetween([a.width, a.height], [b.width, b.height], this.glide)];
+  /** The box of a node at this moment, if one of the two Versions has it. */
+  private boxNow(id: string): Box | undefined {
+    const [a, b] = [this.way.from, this.way.to].map(({ nodes }) => nodes.find((n) => n.id === id)?.box);
+    if (a === undefined || b === undefined || this.way.settled) return b ?? a;
+    const [[x, y], [width, height]] = [pointBetween([a.x, a.y], [b.x, b.y], this.way.glide), pointBetween([a.width, a.height], [b.width, b.height], this.way.glide)];
     return { x, y, width, height };
   }
 
   /** How far a node that stays is from where each Version draws it. */
   private apart(id: string): { from: Point; to: Point } {
     const centre = ({ x, y, width, height }: Box): Point => [x + width / 2, y + height / 2];
-    const now = centre(this.now(id));
-    const [from, to] = [this.from, this.to].map(({ nodes }): Point => {
+    const now = centre(this.boxNow(id)!);
+    const [from, to] = [this.way.from, this.way.to].map(({ nodes }): Point => {
       const [x, y] = centre(nodes.find((n) => n.id === id)!.box);
       return [now[0] - x, now[1] - y];
     });
@@ -620,9 +604,11 @@ class Boxes {
 
   /** A connection of one Version, its ends kept at its nodes wherever they are now. */
   private carry(c: LaidOutConnection, layout: Layout): LaidOutConnection {
-    if (this.settled) return c;
+    if (this.way.settled) return c;
     const moved = (id: string, [x, y]: Point): Point => {
-      const [home, now] = [layout.nodes.find((n) => n.id === id)!.box, this.now(id)];
+      const home = layout.nodes.find((n) => n.id === id)!.box;
+      // A node of a third Version is not on its way.
+      const now = this.boxNow(id) ?? home;
       return [now.x + ((x - home.x) / home.width) * now.width - x, now.y + ((y - home.y) / home.height) * now.height - y];
     };
     const [start, end] = [moved(c.from, c.points[0]!), moved(c.to, c.points.at(-1)!)];
@@ -633,19 +619,19 @@ class Boxes {
   }
 
   /** A connection that stays: it bends from one way to the other, or is drawn anew where it now runs another way altogether. */
-  private changed(a: LaidOutConnection, b: LaidOutConnection): DisplayNode {
-    let [from, to] = [this.carry(a, this.from), this.carry(b, this.to)];
+  private staying(a: LaidOutConnection, b: LaidOutConnection): DisplayNode {
+    let [from, to] = [this.carry(a, this.way.from), this.carry(b, this.way.to)];
     if (a.course === b.course) {
       const [way, goal] = evened(from.points, to.points);
-      let points = way.map((p, i) => pointBetween(p, goal[i]!, this.glide));
-      if (a.course === 'free' && a.from !== a.to) points = outOf(outOf(points, this.now(a.from)).reverse(), this.now(a.to)).reverse();
+      let points = way.map((p, i) => pointBetween(p, goal[i]!, this.way.glide));
+      if (a.course === 'free' && a.from !== a.to) points = outOf(outOf(points, this.boxNow(a.from)!).reverse(), this.boxNow(a.to)!).reverse();
       [from, to] = [{ ...from, points }, { ...to, points }];
     }
-    return this.group(b.id, onTheWay(this.connection(from, false), this.connection(to), this.glide));
+    return this.group(b.id, onTheWay(this.connection(from, false), this.connection(to), this.way.glide));
   }
 
   private lane({ id, label, box: { x, y, width, height } }: LaidOutLane): Piece[] {
-    const { context: { theme, state, params }, kit, to: { scale } } = this;
+    const { context: { theme, state, params }, kit, way: { to: { scale } } } = this;
     const { highlight, pulse } = state(id);
     const emphasis = Math.max(highlight, pulse);
     const font = LANE_FONT * headCompOf(kit) * scale;
@@ -657,13 +643,13 @@ class Boxes {
   }
 
   private connection({ id, label, labelAt, course, points }: LaidOutConnection, token = true): Piece[] {
-    const { context: { theme, state }, kit, to: { scale } } = this;
+    const { context: { theme, state }, kit, way: { to: { scale } } } = this;
     const s = state(id);
     const emphasis = Math.max(s.highlight, s.pulse);
     if (token && s.flow !== undefined) {
       const [cx, cy] = pointAlong(points, s.flow);
-      const [before, after] = [this.from, this.to].map(({ connections }) => connections.some((c) => c.id === id));
-      const there = after ? (before || this.settled ? 1 : this.coming) : before ? this.leaving : 0;
+      const [before, after] = [this.way.from, this.way.to].map(({ connections }) => connections.some((c) => c.id === id));
+      const there = after ? (before || this.way.settled ? 1 : this.way.coming) : before ? this.way.leaving : 0;
       if (there > 0) this.tokens.push({ kind: 'ellipse', role: 'flow-token', cx, cy, rx: TOKEN * scale, ry: TOKEN * scale, fill: theme.accent, opacity: seenOpacity(s) * there });
     }
     const line: Piece = { slot: 'line', look: course === 'free' ? '' : course, node: { kind: 'line', points, arrow: 'end', stroke: mixColour(theme.ink, theme.accent, emphasis), strokeWidth: (4 + 4 * emphasis) * scale } };
@@ -682,7 +668,7 @@ class Boxes {
   }
 
   private node({ id, label, note, icon: name, tone, order, box: { x, y, width, height } }: LaidOutNode): Piece[] {
-    const { context, kit, to: { scale } } = this;
+    const { context, kit, way: { to: { scale } } } = this;
     const { theme, state } = context;
     const { highlight } = state(id);
     const font = FONT * headCompOf(kit) * scale;
@@ -760,7 +746,7 @@ export const graph = defineComponent<GraphParams>({
     const { params, model, area } = context;
     const read = readGraph(params, model);
     const moment = momentOf(context, read);
-    if (!read.illustrated) return new Boxes(context, read, cachedLayouts(params, read, area, kitOf(context)), moment).draw();
+    if (!read.illustrated) return new Boxes(context, cachedLayouts(params, read, area, kitOf(context)), moment).draw();
     const graphs = read.versions.map(({ nodes, connections }) => ({ nodes: nodes.map((n) => ({ ...facesOf(n), tone: n.tone ?? (n.order % TONES) + 1 })), connections }));
     return drawIllustrated(context, graphs, moment, params.direction, params);
   },

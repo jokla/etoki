@@ -29,7 +29,7 @@ const during = (passed: number, from: number, to: number) => smooth((passed - fr
  * Three movements that overlap, so that they read as one: room is made, taken, and then filled.
  * Where nothing `stays` to be looked at meanwhile, the one fades straight into the other.
  */
-export const passageAt = (passed: number, stays: boolean): Passage =>
+const passageAt = (passed: number, stays: boolean): Passage =>
   stays
     ? { leaving: 1 - during(passed, 0, 0.42), glide: during(passed, 0.1, 0.84), coming: during(passed, 0.58, 1) }
     : { leaving: 1 - during(passed, 0, 1), glide: 1, coming: during(passed, 0, 1) };
@@ -44,9 +44,12 @@ export interface Piece {
 }
 
 /** The pieces of an element as they are drawn, each under a name that it keeps from frame to frame. */
-export const drawnAs = (pieces: readonly Piece[]): DisplayNode[] => pieces.map(({ slot, look, node }) => ({ ...node, part: look === '' ? slot : `${slot} ${look}` }) as DisplayNode);
+const drawnAs = (pieces: readonly Piece[]): DisplayNode[] => pieces.map(({ slot, look, node }) => ({ ...node, part: look === '' ? slot : `${slot} ${look}` }) as DisplayNode);
 
-export const faded = <N extends DisplayNode>(node: N, opacity: number): N => (opacity >= 1 ? node : { ...node, opacity: (node.opacity ?? 1) * opacity });
+/** The same for an element that is not on its way. Only what may change has names for its parts: a graph with one Version is drawn as it always was. */
+export const atRest = (pieces: readonly Piece[], { versions }: Pick<Underway<unknown>, 'versions'>): DisplayNode[] => (versions.length > 1 ? drawnAs(pieces) : pieces.map(({ node }) => node));
+
+const faded = <N extends DisplayNode>(node: N, opacity: number): N => (opacity >= 1 ? node : { ...node, opacity: (node.opacity ?? 1) * opacity });
 
 const between = (a: number, b: number, t: number) => a + (b - a) * t;
 export const pointBetween = ([x0, y0]: Point, [x1, y1]: Point, t: number): Point => [between(x0, x1, t), between(y0, y1, t)];
@@ -133,37 +136,43 @@ export function evened(a: readonly Point[], b: readonly Point[]): [Point[], Poin
 }
 
 /** An element that is not in the Version shown: nothing to see, but a place for a camera that still looks there. */
-export function unseen(id: string, drawn: DisplayNode): DisplayNode {
+function unseen(id: string, drawn: DisplayNode): DisplayNode {
   const box = bounds(drawn);
   return { kind: 'group', id, opacity: 0, children: box === undefined ? [] : [{ kind: 'rect', ...box, fill: 'none' }] };
 }
 
-/** One kind of element, as the Versions a diagram is between have it, and `others` as each of its Versions does. */
-interface Kind<T> extends Omit<Passage, 'glide'> {
-  from: readonly T[];
-  to: readonly T[];
+/** A moment of the way between two of a diagram's `versions`, each as it is laid out. */
+export interface Underway<V> extends Passage {
+  versions: readonly V[];
+  /** The one it comes from, and the one it goes to or rests in. */
+  from: V;
+  to: V;
   settled: boolean;
-  others: readonly (readonly T[])[];
+}
+
+/** Where a diagram is at a moment. Its `nodes` decide whether anything stays to be looked at: one that is in both Versions and is `seen`. */
+export function underway<V>(versions: readonly V[], { from: before, to: after, passed }: Moment, nodes: (version: V) => readonly { id: string }[], seen: (id: string) => boolean): Underway<V> {
+  const [from, to] = [versions[before]!, versions[after]!];
+  const stays = nodes(from).some(({ id }) => nodes(to).some((node) => node.id === id) && seen(id));
+  return { versions, from, to, settled: passed >= 1, ...passageAt(passed, stays) };
 }
 
 /**
- * All elements of one kind. What leaves and what is new lie under what `stays`; what is only in other
- * Versions is there unseen. `lone` draws one as a Version has it: the one left, the one gone to, or any by its place.
+ * All elements of one `kind`. What leaves and what is new lie under what `stays`; what is only in other
+ * Versions is there unseen. `lone` draws one as a Version has it.
  */
-export function allOf<T extends { id: string }>({ from, to, settled, leaving, coming, others }: Kind<T>, lone: (thing: T, version: 'from' | 'to' | number) => DisplayNode, stays: (a: T, b: T) => DisplayNode): DisplayNode[] {
-  const [before, after] = [from, to].map((things) => new Map(things.map((thing) => [thing.id, thing])));
+export function allOf<V, T extends { id: string }>({ versions, from, to, settled, leaving, coming }: Underway<V>, kind: (version: V) => readonly T[], lone: (thing: T, version: V) => DisplayNode, stays: (a: T, b: T) => DisplayNode): DisplayNode[] {
+  const [before, after] = [from, to].map((version) => new Map(kind(version).map((thing) => [thing.id, thing])));
   const seen = settled
-    ? to.map((thing) => lone(thing, 'to'))
+    ? kind(to).map((thing) => lone(thing, to))
     : [
-        ...from.filter(({ id }) => !after!.has(id)).map((thing) => faded(lone(thing, 'from'), leaving)),
-        ...to.filter(({ id }) => !before!.has(id)).map((thing) => faded(lone(thing, 'to'), coming)),
-        ...to.filter(({ id }) => before!.has(id)).map((thing) => stays(before!.get(thing.id)!, thing)),
+        ...kind(from).filter(({ id }) => !after!.has(id)).map((thing) => faded(lone(thing, from), leaving)),
+        ...kind(to).filter(({ id }) => !before!.has(id)).map((thing) => faded(lone(thing, to), coming)),
+        ...kind(to).filter(({ id }) => before!.has(id)).map((thing) => stays(before!.get(thing.id)!, thing)),
       ];
   const rest = new Map<string, DisplayNode>();
-  const missing = (things: readonly T[], version: 'from' | number) => {
-    for (const thing of things) if (!after!.has(thing.id) && (settled || !before!.has(thing.id)) && !rest.has(thing.id)) rest.set(thing.id, unseen(thing.id, lone(thing, version)));
-  };
-  missing(from, 'from');
-  others.forEach(missing);
+  for (const version of [from, ...versions]) {
+    for (const thing of kind(version)) if (!after!.has(thing.id) && (settled || !before!.has(thing.id)) && !rest.has(thing.id)) rest.set(thing.id, unseen(thing.id, lone(thing, version)));
+  }
   return [...rest.values(), ...seen];
 }

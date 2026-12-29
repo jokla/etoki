@@ -9,7 +9,7 @@ import { course } from '../styles/materials/material.ts';
 import { kitOf, type Kit } from '../styles/style.ts';
 import { LINE_GAP } from '../styles/materials/transit.ts';
 import { sinceAppeared, type DrawContext } from './component.ts';
-import { allOf, carried, drawnAs, onTheWay, passageAt, pointBetween, type Moment, type Piece } from './passage.ts';
+import { allOf, atRest, carried, onTheWay, pointBetween, underway, type Moment, type Piece } from './passage.ts';
 
 type Point = [number, number];
 
@@ -364,12 +364,9 @@ export function drawIllustrated(context: DrawContext<unknown>, versions: readonl
   const network = material.network === true;
   const all = placedFor(versions, kit, area, direction, owner).map((placed, i) => ({ ...placed, graph: versions[i]!, byId: new Map(versions[i]!.nodes.map((node) => [node.id, node])) }));
   type Version = (typeof all)[number];
-  const [from, to] = [all[moment.from]!, all[moment.to]!];
+  const now = underway(all, moment, ({ graph }) => graph.nodes, (id) => state(id).opacity > 0.5);
+  const { from, to, settled, glide } = now;
   const { scale } = to;
-  const settled = moment.passed >= 1;
-  const { leaving, glide, coming } = passageAt(moment.passed, from.graph.nodes.some(({ id }) => to.nodes.has(id) && state(id).opacity > 0.5));
-  // Only what may change has names for its parts: a graph without Versions is drawn as it always was.
-  const element = (id: string, pieces: readonly Piece[]): DisplayNode => ({ kind: 'group', id, children: versions.length > 1 ? drawnAs(pieces) : pieces.map(({ node }) => node) });
 
   /** How far a node is at this moment from where a Version has it. */
   const apart = (id: string, version: Version): Point => {
@@ -429,8 +426,9 @@ export function drawIllustrated(context: DrawContext<unknown>, versions: readonl
 
   const each = <T extends { id: string }>(kind: (graph: IllustratedGraph) => readonly T[], pieces: (thing: T, version: Version) => Piece[], shift: (id: string, version: Version) => Point) =>
     allOf(
-      { from: kind(from.graph), to: kind(to.graph), settled, leaving, coming, others: all.map(({ graph }) => kind(graph)) },
-      (thing, which) => element(thing.id, pieces(thing, which === 'from' ? from : which === 'to' ? to : all[which]!)),
+      now,
+      ({ graph }) => kind(graph),
+      (thing, version) => ({ kind: 'group', id: thing.id, children: atRest(pieces(thing, version), now) }),
       (a, b) => ({ kind: 'group', id: b.id, children: onTheWay(pieces(a, from), pieces(b, to), glide, { from: shift(a.id, from), to: shift(b.id, to) }) }),
     );
   // A link's own pieces have gone along with its nodes already.

@@ -240,6 +240,12 @@ describe('Cues at a diagram with Versions', () => {
     expect(settled.map((time) => ['x', 'y', 'z', 'x-y', 'y-z'].filter((id) => seen(at(time), id) === 1))).toEqual([['x', 'y', 'z', 'x-y', 'y-z'], ['x', 'y', 'x-y'], ['x']]);
   });
 
+  it.each(['', 'icon: server, ', 'lane: main, '])('go past a Version whose nodes are in neither of the two (%s)', (face) => {
+    const past = `{ versions: [a, b, c], nodes: [{ ${face}id: x }, { ${face}id: y, in: b }, { ${face}id: w, in: b }, { ${face}id: z, in: c }], connections: [{ from: x, to: y, in: b }, { from: y, to: w, in: b }, { from: x, to: z, in: c }] }`;
+    const { at, cue } = load(past, { say: ['To {tree show c} the last.'] });
+    for (const after of [0.2, 0.6, 1, 1.3]) expect(['y', 'w', 'x-y', 'y-w'].map((id) => seen(at(cue(0) + after), id))).toEqual([0, 0, 0, 0]);
+  });
+
   it('fade one Version straight into another that has none of its nodes, never through nothing', () => {
     const swap = '{ versions: [a, b], nodes: [{ id: x, in: a }, { id: y, in: b }] }';
     const { at, cue } = load(swap, { say: ['Now {tree show b} it swaps.'] });
