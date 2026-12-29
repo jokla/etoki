@@ -147,8 +147,8 @@ describe('a style file of the project', () => {
   });
 
   it('is advised, not refused, when its colours are hard to tell apart or to read', () => {
-    const { advice } = loadProject(own('extends: plain\nink: "#bbbbbb"\ntones: ["#c04040", "#c14141", "#2457d6", "#e0a800", "#222222"]\n'));
-    expect(advice).toContainEqual(expect.stringMatching(/^styles\/brand\.yaml: ink #bbbbbb is hard to read on paper/));
+    const { advice } = loadProject(own('extends: plain\nink: "#888888"\ntones: ["#c04040", "#c14141", "#2457d6", "#e0a800", "#222222"]\n'));
+    expect(advice).toContainEqual(expect.stringMatching(/^styles\/brand\.yaml: ink #888888 is hard to read on paper/));
     const tones = advice.find((line) => line.includes('look alike'))!;
     expect(tones).toMatch(/tones 1 and 2 look alike .* tones: \[/);
     // What it proposes can be told apart.

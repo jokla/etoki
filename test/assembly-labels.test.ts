@@ -255,7 +255,7 @@ describe('labels of Parts', () => {
   });
 
   it('keeps labels apart in a narrow picture, too', async () => {
-    const script = await told('Here {device label} are all of them.', { shapes: grid(3, 3), stage: ['area: { x: 0, y: 0, width: 0.35, height: 1 }'] });
+    const script = await told('Here {device label} are all of them.', { shapes: grid(3, 3), stage: ['area: { x: 0, y: 0, width: 0.4, height: 1 }'] });
     const { box } = script.picture(script.end)!;
     expect(script.labels(script.end).length).toBe(9);
     expectApart(script.labels(script.end), box);

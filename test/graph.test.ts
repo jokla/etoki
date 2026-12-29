@@ -189,7 +189,7 @@ describe('core Cue actions on the graph', () => {
   });
 
   it('appear and hide: elements of a hidden diagram show one by one and can go again', () => {
-    const script = graphScript('First the {camera appear} camera, then {camera hide} gone.').replace('    visible: true\n', '');
+    const script = graphScript('First the {camera appear} camera, then {camera hide} gone, and {display appear} display.').replace('    visible: true\n', '');
     const p = project(script);
     const at = frames(p);
     expect(attr(at(cueTime(p, 0) - 0.01), 'flowchart.camera', 'visibility')).toBe('hidden');
@@ -350,11 +350,17 @@ title: Instance
 stage:
   - id: flowchart
     component: graph
+    area: { height: 0.7 }
     params:
       nodes:
         - { id: camera }
         - { id: router }
         - { id: display }
+  - id: note
+    component: callout
+    visible: true
+    area: { y: 0.7, height: 0.3 }
+    params: { text: Pipeline }
 chapters:
   - id: intro
     beats:

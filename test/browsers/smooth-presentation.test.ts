@@ -50,7 +50,7 @@ function flat(): string {
     `etoki: 1
 title: Flat
 stage:
-  - { id: flow, component: graph, params: { nodes: [{ id: camera, label: Camera }, { id: router, label: Router }], connections: [{ from: camera, to: router }] } }
+  - { id: flow, component: graph, visible: true, params: { nodes: [{ id: camera, label: Camera }, { id: router, label: Router }], connections: [{ from: camera, to: router }] } }
 chapters:
   - id: only
     beats:

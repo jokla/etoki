@@ -336,10 +336,15 @@ export function drawIllustrated(context: DrawContext<unknown>, graph: Illustrate
     const off = called.length > 0 ? ((Math.min(...called) + Math.max(...called)) / 2 - (slots - 1) / 2) * LINE_GAP : 0;
     const [cx, cy] = down ? [at[0] + off, at[1]] : [at[0], at[1] + off - (material.foot ?? 0) * EMBLEM * scale * (grow - 1)];
     const wide = lines === undefined ? 0 : ((lines - 1) * LINE_GAP) / 2 - size * 0.1;
-    const words = (x: number, y: number, align: 'start' | 'middle'): Text[] => [
-      { kind: 'text', x, y, lines: [label], fontSize: LABEL * scale, fontWeight: 600, align, fill: look.ink, rim: true, room: kit.width(label, LABEL * scale, 600) },
-      ...(note === undefined ? [] : [{ kind: 'text', x, y: y + NOTE * scale * 1.22, lines: [note], fontSize: NOTE * scale, align, fill: kit.quiet, rim: true, room: kit.width(note, NOTE * scale) } satisfies Text]),
-    ];
+    const minText = 25 / Math.min(1, kit.look.size);
+    const words = (x: number, y: number, align: 'start' | 'middle'): Text[] => {
+      const labelFont = Math.max(minText, LABEL * scale);
+      const noteFont = Math.max(minText, NOTE * scale);
+      return [
+        { kind: 'text', x, y, lines: [label], fontSize: labelFont, fontWeight: 600, align, fill: look.ink, rim: true, room: kit.width(label, labelFont, 600) },
+        ...(note === undefined ? [] : [{ kind: 'text', x, y: y + noteFont * 1.22, lines: [note], fontSize: noteFont, align, fill: kit.quiet, rim: true, room: kit.width(note, noteFont) } satisfies Text]),
+      ];
+    };
     children.push({
       kind: 'group',
       id,

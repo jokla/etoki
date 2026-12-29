@@ -55,7 +55,7 @@ class Dresser {
     const key = `${scope.name}#${scope.count++}`;
     switch (node.kind) {
       case 'emblem':
-        return [this.plainly ? this.emblemShapes(node) : this.art(node, seen, boxOf(node), () => this.emblem(node, key))];
+        return [this.plainly ? this.emblemShapes(node) : this.art(node, seen, boxOf(node), () => this.emblem(node, key), this.ground(toneOf(this.kit.look, node.tone), true))];
       case 'link':
         return [this.plainly ? this.linkShapes(node) : this.art(node, seen, { x: node.stops[0]![0], y: node.stops[0]![1], width: 0, height: 0 }, () => this.link(node, key))];
       case 'rect':
@@ -70,8 +70,8 @@ class Dresser {
   }
 
   /** Material in place of a node, which keeps its id and what fades it. What is not seen is not drawn. */
-  private art(node: DisplayNode, seen: number, box: Box, draw: () => string): DisplayNode {
-    const art: Art = { kind: 'art', svg: seen > 0 ? draw() : '', box };
+  private art(node: DisplayNode, seen: number, box: Box, draw: () => string, ground?: string): DisplayNode {
+    const art: Art = { kind: 'art', svg: seen > 0 ? draw() : '', box, ...(ground !== undefined ? { ground } : {}) };
     const { id, role, opacity } = node;
     if (id === undefined && role === undefined && (opacity ?? 1) === 1) return art;
     return { kind: 'group', ...(id !== undefined ? { id } : {}), ...(role !== undefined ? { role } : {}), ...(opacity !== undefined ? { opacity } : {}), children: [art] };
@@ -98,7 +98,8 @@ class Dresser {
     }
     if (dash !== undefined || width < SMALL || height < SMALL) return node;
     const highlight = node.highlight ?? (stroke === look.accent && strokeWidth > 5 ? 1 : 0);
-    return this.art(node, seen, boxOf(node), () => material.slab(look, { x, y, width, height, radius: Math.min(node.radius ?? 0, 26), tone, fill, highlight, key }));
+    const ground = node.tone !== undefined ? this.ground(toneOf(look, node.tone), true) : node.fill !== undefined ? this.ground(node.fill, false) : undefined;
+    return this.art(node, seen, boxOf(node), () => material.slab(look, { x, y, width, height, radius: Math.min(node.radius ?? 0, 26), tone, fill, highlight, key }), ground);
   }
 
   private line(node: Line, seen: number, key: string): DisplayNode {
@@ -135,7 +136,7 @@ class Dresser {
 
     const all: DisplayNode[] = [];
     if (tone !== undefined && material.offset === true) {
-      all.push({ ...out, x: out.x + 9, y: out.y + 9, fill: toneOf(look, tone) });
+      all.push({ ...out, x: out.x + 9, y: out.y + 9, fill: toneOf(look, tone), decorative: true });
       out.fill = look.ink;
     }
     if (rim === true && material.bare !== true) all.push(this.rimmed(out));
@@ -145,7 +146,7 @@ class Dresser {
     return all;
   }
 
-  private rimmed = (node: Text): Text => ({ ...node, stroke: this.kit.look.paper, strokeWidth: node.fontSize * 0.3 });
+  private rimmed = (node: Text): Text => ({ ...node, stroke: this.kit.look.paper, strokeWidth: node.fontSize * 0.3, decorative: true });
 
   private ground = (colour: string, toned: boolean): string => this.kit.material.ground?.(this.kit.look, colour, toned) ?? colour;
 

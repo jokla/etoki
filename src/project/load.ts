@@ -18,6 +18,7 @@ import type { WordTimer } from '../timing/word-timer.ts';
 import { readMp4 } from './mp4.ts';
 import { portabilityAdvice } from './portable.ts';
 import { ProjectError } from './problems.ts';
+import { readabilityProblems } from './readability.ts';
 import { ProjectSettingsSchema, SETTINGS_FILE, type ProjectSettings } from './settings.ts';
 import { DEFAULT_FONT, FONT_FILES, fontFamilyOf } from '../render/fonts.ts';
 import { findIcon } from '../styles/find-icon.ts';
@@ -229,7 +230,17 @@ export function finishProject(read: ReadProject, options: LoadOptions = {}, prep
     };
     const stage = resolveStage(scene, components, new Set(script.stage.filter((i) => i.model !== undefined && !Object.hasOwn(models, i.model)).map((i) => i.id)));
     const wrongIcons = stage.ok && root !== undefined ? readIcons(scene, stage.stage, root) : [];
-    const found = stage.ok ? [...wrongIcons, ...actionProblems(stage.stage, actions), ...(modelsLoaded ? bandProblems(scene, stage.stage) : []), ...areaProblems(scene, stage.stage), ...(fileProblems.length === 0 ? componentProblems(scene, stage.stage, (a) => advice.push(`${show(absScript)}: ${a}`)) : [])] : stage.problems;
+    const band = stage.ok && modelsLoaded ? bandProblems(scene, stage.stage) : { problems: [], reported: new Set<string>() };
+    const found = stage.ok
+      ? [
+          ...wrongIcons,
+          ...actionProblems(stage.stage, actions),
+          ...band.problems,
+          ...areaProblems(scene, stage.stage),
+          ...(modelsLoaded ? readabilityProblems(scene, stage.stage, { bandReported: band.reported }) : []),
+          ...(fileProblems.length === 0 ? componentProblems(scene, stage.stage, (a) => advice.push(`${show(absScript)}: ${a}`)) : []),
+        ]
+      : stage.problems;
     problems.push(...found.map((p) => `${show(absScript)}: ${p}`));
   }
 
@@ -365,7 +376,7 @@ function actionProblems(stage: Stage, actions: ReadonlySet<string>): string[] {
 }
 
 /** Content showing on a Beat's settled frame that reaches into the caption band, one problem per element. */
-function bandProblems(scene: Scene, stage: Stage): string[] {
+function bandProblems(scene: Scene, stage: Stage): { problems: string[]; reported: Set<string> } {
   const bandTop = captionBand(scene.output).y;
   const problems: string[] = [];
   const reported = new Set<string>();
@@ -384,7 +395,7 @@ function bandProblems(scene: Scene, stage: Stage): string[] {
       }
     }
   }
-  return problems;
+  return { problems, reported };
 }
 
 /**

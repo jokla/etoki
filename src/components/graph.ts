@@ -108,10 +108,10 @@ export const GRAPH_ACTIONS = {
 } as const satisfies Record<string, readonly CoreAction[]>;
 
 const FONT = 40;
-const NOTE_FONT = 28;
-const LABEL_FONT = 24;
+const NOTE_FONT = 34;
+const LABEL_FONT = 34;
 const LABEL_PAD = 10;
-const PAD_X = 40;
+const PAD_X = 30;
 const NODE_HEIGHT = 120;
 const MARGIN = 48;
 const LANE_FONT = 32;
@@ -177,7 +177,7 @@ const connectionId = (c: GraphData['connections'][number]) => c.id ?? `${c.from}
 /** Lay the graph out with dagre, then scale (never up) and centre it in `area`. */
 function layout(data: GraphData, direction: 'right' | 'down', area: Box): Layout {
   const g = new dagre.graphlib.Graph({ multigraph: true });
-  g.setGraph({ rankdir: direction === 'right' ? 'LR' : 'TB', nodesep: 80, ranksep: 140, marginx: 0, marginy: 0 });
+  g.setGraph({ rankdir: direction === 'right' ? 'LR' : 'TB', nodesep: 80, ranksep: 110, marginx: 0, marginy: 0 });
   g.setDefaultEdgeLabel(() => ({}));
   for (const n of data.nodes) {
     const label = n.label ?? n.id;
@@ -456,8 +456,8 @@ export const graph = defineComponent<GraphParams>({
           ...(n.note === undefined
             ? [{ kind: 'text', x: tx, y: y + height / 2 + font * 0.35, lines: [n.label], fontSize: font, fontWeight: 600, align: 'middle', fill: theme.ink, ...on } satisfies DisplayNode]
             : [
-                { kind: 'text', x: tx, y: y + height * 0.45, lines: [n.label], fontSize: font, fontWeight: 600, align: 'middle', fill: theme.ink, ...on } satisfies DisplayNode,
-                { kind: 'text', x: tx, y: y + height * 0.45 + 38 * scale, lines: [n.note], fontSize: NOTE_FONT * scale, align: 'middle', fill: mixColour(theme.ink, theme.surface, 0.25), ...on } satisfies DisplayNode,
+                { kind: 'text', x: tx, y: y + height * 0.43, lines: [n.label], fontSize: font, fontWeight: 600, align: 'middle', fill: theme.ink, ...on } satisfies DisplayNode,
+                { kind: 'text', x: tx, y: y + height * 0.43 + 40 * scale, lines: [n.note], fontSize: NOTE_FONT * scale, align: 'middle', fill: mixColour(theme.ink, theme.surface, 0.25), ...on } satisfies DisplayNode,
               ]),
         ],
       });

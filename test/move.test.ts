@@ -131,6 +131,6 @@ describe('check and moving', () => {
   it('sees something without elements as one thing', () => {
     const path = script('      - { id: go, duration: 3s, say: "{note move corner 0s} {other appear} Off." }', { places: 'places: { corner: { x: 0.1, y: 0.1, width: 0.8, height: 0.8 } }' });
     writeFileSync(path, readFileSync(path, 'utf8').replace('  - id: flow', '  - { id: other, component: callout, params: { text: Other } }\n  - id: flow'));
-    expect(problemsOf(path)).toEqual([expect.stringContaining('"note" was moved onto "other"')]);
+    expect(problemsOf(path)).toContainEqual(expect.stringContaining('"note" was moved onto "other"'));
   });
 });

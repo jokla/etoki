@@ -280,7 +280,7 @@ describe('Footage sound in the Presentation', () => {
   }, 60_000);
 
   it('is heard also from Footage that comes and goes within the first Beat, after one key', async () => {
-    const script = edited('passing', ['    visible: true\n', ''], ["      - { id: still, duration: 1s }\n", ''], ['{clip play half}', '{clip appear 50ms} {clip play half}'], ['it sounds, then it stops.", hold: 1.5s', 'it sounds, then it stops. {clip hide 50ms}", hold: 1.5s']);
+    const script = edited('passing', ['    visible: true\n', ''], ['chapters:\n', '  - { id: note, component: callout, visible: true, area: { x: 0, y: 0, width: 0.4, height: 0.4 }, params: { text: Clip } }\nchapters:\n'], ["      - { id: still, duration: 1s }\n", ''], ['{clip play half}', '{clip appear 50ms} {clip play half}'], ['it sounds, then it stops.", hold: 1.5s', 'it sounds, then it stops. {clip hide 50ms}", hold: 1.5s']);
     expect(render(script, 'passing-out', 'presentation').status).toBe(0);
     await present(join(work, 'passing-out/sound.html'), async (_, heard) => {
       await expect.poll(async () => (await heard.levels())[0], { interval: 30, timeout: 5000 }).toSatisfy(playing(0.5));

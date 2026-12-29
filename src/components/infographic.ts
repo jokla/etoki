@@ -275,7 +275,7 @@ const scales = new WeakMap<Kit, WeakMap<object, Map<string, number>>>();
 const SMALLEST = 0.5;
 /** On a frame 1080 high: what can be read at all, and with ease. */
 const LEGIBLE = 13;
-const READABLE = 20;
+const READABLE = 28;
 
 function layoutOf(context: DrawContext<InfographicParams>): Layout {
   const { area, params } = context;

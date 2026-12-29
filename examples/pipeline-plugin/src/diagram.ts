@@ -39,13 +39,14 @@ function annotateStage(node: DisplayNode, model: Pipeline, theme: Theme): Displa
   const s = first.kind === 'rect' ? box.height / NODE_HEIGHT : box.height / EMBLEM_SIZE;
   const children: DisplayNode[] = [...node.children];
   if (stage.gpu) {
-    const w = 84 * s;
-    const h = 40 * s;
+    const fontSize = Math.max(24, 34 * s);
+    const w = Math.max(76, 102 * s);
+    const h = Math.max(34, 46 * s);
     const x = box.x + box.width - w + 12 * s;
     const y = box.y - h / 2;
     children.push(
       { kind: 'rect', x, y, width: w, height: h, radius: 10 * s, fill: theme.accent, stroke: theme.ink, strokeWidth: 2 * s },
-      { kind: 'text', x: x + w / 2, y: y + h / 2 + 10 * s, lines: ['GPU'], fontSize: 28 * s, fontWeight: 600, align: 'middle', fill: theme.surface },
+      { kind: 'text', x: x + w / 2, y: y + h / 2 + fontSize * 0.35, lines: ['GPU'], fontSize, fontWeight: 600, align: 'middle', fill: theme.surface },
     );
   }
   return { ...node, children };

@@ -48,7 +48,7 @@ chapters:
 
 const longText = Array.from({ length: 80 }, () => 'words').join(' ');
 const overflowing = (visible: boolean) =>
-  `etoki: 1\ntitle: T\nstage:\n  - id: note\n    component: callout\n    visible: ${visible}\n    params: { text: "${longText}" }\nchapters:\n  - id: intro\n    beats:\n      - id: a\n        say: Hello.\n`;
+  `etoki: 1\ntitle: T\nstage:\n  - id: note\n    component: callout\n    visible: ${visible}\n    area: { y: 0.35, height: 0.65 }\n    params: { text: "${longText}" }\nchapters:\n  - id: intro\n    beats:\n      - id: a\n        say: Hello.\n`;
 
 const twoCards = (left: string, right: string) => `etoki: 1
 title: T
@@ -70,11 +70,11 @@ chapters:
 
 describe('stage areas', () => {
   it('reports two instances on screen together whose areas overlap, once, with how to fix it', () => {
-    const problems = problemsOf(twoCards('', ''));
-    expect(problems).toHaveLength(1);
-    expect(problems[0]).toContain('beat "a"');
-    expect(problems[0]).toContain('"one" and "two" are both on screen and their areas overlap');
-    expect(problems[0]).toContain('area');
+    const areaIssues = problemsOf(twoCards('', '')).filter((p) => p.includes('their areas overlap'));
+    expect(areaIssues).toHaveLength(1);
+    expect(areaIssues[0]).toContain('beat "a"');
+    expect(areaIssues[0]).toContain('"one" and "two" are both on screen and their areas overlap');
+    expect(areaIssues[0]).toContain('area');
   });
 
   it('accepts instances whose areas do not overlap, and areas that only touch', () => {
@@ -126,7 +126,8 @@ describe('project check', () => {
   });
 
   it('does not flag content that is still hidden at the end of the Beat', () => {
-    expect(problemsOf(overflowing(false))).toEqual([]);
+    const script = overflowing(false).replace('chapters:', '  - id: ok\n    component: callout\n    visible: true\n    area: { y: 0, height: 0.3 }\n    params: { text: Visible }\nchapters:');
+    expect(problemsOf(script)).toEqual([]);
   });
 
   it('lists every problem in one run, Cue problems next to a Cue pushed outside its Beat', () => {
