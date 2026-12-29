@@ -155,6 +155,29 @@ connections: [{ from: changes, to: write }, { from: write, to: review }, { from:
   });
 });
 
+describe('a free worker', () => {
+  it('takes an item on without room for it to wait, however long the way', () => {
+    // Two an hour could be done, and one comes: nobody ever waits.
+    const r = run(`
+clock: { length: 40, speed: 4, travel: 2 }
+sources: [{ id: s, every: 1 }]
+stations: [{ id: write, takes: 1, workers: 2 }, { id: review, takes: 1, workers: 2, room: 1 }]
+ends: [{ id: e }]
+connections: [{ from: s, to: write }, { from: write, to: review }, { from: review, to: e }]`);
+    for (let clock = 0; clock <= 40; clock += 0.5) expect(r.at(clock).waiting).toEqual({ s: 0, write: 0, review: 0 });
+  });
+
+  it('lets a burst in: one for each of them, and as many as there is room for', () => {
+    const r = run(`
+clock: { length: 20, speed: 4 }
+sources: [{ id: s, count: 9 }]
+stations: [{ id: a, takes: 5, workers: 4, room: 2 }]
+ends: [{ id: e }]
+connections: [{ from: s, to: a }, { from: a, to: e }]`);
+    expect(r.at(3).waiting).toEqual({ s: 3, a: 2 });
+  });
+});
+
 describe('several ways out', () => {
   const split = (sends: string, count = 6) =>
     run(`

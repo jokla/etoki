@@ -3,7 +3,7 @@ import { closest, type CheckedBeat, type CheckFinding, type Component, type Draw
 import { clockAt, marksOf, playsOf, secondsOf } from './clock.ts';
 import { drawnFor, type LineParams } from './line.ts';
 import type { Flow } from './model.ts';
-import { stepAt } from './simulate.ts';
+import { stepAt, type Token } from './simulate.ts';
 
 /** Shown for less than this, a way from one place to the next is a flicker. */
 const QUICKEST = 0.2;
@@ -55,6 +55,23 @@ function checkPlays(flow: Flow, beats: readonly CheckedBeat[]): CheckFinding[] {
   return found;
 }
 
+/** Why no copy of an item is in the picture at a moment, and what to do. */
+function whyNotSeen(copies: readonly Token[], clock: number, flow: Flow, hidden: (station: string) => number): string {
+  const stands = `the clock stands at ${shown(clock)}`;
+  const steps = copies.flatMap((token) => stepAt(token, clock) ?? []);
+  const queued = steps.find((s) => s.place === 'queue');
+  if (queued !== undefined) return `${stands}, where it is one of those that a long queue only counts ("+${hidden(queued.id)}"); use the Cue at another moment`;
+  const moving = steps.find((s) => s.place === 'way');
+  if (moving !== undefined) {
+    const { from, to } = flow.ways.find((w) => w.id === moving.id)!;
+    return clock - moving.from < flow.clock.travel / 2 ? `${stands}, where it is just leaving "${from}"; use the Cue a little later` : `${stands}, where it is just reaching "${to}"; use the Cue a little earlier`;
+  }
+  const last = copies.map((token) => token.steps.at(-1)!).sort((a, b) => b.from - a.from)[0]!;
+  if (steps.length > 0) return `it reached "${last.id}" at ${shown(last.from)}, and ${stands}; use the Cue earlier`;
+  const set = Math.min(...copies.map((t) => t.steps[0]!.from));
+  return set < flow.clock.length ? `it sets off at ${shown(set)}, and ${stands}; play past ${shown(set)} first` : `it only sets off at ${shown(set)}, where the clock ends; make clock.length longer`;
+}
+
 const ITEM = /\.item-(\d+)$/;
 
 function checkItems(flow: Flow, beats: readonly CheckedBeat[], at: (time: number) => DrawContext<LineParams>): CheckFinding[] {
@@ -70,15 +87,7 @@ function checkItems(flow: Flow, beats: readonly CheckedBeat[], at: (time: number
       const copies = items[item - 1]!;
       const spots = copies.flatMap((token) => motion.spot(token, clock) ?? []);
       if (spots.some((spot) => spot.opacity > 0.05)) continue;
-      const set = Math.min(...copies.map((t) => t.steps[0]!.from));
-      const last = copies[0]!.steps.at(-1)!;
-      const place = stepAt(copies[0]!, clock)?.id;
-      const why =
-        place === undefined
-          ? `it sets off at ${shown(set)}, and the clock stands at ${shown(clock)}; play past ${shown(set)} first`
-          : last.place === 'end' && last.from < clock
-            ? `it reached "${last.id}" at ${shown(last.from)}, and the clock stands at ${shown(clock)}; use the Cue earlier`
-            : `the clock stands at ${shown(clock)}, where it is one of those that a long queue only counts ("+${motion.hidden(place, run.at(clock).waiting[place]!)}"); use the Cue at another moment`;
+      const why = whyNotSeen(copies, clock, flow, (station) => motion.hidden(station, run.at(clock).waiting[station]!));
       found.push({ beat, problem: `{item-${item} ${action}}: item ${item} is not in the picture then: ${why}, or name another item` });
     }
     const context = at(settled);

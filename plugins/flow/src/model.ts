@@ -148,6 +148,7 @@ function checkConnections(flow: Written, report: Report): void {
     else if (![...sources, ...stations].includes(from)) wrong(['connections', i, 'from'], unknown('source or station', from, [...sources, ...stations]));
     if (sources.includes(to)) wrong(['connections', i, 'to'], `"${to}" is a source, and nothing goes there; make it a station, or turn the connection around`);
     else if (![...stations, ...ends].includes(to)) wrong(['connections', i, 'to'], unknown('station or end', to, [...stations, ...ends]));
+    else if (flow.connections.findIndex((c) => c.from === from && c.to === to) < i) wrong(['connections', i], `there is already a connection from "${from}" to "${to}"; leave one out, and give shares with "sends" if more should go there`);
   });
   flow.stations.forEach(({ fails }, i) => {
     if (fails?.then !== undefined && !ends.includes(fails.then)) wrong(['stations', i, 'fails', 'then'], unknown('end', fails.then, ends));

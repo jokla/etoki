@@ -134,8 +134,10 @@ class StationState {
     this.workers = model.workers;
   }
 
+  /** Whether one more may set off for it. A free worker takes an item on without it having to wait, so that needs no room. */
   get hasRoom() {
-    return this.queue.length + this.coming < (this.model.room ?? Infinity);
+    const free = this.halted ? 0 : Math.max(0, this.workers - this.busy.filter((b) => b !== undefined).length);
+    return this.queue.length + this.coming < (this.model.room ?? Infinity) + free;
   }
 }
 

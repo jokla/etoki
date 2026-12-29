@@ -110,6 +110,11 @@ describe('a moment of a flow', () => {
     expect(roles(at(20), 'review', 'halted')).toHaveLength(0);
   });
 
+  it('keeps that sign from the moment of the halt to that of the resume', () => {
+    const whole = (clock: number) => Number(roles(at(clock), 'review', 'halted')[0]?.getAttribute('opacity') ?? (roles(at(clock), 'review', 'halted').length > 0 ? 1 : 0));
+    for (const clock of [14, 15, 17.9, 18]) expect(whole(clock), `at ${clock}`).toBeGreaterThan(0.99);
+  });
+
   it('marks a failed item with a cross, until it succeeds', () => {
     const crosses = (clock: number) => [...element(at(clock), 'item-5').querySelectorAll('path')].length;
     const failed = run.tokens.find((t) => t.item === 5)!.steps.find((s) => s.failed)!;

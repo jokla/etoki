@@ -39,6 +39,7 @@ describe('a Model', () => {
     ['several ways out without a choice', 'to: merged }]', 'to: merged }, { from: write, to: merged }]', /stations\.0: "write" has 2 ways out \("review", "merged"\); say how items choose, with sends: in-turn/],
     ['a choice of one way', 'takes: 3 }', 'takes: 3, sends: in-turn }', /stations\.1\.sends: "review" has only one way out/],
     ['a share for a way that is not there', 'workers: 2 }', 'workers: 2, sends: { review: 1, merge: 1 } }', /only one way out/],
+    ['two connections between the same places', '{ from: write, to: review }', '{ from: write, to: review }, { id: other, from: write, to: review }', /connections\.2: there is already a connection from "write" to "review"; leave one out/],
     ['an id used twice', 'id: merged }]', 'id: review }]', /ends\.0\.id: "review" is already a station/],
     ['the id of an item', 'id: changes,', 'id: item-1,', /sources\.0\.id: "item-1" is what the item with that number is called/],
     ['a Mark outside the clock', 'later: 24', 'later: 44', /marks\.later: the Mark "later" is at 44, but the clock ends at 40/],
@@ -83,6 +84,20 @@ describe('a Script', () => {
     ['an item that was never made', ['Now {line play later 0s} it is {item-70 highlight} there.'], /no element "item-70" on the stage/],
   ])('with %s', (_, say, message) => {
     expect(says({ beats: beats(...say) }).filter((p) => message.test(p))).toHaveLength(1);
+  });
+
+  it.each<[string, string, string, RegExp]>([
+    ['one that arrives just then', 'later: 24', 'later: 8', /item 1 is not in the picture then: the clock stands at 8, where it is just reaching "merged"; use the Cue a little earlier/],
+    ['one that sets off just then', 'later: 24', 'later: 0.01', /item 1 is not in the picture then: the clock stands at 0\.01, where it is just leaving "changes"; use the Cue a little later/],
+    ['one that sets off when the clock ends', 'every: 1, count: 12', 'count: 1, at: 40', /it only sets off at 40, where the clock ends; make clock\.length longer/],
+  ])('with a Cue at %s', (_, from, to, message) => {
+    expect(problemsOf(project({ model: MODEL.replace(from, to), beats: beats('Now {line play later 0s} it is {item-1 highlight} there.') }))).toEqual([expect.stringMatching(message)]);
+  });
+
+  it('with a Cue at one that a long queue only counts', () => {
+    const model = MODEL.replace('every: 1, count: 12', 'count: 300').replace('marks: { jam: 16', 'marks: { jam: 6');
+    const problems = problemsOf(project({ model, area: '{ width: 0.75 }', beats: beats('Now {line play jam 0s} it is {item-300 highlight} there.') }));
+    expect(problems).toEqual([expect.stringMatching(/item 300 is not in the picture then: the clock stands at 6, where it is one of those that a long queue only counts \("\+\d+"\); use the Cue at another moment/)]);
   });
 
   it('may jump back', () => {

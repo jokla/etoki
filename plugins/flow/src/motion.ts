@@ -200,13 +200,13 @@ export class Motion {
   }
 }
 
-/** What changes at moments of the clock as a number that glides: a change is over when its moment comes, so a Mark there shows it. */
+/** What changes at moments of the clock as a number that glides: what comes is there when its moment does, and what goes stays until then, so neither is missing while it counts. */
 export function gliding(changes: readonly { at: number; to: number }[], clock: number, glide: number): number {
   let value = changes[0]?.to ?? 0;
-  for (const { at, to } of changes.slice(1)) {
-    if (at - glide >= clock) break;
-    value += (to - value) * smooth((clock - at + glide) / glide);
-  }
+  changes.slice(1).forEach(({ at, to }, i) => {
+    const start = to > changes[i]!.to ? at - glide : at;
+    value += (to - value) * smooth((clock - start) / glide);
+  });
   return value;
 }
 

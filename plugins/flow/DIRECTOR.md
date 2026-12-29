@@ -2,7 +2,7 @@
 
 Shows work moving through a system: items that queue, are worked on by a few workers, pile up, stop, fail and are tried again. A simulator computes all of it from the Model, so the pile on screen is the pile those numbers make.
 
-**When to use it.** The story is about waiting, throughput, a bottleneck, a halt, a retry or a second way: reviews, a build queue, requests at a server, a shop counter. For how things connect, without items, use `graph`. For what runs when on one processor, use a schedule on a timeline. For numbers that somebody measured, use a chart: a flow shows what its Model leads to, not what happened. Say in the narration when its numbers are made up.
+**When to use it.** The story is about waiting, throughput, a bottleneck, a halt, a retry or a second way: reviews, a build queue, requests at a server, a shop counter. For how things connect, without items, use `graph`. For what runs when, such as models that share one processor, use a schedule on a `timeline`, or a Plugin's, such as `pipeline/schedule`. For numbers that somebody measured, or how one number goes up and down, use a `chart`, where your Etoki has one: a flow shows what its Model leads to, not what happened. Say in the narration when its numbers are made up.
 
 ## Model `flow/flow`
 
@@ -36,10 +36,10 @@ All times are in the clock's unit, from 0.
 - **`clock`**: `length` is where it ends, `speed` how many units pass in a second of video when a Cue gives no time. `unit` is a word in the singular (`hour`, `minute`), and with it the picture shows a clock, "Hour 12". `travel` is how long an item is on its way along any connection, 1 by default; it is part of the simulation. Keep it at 0.3 s of video or more, or items flicker past.
 - **`sources`** send items in: `every: 1.5` a steady stream, `count: 6` no more than that many, `at: 10` from then on. With `count` and no `every`, all of them at once.
 - **`stations`** have `workers` (1 by default, 0 to 12), each with one item for `takes`. Items wait in the station's queue, first come, first served.
-  - `room: 12`: the most that can wait there. When it is full, the station before it keeps its finished items and stops, and so on back to the source, which counts those waiting. Without `room` the queue takes any number.
+  - `room: 12`: the most that can wait there. When it is full, the station before it keeps its finished items and stops, and so on back to the source, which counts those waiting. A free worker takes an item on at once, so that needs no room, and those on their way when a station halts, or sent back after failing, still find some. Without `room` the queue takes any number.
   - `fails`: `items: [17]` by number, or `every: 4` for every fourth. A failed item is worked on once more (`tries: 1`), from the back of the same queue or of an earlier station's (`back: write`), and then succeeds. With `then: dropped` it goes to that end instead when its last try fails too; `tries: 0` sends it there at once.
 - **`ends`** count what arrives.
-- **`connections`** go from left to right, and never round: only `fails` sends an item back. A station or source with several ways out needs **`sends`**: `in-turn`, `copies` (each item goes down every way, under one number), or whole-number shares, `{ review: 1, auto-check: 3 }`. A share of 0 closes a way, which is drawn pale.
+- **`connections`** go from left to right, and never round: only `fails` sends an item back. A station or source with several ways out needs **`sends`**: `in-turn`, `copies` (each item goes down every way, under one number; one that fails and is sent `back` to before that station is copied again), or whole-number shares, `{ review: 1, auto-check: 3 }`. A share of 0 closes a way, which is drawn pale.
 - **`events`** happen at a time: `do: halt` and `do: resume`, `workers: 3` or a new `sends` at a `station`; `burst: 30` or a new `sends` at a `source`. Work in a halted station stands still, and nothing leaves it.
 - **`marks`** name moments for Cues. `start` and `end` always exist. A Mark shows the moment just before what happens at it: put one a little after an event to show its effect.
 
