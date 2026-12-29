@@ -64,6 +64,10 @@ _Avoid_: clip (a Chapter is delivered as a clip), movie, recording
 A named moment in Footage that a Cue plays up to, so the picture settles there while the narration carries on.
 _Avoid_: timestamp, bookmark, marker
 
+**Version**:
+One of the named contents a Component instance can show, such as before and after; a Cue switches from one to another.
+_Avoid_: state (whether an Element is hidden, dimmed or highlighted), variant, step
+
 **Style**:
 How everything in a project's explainers looks: colours, fonts and a material, chosen once for the whole project so its videos match.
 _Avoid_: theme (the settings block that names the Style), template, skin, preset
