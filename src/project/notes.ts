@@ -32,6 +32,7 @@ export function directorNotes(path: string): string {
   out.push(`Core: ${CORE_ACTIONS.join(', ')}`);
   for (const plugin of plugins) for (const action of plugin.definition.actions ?? []) out.push(`${action} (Plugin ${plugin.name})`);
   out.push('', 'Which element supports which action depends on the Component; `etoki check` names the supported ones when a Cue uses another.', '');
+  out.push(...CLEARING_NOTES);
 
   out.push(...VOICE_NOTES);
   out.push(...styleNotes(root));
@@ -53,6 +54,18 @@ export function directorNotes(path: string): string {
   }
   return out.join('\n');
 }
+
+/** How to go from one picture to the next with one Cue. */
+const CLEARING_NOTES = [
+  '`all` is the whole stage: `{all focus}` sends the camera home, and `{all hide}` clears the stage for what comes next.',
+  '',
+  '- `{all hide}` takes away every instance that is seen or on its way in, except those with an `appear` on the same word. An element\'s `appear` counts for its instance. So `{all hide} {after appear}` is a crossfade, between Chapters or within one.',
+  '- To keep an instance, such as a logo, write its `appear` on the same word too: `{logo appear}`.',
+  '- It takes 0.4 s by default, or the duration you write, e.g. `{all hide 1s}`, and what appears with it takes the same time. `{all hide 0s}` is a cut.',
+  '- In a Style, what appears with `{all hide}` fades in whole, without its usual arrival, so the stage is never nearly empty.',
+  '- Elements keep their states, as with `hide` on one instance: an instance that comes back is as it was.',
+  '',
+];
 
 /** What the Director needs to know about the narration voice; the same for every project. */
 const VOICE_NOTES = [

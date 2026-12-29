@@ -208,6 +208,43 @@ describe('Footage in the Presentation, embedded', () => {
   }, 60_000);
 });
 
+describe('a crossfade in the Presentation', () => {
+  it('goes from Footage to shapes and back again', async () => {
+    const dir = join(work, 'crossfade');
+    cpSync(fixture, dir, { recursive: true });
+    const script = join(dir, 'scripts/marks.yaml');
+    // Frame 15, where the video stands, is white in its first column and black in its fifth.
+    writeFileSync(script, readFileSync(script, 'utf8')
+      .replace('chapters:', '  - { id: card, component: callout, params: { text: Next } }\nchapters:')
+      .replace('Play {clip play first} to one.', 'Here is the video.')
+      .replace('It stands still.', 'Then {all hide} {card appear} a card.')
+      .replace('On {clip play second} to two.', 'And {all hide} {clip appear} back.')
+      .replace('And {clip play} the rest.', 'Done.'));
+    const out = join(work, 'crossfade-out');
+    expect(render(script, out).stderr).toBe('');
+    const { page, errors } = await open(join(out, 'marks.html'));
+    const points = [[40, 5], [360, 5]] as const;
+    await at(page, 'one', 'ready');
+    await page.waitForFunction(() => document.querySelector<HTMLElement>('[data-etoki-picture]')?.dataset.etokiReady === 'true');
+    expect(await frameShown(page)).toBe(15);
+
+    // Next twice: play the Beat, then skip to its settled frame.
+    const skipTo = async (beat: string) => {
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('ArrowRight');
+      await at(page, beat, 'settled');
+    };
+    await page.keyboard.press('ArrowRight');
+    await at(page, 'one', 'settled');
+    await skipTo('talk');
+    const [left, right] = await pixels(page, points);
+    expect(Math.abs(left! - right!), 'the video is gone').toBeLessThan(6);
+    await skipTo('two');
+    await expect.poll(() => frameShown(page)).toBe(15);
+    expect(errors).toEqual([]);
+  }, 60_000);
+});
+
 describe('Footage next to the Presentation (`footage: files`)', () => {
   it('writes the videos into a folder next to the HTML and plays them from disk', async () => {
     const dir = besideProject('beside');
