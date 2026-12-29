@@ -56,6 +56,18 @@ _Avoid_: hull, skin, envelope, simplified part
 A named motion of an Assembly's Parts that its file carries, played by a Cue: the Parts move, turn or change size as whole pieces.
 _Avoid_: animation, clip, keyframes, pose
 
+**Flow**:
+A system of sources, stations and ends that is simulated from its Model as items move through it, so that queues and jams are what the numbers make them.
+_Avoid_: pipeline, animation, particles
+
+**Station**:
+A place in a flow where workers take items from a queue and work on them.
+_Avoid_: stage (the Components on screen), node, server, step
+
+**Item**:
+One numbered thing on its way through a flow, such as a request; Cues target it as an Element.
+_Avoid_: token, job, particle, dot
+
 **Footage**:
 A finished video made outside Etoki, such as a recording or a cinematic render, shown as part of an explainer.
 _Avoid_: clip (a Chapter is delivered as a clip), movie, recording
