@@ -451,19 +451,13 @@ function pruneSceneSources(scene: Scene, stage: Stage): void {
   if (sources === undefined) return;
   const merged = new Map<string, NeededSourceLines>();
   for (const inst of stage.instances) {
-    const needed = inst.component.neededLines?.({ params: inst.params, sources });
-    if (needed === undefined) continue;
+    const needed: Readonly<Record<string, NeededSourceLines>> =
+      inst.component.neededLines?.({ params: inst.params, sources }) ??
+      Object.fromEntries((inst.component.textFiles?.(inst.params) ?? []).map(({ path }) => [path, 'all' as const]));
     for (const [path, spec] of Object.entries(needed)) {
       const prev = merged.get(path);
-      if (prev === 'all' || spec === 'all') {
-        merged.set(path, 'all');
-      } else if (prev === undefined) {
-        merged.set(path, { keep: new Set(spec.keep), ...(spec.openers !== undefined ? { openers: new Map(spec.openers) } : {}) });
-      } else {
-        const keep = new Set([...prev.keep, ...spec.keep]);
-        const openers = new Map([...(prev.openers ?? []), ...(spec.openers ?? [])]);
-        merged.set(path, { keep, ...(openers.size > 0 ? { openers } : {}) });
-      }
+      if (prev === 'all' || spec === 'all') merged.set(path, 'all');
+      else merged.set(path, prev === undefined ? spec : { ...spec, ...prev, keep: new Set([...prev.keep, ...spec.keep]) });
     }
   }
   for (const [path, spec] of merged) {
@@ -476,16 +470,9 @@ function pruneSceneSources(scene: Scene, stage: Stage): void {
       sources[path] = '';
       continue;
     }
+    const bridges = spec.bridges?.(spec.keep);
     const out: string[] = [];
-    for (let i = 0; i <= last; i++) {
-      if (spec.keep.has(i)) {
-        out.push(rawLines[i] ?? '');
-      } else if (spec.openers?.has(i)) {
-        out.push(spec.openers.get(i)!);
-      } else {
-        out.push('');
-      }
-    }
+    for (let i = 0; i <= last; i++) out.push((spec.keep.has(i) ? rawLines[i] : bridges?.get(i)) ?? '');
     sources[path] = `${out.join('\n')}\n`;
   }
 }

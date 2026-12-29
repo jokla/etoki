@@ -277,6 +277,52 @@ chapters:
     expect(project.scene.sources!['../a.ts']).toContain('/*');
   });
 
+  describe('pruning private lines never changes the picture', () => {
+    const nested = ['SECRET();', '// etoki:start outer', '// etoki:start inner', 'a();', 'b();', '// etoki:end inner', 'c();', '// etoki:end outer', 'SECRET();'];
+    const innerLast = ['SECRET();', '// etoki:start outer', 'a();', '// etoki:start inner', 'b();', '// etoki:end inner', '// etoki:end outer', 'SECRET();'];
+    const straddling = ['SECRET();', '// etoki:start outer', '// etoki:start other', 'a();', 'b();', '// etoki:end outer', 'SECRET();', '// etoki:end other'];
+    const marked = ['SECRET();', '// etoki:start inner', 'a();', 'b();', '// etoki:end inner', 'c();', 'SECRET();'];
+    const comments = ['a();', '/* one', 'SECRET two */', 'b();', 'const c = 1;', 'SECRET();', '/* SECRET', 'three', 'four */', 'd();'];
+    const single = (params: string) => ({ params: `file: ../a.ts, ${params}`, say: 'Hi {c.i highlight} there.' });
+    const versions = (one: string, two: string) => ({
+      params: `versions: { v1: { file: ../a.ts, range: "${one}" }, v2: { file: ../a.ts, range: "${two}" } }`,
+      say: 'Hi {c show v2 0.2s} there.',
+    });
+
+    it.each([
+      ['a block nested at the start of the range', nested, single('range: "@outer", lines: { i: "@inner" }')],
+      ['a block nested at the end of the range', innerLast, single('range: "@outer", lines: { i: "@inner" }')],
+      ['a block that starts in the range and ends outside it', straddling, single('range: "@outer", lines: { i: "a();" }')],
+      ['a block picked by line numbers', marked, single('range: "3..4", lines: { i: "@inner" }')],
+      ['a block picked by text', marked, single('range: { from: "a();", to: "c();" }, lines: { i: "@inner" }')],
+      ['a first version that ends inside a comment', comments, versions('1..2', '4..5')],
+      ['a second version that starts inside a comment', comments, versions('4..5', '8..10')],
+      ['a second version that continues a comment opened in the first', comments, versions('4..7', '8..9')],
+    ])('%s', (_name, lines, { params, say }) => {
+      const file = lines.join('\n');
+      const project = open(
+        `etoki: 1
+title: Pruned
+stage:
+  - { id: c, component: code, visible: true, params: { ${params} } }
+chapters:
+  - id: c1
+    beats:
+      - { id: b1, say: "${say}", hold: 2s }
+`,
+        { 'a.ts': file },
+      );
+      const full = { ...project.scene, sources: { '../a.ts': file } };
+      const settled = settledTime(project.timeline.chapters[0]!.beats[0]!, project.scene.output.fps);
+      for (const time of [0, settled]) {
+        expect(frameRenderer(project.scene, project.components)(time)).toBe(frameRenderer(full, project.components)(time));
+      }
+      const secrets = (text: string) => text.split('SECRET').length - 1;
+      const shown = params.includes('4..7') ? 2 : 0;
+      expect(secrets(project.scene.sources!['../a.ts']!)).toBe(shown);
+    });
+  });
+
   it('expands tabs to 4-space stops and matches selectors containing tabs', () => {
     const goFile = 'func main() {\n\tif true {\n\t\tfmt.Println("hi")\n\t}\n}\n';
     const project = open(

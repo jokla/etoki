@@ -81,8 +81,12 @@ export interface CheckedBeat {
   targeted?: readonly ResolvedCue[];
 }
 
-/** Which 0-based lines of a source file an instance needs kept in `Scene.sources` (plus optional minimal openers for multi-line constructs entering a slice). */
-export type NeededSourceLines = 'all' | { keep: ReadonlySet<number>; openers?: ReadonlyMap<number, string> };
+/**
+ * Which 0-based lines of a source file an instance needs kept in `Scene.sources`. `bridges` is given
+ * every line kept for any instance, and returns text to write in place of removed lines, for a
+ * comment or string that opens or closes on one of them.
+ */
+export type NeededSourceLines = 'all' | { keep: ReadonlySet<number>; bridges?(keep: ReadonlySet<number>): ReadonlyMap<number, string> };
 
 /**
  * The picture an instance shows at one moment: where its pixels go and what they show, as
@@ -148,7 +152,7 @@ export interface Component<P = unknown, D = unknown> {
   /**
    * Optional hook returning which 0-based lines each referenced source file needs in `Scene.sources`
    * after validation passes, so private lines outside an excerpt `range` are never embedded in
-   * exported Presentations.
+   * exported Presentations. Without it, every file from `textFiles` is kept whole.
    */
   neededLines?(input: { params: P; sources: Sources }): Readonly<Record<string, NeededSourceLines>>;
   /**

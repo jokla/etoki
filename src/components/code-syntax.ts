@@ -188,21 +188,26 @@ export function tokenizeFile(lines: readonly string[], language: CodeLanguage): 
   });
 }
 
+const delimiterOf = (state: LexState): string => (state.inBlockComment ? '/*' : state.inTemplate ? '`' : (state.inTripleQuote ?? ''));
+const closerOf = (state: LexState): string => (state.inBlockComment ? '*/' : delimiterOf(state));
+
 /**
- * Return the minimal opening delimiter (`/*`, `` ` ``, `"""`, `'''`) needed on the line
- * immediately preceding `beforeLineIdx` so a pruned excerpt keeps accurate multi-line syntax state
- * without embedding any excluded source text.
+ * When only the lines in `keep` survive, a comment or multi-line string may open or close on a
+ * line that is gone. Returns the delimiters to write in place of removed lines (by index) so
+ * every kept line is tokenized as in the full file, without any of the removed text.
  */
-export function multiLineOpenerAt(lines: readonly string[], language: CodeLanguage, beforeLineIdx: number): string | undefined {
-  if (language === 'plain' || language === 'yaml' || language === 'json' || beforeLineIdx <= 0) return undefined;
+export function multiLineBridges(lines: readonly string[], language: CodeLanguage, keep: (index: number) => boolean): Map<number, string> {
+  const bridges = new Map<number, string>();
+  if (language === 'plain' || language === 'yaml' || language === 'json') return bridges;
   const state = freshLexState();
-  for (let i = 0; i < Math.min(beforeLineIdx, lines.length); i++) {
-    tokenizeCodeLine(lines[i]!, language, state);
-  }
-  if (state.inBlockComment) return '/*';
-  if (state.inTemplate) return '`';
-  if (state.inTripleQuote !== null) return state.inTripleQuote;
-  return undefined;
+  let shown = freshLexState();
+  lines.forEach((line, i) => {
+    const kept = keep(i);
+    if (kept && delimiterOf(shown) !== delimiterOf(state)) bridges.set(i - 1, closerOf(shown) + delimiterOf(state));
+    tokenizeCodeLine(line, language, state);
+    if (kept) shown = { ...state };
+  });
+  return bridges;
 }
 
 function tokenizeYamlLine(line: string): Token[] {

@@ -13,7 +13,7 @@ import { readable } from '../styles/colour.ts';
 import { toneOf } from '../styles/look.ts';
 import { kitOf } from '../styles/style.ts';
 import { diffLines } from './code-diff.ts';
-import { inferLanguage, multiLineOpenerAt, syntaxPalette, tokenizeFile, type CodeLanguage, type Token, type TokenKind } from './code-syntax.ts';
+import { inferLanguage, multiLineBridges, syntaxPalette, tokenizeFile, type CodeLanguage, type Token, type TokenKind } from './code-syntax.ts';
 import { defineComponent, type CheckFinding, type DrawContext, type ElementDecl, type NeededSourceLines, type Sources } from './component.ts';
 
 const EndpointSchema = z.union([z.number().int().min(1), z.string().min(1)]);
@@ -666,7 +666,7 @@ function baselineFor(index: number, metrics: CardMetrics): number {
   return metrics.codeTop + index * metrics.lineHeight + metrics.lineHeight * 0.5 + metrics.codeFont * 0.34;
 }
 
-/** Collect 0-based raw line indices needed for a single version slice (plus minimal multi-line opener if required). */
+/** Collect 0-based raw line indices needed for a single version slice, with the anchor markers it relies on. */
 function addVersionNeededLines(
   spec: VersionSpec,
   rawText: string,
@@ -691,10 +691,13 @@ function addVersionNeededLines(
     return;
   }
   const keep = prev !== undefined ? new Set(prev.keep) : new Set<number>();
-  const openers = prev?.openers !== undefined ? new Map(prev.openers) : new Map<number, string>();
   const firstRaw = parsed.lines[sliced.start]!.lineNumber - 1;
   const lastRaw = parsed.lines[sliced.end]!.lineNumber - 1;
   for (let i = firstRaw; i <= lastRaw; i++) keep.add(i);
+  // Markers bordering the slice may belong to an anchor inside it, and are never drawn: a blank in their place would be.
+  const isMarker = (i: number) => STANDALONE_START_RE.test(parsed.rawLines[i] ?? '') || STANDALONE_END_RE.test(parsed.rawLines[i] ?? '');
+  for (let i = firstRaw - 1; isMarker(i); i--) keep.add(i);
+  for (let i = lastRaw + 1; isMarker(i); i++) keep.add(i);
   // Keep any standalone etoki:start / etoki:end markers referenced by an @anchor range.
   if (typeof spec.range === 'string' && spec.range.startsWith('@')) {
     for (const rawIdx of parsed.anchorRawLines.get(spec.range.slice(1)) ?? []) keep.add(rawIdx);
@@ -705,19 +708,12 @@ function addVersionNeededLines(
       }
     }
   }
-  if (firstRaw > 0) {
-    const opener = multiLineOpenerAt(
-      parsed.lines.map((l) => l.text),
-      parsed.language,
-      sliced.start,
-    );
-    if (opener !== undefined) {
-      let openerIdx = firstRaw - 1;
-      while (keep.has(openerIdx) && openerIdx > 0) openerIdx--;
-      if (!keep.has(openerIdx)) openers.set(openerIdx, opener);
-    }
-  }
-  out.set(spec.file, { keep, ...(openers.size > 0 ? { openers } : {}) });
+  const bridges = (kept: ReadonlySet<number>) => {
+    const rawIndex = (i: number) => parsed.lines[i]!.lineNumber - 1;
+    const texts = parsed.lines.map((l) => l.text);
+    return new Map([...multiLineBridges(texts, parsed.language, (i) => kept.has(rawIndex(i)))].map(([i, text]) => [rawIndex(i), text]));
+  };
+  out.set(spec.file, { keep, bridges });
 }
 
 export const code = defineComponent<CodeParams>({
