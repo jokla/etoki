@@ -441,6 +441,12 @@ describe('what the Director reads before writing a Script', () => {
     expect(none).toContain('### infographic');
   });
 
+  it('etoki notes tells how figures count between Versions and how switches flip', () => {
+    const text = etoki('notes', oneBeat).stdout;
+    const notes = text.slice(text.indexOf('### infographic'), text.indexOf('### latency-bar'));
+    for (const said of ['value: { before: 2.08, after: 1.32 }', '{rounds show after 1.2s}', '{rounds appear} {rounds reveal}', '{cap show on}', 'trace: false', '`switches`', 'from 2.08', '"decimals"', '"on"']) expect(notes).toContain(said);
+  });
+
   it('etoki styles lists the Styles', () => {
     const result = etoki('styles');
     expect(result.status).toBe(0);
