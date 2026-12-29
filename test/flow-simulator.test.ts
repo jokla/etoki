@@ -207,6 +207,23 @@ events: [{ at: 10, source: changes, sends: in-turn }]`);
   });
 });
 
+describe('the most items there can be', () => {
+  const many = (count: number, sends: string) => () =>
+    run(`
+clock: { length: 40, speed: 4 }
+sources: [{ id: s, count: ${count} }]
+stations: [{ id: a, takes: 0.01, workers: 12, sends: ${sends} }, { id: b, takes: 1 }]
+ends: [{ id: e }]
+connections: [{ from: s, to: a }, { from: a, to: b }, { from: a, to: e }, { from: b, to: e }]`);
+
+  it('are 400, copies included', () => {
+    expect(many(400, 'in-turn')().items).toBe(400);
+    expect(many(401, 'in-turn')).toThrow('more than 400 items');
+    expect(many(200, 'copies')().items).toBe(200);
+    expect(many(201, 'copies')).toThrow('more than 400 items');
+  });
+});
+
 describe('what is written about it', () => {
   it.each(['README.md', 'plugins/flow/DIRECTOR.md'])('is right: the Model in %s runs, and reaches its ends', (file) => {
     const text = readFileSync(join(import.meta.dirname, '..', file), 'utf8');

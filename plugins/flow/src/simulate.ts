@@ -7,10 +7,8 @@
  */
 import type { Flow, Sends, Station, Way } from './model.ts';
 
-/** More would neither be seen nor be drawn smoothly. */
+/** Copies included. A Presentation draws this many in under half of the 16.7 ms that a frame has at 60 a second; with twice as many it drops frames. */
 export const MAX_ITEMS = 400;
-/** Copies are drawn as well. */
-const MAX_TOKENS = 2 * MAX_ITEMS;
 
 /** One stay of an item: on a way, in a queue, with a worker, or at its end. */
 export interface Step {
@@ -182,6 +180,7 @@ export function simulate(flow: Flow): Run {
   const copyOf = (token: Token): Token => {
     const copy = { ...token, steps: [] };
     tokens.push(copy);
+    run.tooMany ||= tokens.length > MAX_ITEMS;
     for (const { seen } of stations.values()) if (seen.has(token)) seen.set(copy, { ...seen.get(token)! });
     return copy;
   };
@@ -225,10 +224,6 @@ export function simulate(flow: Flow): Run {
           source.stuck = false;
           source.due = source.model.count === undefined || source.sent < source.model.count ? tidy(now + source.model.every!) : undefined;
         }
-        if (run.items >= MAX_ITEMS || tokens.length >= MAX_TOKENS) {
-          run.tooMany = true;
-          break;
-        }
         run.items++;
         const item = run.items;
         for (const way of ways) {
@@ -236,6 +231,7 @@ export function simulate(flow: Flow): Run {
           tokens.push(token);
           setOff(token, way);
         }
+        run.tooMany ||= tokens.length > MAX_ITEMS;
         went = true;
       }
     }

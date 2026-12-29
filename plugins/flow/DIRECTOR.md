@@ -43,7 +43,7 @@ All times are in the clock's unit, from 0.
 - **`events`** happen at a time: `do: halt` and `do: resume`, `workers: 3` or a new `sends` at a `station`; `burst: 30` or a new `sends` at a `source`. Work in a halted station stands still, and nothing leaves it.
 - **`marks`** name moments for Cues. `start` and `end` always exist. A Mark shows the moment just before what happens at it: put one a little after an event to show its effect.
 
-Things take `label`, `icon` and `tone`, as in a `graph`. Items have the colour of their source. **Nothing is left to chance**: the same Model always gives the same run. Items are numbered from 1 in the order they set off, so a number stays the same item until you change what happens before it. At most 400.
+Things take `label`, `icon` and `tone`, as in a `graph`. Items have the colour of their source. **Nothing is left to chance**: the same Model always gives the same run. Items are numbered from 1 in the order they set off, so a number stays the same item until you change what happens before it. At most 400, copies included.
 
 **Finding good numbers.** A queue grows when more arrives in a unit than `workers / takes` can do. Start with a line that keeps up, change one thing, and leave the same picture time to answer. When a second way or another worker is to drain a pile, it has to open while many still wait before it: items that already stand in a queue stay there.
 

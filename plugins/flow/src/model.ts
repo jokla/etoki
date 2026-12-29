@@ -242,7 +242,7 @@ function checkTimes(flow: Written, report: Report): void {
 /** What only shows once the flow has run. */
 function checkRun(flow: Flow, report: Report): void {
   const run = simulate(flow);
-  if (run.tooMany) return report(['sources'], `they send more than ${MAX_ITEMS} items by ${flow.clock.length}, or twice that with their copies, which nobody could follow and no picture could show smoothly; use a longer "every", a smaller "count" or a shorter clock.length`);
+  if (run.tooMany) return report(['sources'], `they send more than ${MAX_ITEMS} items by ${flow.clock.length}, copies included, which nobody could follow and no picture could show smoothly; use a longer "every", a smaller "count" or a shorter clock.length`);
   flow.stations.forEach(({ id, fails }, i) => {
     fails?.items?.forEach((item, k) => {
       const came = run.tokens.some((t) => t.item === item && t.steps.some((s) => s.place === 'work' && s.id === id));

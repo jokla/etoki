@@ -54,7 +54,7 @@ describe('a Model', () => {
     ['a last try without an end', 'takes: 3 }', 'takes: 3, fails: { items: [7], tries: 0 } }', /stations\.1\.fails: items that are not tried again need an end/],
     ['an unknown end for those given up', 'takes: 3 }', 'takes: 3, fails: { items: [7], then: droped } }', /stations\.1\.fails\.then: no end "droped"/],
     ['a later station to go back to', 'workers: 2 }', 'workers: 2, fails: { items: [7], back: review } }', /stations\.0\.fails\.back: "review" does not come before "write"/],
-    ['more items than can be shown', 'every: 1, count: 12', 'every: 0.05', /sources: they send more than \d+ items by 40/],
+    ['more items than can be shown', 'every: 1, count: 12', 'every: 0.05', /sources: they send more than 400 items by 40, copies included/],
   ])('with %s', (_, from, to, message) => {
     expect(MODEL).toContain(from);
     const problems = problemsOf(project({ model: MODEL.replace(from, to) }));
