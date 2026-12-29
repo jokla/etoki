@@ -184,6 +184,16 @@ events: [{ at: 20, station: triage, sends: { review: 0, bot: 1 } }]`);
     expect(r.items).toBe(3);
   });
 
+  it('do not count copies as items of their own where every so many fails', () => {
+    const r = run(`
+clock: { length: 40, speed: 4 }
+sources: [{ id: s, every: 2, count: 6 }]
+stations: [{ id: a, takes: 0.5, sends: copies, fails: { every: 3 } }, { id: b, takes: 0.5 }]
+ends: [{ id: e }]
+connections: [{ from: s, to: a }, { from: a, to: b }, { from: a, to: e }, { from: b, to: e }]`);
+    expect([...new Set(r.tokens.filter((t) => t.steps.some((s) => s.failed)).map((t) => t.item))]).toEqual([3, 6]);
+  });
+
   it('are closed by a share of 0, and opened again, at a time of the clock', () => {
     const late = run(`
 clock: { length: 40, speed: 4 }

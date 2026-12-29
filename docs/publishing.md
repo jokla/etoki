@@ -1,6 +1,6 @@
 # Publishing Etoki
 
-Not done yet: the repo is private, and `"private": true` in both `package.json` files makes `npm publish` refuse. When the day comes:
+Not done yet: the repo is private, and `"private": true` in all three `package.json` files makes `npm publish` refuse. When the day comes:
 
 1. **Permission.** Written, from the employer, if anything in Etoki was built for work ([PLAN.md](../PLAN.md)). Look through the history too, not only the files: a public repo shows every commit and its author's email address.
 2. **Names.** `etoki` and `etoki-plugin-3d` were free on npm on 22 December 2026. Check again, and check `etoki-plugin-flow`.

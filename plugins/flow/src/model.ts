@@ -3,8 +3,7 @@ import { closest, TONES, z } from 'etoki';
 import { MAX_ITEMS, simulate } from './simulate.ts';
 
 const Id = z.string().regex(/^[a-z][a-z0-9-]*$/, 'use lower-case letters, digits and hyphens, starting with a letter');
-/** How fine the clock is: a millionth of a unit, so that 3 × 0.1 and 0.3 are the same moment. */
-const Moment = z.number().min(0);
+const At = z.number().min(0);
 const Length = z.number().min(0.001, 'must be more than 0');
 
 const place = {
@@ -23,7 +22,7 @@ const SourceSchema = z
     ...place,
     every: Length.optional().describe('Units of the clock from one item to the next; without it, all of them come at once'),
     count: z.number().int().min(1).optional().describe('How many items it sends; without it, it goes on to the end of the clock'),
-    at: Moment.default(0).describe('When its first item sets off'),
+    at: At.default(0).describe('When its first item sets off'),
     sends: SendsSchema.optional(),
   })
   .strict();
@@ -53,7 +52,7 @@ const ConnectionSchema = z.object({ id: Id.optional().describe('from-to when abs
 
 const EventSchema = z
   .object({
-    at: Moment,
+    at: At,
     station: Id.optional(),
     source: Id.optional(),
     do: z.enum(['halt', 'resume']).optional().describe('halt: nobody starts or finishes; resume: work goes on where it stopped'),
@@ -80,16 +79,13 @@ const Written = z
     ends: z.array(z.object(place).strict()).min(1, 'a flow needs at least one end'),
     connections: z.array(ConnectionSchema),
     events: z.array(EventSchema).default([]),
-    marks: z.record(Id, Moment).default({}).describe('Named moments of the clock, which a play Cue goes to; start and end always exist'),
+    marks: z.record(Id, At).default({}).describe('Named moments of the clock, which a play Cue goes to; start and end always exist'),
   })
   .strict();
 
 type Written = z.infer<typeof Written>;
 export type Sends = z.infer<typeof SendsSchema>;
-export type Source = z.infer<typeof SourceSchema>;
 export type Station = z.infer<typeof StationSchema>;
-export type End = Written['ends'][number];
-export type FlowEvent = z.infer<typeof EventSchema>;
 
 /** One way from a place to another. `out` is the ordinary one, `back` that of failed items to be tried again, `lost` that of those given up. */
 export interface Way {
@@ -246,7 +242,7 @@ function checkTimes(flow: Written, report: Report): void {
 /** What only shows once the flow has run. */
 function checkRun(flow: Flow, report: Report): void {
   const run = simulate(flow);
-  if (run.tooMany) return report(['sources'], `they send more than ${MAX_ITEMS} items by ${flow.clock.length}, which nobody could follow and no picture could show smoothly; use a longer "every", a smaller "count" or a shorter clock.length`);
+  if (run.tooMany) return report(['sources'], `they send more than ${MAX_ITEMS} items by ${flow.clock.length}, or twice that with their copies, which nobody could follow and no picture could show smoothly; use a longer "every", a smaller "count" or a shorter clock.length`);
   flow.stations.forEach(({ id, fails }, i) => {
     fails?.items?.forEach((item, k) => {
       const came = run.tokens.some((t) => t.item === item && t.steps.some((s) => s.place === 'work' && s.id === id));

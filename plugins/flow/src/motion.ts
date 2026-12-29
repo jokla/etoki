@@ -18,7 +18,7 @@ export interface Spot {
 /** Seconds of video, at the Model's own speed, that a step up a queue, a sign or a change of colour takes. */
 const GLIDE = 0.35;
 
-export const smooth = (x: number) => {
+const smooth = (x: number) => {
   const t = Math.min(1, Math.max(0, x));
   return t * t * (3 - 2 * t);
 };
@@ -172,7 +172,7 @@ export class Motion {
           const late = Math.min(0.5, long / (1 + long));
           const start = (late * Math.floor(group.index / 5)) / Math.max(1, ranks - 1);
           share = Math.max(0, (share - start) / (1 - start));
-// Mostly above its way: the count stands below.
+          // Mostly above its way: the count stands below.
           aside = (Math.min(0.5, (group.count - 1) / 2) - (group.index % 5)) * wide * Math.min(smooth(share / 0.3), smooth((1 - share) / 0.3));
         }
         const [x, y] = along(path, share);

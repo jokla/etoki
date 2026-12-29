@@ -3,6 +3,7 @@ import { closest, type CheckedBeat, type CheckFinding, type Component, type Draw
 import { clockAt, marksOf, playsOf, secondsOf } from './clock.ts';
 import { drawnFor, type LineParams } from './line.ts';
 import type { Flow } from './model.ts';
+import { stepAt } from './simulate.ts';
 
 /** Shown for less than this, a way from one place to the next is a flicker. */
 const QUICKEST = 0.2;
@@ -71,12 +72,13 @@ function checkItems(flow: Flow, beats: readonly CheckedBeat[], at: (time: number
       if (spots.some((spot) => spot.opacity > 0.05)) continue;
       const set = Math.min(...copies.map((t) => t.steps[0]!.from));
       const last = copies[0]!.steps.at(-1)!;
+      const place = stepAt(copies[0]!, clock)?.id;
       const why =
-        spots.length === 0
+        place === undefined
           ? `it sets off at ${shown(set)}, and the clock stands at ${shown(clock)}; play past ${shown(set)} first`
           : last.place === 'end' && last.from < clock
             ? `it reached "${last.id}" at ${shown(last.from)}, and the clock stands at ${shown(clock)}; use the Cue earlier`
-            : `the clock stands at ${shown(clock)}, where it is one of those that a long queue only counts ("+${motion.hidden(copies[0]!.steps.findLast((s) => s.from < clock)!.id, run.at(clock).waiting[copies[0]!.steps.findLast((s) => s.from < clock)!.id]!)}"); use the Cue at another moment`;
+            : `the clock stands at ${shown(clock)}, where it is one of those that a long queue only counts ("+${motion.hidden(place, run.at(clock).waiting[place]!)}"); use the Cue at another moment`;
       found.push({ beat, problem: `{item-${item} ${action}}: item ${item} is not in the picture then: ${why}, or name another item` });
     }
     const context = at(settled);

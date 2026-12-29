@@ -50,4 +50,4 @@ A Style has two parts ([ADR 0009](docs/adr/0009-styles-applied-by-the-engine.md)
 
 ## Packages
 
-`npm run pack` writes the two packages into `out/packages/`. `dist/` holds all that Etoki ships; the build copies the voice engine ([ADR 0008](docs/adr/0008-voice-engine-shipped-in-the-package.md)) and the Director into it, and writes the licences of others' code, stopping when one is missing. How to publish is in [docs/publishing.md](docs/publishing.md).
+`npm run pack` writes the three packages into `out/packages/`. `dist/` holds all that Etoki ships; the build copies the voice engine ([ADR 0008](docs/adr/0008-voice-engine-shipped-in-the-package.md)) and the Director into it, and writes the licences of others' code, stopping when one is missing. How to publish is in [docs/publishing.md](docs/publishing.md).

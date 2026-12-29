@@ -15,7 +15,6 @@ export interface Zone {
   right: number;
   belt: number;
   columns: number;
-  rows: number;
   /** The rows that are ever filled, with the one for "+38". */
   high: number;
   /** How many are drawn. Those behind them are counted instead. */
@@ -244,7 +243,7 @@ export function layoutOf(run: Run, kit: Kit, area: Box): Layout {
           // The first worker stands nearest to where items leave.
           return [cx - (k - row * across - (inRow - 1) / 2) * slotPitch, belt + (row - (down - 1) / 2) * slotPitch];
         }),
-        zone: { left: x, right: zoneRight, belt, columns, rows, high: overflows ? rows : Math.max(1, Math.ceil(peaks[node.id]! / columns)), places: drawn, overflows, seats: room !== undefined && room <= Math.min(24, drawn) ? room : 0 },
+        zone: { left: x, right: zoneRight, belt, columns, high: overflows ? rows : Math.max(1, Math.ceil(peaks[node.id]! / columns)), places: drawn, overflows, seats: room !== undefined && room <= Math.min(24, drawn) ? room : 0 },
       });
     }
     x = right + gap;

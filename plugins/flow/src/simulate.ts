@@ -9,6 +9,8 @@ import type { Flow, Sends, Station, Way } from './model.ts';
 
 /** More would neither be seen nor be drawn smoothly. */
 export const MAX_ITEMS = 400;
+/** Copies are drawn as well. */
+const MAX_TOKENS = 2 * MAX_ITEMS;
 
 /** One stay of an item: on a way, in a queue, with a worker, or at its end. */
 export interface Step {
@@ -69,13 +71,11 @@ export interface Run {
   at(clock: number): Moment;
 }
 
-/** Times that were reached by different sums are the same moment. */
+/** The clock is as fine as a millionth of a unit, so that times reached by different sums, 3 × 0.1 and 0.3, are the same moment. */
 const tidy = (t: number) => Math.round(t * 1e6) / 1e6;
 
-/** What stood last, at or before a moment; `before` leaves out what changed at that very moment. */
-export function firstOf<T>(changes: Changes<T>, clock: number, before = false): T | undefined {
-  return changes.findLast(({ at }) => (before ? at < clock : at <= clock))?.to;
-}
+/** What stood just before a moment. */
+const before = <T>(changes: Changes<T>, clock: number): T | undefined => changes.findLast(({ at }) => at < clock)?.to;
 
 /** Picks one way after the other, by exact shares, each as evenly spread as it can be. */
 class Chooser {
@@ -125,7 +125,9 @@ class StationState {
   halted = false;
   busy: (Busy | undefined)[] = [];
   workers: number;
-  /** Items taken on for the first time, which `fails.every` counts. */
+  /** How many items it has taken on, those that came back not counted again. */
+  taken = 0;
+  /** Which of those each item was, as `fails.every` counts, and how often it was tried again. */
   seen = new Map<Token, { nth: number; tries: number }>();
   constructor(
     readonly model: Station,
@@ -189,11 +191,11 @@ export function simulate(flow: Flow): Run {
     const seen = station.seen.get(busy.token)!;
     const step = busy.token.steps.at(-1)!;
     step.finished = now;
-    const fails_ = fails !== undefined && (fails.items?.includes(busy.token.item) === true || (fails.every !== undefined && seen.nth % fails.every === 0));
-    if (fails_ && seen.tries < fails.tries) {
+    const failed = fails !== undefined && (fails.items?.includes(busy.token.item) === true || (fails.every !== undefined && seen.nth % fails.every === 0));
+    if (failed && seen.tries < fails.tries) {
       seen.tries++;
       busy.out = { ways: flow.ways.filter((w) => w.from === id && w.kind === 'back'), since: now };
-    } else if (fails_ && fails.then !== undefined) busy.out = { ways: flow.ways.filter((w) => w.from === id && w.kind === 'lost'), since: now };
+    } else if (failed && fails.then !== undefined) busy.out = { ways: flow.ways.filter((w) => w.from === id && w.kind === 'lost'), since: now };
     else busy.out = { ways: 'ordinary', since: now };
   };
 
@@ -223,7 +225,7 @@ export function simulate(flow: Flow): Run {
           source.stuck = false;
           source.due = source.model.count === undefined || source.sent < source.model.count ? tidy(now + source.model.every!) : undefined;
         }
-        if (run.items >= MAX_ITEMS || tokens.length >= 4 * MAX_ITEMS) {
+        if (run.items >= MAX_ITEMS || tokens.length >= MAX_TOKENS) {
           run.tooMany = true;
           break;
         }
@@ -249,7 +251,7 @@ export function simulate(flow: Flow): Run {
         const at = station.busy.findIndex((b) => b === undefined);
         const worker = at < 0 ? station.busy.length : at;
         station.busy[worker] = { token, left: station.model.takes, since: now };
-        if (!station.seen.has(token)) station.seen.set(token, { nth: station.seen.size + 1, tries: 0 });
+        if (!station.seen.has(token)) station.seen.set(token, { nth: ++station.taken, tries: 0 });
         stay(token, { place: 'work', id: station.model.id, worker });
         started = true;
       }
@@ -342,7 +344,7 @@ export function simulate(flow: Flow): Run {
       const count = (place: Step['place'], id: string) => items.filter((i) => i.place === place && i.id === id).length;
       return {
         items,
-        waiting: Object.fromEntries([...flow.sources.map(({ id }) => [id, firstOf(run.held[id]!, clock, true) ?? 0]), ...stationIds.map((id) => [id, count('queue', id)])]),
+        waiting: Object.fromEntries([...flow.sources.map(({ id }) => [id, before(run.held[id]!, clock) ?? 0]), ...stationIds.map((id) => [id, count('queue', id)])]),
         done: Object.fromEntries(flow.ends.map(({ id }) => [id, count('end', id)])),
       };
     },

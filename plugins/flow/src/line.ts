@@ -5,7 +5,7 @@ import { clockAt, playsOf } from './clock.ts';
 import { layoutOf, type Layout, type Place, type Point } from './layout.ts';
 import { queueId, type Flow, type Sends } from './model.ts';
 import { gliding, Motion, progress, seat, slotChanges } from './motion.ts';
-import { simulate, type Moment, type Run, type Token } from './simulate.ts';
+import { simulate, stepAt, type Moment, type Run, type Token } from './simulate.ts';
 
 const Params = z
   .object({
@@ -15,7 +15,7 @@ const Params = z
 type Params = z.infer<typeof Params>;
 export type LineParams = Params;
 
-export const LINE_ACTIONS = {
+const LINE_ACTIONS = {
   instance: [...ACTION_PRESETS.instance, 'play'],
   part: ACTION_PRESETS.part,
   item: ['highlight', 'dim', 'pulse', 'focus'],
@@ -35,7 +35,7 @@ export interface Drawn {
 }
 
 const runs = new WeakMap<object, Run>();
-export function runOf(flow: Flow): Run {
+function runOf(flow: Flow): Run {
   let run = runs.get(flow);
   if (run === undefined) runs.set(flow, (run = simulate(flow)));
   return run;
@@ -216,8 +216,8 @@ function drawStation(context: DrawContext<Params>, kit: Kit, { layout, run, moti
       const there = gliding(slots.get(place.id)![k]!, clock, motion.glide);
       return there <= 0 ? [] : [{ kind: 'ellipse', role: 'worker', cx, cy, rx: r, ry: r, fill: look.paper, stroke: mixColour(look.paper, look.ink, 0.35), strokeWidth: 2 * u, opacity: there }];
     }),
-    ...run.tokens.flatMap(({ steps }): DisplayNode[] => {
-      const step = steps.findLast((s) => s.from < clock);
+    ...run.tokens.flatMap((token): DisplayNode[] => {
+      const step = stepAt(token, clock);
       if (step?.place !== 'work' || step.id !== place.id) return [];
       const [x, y] = place.slots[step.worker!]!;
       const share = progress(run, step, clock);
