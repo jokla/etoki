@@ -1,0 +1,25 @@
+# One checkout in two Versions: with a retry at every layer, and with one bounded retry.
+# What is in both is written once, so it is seen to stay. The tries are listed from the lowest up.
+versions: [storm, bounded]
+nodes:
+  - { id: app, label: App, icon: "tabler:device-mobile", tone: 1 }
+  - { id: try-3, label: Try 3, icon: "tabler:refresh", tone: 4, in: storm }
+  - { id: try-2, label: Try 2, icon: "tabler:refresh", tone: 4, in: storm }
+  - { id: try-1, label: Try 1, icon: "tabler:refresh", tone: 4, in: storm }
+  - { id: gateway, label: Gateway, note: "one retry, then stop", icon: filter, tone: 3, in: bounded }
+  - id: payments
+    label: Payments
+    note: { storm: overloaded, bounded: steady }
+    icon: { storm: warning, bounded: server }
+    tone: { storm: 4, bounded: 2 }
+  - { id: ledger, label: Ledger, icon: database, tone: 2 }
+connections:
+  - { from: app, to: try-3, in: storm }
+  - { from: app, to: try-2, in: storm }
+  - { from: app, to: try-1, in: storm }
+  - { from: try-3, to: payments, label: 3 calls, in: storm }
+  - { from: try-2, to: payments, label: 3 calls, in: storm }
+  - { from: try-1, to: payments, label: 3 calls, in: storm }
+  - { from: app, to: gateway, in: bounded }
+  - { from: gateway, to: payments, label: 2 at most, in: bounded }
+  - { from: payments, to: ledger }

@@ -1,0 +1,56 @@
+etoki: 1
+title: How one tap becomes nine calls, and how to stop it
+models:
+  checkout: ../models/checkout.yaml
+timing:
+  hold: 1.2s
+stage:
+  - id: count
+    component: infographic
+    params:
+      layout: figures
+      title: A slow day at the checkout
+      items:
+        - { id: tap, label: Tap on Pay, value: 1, icon: "tabler:hand-click", tone: 1 }
+        - { id: tries, label: Tries at each layer, value: 3, icon: "tabler:refresh", tone: 3 }
+        - { id: calls, label: Calls to payments, value: { first: 1, app: 3, gateway: 9 }, icon: warning, tone: 4 }
+  - id: path
+    component: graph
+    model: checkout
+
+chapters:
+  - id: one-tap
+    title: One tap, nine calls
+    beats:
+      - id: tap
+        say: >
+          {tap appear 0s} Someone taps Pay, once. That should be {calls appear} one call to payments.
+          But payments is slow today, so the app tries {tries appear} three {calls show app} times.
+      - id: multiply
+        say: >
+          The gateway behind the app does the same: three tries, for every try it gets.
+          One tap is now {calls show gateway} nine calls.
+        hold: 1.6s
+        snapshot: nine-calls
+
+  - id: one-path
+    title: One bounded path
+    beats:
+      - id: storm
+        say: >
+          {all hide 0.8s} {path appear} This is what payments sees. It was only slow.
+          The retries {payments pulse} made it overloaded.
+        hold: 1.4s
+        snapshot: before
+      - id: prune
+        say: >
+          So let one layer retry, and only once. The storm {path show bounded 1.5s} becomes a single path,
+          with an end to it.
+        hold: 1.4s
+        snapshot: after
+      - id: recover
+        say: >
+          One tap is {app-gateway flow} at most {gateway-payments flow} two calls,
+          and payments {payments highlight} gets the time it needs to recover.
+        hold: 1.6s
+        snapshot: true
