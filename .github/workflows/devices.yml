@@ -56,19 +56,20 @@ jobs:
           retention-days: 14
 
   # macos-15 and not a newer one: it has simulators with iOS 18, the oldest Etoki supports, beside newer ones, and Safari on
-  # macos-26 can show a blank page (actions/runner-images#15474).
+  # macos-26 can show a blank page (actions/runner-images#15474). GitHub is short of the newer Macs, and cancels a job that got none
+  # within 15 minutes (actions/runner-images#15291), so half of the jobs ask for one with an Intel processor.
   ios:
     name: Safari on ${{ matrix.device }}, iOS ${{ matrix.ios }}
     needs: build
-    runs-on: macos-15
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { device: iPhone, ios: 18 }
-          - { device: iPad, ios: 18 }
-          - { device: iPad, ios: 26 }
+          - { device: iPhone, ios: 18, mac: macos-15 }
+          - { device: iPad, ios: 18, mac: macos-15-intel }
+          - { device: iPad, ios: 26, mac: macos-15 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
@@ -90,7 +91,7 @@ jobs:
   safari:
     name: Safari on a Mac
     needs: build
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
