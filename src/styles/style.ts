@@ -1,11 +1,12 @@
 /** A Style as it travels in the Scene, and what Components lay out with. Runs in Node and in the browser. */
-import { mixColour, textWidth } from '../display/list.ts';
+import { mixColour, textWidth, type LinkNode } from '../display/list.ts';
 import type { Theme } from '../project/settings.ts';
 import { contrast, lch, lit, longHex, readable } from './colour.ts';
 import type { Look } from './look.ts';
 import { SHIPPED_STYLES } from './looks.ts';
 import { MATERIALS } from './materials/index.ts';
-import type { Material } from './materials/material.ts';
+import { course, type Material } from './materials/material.ts';
+import { river, type Point } from './shapes.ts';
 
 /** Letter widths of a font, as shares of its size, read from its file (src/styles/font.ts). */
 export type Letters = Readonly<Record<string, number>>;
@@ -95,6 +96,9 @@ const wrapper =
     }
     return lines;
   };
+
+/** The points a `link` passes through in the project's Style, for what a Component moves along it. */
+export const linkCourse = (kit: Kit, link: Pick<LinkNode, 'stops' | 'over' | 'down'>): Point[] => course(link, kit.material.leg ?? river);
 
 /** Dark or light letters, whichever reads better on a colour. */
 export const lettersOn = (look: Pick<Look, 'ink' | 'paper'>, ground: string) => ([look.ink, look.paper, '#fffaf0'] as const).reduce((best, colour) => (contrast(colour, ground) > contrast(best, ground) ? colour : best));

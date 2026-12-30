@@ -25,7 +25,7 @@ Terms such as Script, Beat, Cue and Model are defined in [GLOSSARY.md](GLOSSARY.
 
 You need Node 22 or later. Etoki is tested on Linux only so far; macOS and Windows may work.
 
-**Etoki is not on npm yet.** Get its package files, `etoki-<version>.tgz` and, for 3D, `etoki-plugin-3d-<version>.tgz`, from someone who has them, or make them in a checkout with `npm install && npm run pack` (they land in `out/packages/`). With them in a folder `packages`:
+**Etoki is not on npm yet.** Get its package files, `etoki-<version>.tgz` and, for the official Plugins, `etoki-plugin-3d-<version>.tgz` and `etoki-plugin-flow-<version>.tgz`, from someone who has them, or make them in a checkout with `npm install && npm run pack` (they land in `out/packages/`). With them in a folder `packages`:
 
 ```bash
 npx -y --package=./packages/etoki-0.0.0.tgz etoki init my-video --packages ./packages
@@ -60,6 +60,7 @@ npx etoki skill --user
 ### `init` options
 
 - `--3d`: add the [3D Plugin](#the-3d-plugin), for products from CAD files or written as code (250 MB of packages instead of 90).
+- `--flow`: add the [flow Plugin](#the-flow-plugin), for work that queues, jams and drains.
 - `--no-voice`: a silent project, without the voice's download.
 - `--no-setup`: download neither Chromium nor the voice; `npx etoki setup` does it later.
 
@@ -407,6 +408,23 @@ parts:
 Cues then address a Part like any element: `{drive appear}`, `{drive highlight}`, `{drive dim}`, `{drive colour red}`, `{drive xray}`. `{drive view}` goes up to a Part and fades what is in front of it, `{device view front}` goes to a view that the Model names, and `{device orbit}` goes around. `{device explode}` takes the whole Assembly apart and `{device assemble}` puts it back together; Etoki works out where each Part goes, and `explode` in the Model corrects it. Where a GLB file carries named animations, such as a lid that opens or gears that turn, `{device play open}` plays one, in its own time or in the `2s` you say, and `{device play open back}` plays it backwards. They move whole Parts; bones, morph targets, loops and STEP files are not supported. `material: brushed-aluminium` in the Model says what a Part is made of, and `{device light dark}` changes the light. The Plugin's [Director notes](plugins/3d/DIRECTOR.md) explain them.
 
 Etoki prepares the file once: it merges each Part's shapes by material and compresses them. Drawing is in software, so the same Script always gives the same video.
+
+### The flow Plugin
+
+[plugins/flow](plugins/flow) shows work moving through a system: items queue, are worked on, pile up in front of a slow station, stop when it is halted, fail and are tried again. A Model says how many come, how many workers there are and how long they take; a simulator works out the rest, without chance, and Cues move its clock. `etoki init --flow` adds the Plugin; in a project you have, `npm install ./vendor/etoki-plugin-flow-0.0.0.tgz` and list `etoki-plugin-flow` in `etoki.yaml`.
+
+```yaml
+type: flow/flow
+clock: { unit: hour, length: 40, speed: 2 }
+sources: [{ id: requests, every: 1.5 }]
+stations: [{ id: review, workers: 1, takes: 1, room: 12 }]
+ends: [{ id: merged }]
+connections: [{ from: requests, to: review }, { from: review, to: merged }]
+events: [{ at: 11, source: requests, burst: 20 }]
+marks: { calm: 10, jam: 16 }
+```
+
+With `{ id: line, component: flow/line, model: line, visible: true }` on the stage, `{line play jam 6s}` runs to that Mark, `{review highlight}` points at a station, and `{item-9 focus}` follows one item with the camera. [examples/review-queue](examples/review-queue) tells a whole story with it, and the Plugin's [Director notes](plugins/flow/DIRECTOR.md) explain the rest.
 
 ## Further reading
 

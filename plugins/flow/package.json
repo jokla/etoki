@@ -1,0 +1,17 @@
+{
+  "name": "etoki-plugin-flow",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Flows for Etoki: items that move through stations with workers and queues, simulated exactly and drawn as they run, jam, halt and drain.",
+  "license": "Apache-2.0",
+  "etoki": {
+    "plugin": "plugin.ts",
+    "notes": "DIRECTOR.md"
+  },
+  "files": [
+    "plugin.ts",
+    "DIRECTOR.md",
+    "src"
+  ]
+}

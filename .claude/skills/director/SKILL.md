@@ -25,7 +25,7 @@ In a project, run `npx etoki <command>` from its folder; `npx etoki --help` list
 A project is the folder holding `etoki.yaml`, with `scripts/`, `models/`, `assets/` and `out/` beside it. Use the one you are in, or one the author names. If there is none, create it, in a new folder next to the author's material, named after the subject; ask for the name or place only when they are unclear:
 
 ```bash
-etoki init <folder>          # add --3d for a product in 3D (a CAD file, or Parts as code), --no-voice for a silent one
+etoki init <folder>          # add --3d for a product in 3D (a CAD file, or Parts as code), --flow for work that queues and jams, --no-voice for a silent one
 ```
 
 When `etoki` is not a command there, use `npx etoki init <folder>`. While Etoki is not on npm, both need the folder with its package files: ask the author for it, then run `npx -y --package=<that folder>/etoki-<version>.tgz etoki init <folder> --packages <that folder>`. It downloads several hundred megabytes the first time, so say so first. Never write the project's files by hand instead.
@@ -182,6 +182,6 @@ Use every visual habit that today's Components and the project's Plugins support
 
 11. **Open on a striking picture** *(works today)*: Pair the Chapter 1 hook with a visible Stage from frame 0 (`visible: true` or a `0s` Cue), never a blank frame.
 12. **Move closer for the key moment** *(works today)*: Zoom onto the payoff Element with `{<element> focus}`, then pull back with `{all focus}`.
-13. **Follow one concrete case by number** *(partial today)*: Trace one named frame, request, order, or PR through a diagram or timeline (for example *frame 0*). Continuous moving tokens, queue pile-ups, and jams need a domain Plugin; core Components do not simulate flow yet.
-14. **Show the real quantity and visible state change** *(partial today)*: Prefer measured scales, simulated collisions, and visible state changes over static boxes whenever a Component or Plugin computes them (such as `pipeline/schedule` overlaps or `latency-bar`). Use the core `code` Component for real source files, named line highlights, and sliding version diffs (`show`); live queue jams and smooth before-to-after Stage morphing are not in core yet.
+13. **Follow one concrete case by number** *(works today)*: Trace one named frame, request, order, or PR through a diagram or timeline (for example *frame 0*). Where work queues, piles up or jams, use the flow Plugin, `etoki-plugin-flow`: its items move by themselves, and `{item-17 focus}` follows one.
+14. **Show the real quantity and visible state change** *(partial today)*: Prefer measured scales, simulated collisions, and visible state changes over static boxes whenever a Component or Plugin computes them (such as `pipeline/schedule` overlaps, `latency-bar`, or the flow Plugin's queues, which are as long as the Model's numbers make them). Use the core `code` Component for real source files, named line highlights, and sliding version diffs (`show`); smooth before-to-after Stage morphing is not in core yet.
 15. **Count it live** *(needs a domain Plugin)*: Animate numbers, bars, and curves on Cues rather than printing static totals. No core Component animates counters or charts yet; until one is installed, reveal static `infographic` `figures` or `latency-bar` segments on Cues without claiming live animation.
