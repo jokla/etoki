@@ -136,13 +136,13 @@ chapters:
 
 ### From one picture to the next
 
-`{all hide}` clears the stage: everything goes, except what appears on the same word. Together they are a crossfade, between two Chapters or within one:
+`{all hide}` clears the stage: everything goes, except what appears on the same word. So one picture takes the place of another, between two Chapters or within one:
 
 ```yaml
 say: "{all hide} {after appear} Now the other side of it."
 ```
 
-It takes 0.4 s, or as long as you say (`{all hide 1s}`), and `{all hide 0s}` is a cut. To keep an instance, such as a logo, let it `appear` on that word too.
+The old picture goes first, in 0.25 s or as long as you say (`{all hide 0.5s}`), then the new one builds itself up. `{all hide 0s}` is a cut. To keep an instance, such as a logo, let it `appear` on that word too.
 
 A diagram that changes does not have to be replaced: give the `graph` Versions, and `show` moves it from one to another.
 

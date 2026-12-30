@@ -208,9 +208,9 @@ describe('Footage in the Presentation, embedded', () => {
   }, 60_000);
 });
 
-describe('a crossfade in the Presentation', () => {
+describe('a clearing in the Presentation', () => {
   it('goes from Footage to shapes and back again', async () => {
-    const dir = join(work, 'crossfade');
+    const dir = join(work, 'clearing');
     cpSync(fixture, dir, { recursive: true });
     const script = join(dir, 'scripts/marks.yaml');
     // Frame 15, where the video stands, is white in its first column and black in its fifth.
@@ -220,7 +220,7 @@ describe('a crossfade in the Presentation', () => {
       .replace('It stands still.', 'Then {all hide} {card appear} a card.')
       .replace('On {clip play second} to two.', 'And {all hide} {clip appear} back.')
       .replace('And {clip play} the rest.', 'Done.'));
-    const out = join(work, 'crossfade-out');
+    const out = join(work, 'clearing-out');
     expect(render(script, out).stderr).toBe('');
     const { page, errors } = await open(join(out, 'marks.html'));
     const points = [[40, 5], [360, 5]] as const;

@@ -422,7 +422,7 @@ function componentProblems(scene: Scene, stage: Stage, advise: (advice: string) 
       const order = written++;
       const key = canonicalKey(cue.target);
       if (key === undefined) return [];
-      return [{ key, action: cue.action, args: [...cue.args], time: cue.time, order }];
+      return [{ key, action: cue.action, args: [...cue.args], time: stage.firesAt(key, cue.time), order }];
     }),
   );
   return stage.instances.flatMap((inst) => {

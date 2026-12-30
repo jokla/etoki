@@ -107,7 +107,7 @@ Done when the author approves the outline or edits it. Their edits are the outli
 - **Every stage instance lays out in its `area`**: a region of the stage (the frame above the captions) as fractions, `{ x, y, width, height }` from 0 to 1, the whole stage by default. Two instances on screen together need areas that do not overlap (`etoki check` reports it otherwise), e.g. a diagram in `area: { height: 0.68 }` above a bar in `area: { y: 0.68, height: 0.32 }`. Or show one instance at a time (`{all hide} {other appear}`). Footage is the exception: a callout or other Component listed after it in `stage` may lie over the video.
 - **From one picture to the next**, choose by what the viewer has to keep:
   - *The same structure, changed* (before and after, with and without a step): one `graph` with `versions`, and `{<instance> show after}` on the word that names the change. The eye follows what stays, so never draw it as two diagrams that replace each other. A figure or real code that changes has Versions too.
-  - *A new picture that carries the thought on*: a crossfade, `{all hide 0.8s} {next appear}`, usually on the first word of a Beat or Chapter. A logo or anything else that stays needs its own `appear` on that word.
+  - *A new picture that carries the thought on*: `{all hide} {next appear}`, usually on the first word of a Beat or Chapter. The old one goes, then the new one builds itself up; never lay two unrelated pictures over each other in a fade. A logo or anything else that stays needs its own `appear` on that word.
   - *A break*, such as a new subject or a hard contrast: a cut, `{all hide 0s} {next appear}`.
   - Send the camera home first, in the Beat before or with `{all focus}` early in this one: a change is only understood when the whole of it is in view. Give the Beat before a `snapshot`, so the stills show both sides.
 - **`{<instance> move <place> 1s}`** takes a whole instance to one of its `places` (`places: { corner: { x: 0.8, y: 0, width: 0.2, height: 0.2 } }` in the stage), as large as fits, and `{<instance> move home 1s}` brings it back to its own area. Use it to keep the overview in view, small, while a detail is explained. Once moved it may lie over the empty part of another instance's area; `etoki check` reports it on top of a drawn element, but cannot see what a picture (Footage, an Assembly) shows there, so look at the Snapshot. List it after what it should lie over.
@@ -134,7 +134,7 @@ Run `npx etoki snapshot scripts/<name>.yaml --every-beat`, then open every PNG i
 - labels are readable and nothing overlaps, clips, or adds decorative clutter;
 - the emphasis (`highlight`, `dim`, `focus`) lands on what the narration is about.
 
-Snapshots only capture each Beat's settled last frame, so check the Script itself for two timing bugs they cannot show: Beat 1 opens non-blank (`visible: true` on an opening instance or a `0s` Cue on the first word), and every `{all hide}` or `{<instance> hide}` fires on the same word as the next Component's first `appear` so the Stage never flashes empty mid-Beat. To see a movement itself, step through `npx etoki preview`.
+Snapshots only capture each Beat's settled last frame, so check the Script itself for two timing bugs they cannot show: Beat 1 opens non-blank (`visible: true` on an opening instance or a `0s` Cue on the first word), and every `{all hide}` or `{<instance> hide}` fires on the same word as the next Component's first `appear` so the Stage never stays empty mid-Beat. To see a movement itself, step through `npx etoki preview`.
 
 Fix what fails in the Script or Model, then repeat steps 5 and 6.
 
@@ -154,7 +154,7 @@ The author asks for changes in plain words ("make the database light up later", 
 | a new idea | a new Beat (or Chapter) in the outline's order |
 | hold a frame longer | `hold` on that Beat |
 | a thing is missing, wrong or renamed | the Model |
-| the picture jumps, or the change is hard to follow | `{all hide} {next appear}` for a crossfade, or Versions of one `graph` |
+| the picture jumps, or the change is hard to follow | `{all hide} {next appear}` for a new picture, or Versions of one `graph` for the same one changed |
 | a different look of one instance | its `params` on the stage |
 | a different look of everything | `theme` in `etoki.yaml`, or the project's style file (propose it; it changes every video of the project) |
 

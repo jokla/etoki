@@ -38,7 +38,7 @@ chapters:
     beats:
       - id: storm
         say: >
-          {all hide 0.8s} {path appear} This is what payments sees. It was only slow.
+          {all hide} {path appear} This is what payments sees. It was only slow.
           The retries {payments pulse} made it overloaded.
         hold: 1.4s
         snapshot: before

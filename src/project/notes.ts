@@ -60,10 +60,10 @@ export function directorNotes(path: string): string {
 const CLEARING_NOTES = [
   '`all` is the whole stage: `{all focus}` sends the camera home, and `{all hide}` clears the stage for what comes next.',
   '',
-  '- `{all hide}` takes away every instance that is seen or on its way in, except those with an `appear` on the same word. An element\'s `appear` counts for its instance. So `{all hide} {after appear}` is a crossfade, between Chapters or within one.',
+  '- `{all hide}` takes away every instance that is seen or on its way in, except those with an `appear` on the same word. An element\'s `appear` counts for its instance. So `{all hide} {after appear}` puts one picture in the place of another, between Chapters or within one.',
   '- To keep an instance, such as a logo, write its `appear` on the same word too: `{logo appear}`. For a diagram that is built only in part, take the `appear` of an element that is already there: the instance\'s own brings all of its elements.',
-  '- It takes 0.4 s by default, or the duration you write, e.g. `{all hide 1s}`, and what appears with it takes the same time. `{all hide 0s}` is a cut.',
-  '- In a Style, what appears with `{all hide}` fades in whole, without its usual arrival, so the stage is never nearly empty.',
+  '- The old picture goes first, in 0.25 s or the duration you write, e.g. `{all hide 0.5s}`. What appears on that word waits until it is gone, with every other Cue at it, and then builds itself up as usual in its Style.',
+  '- `{all hide 0s}` is a cut: what appears with it is there at once, whole.',
   '- Elements keep their states, as with `hide` on one instance: an instance that comes back is as it was.',
   '',
 ];
