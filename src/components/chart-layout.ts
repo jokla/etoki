@@ -200,7 +200,8 @@ class Amounts extends Chart {
     // It moves with the end of the bar, and from one place at it to another.
     const off = settled(from) + (settled(to) - settled(from)) * progress;
     const start = this.above(lines.base, lines.base, [], size);
-    const baseline = y(now) + start + (off - start) * grown;
+    // While the bar grows, a number that ends in it waits on the zero line until the bar has room for it.
+    const baseline = off > 0 ? Math.min(lines.base + start, y(now) + off) : y(now) + start + (off - start) * grown;
     const within = baseline - this.reach(size).up / 2 > y(now);
     const { shapes, texts } = this.drawingsOf(piece.id);
     shapes.push(...this.inPlace(piece, box(now), box(first), 'bar', now < first));

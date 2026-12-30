@@ -46,6 +46,17 @@ describe('bars', () => {
     expect(['frame-0', 'frame-2'].map((id) => height(at(cue(4) + 0.5), id) / full)).toEqual([expect.closeTo(0.5), expect.closeTo(0.375)]);
   });
 
+  it('grow past a number that ends in the bar: it waits on the zero line until the bar has room for it', () => {
+    const { at, cue, end } = load('{ layout: bars, items: [{ id: a, label: A, value: 14 }], limits: [{ id: top, label: Top, value: 14.5 }] }', { more: '', say: ['See {load appear} {load reveal 1s} this.'] });
+    const seen = (time: number) => ({ y: number(parts(at(time), 'a', 'value')[0]!, 'y'), top: side(parts(at(time), 'a', 'bar')[0]!).top });
+    const [waiting, settled] = [seen(cue(0)).y, seen(end)];
+    expect(settled.y).toBeGreaterThan(settled.top);
+    for (let t = 0; t <= 1; t += 0.05) {
+      const { y, top } = seen(cue(0) + t);
+      expect(y).toBeCloseTo(Math.min(waiting, top + settled.y - settled.top), 1);
+    }
+  });
+
   it('give their Beat until they have moved, and draw the same frame whichever order times are asked in', () => {
     const say = ['Look {load appear} {load reveal 0.5s} here.', 'Now {load show staggered} it moves.', 'And {frame-0 show together} back.'];
     const { project, cue } = load(BARS, { more: '', say });
