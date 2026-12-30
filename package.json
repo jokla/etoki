@@ -23,6 +23,7 @@
     "verify": "npm run typecheck && npm test && npm run test:browsers",
     "spike:svg-video": "esbuild spike/svg-video/run.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=out/spike/run.mjs && node out/spike/run.mjs",
     "spike:voice-engine": "esbuild spike/voice-engine/run.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=out/spike/voice-run.mjs && node out/spike/voice-run.mjs",
+    "spike:sound-effects": "esbuild spike/sound-effects/page/build.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=out/spike/sound-effects.mjs && node out/spike/sound-effects.mjs",
     "spike:three-d": "esbuild spike/three-d/run.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=out/spike/three-d-run.mjs && node out/spike/three-d-run.mjs",
     "reference:3d": "node scripts/build.mjs && node plugins/3d/reference/make.mjs"
   },
