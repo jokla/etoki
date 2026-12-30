@@ -1,0 +1,98 @@
+# What takes too long for every pull request: the slow tests (test/slow.ts) and the phone check (devices.yml). It runs
+#   - every night, if `master` has changed since the last night that passed,
+#   - on a pull request with the label "full tests", again after each push to it,
+#   - by hand, with "Run workflow".
+# It reports, and is not needed for a merge. Skipped while the repo is private.
+name: Full tests
+
+on:
+  pull_request:
+    types: [labeled, synchronize, reopened]
+  schedule:
+    # GitHub stops this after 60 days without a commit; the "Enable workflow" button starts it again.
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Another label must not stop a run, so it gets a group of its own.
+concurrency:
+  group: full-${{ github.ref }}${{ github.event.action == 'labeled' && github.event.label.name != 'full tests' && github.run_id || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  wanted:
+    name: Whether to run
+    if: >-
+      ${{ !github.event.repository.private && (github.event_name != 'pull_request' ||
+      (contains(github.event.pull_request.labels.*.name, 'full tests') && (github.event.action != 'labeled' || github.event.label.name == 'full tests'))) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.look.outputs.run }}
+    steps:
+      # A night that got no Mac counts as cancelled, so the next one tries again.
+      - id: look
+        run: |
+          passed=0
+          if [ "$EVENT" = schedule ]; then
+            passed=$(gh run list --workflow full.yml --event schedule --commit "$GITHUB_SHA" --status success --json databaseId --jq length)
+          fi
+          if [ "$passed" = 0 ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "Nothing has changed since a night that passed."; fi
+        env:
+          EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+
+  tests:
+    name: Slow tests, part ${{ matrix.part }} of 5
+    needs: wanted
+    if: needs.wanted.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          browsers: chromium
+          voice: 'true'
+          speech: 'true'
+      # One file at a time: beside another one, the tests of 3D run out of time on 4 cores.
+      - run: npm test -- --shard=${{ matrix.part }}/5 --maxWorkers=1
+        env:
+          ETOKI_TESTS: slow
+
+  devices:
+    name: Devices
+    needs: wanted
+    if: needs.wanted.outputs.run == 'true'
+    uses: ./.github/workflows/devices.yml
+
+  # Nobody has to remember to look at the nightly run.
+  tell:
+    name: Open an issue
+    if: ${{ failure() && github.event_name == 'schedule' }}
+    needs: [tests, devices]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      # One issue, and one comment for each state of `master` that failed.
+      - run: |
+          body="The nightly run failed at $GITHUB_SHA: $RUN. What each device showed is among its artifacts, for 14 days."
+          open=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number // empty')
+          if [ -z "$open" ]; then gh issue create --title "$TITLE" --body "$body" --label needs-triage
+          elif ! gh issue view "$open" --json body,comments --jq '.body, .comments[].body' | grep -q "$GITHUB_SHA"; then gh issue comment "$open" --body "$body"; fi
+        env:
+          TITLE: The nightly tests failed
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

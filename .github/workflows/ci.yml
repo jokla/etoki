@@ -1,4 +1,5 @@
-# What every pull request has to pass. It runs the parts of `npm run verify` beside each other.
+# What every pull request has to pass, in well under 10 minutes: the parts of `npm run verify` beside each other, without the slow
+# tests (test/slow.ts). Those run in full.yml.
 # Skipped while the repo is private, where its minutes would cost money (docs/research/testing-and-benchmarks.md).
 name: CI
 
@@ -28,22 +29,23 @@ jobs:
       - run: npm run typecheck
 
   tests:
-    name: Tests, part ${{ matrix.part }} of 8
+    name: Tests, part ${{ matrix.part }} of 4
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6, 7, 8]
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
         with:
           browsers: chromium
           voice: 'true'
-      # One file at a time: beside another one, the tests of 3D run out of time on 4 cores.
-      - run: npm test -- --shard=${{ matrix.part }}/8 --maxWorkers=1
+      - run: npm test -- --shard=${{ matrix.part }}/4
+        env:
+          ETOKI_TESTS: quick
 
   # One file a machine, for smoothness suffers where something else draws at the same time.
   browsers:
@@ -61,8 +63,15 @@ jobs:
         with:
           browsers: chromium firefox webkit
           voice: 'true'
+          speech: ${{ matrix.file == 'pictures' }}
       # With a virtual screen, without which Firefox has no WebGL here.
       - run: xvfb-run -a npm run test:browsers -- test/browsers/${{ matrix.file }}.test.ts
+      # For the next run. It is there already when no narration has changed.
+      - if: matrix.file == 'pictures'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: examples/*/.etoki/voice
+          key: speech-${{ hashFiles('examples/*/etoki.yaml', 'examples/*/scripts/**', 'src/voice/**') }}
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

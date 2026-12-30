@@ -43,7 +43,7 @@ A Style has two parts ([ADR 0009](docs/adr/0009-styles-applied-by-the-engine.md)
 | Command | What it does |
 | --- | --- |
 | `npm run verify` | The canonical local verification gate: runs `typecheck`, `npm test`, and `npm run test:browsers`. Takes about 4–5 minutes |
-| `npm test` | Everything but the browsers and the install |
+| `npm test` | Everything but the browsers and the install. With `ETOKI_TESTS=quick` before it, without the slow files that `test/slow.ts` names; with `ETOKI_TESTS=slow`, only those |
 | `npm run test:browsers` | The Presentation in other browsers and on touch viewports: that it looks in Firefox and in WebKit (which Safari is built on) as it does in Chromium, moves evenly in Firefox, and passes phone/tablet Chromium and iPad WebKit touch playback, audio-clock, visual-SSIM, and planted-fault checks. Takes about 2 minutes |
 | `npm run test:devices` | One Presentation on a phone or tablet: a tap starts it, the voice carries it through two Beats, it looks as in Chromium, and two planted faults are noticed. Without a device it tries itself in Chromium with touch |
 | `npm run typecheck` | Types |
@@ -65,7 +65,11 @@ What the device showed lands in `out/devices/<device>/`, beside the same frames 
 
 ### On GitHub
 
-Every pull request runs `.github/workflows/ci.yml`: the parts of `npm run verify`, beside each other. `.github/workflows/devices.yml` opens one Presentation on a simulated iPhone, iPad and Android phone and in Safari on a Mac, when a change can matter there and once a week. It only reports: it is not needed for a merge until it has passed about 20 times in a row. Both are skipped in a private copy of the repo, where their minutes would cost money.
+Every pull request runs `.github/workflows/ci.yml`: types, the quick tests and the browser tests, beside each other, in well under 10 minutes. A merge needs it to pass.
+
+`.github/workflows/full.yml` runs the rest: the slow tests, nearly all of them renders of 3D, and one Presentation on a simulated iPhone, iPad and Android phone and in Safari on a Mac (`devices.yml`). It runs every night if `master` has changed, and opens an issue when it fails. **Give a pull request the label `full tests` to run it there too**, for a change to 3D, to how a Presentation plays, or to the voice. It only reports; look at it before you merge.
+
+A new test file that takes more than about 30 seconds on GitHub belongs in `test/slow.ts`, unless nothing quicker covers the same. Both workflows are skipped in a private copy of the repo, where their minutes would cost money.
 
 ## Packages
 
