@@ -96,15 +96,17 @@ function shapeProblems(line: Series, path: (string | number)[], wrong: Wrong): b
   return fine;
 }
 
-/** A number that stands by itself, unlike the one in "p99" or "v2". */
-const NUMBER = /(?<![\p{L}\d])[-+−]?\p{Sc}?\d/u;
+/** A short name that ends in a number, such as "p99", "Q3" or "v2", which says no amount. */
+const NAME = /(?<![\p{L}\p{N}])\p{L}{1,3}[0-9]{1,2}(?![\p{L}\p{N}])/gu;
+/** A number in any writing, such as "16", "½" or "٣". */
+const NUMBER = /\p{N}/u;
 
 /** A made-up curve must not pass as measured, so nothing on the chart is a number: not on its axes, at its limits or in what is written there. */
 function illustrationProblems(data: ChartData, wrong: Wrong): void {
   const because = 'a chart with shapes is an illustration and carries no numbers';
   for (const field of ['prefix', 'suffix', 'decimals'] as const) if (data[field] !== undefined) wrong([field], `${because}; leave "${field}" out`);
   const inWords = (path: (string | number)[], text: string | undefined) => {
-    if (text !== undefined && NUMBER.test(text)) wrong(path, `${because}; say "${text}" in words`);
+    if (text !== undefined && NUMBER.test(text.replace(NAME, ''))) wrong(path, `${because}; say "${text}" in words`);
   };
   for (const field of ['title', 'x', 'y'] as const) inWords([field], data[field]);
   for (const field of ['series', 'limits'] as const) data[field]?.forEach(({ label }, i) => inWords([field, i, 'label'], label));

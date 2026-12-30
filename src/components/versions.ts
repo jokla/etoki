@@ -20,6 +20,9 @@ export const everyVersion = <T>(value: Versioned<T>): T[] => (hasVersions(value)
 /** The same with the name of each, which one without Versions does not have. */
 export const byVersion = <T>(value: Versioned<T>): [version: string | undefined, one: T][] => (hasVersions(value) ? Object.entries(value) : [[undefined, value]]);
 
+/** What a value is in a Version; one without Versions is the same in all. */
+export const valueIn = <T>(value: Versioned<T>, version: string | undefined): T => (hasVersions(value) ? value[version!]! : value);
+
 /** An Element whose value Cues change. */
 export interface Changing {
   id: string;
@@ -61,8 +64,13 @@ export function changeAt({ cues, time }: Pick<DrawContext<never>, 'cues' | 'time
     if (cue.action === 'reveal') change.grown = progress;
     else if (versions.includes(cue.args[0]!)) Object.assign(change, { from: change.to, to: cue.args[0], progress });
   }
-  const left = (version: string | undefined) => (version === first ? 0 : 1);
-  return { ...change, away: left(change.from) + (left(change.to) - left(change.from)) * change.progress };
+  return { ...change, away: awayBy(change, (version) => version !== first) };
+}
+
+/** 0..1: how far a change has left where the value started, by which of its Versions are `elsewhere`. */
+export function awayBy({ from, to, progress }: Pick<Change, 'from' | 'to' | 'progress'>, elsewhere: (version: string | undefined) => boolean): number {
+  const [before, after] = [Number(elsewhere(from)), Number(elsewhere(to))];
+  return before + (after - before) * progress;
 }
 
 /** A value on its way between its Versions; `mix` gives what lies between two of them. */

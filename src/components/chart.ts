@@ -22,9 +22,29 @@ const instead = ({ layout, series = [] }: ChartData) => ({
   reveal: 'use "appear"',
 });
 
+/** How finely a movement is looked through, and again around where it went highest. */
+const SAMPLES = 200;
+
+/** The moment from `from` to `to` at which `of` is highest, and how high. */
+function highestBetween(from: number, to: number, of: (time: number) => number): { time: number; sum: number } {
+  let best = { time: from, sum: of(from) };
+  const look = (start: number, end: number) => {
+    for (let i = 0; i <= SAMPLES; i++) {
+      const time = start + ((end - start) * i) / SAMPLES;
+      const sum = of(time);
+      if (sum > best.sum) best = { time, sum };
+    }
+  };
+  look(from, to);
+  const step = (to - from) / SAMPLES;
+  look(Math.max(from, best.time - step), Math.min(to, best.time + step));
+  return best;
+}
+
 /**
  * What goes past the end where amounts stand on each other and Cues change them one by one: no
- * Version holds that much, so the scale has no room for it either.
+ * Version holds that much, so the scale has no room for it either. It can also be more on the way
+ * than before and after, where one part has not yet given up the room another takes.
  */
 function stackFindings(data: ChartData, beats: readonly CheckedBeat[], at: (time: number) => DrawContext<ChartParams>): CheckFinding[] {
   const gauge = data.layout === 'gauge';
@@ -33,18 +53,41 @@ function stackFindings(data: ChartData, beats: readonly CheckedBeat[], at: (time
   const all = changing(data);
   const stacks = gauge ? [{ id: undefined, parts: items.flatMap((item) => valuesOf(data, item)) }] : items.map((item) => ({ id: item.id, parts: valuesOf(data, item) }));
   const end = gauge ? data.total! : Math.max(data.max ?? 0, ...items.map((item) => highest(data, item)), ...(data.limits ?? []).map(({ value }) => value));
-  for (const beat of beats) {
-    for (const cue of beat.targeted ?? []) {
-      const context = at(cue.time + (changeLength(cue) ?? transitionLength(cue.args)));
-      for (const { id, parts } of stacks) {
-        const sum = parts.reduce((sum, { id, value }) => sum + (context.state(id).opacity > 0 ? numberAt(value, { ...changeAt(context, all.find((one) => one.id === id)!), grown: 1 }) : 0), 0);
-        if (!past(sum, end)) continue;
-        const [what, where, fix] = gauge ? ['the items add', `the total of ${amount(data, end)}`, 'make "total"'] : [`"${id}" adds`, `the end of the scale at ${amount(data, end)}`, 'set "max" to'];
-        return [{ beat: beat.id, problem: `after ${written(cue)} ${what} up to ${amount(data, sum)}, past ${where}; show the others in that Version first, or ${fix} at least ${Number(sum.toFixed(6))}` }];
-      }
+  /** What a stack is as long as at one moment, as it is drawn: a part that is not there yet takes no room. */
+  const length = (parts: (typeof stacks)[number]['parts'], time: number) => {
+    const context = at(time);
+    const seen = parts.map(({ id }) => context.state(id).opacity);
+    const most = Math.max(...seen);
+    return most > 0 ? parts.reduce((sum, { id, value }, i) => sum + (numberAt(value, changeAt(context, all.find((one) => one.id === id)!)) * seen[i]!) / most, 0) : 0;
+  };
+
+  const moves = beats
+    .flatMap((beat) => (beat.targeted ?? []).map((cue) => ({ beat, cue, end: cue.time + (changeLength(cue) ?? transitionLength(cue.args)) })))
+    .sort((a, b) => a.cue.time - b.cue.time || a.cue.order - b.cue.order);
+  // From one start or end of a Cue to the next, each part goes one way only.
+  const times = [...new Set(moves.flatMap(({ cue, end }) => [cue.time, end]))].sort((a, b) => a - b);
+  let first: { move: (typeof moves)[number]; stack: (typeof stacks)[number]; sum: number } | undefined;
+  let [most, between] = [0, false];
+  times.forEach((from, i) => {
+    const move = moves.findLast(({ cue }) => cue.time <= from);
+    if (move === undefined) return;
+    const to = Math.max(from, (times[i + 1] ?? from) - 1e-9);
+    for (const stack of stacks) {
+      const { time, sum } = highestBetween(from, to, (time) => length(stack.parts, time));
+      if (!past(sum, end)) continue;
+      if (first === undefined) first = { move, stack, sum };
+      else if (first.stack === stack) first.sum = Math.max(first.sum, sum);
+      if (sum > most * (1 + 1e-9)) [most, between] = [sum, time !== from && time !== to];
     }
-  }
-  return [];
+  });
+  if (first === undefined) return [];
+
+  const { move, stack } = first;
+  // Between the samples it can be a hair higher than the highest of them.
+  const enough = (sum: number) => (between ? Math.ceil(sum * (1 + 1e-5) * 100) / 100 : Number(sum.toFixed(6)));
+  const [what, where, fix] = gauge ? ['the items add', `the total of ${amount(data, end)}`, 'make "total"'] : [`"${stack.id}" adds`, `the end of the scale at ${amount(data, end)}`, 'set "max" to'];
+  const when = past(length(stack.parts, move.end), end) ? 'after' : 'during';
+  return [{ beat: move.beat.id, problem: `${when} ${written(move.cue)} ${what} up to ${amount(data, enough(first.sum))}, past ${where}; show the others in that Version first, or ${fix} at least ${enough(most)}` }];
 }
 
 /**

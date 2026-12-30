@@ -27,8 +27,8 @@ export function stepFor(low: number, high: number, most: number, finest = 0): nu
 }
 
 const TINY = 1e-9;
-/** Without what a computer adds to a decimal: 0.30000000000000004 is 0.3. */
-const tidy = (value: number) => Number(value.toPrecision(12));
+/** Without what a computer adds to a decimal: 0.30000000000000004 is 0.3. To as many digits as it keeps, so that large numbers stay apart. */
+const tidy = (value: number) => Number(value.toPrecision(15));
 /** The multiples of `step` from one to another. */
 export const multiples = (step: number, first: number, last: number): number[] => Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => tidy((first + i) * step));
 export const within = (step: number, low: number, high: number): number[] => multiples(step, Math.ceil(low / step - TINY), Math.floor(high / step + TINY));

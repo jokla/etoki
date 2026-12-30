@@ -10,7 +10,7 @@ import type { DrawContext } from './component.ts';
 import { Lines } from './chart-lines.ts';
 import { fitted, LEADING } from './fitting.ts';
 import { formatNumber, numberFormat, widestNumber } from './numbers.ts';
-import { numberAt, type Versioned } from './versions.ts';
+import { awayBy, byVersion, everyVersion, numberAt, valueIn, type Versioned } from './versions.ts';
 
 /** An amount drawn as a length: the part of a bar or of a gauge that one Element has. */
 interface Piece {
@@ -38,6 +38,11 @@ const GHOST = 0.24;
 const INSET = 5;
 
 class Amounts extends Chart {
+  /** Whether a number may be wider than its bar, into the room between it and the next. */
+  protected get overhangs(): boolean {
+    return false;
+  }
+
   constructor(context: DrawContext<ChartParams>, k: number) {
     super(context, k);
     if (this.data.layout === 'gauge') this.gauge(this.inside);
@@ -63,11 +68,11 @@ class Amounts extends Chart {
 
   private now = ({ id, value }: Piece): number => numberAt(value, this.changes.get(id)!);
   /** What a value was, and will be again, where nothing moves: `side` of the change it is in. */
-  private still = ({ id, value }: Piece, side: 'from' | 'to'): number => (typeof value === 'object' ? value[this.changes.get(id)![side]!]! : value);
-  private atFirst = ({ value }: Piece): number => (typeof value === 'object' ? value[this.first!]! : value);
+  private rest = ({ id, value }: Piece, side: 'from' | 'to'): number => valueIn(value, this.changes.get(id)![side]);
+  private atFirst = ({ value }: Piece): number => valueIn(value, this.first);
 
-  /** How far a piece has left where it started, for its trace: not at all where it is as much as it was at first. */
-  private moved = (piece: Piece): number => (this.traced && typeof piece.value === 'object' && (this.still(piece, 'to') !== this.atFirst(piece) || this.still(piece, 'from') !== this.atFirst(piece)) ? this.changes.get(piece.id)!.away : 0);
+  /** How far a piece has left where it started, for its trace: a Version with as much as the first is not away from it. */
+  private moved = ({ id, value }: Piece): number => (this.traced && typeof value === 'object' ? awayBy(this.changes.get(id)!, (version) => value[version!] !== value[this.first!]) : 0);
 
   /** How much of a trace a piece shows by itself: nothing where it started at nothing. */
   private away = (piece: Piece): number => (this.atFirst(piece) > 0 ? this.moved(piece) : 0);
@@ -137,8 +142,10 @@ class Amounts extends Chart {
     const scale = scaleFromZero([tall, ...limits.map(({ value }) => value)], data.max);
     const words = items.map((item) => this.lines(item.label, place - 24 * k, label, 400));
     const room = width - 2 * (stacked ? 8 : this.traced ? 19 : 6) * k;
-    const fit = (numbers: readonly number[], most: number) => Math.min(this.size(most, 600), room / widestNumber(numbers, this.format, this.widest));
-    const [value, total] = [fit([0, ...this.numbers()], stacked ? 46 : 60), fit([0, tall], 60)];
+    const fit = (numbers: readonly number[], most: number, within = room) => Math.min(this.size(most, 600), within / widestNumber(numbers, this.format, this.widest));
+    // A bar that has its place to itself can have a number wider than itself. In a stack it is lettered on the bar.
+    const free = this.overhangs ? Math.max(room, place - 24 * k) : room;
+    const [value, total] = [fit([0, ...this.numbers()], stacked ? 46 : 60, count === 1 && !stacked ? free : room), fit([0, tall], 60, free)];
     if (Math.min(value, stacked ? total : value) < this.size(40, 600)) this.fits = false;
     // What a stack adds up to is above it, or under its name where limits could come between the two.
     const under = stacked && limits.length > 0;
@@ -157,7 +164,7 @@ class Amounts extends Chart {
       const left = middle - group / 2;
       const pieces = columns[i]!;
       if (stacked) this.stackedBar(pieces, { x: left, width }, y, lines, value, total, under ? base + wording + 6 * k + this.reach(total).up : undefined);
-      else pieces.forEach((piece, j) => this.bar(piece, { x: left + j * (width + gap), width }, y, lines, value));
+      else pieces.forEach((piece, j) => this.bar(piece, { x: left + j * (width + gap), width }, y, lines, value, widestNumber(everyVersion(piece.value), this.format, this.widest) * value > room + 0.01));
       const name = this.text(middle, base + 22 * k + label * kit.look.size * 0.76, words[i]!, label, 400, { align: 'middle', ...(series === undefined ? { fill: this.ink(item.id) } : {}) });
       if (series === undefined) this.parts(item.id).texts.push(...name);
       else this.nodes.push(...name);
@@ -168,19 +175,30 @@ class Amounts extends Chart {
     this.flush();
   }
 
-  /** One bar with its number, which is above it, or in it where a limit or the trace is in the way. */
-  private bar(piece: Piece, { x, width }: { x: number; width: number }, y: (at: number) => number, lines: Crossing, size: number): void {
+  /**
+   * One bar with its number, which is above it, or in it where a limit or the trace is in the way.
+   * One that is `wider` than the bar stays above, as its letters are those of the bar only on the bar.
+   */
+  private bar(piece: Piece, { x, width }: { x: number; width: number }, y: (at: number) => number, lines: Crossing, size: number, wider: boolean): void {
     const { kit } = this;
     const [now, first] = [this.now(piece), this.atFirst(piece)];
     const box = (amount: number): Box => ({ x, y: y(amount), width, height: lines.base - y(amount) });
     const { from, to, progress, grown } = this.changes.get(piece.id)!;
-    const settled = (side: 'from' | 'to', version: string | undefined) => {
-      const amount = this.still(piece, side);
+    /** What crosses the number where the bar rests in a Version: the limits, and the outline of where it started. */
+    const across = (version: string | undefined) => {
+      const amount = valueIn(piece.value, version);
       const trace = this.traced && version !== this.first && first > 0 && first !== amount && typeof piece.value === 'object' ? [y(first) + (first < amount ? INSET * this.k : 0)] : [];
-      return this.above(y(amount), lines.base, [...lines.limits, ...trace], size);
+      return [y(amount), [...lines.limits, ...trace]] as const;
+    };
+    // Where one Version needs it in the bar and all have room for it there, it stays in: on the way it would cross the end of the bar.
+    const rests = byVersion(piece.value).map(([version]) => across(version));
+    const stays = !wider && rests.some(([end, crossing]) => this.above(end, lines.base, crossing, size) > 0) && rests.every(([end, crossing]) => this.inBar(end, lines.base, crossing, size) !== undefined);
+    const settled = (version: string | undefined) => {
+      const [end, crossing] = across(version);
+      return stays ? this.inBar(end, lines.base, crossing, size)! : this.above(end, lines.base, crossing, size, !wider);
     };
     // It moves with the end of the bar, and from one place at it to another.
-    const off = settled('from', from) + (settled('to', to) - settled('from', from)) * progress;
+    const off = settled(from) + (settled(to) - settled(from)) * progress;
     const start = this.above(lines.base, lines.base, [], size);
     const baseline = y(now) + start + (off - start) * grown;
     const within = baseline - this.reach(size).up / 2 > y(now);
@@ -189,19 +207,32 @@ class Amounts extends Chart {
     texts.push(...this.text(x + width / 2, baseline, [formatNumber(now, this.format)], size, 600, { role: 'value', align: 'middle', tabular: true, fill: within ? this.onTone(piece.tone) : this.ink(piece.id) }));
   }
 
-  /** How far below the end of a bar the baseline of its number is, clear of all `lines` drawn there. */
-  private above(end: number, base: number, lines: readonly number[], size: number): number {
+  /** Whether a number with this baseline would touch any of `lines`, and which. */
+  private hit(baseline: number, lines: readonly number[], size: number): number[] {
     const { up, down } = this.reach(size);
     const gap = 13 * this.k;
-    const hit = (baseline: number) => lines.filter((line) => line > baseline - up - gap && line < baseline + down + gap);
-    const wanted = end - gap - down;
-    if (hit(wanted).length === 0) return wanted - end;
-    // In the bar, below whatever crosses it there.
+    return lines.filter((line) => line > baseline - up - gap && line < baseline + down + gap);
+  }
+
+  /** How far below the end of a bar the baseline of a number in it is, below whatever crosses it there; undefined where it has no room. */
+  private inBar(end: number, base: number, lines: readonly number[], size: number): number | undefined {
+    const { up, down } = this.reach(size);
+    const gap = 13 * this.k;
     let within = end + gap + up;
-    for (let on = hit(within); on.length > 0; on = hit(within)) within = Math.max(...on) + gap + up + 0.01;
-    if (within + down + gap <= base) return within - end;
+    for (let on = this.hit(within, lines, size); on.length > 0; on = this.hit(within, lines, size)) within = Math.max(...on) + gap + up + 0.01;
+    return within + down + gap <= base ? within - end : undefined;
+  }
+
+  /** How far below the end of a bar the baseline of its number is, clear of all `lines` drawn there. */
+  private above(end: number, base: number, lines: readonly number[], size: number, mayBeInside = true): number {
+    const { down } = this.reach(size);
+    const gap = 13 * this.k;
+    const wanted = end - gap - down;
+    if (this.hit(wanted, lines, size).length === 0) return wanted - end;
+    const within = mayBeInside ? this.inBar(end, base, lines, size) : undefined;
+    if (within !== undefined) return within;
     let over = wanted;
-    for (let on = hit(over); on.length > 0; on = hit(over)) over = Math.min(...on) - gap - down - 0.01;
+    for (let on = this.hit(over, lines, size); on.length > 0; on = this.hit(over, lines, size)) over = Math.min(...on) - gap - down - 0.01;
     return over - end;
   }
 
@@ -209,7 +240,7 @@ class Amounts extends Chart {
   private stackedBar(pieces: readonly Piece[], { x, width }: { x: number; width: number }, y: (at: number) => number, lines: Crossing, size: number, totalSize: number, under: number | undefined): void {
     const { k, kit } = this;
     const [spans, before] = [this.stack(pieces, this.now), this.stack(pieces, this.atFirst)];
-    const [from, to] = (['from', 'to'] as const).map((side) => this.stack(pieces, (piece) => this.still(piece, side)));
+    const [from, to] = (['from', 'to'] as const).map((side) => this.stack(pieces, (piece) => this.rest(piece, side)));
     // Those that move do so together, or one by one.
     const moving = pieces.map(({ id }) => this.changes.get(id)!.progress).filter((progress) => progress < 1);
     const progress = moving.length > 0 ? Math.min(...moving) : 1;
@@ -310,7 +341,23 @@ class Amounts extends Chart {
   }
 }
 
+class WideNumbers extends Amounts {
+  protected override get overhangs(): boolean {
+    return true;
+  }
+}
+
+/** By the data, what the scale of its wide numbers is kept under. */
+const wide = new WeakMap<object, object>();
+
 export function chartLayout(context: DrawContext<ChartParams>): Chart {
   const data = chartData(context.params, context.model);
-  return data.layout === 'lines' ? fitted(context, data, Lines) : fitted(context, data, Amounts);
+  if (data.layout === 'lines') return fitted(context, data, Lines);
+  const layout = fitted(context, data, Amounts);
+  if (layout.fits) return layout;
+  // Only what does not fit otherwise: numbers as wide as their bars are easier to tell apart.
+  let key = wide.get(data);
+  if (key === undefined) wide.set(data, (key = {}));
+  const wider = fitted(context, key, WideNumbers);
+  return wider.fits ? wider : layout;
 }

@@ -14,7 +14,7 @@ import { scaleAround, scaleWithZero, stepFor, within, type Scale } from './chart
 import type { DrawContext } from './component.ts';
 import { LEADING } from './fitting.ts';
 import { formatNumber, numberFormat } from './numbers.ts';
-import type { Change } from './versions.ts';
+import { awayBy, type Change } from './versions.ts';
 
 /** Between two names at the ends of lines. */
 const GAP = 20;
@@ -200,8 +200,8 @@ export class Lines extends Chart {
     const drawn = (points: readonly Point[]) => open((change.grown < 1 ? upTo(points, front) : points).map(([at, value]) => [x(at), y(value)]));
     const path = (role: string, points: readonly Point[], stroke: string, strokeWidth: number, opacity = 1): DisplayNode => ({ kind: 'path', role, d: drawn(points), stroke, strokeWidth, ...(opacity < 1 ? { opacity } : {}) });
 
-    const moved = !sameIn(line, this.first, change.from) || !sameIn(line, this.first, change.to);
-    if (this.traced && moved && change.away > 0) shapes.push(path('trace', courseOf(line, still(this.first)), colour, 5 * k, 0.45 * change.away));
+    const away = this.traced ? awayBy(change, (version) => !sameIn(line, this.first, version)) : 0;
+    if (away > 0) shapes.push(path('trace', courseOf(line, still(this.first)), colour, 5 * k, 0.45 * away));
     if (lit > 0) shapes.push(path('light', course, kit.look.accent, 24 * k, 0.3 * lit));
     shapes.push(path('line', course, colour, (8 + 2 * lit) * k));
     if (!dotted) return;
