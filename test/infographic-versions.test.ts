@@ -221,7 +221,7 @@ describe('etoki check', () => {
   });
 
   it.each([
-    ['a Version that one value lacks', two('{ before: 1, after: 2 }', '{ before: 1 }'), /params.items.1.value: "b" has no Version "after", which others have; every value has the same Versions or a single number/],
+    ['a Version that one value lacks', two('{ before: 1, after: 2 }', '{ before: 1 }'), /params.items.1.value: "b" has no Version "after", which others have; every value has the same Versions, or none/],
     ['a misspelt Version', two('{ before: 1, after: 2 }', '{ before: 1, aftr: 2 }'), /params.items.1.value: "b" has no Version "after"; did you mean that by "aftr"\?/],
     ['a Version that only one value has', two('{ before: 1, after: 2 }', '{ before: 1, after: 2, later: 3 }'), /"b" has a Version "later" that others lack/],
     ['no Versions at all', one('value: {}'), /params.items.0.value: name at least one Version/],
@@ -263,7 +263,7 @@ describe('etoki check', () => {
 
   it('reports a reveal of what is already seen, which would jump back to nothing', () => {
     const problems = (say: string, more = '') => problemsOf(write(FIGURES, { say: [say], more }));
-    expect(problems('One {rounds appear} two {rounds reveal} three.')).toEqual([expect.stringMatching(/beat "b0": "info": \{info.rounds reveal\} comes when "rounds" is already on screen, so it would jump back to zero; put it on the word where it appears, or leave it out/)]);
+    expect(problems('One {rounds appear} two {rounds reveal} three.')).toEqual([expect.stringMatching(/beat "b0": "info": \{info.rounds reveal\} comes when "rounds" is already on screen, so it would jump back to nothing; put it on the word where it appears, or leave it out/)]);
     expect(problems('One {rounds appear} two {info appear} {info reveal} three.')).toEqual([expect.stringMatching(/\{info reveal\} comes when "rounds" is already on screen/)]);
     expect(problems('One two {info reveal} three.', 'visible: true,')).toEqual([expect.stringMatching(/already on screen/)]);
     // Seen from the very start, and grown from there; or gone and back.

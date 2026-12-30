@@ -4,8 +4,8 @@ import { Id } from '../script/schema.ts';
 import { ACTION_PRESETS, type CoreAction } from '../stage/state.ts';
 import { TONES, toneOf } from '../styles/look.ts';
 import { smooth } from '../styles/shapes.ts';
-import { kitOf, type Kit } from '../styles/style.ts';
 import { defineComponent, sinceAppeared, type DrawContext, type ElementDecl } from './component.ts';
+import { Attempt, fitFindings, fitted, LEADING } from './fitting.ts';
 import { formatNumber, numberFormat, widestNumber } from './numbers.ts';
 import { changeAt, changeFindings, changeLength, changeProblem, everyVersion, numberAt, versionedProblem, versionNameProblems, versionNames, type Change, type Changing } from './versions.ts';
 
@@ -102,11 +102,6 @@ const INSTEAD = {
   reveal: 'write the value of a figure as a number, with "prefix" and "suffix", to let it count, or use "appear"',
 };
 
-/** Sizes on a stage of 1920 by 918, which other areas scale. */
-const STAGE = { width: 1920, height: 918 };
-const MARGIN = 80;
-const TITLE = 92;
-const LEADING = 1.14;
 /** Space between items: joined steps, and all others. */
 const GAP = { joined: 24, apart: 40 };
 
@@ -124,24 +119,15 @@ interface Figure {
   trace?: { written: string; opacity: number };
 }
 
-/** One attempt to lay out at a scale; what does not fit is tried again smaller. */
-class Layout {
-  readonly nodes: DisplayNode[] = [];
-  fits = true;
-  /** The size of the smallest text. */
-  smallest = Infinity;
-  private readonly kit: Kit;
+class Layout extends Attempt<InfographicParams> {
   private readonly panels: boolean;
   private readonly items: Item[];
 
-  constructor(
-    private readonly context: DrawContext<InfographicParams>,
-    private readonly k: number,
-  ) {
-    this.kit = kitOf(context);
+  constructor(context: DrawContext<InfographicParams>, k: number) {
+    super(context, k);
     this.panels = this.kit.material.panels === true;
     this.items = context.params.items.map((item, i) => ({ ...item, tone: item.tone ?? (i % TONES) + 1 }));
-    const inside = this.title();
+    const inside = this.title(context.params.title);
     const { layout } = context.params;
     if (layout === 'steps') this.steps(inside);
     else if (layout === 'figures') this.figures(inside);
@@ -150,32 +136,8 @@ class Layout {
     else this.cards(inside, layout === 'list');
   }
 
-  private text(x: number, y: number, lines: string[], fontSize: number, weight: 400 | 600, more: Partial<Text> = {}): Text[] {
-    if (lines.length === 0) return [];
-    this.smallest = Math.min(this.smallest, fontSize);
-    const room = Math.max(...lines.map((line) => this.kit.width(line, fontSize, weight)));
-    return [{ kind: 'text', x, y, lines, fontSize, lineHeight: fontSize * LEADING, fontWeight: weight, fill: this.kit.look.ink, room, ...more }];
-  }
-
   private words(item: Item, room: number, label: number, text: number): Words {
-    // A word wider than its room cannot be broken, so it has to be smaller.
-    const lines = { label: this.kit.wrap(item.label, room, label, 600), text: item.text === undefined ? [] : this.kit.wrap(item.text, room, text) };
-    if ([...lines.label.map((line) => this.kit.width(line, label, 600)), ...lines.text.map((line) => this.kit.width(line, text))].some((width) => width > room)) this.fits = false;
-    return lines;
-  }
-
-  /** The title, and what is left for the items. */
-  private title(): Box {
-    const { k, context: { area, params } } = this;
-    const [margin, bottom] = [MARGIN * k, area.y + area.height - 44 * k];
-    let top = area.y + 60 * k;
-    if (params.title !== undefined) {
-      const room = area.width - 2 * margin;
-      const size = TITLE * k * Math.min(1, room / this.kit.width(params.title, TITLE * k, 600));
-      this.nodes.push(...this.text(area.x + margin, top + TITLE * k * 0.74, [params.title], size, 600, { title: sinceAppeared(this.context) }));
-      top += TITLE * k * 0.74 + 56 * k;
-    }
-    return { x: area.x + margin, y: top, width: area.width - 2 * margin, height: bottom - top };
+    return { label: this.lines(item.label, room, label, 600), text: this.lines(item.text, room, text, 400) };
   }
 
   /** Where an item is between its Versions, and which it started in. */
@@ -397,32 +359,7 @@ class Layout {
   private quiet = (panel: boolean): Partial<Text> => (panel ? {} : { fill: this.kit.quiet });
 }
 
-/** The scale at which an instance's items fit, by what decides it. */
-const scales = new WeakMap<Kit, WeakMap<object, Map<string, number>>>();
-/** Below this share of its usual size, text on a video is hard to read, however well it fits. */
-const SMALLEST = 0.5;
-/** On a frame 1080 high: what can be read at all, and with ease. */
-const LEGIBLE = 24;
-const READABLE = 28;
-
-function layoutOf(context: DrawContext<InfographicParams>): Layout {
-  const { area, params } = context;
-  const kit = kitOf(context);
-  let byParams = scales.get(kit);
-  if (byParams === undefined) scales.set(kit, (byParams = new WeakMap()));
-  let byArea = byParams.get(params);
-  if (byArea === undefined) byParams.set(params, (byArea = new Map()));
-  const key = [area.x, area.y, area.width, area.height].join(' ');
-  const known = byArea.get(key);
-  if (known !== undefined) return new Layout(context, known);
-  const [w, h] = [area.width / STAGE.width, area.height / STAGE.height];
-  const usual = Math.min(Math.sqrt(w * h), 2 * w, 2 * h);
-  let scale = usual;
-  let layout = new Layout(context, scale);
-  while (!layout.fits && scale > usual * SMALLEST) layout = new Layout(context, (scale *= 0.95));
-  byArea.set(key, scale);
-  return layout;
-}
+const layoutOf = (context: DrawContext<InfographicParams>) => fitted(context, context.params, Layout);
 
 /**
  * An infographic: a few things said with an icon, a label and a sentence each, or with a large
@@ -442,12 +379,7 @@ export const infographic = defineComponent<InfographicParams>({
     if (shown === undefined) return [];
     const changes = changeFindings({ beats, at }, changing(params));
     const ctx = at(shown.settled);
-    const kit = kitOf(ctx);
-    const { fits, smallest } = layoutOf(ctx);
-    const fix = 'shorten the texts, show fewer items, or give it a larger "area"';
-    const size = (smallest * Math.min(1, kit.look.size) * 1080) / Math.min(output.width, output.height);
-    if (!fits || size < LEGIBLE) return [...changes, { problem: `what is in it does not fit its area even with small text; ${fix}` }];
-    return size < READABLE ? [...changes, { advice: `its text is only ${Math.round(size)} pixels high on a frame of 1080, which is hard to read on a phone; ${fix}` }] : changes;
+    return [...changes, ...fitFindings(ctx, layoutOf(ctx), output, 'shorten the texts, show fewer items, or give it a larger "area"')];
   },
   draw: (context) => ({ kind: 'group', children: layoutOf(context).nodes }),
 });

@@ -17,6 +17,9 @@ export const hasVersions = <T>(value: Versioned<T>): value is Readonly<Record<st
 /** Everything a value can be, in the order its Versions are written. */
 export const everyVersion = <T>(value: Versioned<T>): T[] => (hasVersions(value) ? Object.values(value) : [value]);
 
+/** The same with the name of each, which one without Versions does not have. */
+export const byVersion = <T>(value: Versioned<T>): [version: string | undefined, one: T][] => (hasVersions(value) ? Object.entries(value) : [[undefined, value]]);
+
 /** An Element whose value Cues change. */
 export interface Changing {
   id: string;
@@ -67,12 +70,14 @@ export function changeAt({ cues, time }: Pick<DrawContext<never>, 'cues' | 'time
   return { ...change, away: left(change.from) + (left(change.to) - left(change.from)) * change.progress };
 }
 
-/** A number on its way between its Versions, and grown from zero. */
-export function numberAt(value: Versioned<number>, { from, to, progress, grown }: Change): number {
-  if (!hasVersions(value)) return value * grown;
-  const [start, end] = [value[from!]!, value[to!]!];
-  return (progress >= 1 ? end : start + (end - start) * progress) * grown;
+/** A value on its way between its Versions; `mix` gives what lies between two of them. */
+export function between<T>(value: Versioned<T>, { from, to, progress }: Change, mix: (from: T, to: T, progress: number) => T): T {
+  if (!hasVersions(value)) return value;
+  return progress >= 1 ? value[to!]! : mix(value[from!]!, value[to!]!, progress);
 }
+
+/** A number on its way between its Versions, and grown from zero. */
+export const numberAt = (value: Versioned<number>, change: Change): number => between(value, change, (from, to, progress) => from + (to - from) * progress) * change.grown;
 
 // What `etoki check` says.
 
@@ -106,7 +111,7 @@ export function versionNameProblems(values: readonly { id: string; value: Versio
     const typos = lacking.map((name) => closest(name, extra));
     const others = extra.filter((name) => !typos.includes(name));
     return [
-      ...lacking.map((name, i) => `"${id}" has no Version "${name}"${typos[i] !== undefined ? `; did you mean that by "${typos[i]}"?` : ', which others have; every value has the same Versions or a single number'}`),
+      ...lacking.map((name, i) => `"${id}" has no Version "${name}"${typos[i] !== undefined ? `; did you mean that by "${typos[i]}"?` : ', which others have; every value has the same Versions, or none'}`),
       ...others.map((name) => `"${id}" has a Version "${name}" that others lack; every value has the same Versions (here: ${meant.join(', ')})`),
     ].map((problem) => ({ index, problem }));
   });
@@ -138,7 +143,8 @@ export function changeProblem({ element, action, args }: { element: string | und
 const EPSILON = 1e-6;
 /** Rounded up, so that adding it is enough. */
 const seconds = (length: number) => `${Math.ceil(length * 100 - EPSILON) / 100}s`;
-const written = ({ key, action, args }: ResolvedCue) => `{${[key, action, ...args].join(' ')}}`;
+/** A Cue as its author wrote it, but for the name of its target. */
+export const written = ({ key, action, args }: ResolvedCue) => `{${[key, action, ...args].join(' ')}}`;
 
 /**
  * What is wrong with the `show` and `reveal` Cues of an instance together, for `Component.check`:
@@ -165,7 +171,7 @@ export function changeFindings({ beats, at }: { beats: readonly CheckedBeat[]; a
     const { state } = at(cue.time);
     const before = cue.time - EPSILON;
     const seen = state(undefined, before).opacity > 0 ? moved.find(({ id }) => state(id, before).opacity > 0) : undefined;
-    if (seen !== undefined) findings.push({ beat: beat.id, problem: `${written(cue)} comes when "${seen.id}" is already on screen, so it would jump back to zero; put it on the word where it appears, or leave it out` });
+    if (seen !== undefined) findings.push({ beat: beat.id, problem: `${written(cue)} comes when "${seen.id}" is already on screen, so it would jump back to nothing; put it on the word where it appears, or leave it out` });
   });
   return findings;
 }
