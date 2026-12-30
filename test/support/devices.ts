@@ -50,7 +50,7 @@ export async function startDevice(name: DeviceName): Promise<Device> {
   }
 }
 
-function ofPage(page: Page, rest: Pick<Device, 'name' | 'touch' | 'close'> & { origin?: (port: number) => string }): Device {
+function ofPage(page: Page, rest: Pick<Device, 'name' | 'touch' | 'close'>): Device {
   return {
     ...rest,
     open: async (port, path) => void (await page.goto(`http://127.0.0.1:${port}${path}`)),
@@ -73,16 +73,23 @@ async function android(): Promise<Device> {
   device.setDefaultTimeout(120_000);
   const context = await device.launchBrowser();
   const page = await context.newPage();
-  const name = `Chrome on ${device.model()}`;
-  const opened = ofPage(page, { name, touch: true, close: async () => {
-    await context.close();
-    await device.close();
-  } });
+  const adb = (...args: string[]) => execFileSync('adb', ['-s', device.serial(), ...args]);
+  let forwarded: string | undefined;
+  const opened = ofPage(page, {
+    name: `Chrome on ${device.model()}`,
+    touch: true,
+    close: async () => {
+      await context.close();
+      if (forwarded !== undefined) adb('reverse', '--remove', forwarded);
+      await device.close();
+    },
+  });
   return {
     ...opened,
     open: async (port, path) => {
       // The phone's own 127.0.0.1 then leads to this computer.
-      execFileSync('adb', ['-s', device.serial(), 'reverse', `tcp:${port}`, `tcp:${port}`]);
+      forwarded = `tcp:${port}`;
+      adb('reverse', forwarded, forwarded);
       await opened.open(port, path);
     },
   };
