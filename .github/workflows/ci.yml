@@ -60,7 +60,8 @@ jobs:
         with:
           browsers: chromium firefox webkit
           voice: 'true'
-      - run: npm run test:browsers -- test/browsers/${{ matrix.file }}.test.ts
+      # With a virtual screen, without which Firefox has no WebGL here.
+      - run: xvfb-run -a npm run test:browsers -- test/browsers/${{ matrix.file }}.test.ts
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -65,7 +65,8 @@ beforeAll(async () => {
   if (!modelReady) return;
   renders.push(...(await Promise.all([etoki('render', script, '--out', first), etoki('render', script, '--out', second)])));
   timeline = JSON.parse(readFileSync(join(first, 'timeline.json'), 'utf8')) as Timeline;
-}, 180_000);
+  // Two whole renders at once, with the voice: more than 3 minutes on GitHub's machines.
+}, 600_000);
 
 afterAll(() => rmSync(work, { recursive: true, force: true }));
 

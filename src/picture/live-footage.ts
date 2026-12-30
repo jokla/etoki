@@ -9,7 +9,7 @@ const FAR = 1;
 const NEAR = 0.05;
 /** WebKit draws only a video that is in the page and in the window. One pixel that nobody sees is enough. */
 const UNSEEN = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none';
-/** Longest wait (milliseconds) for a browser to say that it presents the frame it moved to. */
+/** Longest wait (milliseconds), once a move has ended, for a browser to say that it presents the frame it moved to. */
 const PRESENTED = 300;
 
 /**
@@ -87,7 +87,8 @@ export const liveFootage =
       // frame before. So wait for the browser to present a frame. One presented during the move is
       // mostly the new one, but may be left over from playing, so two screen refreshes follow it.
       presented = new Promise((resolve) => {
-        setTimeout(resolve, PRESENTED);
+        // Not from the start of the move: on a slow computer that alone can take longer, and the frame before would be drawn.
+        void seeked().then(() => setTimeout(resolve, PRESENTED));
         if (!('requestVideoFrameCallback' in video)) return;
         video.requestVideoFrameCallback(async () => {
           if (video.seeking) {

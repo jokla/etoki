@@ -136,12 +136,28 @@ async function webDriver({ command: program, browser, touch }: { command: string
     const { sessionId, capabilities } = await call<{ sessionId: string; capabilities: Record<string, string> }>('POST', '/session', { capabilities: { alwaysMatch: browser } });
     const session = `/session/${sessionId}`;
     const element = async (selector: string) => `${session}/element/${(await call<Record<string, string>>('POST', `${session}/element`, { using: 'css selector', value: selector }))[ELEMENT]}`;
+    let touched = false;
+    /**
+     * A tap as iOS's driver needs it. It holds back the lifting of a finger until its next input, also in its own click, so that a tap
+     * would never end. After the first tap of a session that has to be a move, and after later ones the call that lets go of everything:
+     * others found the driver to hang on anything else (scripts/real-mobile-nav.mjs in etelford32/ParkersPhysics).
+     */
+    const finger = async (box: { x: number; y: number; width: number; height: number }) => {
+      const x = Math.round(box.x + box.width / 2);
+      const y = Math.round(box.y + box.height / 2);
+      const input = (actions: unknown[]) => call('POST', `${session}/actions`, { actions: [{ type: 'pointer', id: 'finger', parameters: { pointerType: 'touch' }, actions }] });
+      const move = (to: number) => ({ type: 'pointerMove', origin: 'viewport', x: to, y, duration: 0 });
+      await input([move(x), { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }]);
+      if (touched) await call('DELETE', `${session}/actions`);
+      else await input([move(x + 1)]);
+      touched = true;
+    };
     return {
       name: [capabilities.browserName, capabilities.browserVersion, 'on', capabilities['safari:deviceName'] ?? capabilities.platformName, capabilities['safari:platformVersion'] ?? ''].join(' ').trim(),
       touch,
       open: (page, path) => call('POST', `${session}/url`, { url: `http://127.0.0.1:${page}${path}` }),
       evaluate: (expression) => call('POST', `${session}/execute/sync`, { script: `return (${expression});`, args: [] }),
-      tap: async (selector) => call('POST', `${await element(selector)}/click`, {}),
+      tap: async (selector) => (touch ? finger(await call('GET', `${await element(selector)}/rect`)) : call('POST', `${await element(selector)}/click`, {})),
       screenshot: async (selector) => Buffer.from(await call<string>('GET', `${await element(selector)}/screenshot`), 'base64'),
       close: async () => {
         await call('DELETE', session).catch(() => undefined);

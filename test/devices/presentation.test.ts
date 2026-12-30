@@ -35,14 +35,18 @@ interface Track {
   beats: string[];
   /** How far the speech of each Beat got, in seconds. */
   spoken: Record<string, number>;
+  /** What a tap was to the page, with its time in milliseconds. */
+  touches: string[];
 }
 
 /** Runs in the page before its own code: notes errors, the Beats it passes and how far their speech gets. */
 function watch(fault: Fault): void {
-  const track: Track = { errors: [], beats: [], spoken: {} };
+  const track: Track = { errors: [], beats: [], spoken: {}, touches: [] };
   Object.assign(window, { track });
   addEventListener('error', (event) => track.errors.push(event.message));
   addEventListener('unhandledrejection', (event) => track.errors.push(String(event.reason)));
+  for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'touchend', 'click'])
+    addEventListener(type, (event) => track.touches.push(`${Math.round(performance.now())} ${type} ${(event as PointerEvent).pointerType ?? ''} on ${(event.target as Element).id || (event.target as Element).tagName}`), true);
   if (fault === 'silent') HTMLMediaElement.prototype.play = () => Promise.resolve();
   setInterval(() => {
     const { etokiBeat: beat, etokiPhase: phase } = document.body?.dataset ?? {};
@@ -146,6 +150,7 @@ async function expected(): Promise<Map<BeatId, Buffer>> {
 it('starts with a tap, speaks through both Beats and looks as in Chromium; a hidden label is noticed', async () => {
   const problems = await play('none', 90);
   // Nobody can look at the device itself.
+  if (problems.length > 0) console.log(`What the taps were: ${(await device.evaluate<Track>('window.track')).touches.join('; ')}`);
   if (problems.length > 0) await device.screenshot('#stage').then((seen) => writeFileSync(join(out, 'problem.png'), seen), () => undefined);
   writeFileSync(join(out, 'report.json'), `${JSON.stringify({ device: device.name, problems }, null, 2)}\n`);
   expect(problems, device.name).toEqual([]);
