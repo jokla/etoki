@@ -14,6 +14,8 @@ export default defineConfig({
     // Many tests start a browser that draws in software on several threads, or a CAD kernel. The default of 5 s
     // is what those take on a busy machine, not a sign that something hangs.
     testTimeout: 30_000,
+    // For the same reason expect.poll() gets longer than its 1 s, which a few frames can take on GitHub's 4 cores.
+    expect: { poll: { timeout: 15_000 } },
     // A worker starts browsers and renders, which use several cores each. One for every core, as is the default, only gets in each other's way.
     maxWorkers: '50%',
   },
