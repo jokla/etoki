@@ -75,6 +75,8 @@ export async function captureDesktopBaseline(chromium: Browser, file: string, st
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   const captures = new Map<BeatId, Buffer>();
+  // GitHub's Macs draw a simulator beside this, and take minutes for what is a second elsewhere.
+  page.setDefaultTimeout(180_000);
   try {
     await page.goto(pathToFileURL(file).href);
     await page.addStyleTag({
@@ -91,11 +93,9 @@ export async function captureDesktopBaseline(chromium: Browser, file: string, st
           return false;
         },
         beat,
-        { polling: 50, timeout: 15_000 },
+        { polling: 50 },
       );
-      await page.waitForFunction(() => [...document.querySelectorAll<HTMLElement>('[data-etoki-picture]')].every((p) => !['false', 'moving'].includes(p.dataset.etokiReady ?? '')), undefined, {
-        timeout: 30_000,
-      });
+      await page.waitForFunction(() => [...document.querySelectorAll<HTMLElement>('[data-etoki-picture]')].every((p) => !['false', 'moving'].includes(p.dataset.etokiReady ?? '')));
       captures.set(beat, await page.locator('#stage').screenshot());
     }
   } finally {

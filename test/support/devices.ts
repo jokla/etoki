@@ -72,6 +72,7 @@ async function android(): Promise<Device> {
   if (others.length > 0) throw new Error('More than one Android phone or emulator is connected. Leave only one.');
   device.setDefaultTimeout(120_000);
   const context = await device.launchBrowser();
+  context.setDefaultTimeout(120_000);
   const page = await context.newPage();
   const adb = (...args: string[]) => execFileSync('adb', ['-s', device.serial(), ...args]);
   let forwarded: string | undefined;

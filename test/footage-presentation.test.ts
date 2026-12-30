@@ -192,6 +192,34 @@ describe('Footage in the Presentation, embedded', () => {
     expect(errors).toEqual([]);
   }, 60_000);
 
+  it('shows the last frame without moving the video to its very end, where some browsers have none', async () => {
+    const page = await (await browser.newContext({ viewport: { width: 640, height: 700 } })).newPage();
+    await page.addInitScript(() => {
+      const moves: { to: number; duration: number }[] = [];
+      Object.assign(window, { moves });
+      const time = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime')!;
+      Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', {
+        ...time,
+        set(this: HTMLMediaElement, to: number) {
+          if (this instanceof HTMLVideoElement) moves.push({ to, duration: this.duration });
+          time.set!.call(this, to);
+        },
+      });
+    });
+    await page.goto(pathToFileURL(file).href);
+    await page.addStyleTag({ content: 'body{display:block!important}#outline,#controls{display:none!important}#stage{width:640px!important;height:360px!important}' });
+    await page.waitForFunction(() => {
+      if (document.body.dataset.etokiStep === 'end') return true;
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+      return false;
+    });
+    await settledOn(page, 'rest');
+    expect(await frameShown(page)).toBe(59);
+    const moves = await page.evaluate(() => (window as unknown as { moves: { to: number; duration: number }[] }).moves);
+    expect(moves.length).toBeGreaterThan(0);
+    for (const { to, duration } of moves) expect(to).toBeLessThan(duration);
+  });
+
   it('waits for the new frame where moving the video takes long, and never draws the one before', async () => {
     const page = await (await browser.newContext({ viewport: { width: 640, height: 700 } })).newPage();
     // Stands in for a slow computer: a move takes 500 ms, and its frame can be drawn 100 ms after that.

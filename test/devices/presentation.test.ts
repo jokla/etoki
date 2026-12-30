@@ -90,7 +90,7 @@ afterAll(async () => {
   await chromium?.close();
   server?.close();
   rmSync(work, { recursive: true, force: true });
-});
+}, 120_000);
 
 /** Asks the page again and again until the expression is true; false when the time is up. */
 async function until(expression: string, seconds: number): Promise<boolean> {
