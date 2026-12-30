@@ -35,3 +35,12 @@ One simulated schedule cycle, drawn with the core `timeline` Component: a `Frame
 - Elements (all take `appear`, `hide`, `highlight`, `dim`, `pulse`, `focus`): lanes `frames`, `<model>-lane` (e.g. `detector-lane`) and `gpu`; frame slots `frame-0`, `frame-1`, ...; work blocks `<model>-<frame>` (e.g. `detector-0`); overlaps `overlap-0`, ... . The now line is `now` (`appear`, `hide`). The whole instance also takes `play`.
 - Ids differ from the diagram's stage ids on purpose, so `{detector pulse}` stays unambiguous with both on the stage.
 - Parameter `title`: heading over the lane labels, default "100 ms cycle".
+
+## Component `pipeline/frame-load`
+
+How much GPU work each frame of the cycle causes, simulated like the schedule and drawn with the core `chart` Component: a bar for each frame with its milliseconds, against the time until the next frame ("Frame budget"). Use it to compare two ways of scheduling the same work; use `pipeline/schedule` to show when that work runs and where it collides.
+
+- Parameter `schedules`: the schedules to compare, by name, each with the frame that every scheduled model starts on: `schedules: { together: { detector: 0, tracker: 0, anonymizer: 0 }, staggered: { detector: 0, tracker: 1, anonymizer: 2 } }`. They are the chart's Versions, the first one shown at the start, and all are simulated from the one Model, so write no milliseconds. Without it, the Model's own schedule is drawn and there is nothing to `show`.
+- Cue `{load show staggered 1.5s}` moves every bar to another schedule; dashed outlines then show where they started. `{load appear} {load reveal}` on one word lets the bars grow from zero.
+- Elements: `frame-0`, `frame-1`, ... (`appear`, `hide`, `highlight`, `dim`, `pulse`, `focus`, `show`, `reveal`) and the limit `frame-budget` (the same without `show` and `reveal`). The schedule has the same frame ids, so qualify them where both are on the stage: `{load.frame-0 highlight}`.
+- Parameters `title` (default "GPU work per frame") and `tone` (the colour of the bars, default 1).

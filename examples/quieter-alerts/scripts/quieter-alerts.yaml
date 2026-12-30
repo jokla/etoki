@@ -1,0 +1,67 @@
+# Three rules, switched on one by one, and what becomes of the alerts. The numbers are made up, and the
+# Script says so. The curve is a shape, so its chart carries none: it illustrates, it was not measured.
+etoki: 1
+title: Three rules for quieter alerts
+stage:
+  - id: weeks
+    component: chart
+    visible: true
+    area: { width: 0.5 }
+    params:
+      layout: lines
+      title: Alerts, week by week
+      x: Weeks
+      series:
+        - id: swings
+          label: Alerts
+          tone: 4
+          shape: wave
+          level: { noisy: 1.7, calm: 0.9 }
+          height: { noisy: 1, calm: 0.9 }
+          damping: { noisy: 0, calm: 5 }
+          cycles: 7
+          noise: 0.6
+  - id: rules
+    component: infographic
+    area: { x: 0.5, width: 0.5 }
+    params:
+      layout: switches
+      title: Three rules
+      items:
+        - { id: group, label: Group repeats, tone: 2 }
+        - { id: wait, label: Wait two minutes, tone: 2 }
+        - { id: owner, label: Ring only the owner, tone: 2 }
+  - id: counts
+    component: infographic
+    area: { x: 0.5, width: 0.5 }
+    params:
+      layout: figures
+      title: Made-up numbers
+      items:
+        - { id: alerts, label: Alerts a month, icon: bell, tone: 4, value: { noisy: 240, calm: 30 } }
+        - { id: needed, label: Needed someone, icon: person, tone: 2, value: { noisy: 10, calm: 80 }, suffix: "%" }
+
+chapters:
+  - id: quieter-alerts
+    title: Three rules for quieter alerts
+    beats:
+      - id: noisy
+        say: >
+          Picture a made-up team whose phones never stop buzzing.
+          They get {counts appear} two hundred and forty alerts a month, and only {needed pulse} one in ten needs anybody.
+        hold: 1.5s
+        snapshot: true
+      - id: rules-on
+        say: >
+          {counts hide} {rules appear} Three rules can change that. {group show on} Repeats become one alert.
+          A new alert {wait show on} waits two minutes before it rings.
+          And it rings {owner show on} only for its owner.
+        hold: 1.5s
+        snapshot: true
+      - id: calm
+        say: >
+          Week by week, {swings show calm 3s} the swings die down.
+          {rules hide} {counts appear} Two hundred and forty alerts {alerts show calm 1.6s} become thirty,
+          and {needed show calm 1.6s} four in five are worth waking up for.
+        hold: 2s
+        snapshot: true
