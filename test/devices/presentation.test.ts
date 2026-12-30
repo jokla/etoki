@@ -141,6 +141,24 @@ async function play(fault: Fault, seconds: number): Promise<string[]> {
   return problems;
 }
 
+/** How often a tap is tried that the browser does not take for one by a person. */
+const TRIES = 3;
+
+/**
+ * As play(), but over again in a new session when the browser did not take the tap for one by a person: then it refuses the voice, whatever
+ * the page does. A simulated iPhone did not count the second tap of a session, so only a new session helps.
+ */
+async function playAfterRealTap(seconds: number): Promise<string[]> {
+  for (let tries = 1; ; tries++) {
+    const problems = await play('none', seconds);
+    if (problems.length === 0 || (await device.evaluate('navigator.userActivation?.hasBeenActive')) !== false) return problems;
+    if (tries === TRIES) return [...problems, `the browser took none of ${TRIES} taps for one by a person`];
+    console.log('The browser did not take the tap for one by a person. Once more, in a new session.');
+    await device.close();
+    device = await startDevice(wanted);
+  }
+}
+
 /** The settled frame of each Beat, as the device shows it. */
 async function settledFrames(prepare = 'undefined'): Promise<Map<BeatId, Buffer>> {
   const frames = new Map<BeatId, Buffer>();
@@ -156,14 +174,24 @@ async function settledFrames(prepare = 'undefined'): Promise<Map<BeatId, Buffer>
   return frames;
 }
 
-/** What the page itself has on the canvas of each 3D picture. Where a frame lacks one, this tells whether the page did not draw it or the screenshot left it out. */
+/**
+ * What the page itself has on the canvas of each 3D picture, and on a plain canvas of the same size. Where a frame lacks a picture, this tells
+ * whether the page did not draw it, the screenshot left it out, or the browser cannot keep a canvas at all.
+ */
 const CANVASES = `[...document.querySelectorAll('[data-etoki-picture]')].map((canvas) => {
-  const small = Object.assign(document.createElement('canvas'), { width: 160, height: 90 });
-  const ctx = small.getContext('2d');
-  ctx.drawImage(canvas, 0, 0, 160, 90);
-  const pixels = ctx.getImageData(0, 0, 160, 90).data;
+  const drawn = (from) => {
+    try {
+      const ctx = Object.assign(document.createElement('canvas'), { width: 160, height: 90 }).getContext('2d');
+      ctx.drawImage(from, 0, 0, 160, 90);
+      return ctx.getImageData(0, 0, 160, 90).data.filter((value, i) => i % 4 === 3 && value > 0).length / 14400;
+    } catch (error) {
+      return String(error);
+    }
+  };
+  const plain = Object.assign(document.createElement('canvas'), { width: canvas.width, height: canvas.height });
+  plain.getContext('2d').fillRect(0, 0, canvas.width, canvas.height);
   const { visibility, opacity, display } = getComputedStyle(canvas);
-  return { ready: canvas.dataset.etokiReady, size: canvas.width + 'x' + canvas.height, drawn: pixels.filter((value, i) => i % 4 === 3 && value > 0).length / 14400, visibility, opacity, display };
+  return { ready: canvas.dataset.etokiReady, size: canvas.width + 'x' + canvas.height, lost: canvas.getContext('2d')?.isContextLost?.(), drawn: drawn(canvas), plain: drawn(plain), visibility, opacity, display };
 })`;
 
 /** The same frames in desktop Chromium, at the size the device has them. */
@@ -173,7 +201,7 @@ async function expected(): Promise<Map<BeatId, Buffer>> {
 }
 
 it('starts with a tap, speaks through both Beats and looks as in Chromium; a hidden label is noticed', async () => {
-  const problems = await play('none', 90);
+  const problems = await playAfterRealTap(90);
   if (problems.length > 0) await device.screenshot('#stage').then((seen) => writeFileSync(join(out, 'problem.png'), seen), () => undefined);
   writeFileSync(join(out, 'report.json'), `${JSON.stringify({ device: device.name, problems }, null, 2)}\n`);
   expect(problems, device.name).toEqual([]);

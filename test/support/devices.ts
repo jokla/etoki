@@ -141,7 +141,9 @@ async function webDriver({ command: program, browser, touch }: { command: string
       if (tries === 60) throw new Error(`${program} did not start within 15 s`);
       await new Promise((resolve) => setTimeout(resolve, 250));
     }
-    const { sessionId, capabilities } = await call<{ sessionId: string; capabilities: Record<string, string> }>('POST', '/session', { capabilities: { alwaysMatch: browser } });
+    const begin = () => call<{ sessionId: string; capabilities: Record<string, string> }>('POST', '/session', { capabilities: { alwaysMatch: browser } });
+    // On a slow Mac, Safari on a simulator that has just started can take longer to answer than Apple's driver waits.
+    const { sessionId, capabilities } = await begin().catch(begin).catch(begin);
     const session = `/session/${sessionId}`;
     const element = async (selector: string) => `${session}/element/${(await call<Record<string, string>>('POST', `${session}/element`, { using: 'css selector', value: selector }))[ELEMENT]}`;
     let touched = false;
