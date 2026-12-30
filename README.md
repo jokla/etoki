@@ -311,7 +311,7 @@ nodes:
 - **`icon`:** a name such as `camera` or `database`; `etoki icons <words>` finds one. All 5,000 outline icons of [Tabler](https://tabler.io/icons) are there as `tabler:<name>`. Your own go into `icons/<name>.svg` and come first: `<path>`s only, on a grid of 24 by 24, 2 wide, without colours.
 - **`tone`:** a colour by number, 1 to 5. Give the same thing the same tone in all your videos. What has none gets one in turn.
 - **`infographic`** is a Component for things that are not a diagram: `steps`, `cards`, a `list`, large `figures`, two sides to `compare`, or `switches` that are on or off. It lays itself out.
-- **`chart`** is a Component for amounts drawn to scale: `bars`, a `gauge` or `lines`, with named limits across them. Its values, and figures and switches, can change on a Cue: `value: { before: 28, after: 14 }` and `{load show after}`.
+- **`chart`** is a Component for amounts drawn to scale: `bars`, a `gauge` or `lines`, with named limits across them. Its values, and figures and switches, can change on a Cue: `value: { before: 28, after: 14 }` and `{load show after}`. A diagram changes [in the same way](#from-one-picture-to-the-next).
 
 ### Your own Style
 
