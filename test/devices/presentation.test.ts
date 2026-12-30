@@ -171,6 +171,16 @@ async function settledFrames(prepare = 'undefined'): Promise<Map<BeatId, Buffer>
   return frames;
 }
 
+/** What the page itself has on the canvas of each 3D picture. Where a frame lacks one, this tells whether the page did not draw it or the screenshot left it out. */
+const CANVASES = `[...document.querySelectorAll('[data-etoki-picture]')].map((canvas) => {
+  const small = Object.assign(document.createElement('canvas'), { width: 160, height: 90 });
+  const ctx = small.getContext('2d');
+  ctx.drawImage(canvas, 0, 0, 160, 90);
+  const pixels = ctx.getImageData(0, 0, 160, 90).data;
+  const { visibility, opacity, display } = getComputedStyle(canvas);
+  return { ready: canvas.dataset.etokiReady, size: canvas.width + 'x' + canvas.height, drawn: pixels.filter((value, i) => i % 4 === 3 && value > 0).length / 14400, visibility, opacity, display };
+})`;
+
 /** The same frames in desktop Chromium, at the size the device has them. */
 async function expected(): Promise<Map<BeatId, Buffer>> {
   const box = await device.evaluate<StageBox>(`(({ x, y, width, height }) => ({ x, y, width, height }))(document.querySelector('#stage').getBoundingClientRect())`);
@@ -191,7 +201,7 @@ it('starts with a tap, speaks through both Beats and looks as in Chromium; a hid
   }
   const alike = await compareSettledFrames(chromium, baseline, seen, wanted, false, density);
   writeFileSync(join(out, 'report.json'), `${JSON.stringify({ device: device.name, problems, worst: alike.report }, null, 2)}\n`);
-  console.log(`Worst squares on ${device.name}: ${JSON.stringify(alike.report)}`);
+  console.log(`Worst squares on ${device.name}: ${JSON.stringify(alike.report)}\nThe page's own canvases: ${JSON.stringify(await device.evaluate(CANVASES))}`);
   expect(alike.unlike, `${device.name}: pictures in ${out}`).toEqual([]);
 
   // The planted fault. From the end of the Script again, as that is where settledFrames starts.
