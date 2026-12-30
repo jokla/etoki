@@ -66,8 +66,21 @@ class Amounts extends Chart {
   private still = ({ id, value }: Piece, side: 'from' | 'to'): number => (typeof value === 'object' ? value[this.changes.get(id)![side]!]! : value);
   private atFirst = ({ value }: Piece): number => (typeof value === 'object' ? value[this.first!]! : value);
 
-  /** How much of a trace a piece shows: nothing where it is as much as it was at first. */
-  private away = (piece: Piece): number => (this.traced && typeof piece.value === 'object' && this.atFirst(piece) > 0 && (this.still(piece, 'to') !== this.atFirst(piece) || this.still(piece, 'from') !== this.atFirst(piece)) ? this.changes.get(piece.id)!.away : 0);
+  /** How far a piece has left where it started, for its trace: not at all where it is as much as it was at first. */
+  private moved = (piece: Piece): number => (this.traced && typeof piece.value === 'object' && (this.still(piece, 'to') !== this.atFirst(piece) || this.still(piece, 'from') !== this.atFirst(piece)) ? this.changes.get(piece.id)!.away : 0);
+
+  /** How much of a trace a piece shows by itself: nothing where it started at nothing. */
+  private away = (piece: Piece): number => (this.atFirst(piece) > 0 ? this.moved(piece) : 0);
+
+  /**
+   * How much of a trace each piece shows where they stand on each other. One that changes moves those
+   * after it, and all of them say what they added up to, so they leave their traces together.
+   */
+  private awayTogether(pieces: readonly Piece[]): number[] {
+    const shares = this.present(pieces);
+    const most = Math.max(...pieces.map((piece, i) => (shares[i]! > 0 ? this.moved(piece) : 0)));
+    return pieces.map((piece) => (this.atFirst(piece) > 0 ? most : 0));
+  }
 
   /** The filled part of an Element. */
   private filled(id: string, box: Box, tone: number, role: string): DisplayNode {
@@ -200,12 +213,13 @@ class Amounts extends Chart {
     // Those that move do so together, or one by one.
     const moving = pieces.map(({ id }) => this.changes.get(id)!.progress).filter((progress) => progress < 1);
     const progress = moving.length > 0 ? Math.min(...moving) : 1;
+    const traces = this.awayTogether(pieces);
     pieces.forEach((piece, i) => {
       const span = spans[i]!;
       const bar = this.slice(span, y);
       const { shapes, texts } = this.parts(piece.id);
       shapes.push({ ...this.filled(piece.id, { x, width, ...bar }, piece.tone, 'bar'), ...(bar.height > 0 ? {} : { opacity: 0 }) });
-      const away = this.away(piece);
+      const away = traces[i]!;
       if (away > 0) shapes.push(this.outline({ x: x - GHOST * width, width: GHOST * width - 10 * k, ...this.slice(before[i]!, y) }, readable(toneOf(kit.look, piece.tone), kit.look.paper, 3), away));
       // Its number stands in the middle of it, out of the way of limits; where it is too thin for one, the total has to do.
       const [start, end] = [this.within(this.slice(from![i]!, y), lines.limits, size), this.within(this.slice(to![i]!, y), lines.limits, size)];
@@ -273,6 +287,7 @@ class Amounts extends Chart {
     const x = (at: number) => inside.x + inset + (inside.width - 2 * inset) * scale.at(at);
     const across = ({ start, end }: Span): { x: number; width: number } => ({ x: x(start), width: Math.max(0, x(end) - x(start) - (end < data.total! && !one ? Math.min(6 * k, (x(end) - x(start)) / 3) : 0)) });
     const [spans, before] = [this.stack(pieces, this.now), this.stack(pieces, this.atFirst)];
+    const traces = this.awayTogether(pieces);
     pieces.forEach((piece, i) => {
       const { shapes, texts } = this.parts(piece.id);
       const [now, first] = [across(spans[i]!), across(before[i]!)];
@@ -280,7 +295,7 @@ class Amounts extends Chart {
       if (one) shapes.push(...this.inPlace(piece, { ...now, ...down }, { ...first, ...down }, 'fill', now.width < first.width));
       else {
         shapes.push({ ...this.filled(piece.id, { ...now, ...down }, piece.tone, 'fill'), ...(now.width > 0 ? {} : { opacity: 0 }) });
-        const away = this.away(piece);
+        const away = traces[i]!;
         if (away > 0) shapes.push(this.outline({ ...first, y: top + track + 10 * k, height: ghost - 10 * k }, readable(toneOf(kit.look, piece.tone), kit.look.paper, 3), away));
       }
       const left = inside.x + i * place;

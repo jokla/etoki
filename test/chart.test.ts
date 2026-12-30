@@ -171,16 +171,40 @@ describe('the trace', () => {
     expect(trace(back, 'frame-0')).toEqual([]);
   });
 
-  it.each([['grouped', GROUPED], ['stacked', STACKED], ['a gauge', GAUGE]])('is there in %s, for what has changed, and left out when told to', (_, params) => {
+  it.each([['grouped', GROUPED, 0], ['stacked', STACKED, 1], ['a gauge', GAUGE, 1]])('is there in %s, for what has changed, and left out when told to', (_, params, pushed) => {
     const id = params === GAUGE ? 'detector' : 'gpu';
+    // It stays as much as it was, but where they stand on each other it was elsewhere.
     const other = params === GAUGE ? 'segmenter' : 'cpu';
     const say = [`Now {${id} show after} it moves.`];
     const shown = load(params, { say });
     expect(trace(shown.at(0), id)).toEqual([]);
     expect(trace(shown.at(shown.end), id)).toHaveLength(1);
-    expect(trace(shown.at(shown.end), other)).toEqual([]);
+    expect(trace(shown.at(shown.end), other)).toHaveLength(pushed);
     const without = load(params.replace('{ layout', '{ trace: false, layout'), { say });
-    expect(trace(without.at(without.end), id)).toEqual([]);
+    expect([...trace(without.at(without.end), id), ...trace(without.at(without.end), other)]).toEqual([]);
+  });
+
+  it('is of a whole stack where any of it has changed, so that it shows what they added up to', () => {
+    const { at, end } = load(STACKED, { say: ['Now {load show after} it moves.'] });
+    const stacks = ['gpu', 'cpu'].map((id) => ({ bars: parts(at(0), id, 'bar').map(side), traces: trace(at(end), id) }));
+    // Detection had 14 and 2, of which only the first changed; Tracking 4 and 6, of which only the second did.
+    for (const { bars, traces } of stacks) {
+      expect(traces).toHaveLength(2);
+      traces.forEach(({ top, bottom }, i) => {
+        expect(Math.abs(top - bars[i]!.top)).toBeLessThan(4);
+        expect(Math.abs(bottom - bars[i]!.bottom)).toBeLessThan(4);
+      });
+    }
+  });
+
+  it('is of all that filled a gauge, where any of it has changed', () => {
+    const { at, end } = load(GAUGE, { say: ['Now {load show after} it moves.'] });
+    for (const id of ['detector', 'segmenter']) {
+      const [before] = parts(at(0), id, 'fill').map(side);
+      const [now] = trace(at(end), id);
+      expect(Math.abs(now!.left - before!.left)).toBeLessThan(4);
+      expect(Math.abs(now!.right - before!.right)).toBeLessThan(4);
+    }
   });
 });
 
