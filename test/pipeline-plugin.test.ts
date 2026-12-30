@@ -203,4 +203,10 @@ describe('Director notes', () => {
     expect(plugin!.notes).toMatch(/pipeline\/latency-bar/);
     expect(plugin!.notes).toMatch(/gpu/);
   });
+
+  it('describe the work of each frame, its schedules and the Cues that move it', () => {
+    const { notes } = loadProject(copy()).plugins[0]!;
+    const load = notes.slice(notes.indexOf('## Component `pipeline/frame-load`'));
+    for (const said of ['`schedules`', 'together: { detector: 0', '{load show staggered 1.5s}', '{load appear} {load reveal}', '`frame-0`', '`budget`', '`chart`', '`title`', '`tone`', 'load.frame-0']) expect(load).toContain(said);
+  });
 });
