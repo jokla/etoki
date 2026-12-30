@@ -340,8 +340,10 @@ describe('Cues at a diagram with Versions', () => {
     const [late, there] = [LENGTH - 0.4, LENGTH].map((after) => centre(end.at(end.cue(0) + after), 'a'));
     expect(apart(late!, there!)).toBeGreaterThan(10);
     // With nothing to move or take away either, what is new does not keep one waiting.
-    const beside = '{ versions: [before, after], nodes: [{ id: a, lane: one }, { id: b, lane: two }], connections: [{ from: a, to: b, in: after }] }';
-    expect(firstly(beside, (doc) => seen(doc, 'a-b') > 0.05)).toBeLessThan(0.35);
+    const beside = '{ versions: [before, after], nodes: [{ id: a }, { id: b }, { id: c }], connections: [{ from: a, to: b }, { from: b, to: c }, { id: again, from: a, to: b, in: after }] }';
+    const still = load(beside, { say: CHANGE });
+    for (const id of ['a', 'b', 'c']) expect(apart(centre(still.at(still.cue(0)), id), centre(still.at(still.cue(0) + LENGTH), id)), id).toBeLessThan(1);
+    expect(firstly(beside, (doc) => seen(doc, 'again') > 0.05)).toBeLessThan(0.35);
   });
 
   it('do not let an emblem that stays arrive again', () => {
