@@ -13,34 +13,34 @@ describe('sound effects', () => {
     expect(Object.fromEntries(SOUND_EFFECTS.map((name) => [name, [0, 1, 2].map((take) => hash(soundEffect(name, take).sides))]))).toMatchInlineSnapshot(`
       {
         "error": [
-          "187b0c772c06b1c0",
-          "303a3297046306c7",
-          "8fd2e5efbe1624eb",
+          "362e1ae533461a45",
+          "b09ab5d14d947707",
+          "e340748935aabb92",
         ],
         "pop": [
-          "dff1163e5631a4ef",
-          "a23b8e8f691db58b",
-          "a8eee1deddda47ed",
+          "100c723050b1acdb",
+          "58021acbd6d13523",
+          "b4e75671a0f69071",
         ],
         "success": [
-          "39523bf77058a13d",
-          "0747a4e204385943",
-          "d0a247def8833cf3",
+          "dc10aaa1485df113",
+          "25e159745a9989a3",
+          "c43f3b40cdec5c5b",
         ],
         "switch": [
-          "2fbdb0f2dc176fc6",
-          "a9c53b98e190e3db",
-          "49fffc4705718869",
+          "daeb03f380ac8071",
+          "a805f7f8ce2c4ce5",
+          "04f0cd29886fc5eb",
         ],
         "tick": [
-          "5d4f226582f37a85",
-          "13f95bac27ae0ca8",
-          "215c4366e09c36f3",
+          "f707d56c61b730c9",
+          "abe9e37eeb8aa944",
+          "3eac5da0955828cf",
         ],
         "transition": [
-          "22e54973d6e24af2",
-          "871cfc2afe50442c",
-          "5a0461a25108c942",
+          "14b136295086b93e",
+          "ddb454457a5e60b0",
+          "733c99db4a3e9322",
         ],
       }
     `);
