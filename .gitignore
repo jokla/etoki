@@ -10,5 +10,4 @@ dist/
 .etoki/
 
 # The logos that were not chosen: 56 MB, kept on the author's disk only
-spike/logo/deprecated/*
-!spike/logo/deprecated/README.md
+spike/logo/

@@ -17,6 +17,7 @@
     "pack": "node scripts/pack.mjs",
     "test": "vitest run",
     "test:browsers": "vitest run --config vitest.browsers.config.ts",
+    "test:devices": "vitest run --config vitest.devices.config.ts",
     "test:install": "node scripts/test-install.mjs",
     "typecheck": "tsc --noEmit",
     "verify": "npm run typecheck && npm test && npm run test:browsers",

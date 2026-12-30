@@ -5,31 +5,23 @@
  * WebKit. Also plants a hidden-label fault on WebKit iPad and a stalled-Beat/clock fault on touch
  * Chromium to prove the gate fails when broken.
  */
-import { spawnSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Browser, Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { hasVoiceModel, voiceModelDir } from '../../src/voice/model.ts';
-import { assemblyProject } from '../support/assembly.ts';
 import { softwareChromium, softwareWebkit } from '../support/browsers.ts';
-import { SSIM_LIMIT, worstSquares } from '../support/ssim.ts';
+import { SSIM_LIMIT } from '../support/ssim.ts';
+import { BEATS, captureDesktopBaseline, compareSettledFrames, kept, renderFixture, type BeatId, type StageBox } from '../support/touch.ts';
 
 // Never skipped: without speech there is no audio-clock progression to check.
 if (!hasVoiceModel('af_heart')) {
   throw new Error(`This needs the Kokoro voice model, which is not in ${voiceModelDir()}. To download it (once, about 330 MB), run "npm run etoki -- render test/fixtures/voiced-one-beat/scripts/voiced-one-beat.yaml --out out/voiced".`);
 }
 
-const repo = join(import.meta.dirname, '../..');
-const cli = join(repo, 'dist/etoki.mjs');
 const work = mkdtempSync(join(tmpdir(), 'etoki-touch-'));
-/** Diff captures from real failures are written here for inspection. */
-const kept = join(repo, 'out/browsers');
-
-const BEATS = ['first', 'second'] as const;
-type BeatId = (typeof BEATS)[number];
 
 interface TouchProfile {
   name: string;
@@ -53,13 +45,6 @@ interface TouchTrack {
   audioTimes: Record<string, number[]>;
 }
 
-interface StageBox {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
 interface TouchCheckResult {
   ok: boolean;
   problems: string[];
@@ -78,44 +63,6 @@ function browserFor(name: 'chromium' | 'webkit'): Promise<Browser> {
   const existing = browsers.get(name) ?? (name === 'chromium' ? softwareChromium(['--mute-audio']) : softwareWebkit());
   browsers.set(name, existing);
   return existing;
-}
-
-/** Renders a fast 2-Beat voiced Presentation combining a 3D Assembly with Part labels and a graph Component. */
-function renderFixture(): string {
-  const root = join(work, 'device');
-  const script = assemblyProject(root, {
-    size: [1280, 720],
-    model: `parts:
-  left: { from: [left], label: Sensor, tone: 1 }
-  middle: { from: [middle], label: Lens, tone: 2 }
-  right: { from: [right], label: Board, tone: 3 }
-`,
-    stage: ['area: { x: 0, width: 0.55 }'],
-    beats: [
-      '{ id: first, say: "The {left label} sensor feeds the {flow.camera pulse} camera.", hold: 0.4s }',
-      '{ id: second, say: "{device explode 0.6s} Then the {right label} board routes to the {flow.router highlight} router.", hold: 0.4s }',
-    ],
-  });
-  const text = readFileSync(script, 'utf8').replace(
-    '\nchapters:',
-    `\n  - id: flow
-    component: graph
-    area: { x: 0.55, width: 0.45 }
-    visible: true
-    params:
-      nodes:
-        - { id: camera, label: Camera }
-        - { id: router, label: Router }
-      connections:
-        - { from: camera, to: router }
-chapters:`,
-  );
-  writeFileSync(script, text);
-  appendFileSync(join(root, 'etoki.yaml'), '\nvoice: {}\n');
-  const out = join(root, 'out');
-  const { status, stderr } = spawnSync(process.execPath, ['--no-experimental-strip-types', cli, 'render', script, '--out', out, '--only', 'presentation'], { encoding: 'utf8' });
-  expect(status, stderr).toBe(0);
-  return join(out, 'device.html');
 }
 
 /** Opens the Presentation on a touch profile, taps to play, verifies progression/layout, and captures settled Stage frames. */
@@ -271,77 +218,9 @@ async function runTouchCheck(file: string, profile: TouchProfile, options: Touch
   return { ok: problems.length === 0, problems, stageBox, captures };
 }
 
-/** Captures settled Stage frames in desktop Chromium at the exact same CSS Stage size and scale factor. */
-async function captureDesktopBaseline(file: string, stageBox: StageBox, deviceScaleFactor: number): Promise<Map<BeatId, Buffer>> {
-  const chromium = await browserFor('chromium');
-  const context = await chromium.newContext({
-    viewport: { width: Math.max(1280, Math.ceil(stageBox.width) + 20), height: Math.max(900, Math.ceil(stageBox.height) + 20) },
-    deviceScaleFactor,
-    hasTouch: false,
-    isMobile: false,
-  });
-  const page = await context.newPage();
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  const captures = new Map<BeatId, Buffer>();
-  try {
-    await page.goto(pathToFileURL(file).href);
-    await page.addStyleTag({
-      content: `body{display:block!important}#outline,#controls,#notes,#status{display:none!important}#stage{width:${stageBox.width}px!important;height:${stageBox.height}px!important}`,
-    });
-    // Silence voice while keeping captions on so frames match the touch playback.
-    await page.keyboard.press('v');
-    for (const beat of BEATS) {
-      await page.waitForFunction(
-        (id) => {
-          const { etokiBeat, etokiPhase } = document.body.dataset;
-          if (etokiBeat === id && etokiPhase === 'settled') return true;
-          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
-          return false;
-        },
-        beat,
-        { polling: 50, timeout: 15_000 },
-      );
-      await page.waitForFunction(() => [...document.querySelectorAll<HTMLElement>('[data-etoki-picture]')].every((p) => !['false', 'moving'].includes(p.dataset.etokiReady ?? '')), undefined, {
-        timeout: 30_000,
-      });
-      captures.set(beat, await page.locator('#stage').screenshot());
-    }
-  } finally {
-    await context.close();
-  }
-  expect(errors).toEqual([]);
-  return captures;
-}
-
-/** Compares each Beat's settled Stage frame against the desktop Chromium baseline tile by tile. */
-async function compareSettledFrames(
-  baseline: Map<BeatId, Buffer>,
-  actual: Map<BeatId, Buffer>,
-  tag: string,
-  saveDiffs: boolean,
-): Promise<{ ok: boolean; unlike: string[]; report: Record<string, { least: number; x: number; y: number }> }> {
-  const chromium = await browserFor('chromium');
-  const pairs = BEATS.map((beat) => [baseline.get(beat)!, actual.get(beat)!] as const);
-  const scores = await worstSquares(chromium, pairs);
-  const report = Object.fromEntries(BEATS.map((beat, i) => [beat, scores[i]!]));
-  const unlike: string[] = [];
-  for (const beat of BEATS) {
-    const score = report[beat]!;
-    if (score.least >= SSIM_LIMIT) continue;
-    unlike.push(`${beat}: ${score.least.toFixed(2)} at ${score.x}, ${score.y}`);
-    if (saveDiffs) {
-      mkdirSync(kept, { recursive: true });
-      writeFileSync(join(kept, `touch-${tag}-${beat}-actual.png`), actual.get(beat)!);
-      writeFileSync(join(kept, `touch-${tag}-${beat}-baseline.png`), baseline.get(beat)!);
-    }
-  }
-  return { ok: unlike.length === 0, unlike, report };
-}
-
 let file: string;
 beforeAll(async () => {
-  file = renderFixture();
+  file = renderFixture(join(work, 'device'));
 }, 120_000);
 
 afterAll(async () => {
@@ -356,9 +235,9 @@ describe.each(PROFILES)('$name', (profile) => {
     expect(result.stageBox).toBeDefined();
     expect([...result.captures.keys()].sort()).toEqual([...BEATS]);
 
-    const baseline = await captureDesktopBaseline(file, result.stageBox!, profile.deviceScaleFactor);
+    const baseline = await captureDesktopBaseline(await browserFor('chromium'), file, result.stageBox!, profile.deviceScaleFactor);
     const slug = profile.name.replace(/\s+/g, '-');
-    const visual = await compareSettledFrames(baseline, result.captures, slug, true);
+    const visual = await compareSettledFrames(await browserFor('chromium'), baseline, result.captures, slug, true);
     expect(visual.unlike, `${profile.name} settled frames differed from desktop Chromium (limit ${SSIM_LIMIT}); captures in ${kept}`).toEqual([]);
   }, 120_000);
 });
@@ -380,8 +259,8 @@ describe('planted faults', () => {
     expect(result.problems, 'planted visual fault run should still complete playback cleanly').toEqual([]);
     expect(hiddenCounts.every((n) => n > 0), 'expected to find and hide the "Camera" label on every settled frame').toBe(true);
 
-    const baseline = await captureDesktopBaseline(file, result.stageBox!, ipad.deviceScaleFactor);
-    const visual = await compareSettledFrames(baseline, result.captures, 'planted-webkit-label', false);
+    const baseline = await captureDesktopBaseline(await browserFor('chromium'), file, result.stageBox!, ipad.deviceScaleFactor);
+    const visual = await compareSettledFrames(await browserFor('chromium'), baseline, result.captures, 'planted-webkit-label', false);
     expect(visual.ok, 'expected tile-SSIM check to reject the hidden label').toBe(false);
     expect(visual.unlike.length).toBeGreaterThan(0);
   }, 120_000);

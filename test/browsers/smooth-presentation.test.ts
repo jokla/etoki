@@ -9,11 +9,11 @@ import { appendFileSync, cpSync, mkdtempSync, rmSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { firefox, type Browser } from 'playwright';
+import type { Browser } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { hasVoiceModel, voiceModelDir } from '../../src/voice/model.ts';
 import { assemblyProject } from '../support/assembly.ts';
-import { launch } from '../support/browsers.ts';
+import { softwareFirefox } from '../support/browsers.ts';
 
 // Never skipped: without speech there is nothing to check.
 if (!hasVoiceModel('af_heart')) {
@@ -25,7 +25,7 @@ const work = mkdtempSync(join(tmpdir(), 'etoki-smooth-'));
 let browser: Browser;
 beforeAll(async () => {
   // The speech plays, but nobody hears it. 3D is drawn in software, as on a machine without a graphics card, so that it is the same on all.
-  browser = await launch(firefox, { firefoxUserPrefs: { 'media.volume_scale': '0.0', 'webgl.forbid-hardware': true } });
+  browser = await softwareFirefox({ 'media.volume_scale': '0.0' });
 });
 afterAll(async () => {
   await browser?.close();

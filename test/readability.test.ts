@@ -26,7 +26,8 @@ import { STYLE_NAMES } from '../src/styles/look.ts';
 import { SHIPPED_STYLES } from '../src/styles/looks.ts';
 import { themeOf } from '../src/styles/style.ts';
 import { compileTimeline } from '../src/timing/compile.ts';
-import { loadVoicedProject, localVoice } from '../src/voice/project.ts';
+import { fakeVoiceEngine } from '../src/voice/fake.ts';
+import { loadVoicedProject } from '../src/voice/project.ts';
 
 const repo = join(import.meta.dirname, '..');
 const cli = join(repo, 'dist/etoki.mjs');
@@ -845,7 +846,7 @@ describe('core Components and examples across Styles and sizes', () => {
   it('keeps infographic/scene laptop Voice and Rendering text readable in every Style including aurora and blueprint', async () => {
     const script = join(repo, 'examples/what-is-etoki/scripts/what-is-etoki.yaml');
     for (const style of [undefined, ...STYLE_NAMES]) {
-      const { project } = await loadVoicedProject(script, { ...localVoice(() => {}), style });
+      const { project } = await loadVoicedProject(script, { openEngine: async () => fakeVoiceEngine(), style });
       expect(project.advice.filter((a) => READABILITY_ADVICE.test(a)), `what-is-etoki (${style ?? 'none'})`).toEqual([]);
     }
   });

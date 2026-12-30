@@ -1,0 +1,61 @@
+name: Set up Etoki
+description: Node, the npm packages and, where asked for, browsers and the voice model. Both are kept between runs.
+inputs:
+  browsers:
+    description: The Playwright browsers to install, such as "chromium firefox". None by default.
+    default: ''
+  voice:
+    description: Whether the voice model is needed. "true" also builds Etoki, whose "setup" downloads it.
+    default: 'false'
+  speech:
+    description: Whether the examples' narration is needed. "true" fetches what an earlier run spoke; the job "Browsers, pictures" keeps it.
+    default: 'false'
+outputs:
+  speech-hit:
+    description: '"true" when the kept narration is that of exactly these examples.'
+    value: ${{ steps.speech.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 22
+        cache: npm
+    # Without the files for graphics cards, which onnxruntime-node (the voice) would download on Linux: 270 MB that Etoki does not
+    # use, from a server that does not always answer.
+    - run: npm ci --no-audit --no-fund
+      shell: bash
+      env:
+        ONNXRUNTIME_NODE_INSTALL: skip
+    - if: inputs.browsers != ''
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cache/ms-playwright
+          ~/Library/Caches/ms-playwright
+        key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ inputs.browsers }}-${{ hashFiles('package-lock.json') }}
+    # Only what is missing is downloaded. The system's own libraries are not in the cache.
+    - if: inputs.browsers != ''
+      run: npx playwright install --with-deps $BROWSERS
+      shell: bash
+      env:
+        BROWSERS: ${{ inputs.browsers }}
+    - if: inputs.voice == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/etoki/voice
+        key: voice-${{ hashFiles('src/voice/model.ts') }}
+    # In a project with a voice, so that "setup" makes sure of the model too.
+    - if: inputs.voice == 'true'
+      run: npm run build --prefix "$GITHUB_WORKSPACE" && node "$GITHUB_WORKSPACE/dist/etoki.mjs" setup
+      shell: bash
+      working-directory: test/fixtures/voiced-one-beat
+    # Speaking three examples takes minutes. Etoki finds each Beat's speech by its text and settings, so an older set does no harm:
+    # what is missing is spoken.
+    - if: inputs.speech == 'true'
+      id: speech
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: examples/*/.etoki/voice
+        key: speech-${{ hashFiles('examples/*/etoki.yaml', 'examples/*/scripts/**', 'src/voice/**') }}
+        restore-keys: speech-

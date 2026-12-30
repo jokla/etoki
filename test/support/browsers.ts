@@ -15,12 +15,14 @@ export async function launch(type: BrowserType, options: LaunchOptions = {}): Pr
 // 3D is drawn in software everywhere, so that neither the graphics card nor its driver makes a difference. With some
 // drivers, WebKit on Linux shows no video at all.
 const MESA = '/usr/share/glvnd/egl_vendor.d/50_mesa.json';
+const SOFTWARE = { ...process.env, LIBGL_ALWAYS_SOFTWARE: '1', ...(existsSync(MESA) ? { __EGL_VENDOR_LIBRARY_FILENAMES: MESA, __GLX_VENDOR_LIBRARY_NAME: 'mesa' } : {}) } as Record<string, string>;
 
 export const softwareChromium = (extraArgs: readonly string[] = []): Promise<Browser> =>
   launch(chromium, { channel: 'chromium', args: ['--disable-gpu', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', ...extraArgs] });
 
+/** On a machine without any graphics card, Firefox has WebGL only when told to, and with a screen: `xvfb-run` gives it one. */
 export const softwareFirefox = (prefs: Record<string, string | number | boolean> = {}): Promise<Browser> =>
-  launch(firefox, { firefoxUserPrefs: { 'webgl.forbid-hardware': true, ...prefs } });
+  launch(firefox, { firefoxUserPrefs: { 'webgl.forbid-hardware': true, 'webgl.force-enabled': true, ...prefs }, env: SOFTWARE });
 
 export const softwareWebkit = (): Promise<Browser> =>
-  launch(webkit, { env: { ...process.env, LIBGL_ALWAYS_SOFTWARE: '1', ...(existsSync(MESA) ? { __EGL_VENDOR_LIBRARY_FILENAMES: MESA } : {}) } });
+  launch(webkit, { env: SOFTWARE });

@@ -7,9 +7,11 @@ import { drawVideo, ROUNDING } from './video.ts';
 const FAR = 1;
 /** Nearer than this to the clock, a video plays at normal speed. */
 const NEAR = 0.05;
+/** So many seconds before its end a video is moved at most: still on its last frame, even at 240 a second. At the very end, some browsers have no frame to show and keep the one before the move. */
+const END = 0.004;
 /** WebKit draws only a video that is in the page and in the window. One pixel that nobody sees is enough. */
 const UNSEEN = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none';
-/** Longest wait (milliseconds) for a browser to say that it presents the frame it moved to. */
+/** Longest wait (milliseconds), once a move has ended, for a browser to say that it presents the frame it moved to. */
 const PRESENTED = 300;
 
 /**
@@ -82,12 +84,13 @@ export const liveFootage =
     let presented: Promise<void> = Promise.resolve();
 
     const moveTo = (time: number) => {
-      video.currentTime = Math.min(time + ROUNDING, video.duration);
+      video.currentTime = Math.min(time + ROUNDING, video.duration - END);
       // `seeked` may come before the new frame can be drawn: drawing then gives nothing, or the
       // frame before. So wait for the browser to present a frame. One presented during the move is
       // mostly the new one, but may be left over from playing, so two screen refreshes follow it.
       presented = new Promise((resolve) => {
-        setTimeout(resolve, PRESENTED);
+        // Not from the start of the move: on a slow computer that alone can take longer, and the frame before would be drawn.
+        void seeked().then(() => setTimeout(resolve, PRESENTED));
         if (!('requestVideoFrameCallback' in video)) return;
         video.requestVideoFrameCallback(async () => {
           if (video.seeking) {

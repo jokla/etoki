@@ -1,5 +1,5 @@
 // Sums for the movements, on plain numbers: no three.js and no page, so that anything can use them.
-// The first five and `way`, `flow` and `speed` are those of spike/logo/sensui/src/engine.js.
+// The first five and `way`, `flow` and `speed` are those of spike/logo/sensui/src/engine.js, in the git history at 2c91b19.
 export const ease = {
   lin: (x) => x,
   io: (x) => (x < .5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2),

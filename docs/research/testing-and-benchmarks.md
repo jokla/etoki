@@ -380,6 +380,8 @@ The limits lie between the healthy and the faulty values measured here. They res
 
 If step 9 shows that the simulator cannot draw 3D, then WebKit on macOS stands in for the 3D pictures, and the simulator keeps the voice, taps and layout.
 
+**Since then:** steps 4, 6, 9 and 10 are written, but for Edge. The CI is in `.github/workflows/ci.yml`, the phone check in `.github/workflows/devices.yml` and `test/devices`. The slow tests and the phone check run at night and on request (`.github/workflows/full.yml`), as a pull request should not wait more than 10 minutes. The phone check passes in Chrome on a simulated Android phone. What to do on the day is in [publishing.md](../publishing.md).
+
 **Until step 8, the browser tests run by hand:** `npm run test:browsers` after a change to the Presentation or to 3D.
 
 **To decide:** which browsers Etoki supports. Suggestion: current Chrome, Edge and Firefox, and Safari from iOS 18.

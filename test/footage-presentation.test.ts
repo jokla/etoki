@@ -192,6 +192,82 @@ describe('Footage in the Presentation, embedded', () => {
     expect(errors).toEqual([]);
   }, 60_000);
 
+  it('shows the last frame without moving the video to its very end, where some browsers have none', async () => {
+    const context = await browser.newContext({ viewport: { width: 640, height: 700 } });
+    try {
+      const page = await context.newPage();
+      await page.addInitScript(() => {
+        const moves: { to: number; duration: number }[] = [];
+        Object.assign(window, { moves });
+        const time = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime')!;
+        Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', {
+          ...time,
+          set(this: HTMLMediaElement, to: number) {
+            if (this instanceof HTMLVideoElement) moves.push({ to, duration: this.duration });
+            time.set!.call(this, to);
+          },
+        });
+      });
+      await page.goto(pathToFileURL(file).href);
+      await page.addStyleTag({ content: 'body{display:block!important}#outline,#controls{display:none!important}#stage{width:640px!important;height:360px!important}' });
+      await page.waitForFunction(() => {
+        if (document.body.dataset.etokiStep === 'end') return true;
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+        return false;
+      });
+      await settledOn(page, 'rest');
+      expect(await frameShown(page)).toBe(59);
+      const moves = await page.evaluate(() => (window as unknown as { moves: { to: number; duration: number }[] }).moves);
+      expect(moves.length).toBeGreaterThan(0);
+      for (const { to, duration } of moves) expect(to).toBeLessThan(duration);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('waits for the new frame where moving the video takes long, and never draws the one before', async () => {
+    const context = await browser.newContext({ viewport: { width: 640, height: 700 } });
+    try {
+      const page = await context.newPage();
+      // Stands in for a slow computer: a move takes 500 ms, and its frame can be drawn 100 ms after that.
+      await page.addInitScript(() => {
+        const slow = { drawn: 0, early: 0 };
+        Object.assign(window, { slow });
+        let [moved, shown] = [0, 0];
+        const video = HTMLMediaElement.prototype;
+        const time = Object.getOwnPropertyDescriptor(video, 'currentTime')!;
+        const seeking = Object.getOwnPropertyDescriptor(video, 'seeking')!;
+        Object.defineProperty(video, 'currentTime', {
+          ...time,
+          set(this: HTMLMediaElement, to: number) {
+            if (!(this instanceof HTMLVideoElement)) return time.set!.call(this, to);
+            [moved, shown] = [performance.now() + 500, performance.now() + 600];
+            time.set!.call(this, to);
+            setTimeout(() => this.dispatchEvent(new Event('seeked')), 510);
+          },
+        });
+        Object.defineProperty(video, 'seeking', { ...seeking, get: () => performance.now() < moved });
+        HTMLVideoElement.prototype.requestVideoFrameCallback = (tell) => window.setTimeout(() => tell(performance.now(), {} as VideoFrameCallbackMetadata), Math.max(0, shown - performance.now()) + 10);
+        const { drawImage } = CanvasRenderingContext2D.prototype;
+        CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, ...args: unknown[]) {
+          if (args[0] instanceof HTMLVideoElement) {
+            slow.drawn++;
+            if (performance.now() < shown) slow.early++;
+          }
+          (drawImage as (...args: unknown[]) => void).apply(this, args);
+        } as typeof drawImage;
+      });
+      await page.goto(pathToFileURL(file).href);
+      await at(page, 'one', 'ready');
+      await page.waitForFunction(() => document.querySelector<HTMLElement>('[data-etoki-picture]')?.dataset.etokiReady === 'true');
+      const slow = await page.evaluate(() => (window as unknown as { slow: { drawn: number; early: number } }).slow);
+      expect(slow.drawn).toBeGreaterThan(0);
+      expect(slow.early).toBe(0);
+    } finally {
+      await context.close();
+    }
+  });
+
   it('puts shapes where the video has them, over the picture', async () => {
     const dir = join(work, 'over');
     expect(render(join(fixture, 'scripts/footage.yaml'), dir).status).toBe(0);
