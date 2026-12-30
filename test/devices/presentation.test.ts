@@ -35,19 +35,32 @@ interface Track {
   beats: string[];
   /** How far the speech of each Beat got, in seconds. */
   spoken: Record<string, number>;
-  /** What a tap was to the page, with its time in milliseconds. */
+  /** What a tap was to the page: when the page heard of it and when it was made, in milliseconds. */
   touches: string[];
+  /** Each time the page asked for speech: when, whether the browser then counted the presenter as active, and what came of it. */
+  plays: string[];
 }
 
 /** Runs in the page before its own code: notes errors, the Beats it passes and how far their speech gets. */
 function watch(fault: Fault): void {
-  const track: Track = { errors: [], beats: [], spoken: {}, touches: [] };
+  const track: Track = { errors: [], beats: [], spoken: {}, touches: [], plays: [] };
+  const active = () => `active ${navigator.userActivation?.isActive}, ever ${navigator.userActivation?.hasBeenActive}`;
   Object.assign(window, { track });
   addEventListener('error', (event) => track.errors.push(event.message));
   addEventListener('unhandledrejection', (event) => track.errors.push(String(event.reason)));
   for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'touchend', 'click'])
-    addEventListener(type, (event) => track.touches.push(`${Math.round(performance.now())} ${type} ${(event as PointerEvent).pointerType ?? ''} on ${(event.target as Element).id || (event.target as Element).tagName}`), true);
-  if (fault === 'silent') HTMLMediaElement.prototype.play = () => Promise.resolve();
+    addEventListener(type, (event) => {
+      track.touches.push(`${Math.round(performance.now())} (made at ${Math.round(event.timeStamp)}) ${type} ${(event as PointerEvent).pointerType ?? ''} on ${(event.target as Element).id || (event.target as Element).tagName}, ${active()}`);
+    }, true);
+  const own = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+    const asked = `${Math.round(performance.now())} play ${this.dataset.etokiBeat ?? this.tagName}, ${active()}, loaded ${this.readyState} of 4`;
+    const playing = fault === 'silent' ? Promise.resolve() : own.call(this);
+    const nth = track.plays.push(`${asked}: no answer`) - 1;
+    const say = (outcome: string) => void (track.plays[nth] = `${asked}: ${outcome} at ${Math.round(performance.now())}`);
+    playing.then(() => say('played'), (error: Error) => say(`refused, ${error.name}: ${error.message}`));
+    return playing;
+  };
   setInterval(() => {
     const { etokiBeat: beat, etokiPhase: phase } = document.body?.dataset ?? {};
     if (beat && phase !== 'ready' && !track.beats.includes(beat)) track.beats.push(beat);
@@ -123,7 +136,27 @@ async function play(fault: Fault, seconds: number): Promise<string[]> {
     if ((track.spoken[beat] ?? 0) < 0.5) problems.push(`the speech of Beat "${beat}" stood still`);
   }
   problems.push(...track.errors.map((error) => `an error in the page: ${error}`));
+  // Nobody can look at the device itself. Also when all is well, to compare with.
+  console.log(`Problems: ${problems.join('; ') || 'none'}\nWhat the taps were: ${track.touches.join('; ')}\nWhat became of the speech: ${track.plays.join('; ')}`);
   return problems;
+}
+
+/** How often a tap is tried that the browser does not take for one by a person. */
+const TRIES = 3;
+
+/**
+ * As play(), but over again in a new session when the browser did not take the tap for one by a person: then it refuses the voice, whatever
+ * the page does. A simulated iPhone did not count the second tap of a session, so only a new session helps.
+ */
+async function playAfterRealTap(seconds: number): Promise<string[]> {
+  for (let tries = 1; ; tries++) {
+    const problems = await play('none', seconds);
+    if (problems.length === 0 || (await device.evaluate('navigator.userActivation?.hasBeenActive')) !== false) return problems;
+    if (tries === TRIES) return [...problems, `the browser took none of ${TRIES} taps for one by a person`];
+    console.log('The browser did not take the tap for one by a person. Once more, in a new session.');
+    await device.close();
+    device = await startDevice(wanted);
+  }
 }
 
 /** The settled frame of each Beat, as the device shows it. */
@@ -141,6 +174,26 @@ async function settledFrames(prepare = 'undefined'): Promise<Map<BeatId, Buffer>
   return frames;
 }
 
+/**
+ * What the page itself has on the canvas of each 3D picture, and on a plain canvas of the same size. Where a frame lacks a picture, this tells
+ * whether the page did not draw it, the screenshot left it out, or the browser cannot keep a canvas at all.
+ */
+const CANVASES = `[...document.querySelectorAll('[data-etoki-picture]')].map((canvas) => {
+  const drawn = (from) => {
+    try {
+      const ctx = Object.assign(document.createElement('canvas'), { width: 160, height: 90 }).getContext('2d');
+      ctx.drawImage(from, 0, 0, 160, 90);
+      return ctx.getImageData(0, 0, 160, 90).data.filter((value, i) => i % 4 === 3 && value > 0).length / 14400;
+    } catch (error) {
+      return String(error);
+    }
+  };
+  const plain = Object.assign(document.createElement('canvas'), { width: canvas.width, height: canvas.height });
+  plain.getContext('2d').fillRect(0, 0, canvas.width, canvas.height);
+  const { visibility, opacity, display } = getComputedStyle(canvas);
+  return { ready: canvas.dataset.etokiReady, size: canvas.width + 'x' + canvas.height, lost: canvas.getContext('2d')?.isContextLost?.(), drawn: drawn(canvas), plain: drawn(plain), visibility, opacity, display };
+})`;
+
 /** The same frames in desktop Chromium, at the size the device has them. */
 async function expected(): Promise<Map<BeatId, Buffer>> {
   const box = await device.evaluate<StageBox>(`(({ x, y, width, height }) => ({ x, y, width, height }))(document.querySelector('#stage').getBoundingClientRect())`);
@@ -148,9 +201,7 @@ async function expected(): Promise<Map<BeatId, Buffer>> {
 }
 
 it('starts with a tap, speaks through both Beats and looks as in Chromium; a hidden label is noticed', async () => {
-  const problems = await play('none', 90);
-  // Nobody can look at the device itself.
-  if (problems.length > 0) console.log(`What the taps were: ${(await device.evaluate<Track>('window.track')).touches.join('; ')}`);
+  const problems = await playAfterRealTap(90);
   if (problems.length > 0) await device.screenshot('#stage').then((seen) => writeFileSync(join(out, 'problem.png'), seen), () => undefined);
   writeFileSync(join(out, 'report.json'), `${JSON.stringify({ device: device.name, problems }, null, 2)}\n`);
   expect(problems, device.name).toEqual([]);
@@ -163,7 +214,7 @@ it('starts with a tap, speaks through both Beats and looks as in Chromium; a hid
   }
   const alike = await compareSettledFrames(chromium, baseline, seen, wanted, false, density);
   writeFileSync(join(out, 'report.json'), `${JSON.stringify({ device: device.name, problems, worst: alike.report }, null, 2)}\n`);
-  console.log(`Worst squares on ${device.name}: ${JSON.stringify(alike.report)}`);
+  console.log(`Worst squares on ${device.name}: ${JSON.stringify(alike.report)}\nThe page's own canvases: ${JSON.stringify(await device.evaluate(CANVASES))}`);
   expect(alike.unlike, `${device.name}: pictures in ${out}`).toEqual([]);
 
   // The planted fault. From the end of the Script again, as that is where settledFrames starts.
