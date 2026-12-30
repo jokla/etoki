@@ -6,7 +6,6 @@
 import { closest } from '../project/closest.ts';
 import { Id } from '../script/schema.ts';
 import { ease, transitionLength, type ResolvedCue } from '../stage/state.ts';
-import { DEFAULT_SHOW_TRANSITION } from './code.ts';
 import type { CheckedBeat, CheckFinding, DrawContext } from './component.ts';
 
 /** A value, or one for each Version: `2.08` or `{ before: 2.08, after: 1.32 }`. */
@@ -45,13 +44,18 @@ export interface Change {
   away: number;
 }
 
-const DURATION = /^\d+(\.\d+)?(ms|s)$/;
+/** How a Cue writes how long it takes: "0.8s" or "400ms". */
+export const DURATION = /^\d+(\.\d+)?(ms|s)$/;
+/** Seconds a `show` takes where its Cue does not say. */
+const DEFAULT_SHOW_TRANSITION = 1.2;
+
+/** Seconds a `show` with these arguments takes. */
+export const showLength = (args: readonly string[]): number => (args.some((arg) => DURATION.test(arg)) ? transitionLength(args) : DEFAULT_SHOW_TRANSITION);
 const changes = (cue: Pick<ResolvedCue, 'action'>) => cue.action === 'show' || cue.action === 'reveal';
 
 /** Seconds a `show` or `reveal` takes, for `Component.cueLength`; undefined for other actions. */
 export function changeLength({ action, args }: { action: string; args: readonly string[] }): number | undefined {
-  if (!changes({ action })) return undefined;
-  return args.some((arg) => DURATION.test(arg)) ? transitionLength(args) : DEFAULT_SHOW_TRANSITION;
+  return changes({ action }) ? showLength(args) : undefined;
 }
 
 /** Where a value is at the time of `context`: from the Cues before it alone, so any moment can be asked for on its own. */
@@ -147,7 +151,7 @@ const EPSILON = 1e-6;
 /** Rounded up, so that adding it is enough. */
 const seconds = (length: number) => `${Math.ceil(length * 100 - EPSILON) / 100}s`;
 /** A Cue as its author wrote it, but for the name of its target. */
-export const written = ({ key, action, args }: ResolvedCue) => `{${[key, action, ...args].join(' ')}}`;
+export const writtenCue = ({ key, action, args }: ResolvedCue) => `{${[key, action, ...args].join(' ')}}`;
 
 /**
  * What is wrong with the `show` and `reveal` Cues of an instance together, for `Component.check`:
@@ -161,20 +165,20 @@ export function changeFindings({ beats, at }: { beats: readonly CheckedBeat[]; a
   cues.forEach(({ beat, cue, end }, i) => {
     const moved = changing.filter((one) => moves(cue, one));
     if (end > beat.settled + EPSILON) {
-      findings.push({ beat: beat.id, problem: `${written(cue)} is still moving when the Beat settles (${seconds(end - beat.settled)} left); add that much to the Beat's "hold" or make the Cue shorter` });
+      findings.push({ beat: beat.id, problem: `${writtenCue(cue)} is still moving when the Beat settles (${seconds(end - beat.settled)} left); add that much to the Beat's "hold" or make the Cue shorter` });
     }
     // One is enough to say: what holds for one value of an instance mostly holds for all.
     for (const one of moved) {
       const last = cues.slice(0, i).findLast((earlier) => moves(earlier.cue, one));
       if (last === undefined || last.end <= cue.time + EPSILON) continue;
-      findings.push({ beat: beat.id, problem: `${written(cue)} starts before ${written(last.cue)} has ended (${seconds(last.end - cue.time)} left), and both change "${one.id}"; let that one finish, or make it shorter` });
+      findings.push({ beat: beat.id, problem: `${writtenCue(cue)} starts before ${writtenCue(last.cue)} has ended (${seconds(last.end - cue.time)} left), and both change "${one.id}"; let that one finish, or make it shorter` });
       break;
     }
     if (cue.action !== 'reveal' || cue.time <= 0) return;
     const { state } = at(cue.time);
     const before = cue.time - EPSILON;
     const seen = state(undefined, before).opacity > 0 ? moved.find(({ id }) => state(id, before).opacity > 0) : undefined;
-    if (seen !== undefined) findings.push({ beat: beat.id, problem: `${written(cue)} comes when "${seen.id}" is already on screen, so it would jump back to nothing; put it on the word where it appears, or leave it out` });
+    if (seen !== undefined) findings.push({ beat: beat.id, problem: `${writtenCue(cue)} comes when "${seen.id}" is already on screen, so it would jump back to nothing; put it on the word where it appears, or leave it out` });
   });
   return findings;
 }

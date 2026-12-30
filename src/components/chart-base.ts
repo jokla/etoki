@@ -69,10 +69,10 @@ export abstract class Chart extends Attempt<ChartParams> {
     return mixColour(usual, readable(look.accent, look.paper, 4.5), this.lit(id));
   }
 
-  protected parts(id: string): { shapes: DisplayNode[]; texts: DisplayNode[] } {
-    let parts = this.elements.get(id);
-    if (parts === undefined) this.elements.set(id, (parts = { shapes: [], texts: [] }));
-    return parts;
+  protected drawingsOf(id: string): { shapes: DisplayNode[]; texts: DisplayNode[] } {
+    let drawings = this.elements.get(id);
+    if (drawings === undefined) this.elements.set(id, (drawings = { shapes: [], texts: [] }));
+    return drawings;
   }
 
   /** Draws what was put into the Elements so far. */
@@ -90,7 +90,7 @@ export abstract class Chart extends Attempt<ChartParams> {
       const wide = swatch + 16 * k + kit.width(label, size);
       if (wide > inside.width) this.fits = false;
       if (x > inside.x && x + wide > inside.x + inside.width) [x, y] = [inside.x, y + 62 * k];
-      const { shapes, texts } = this.parts(id);
+      const { shapes, texts } = this.drawingsOf(id);
       shapes.push(sample(x, y, swatch, tone));
       texts.push(...this.text(x + swatch + 16 * k, y + swatch / 2 + size * kit.look.size * 0.36, [label], size, 400, { fill: this.ink(id) }));
       x += wide + gap;
@@ -139,7 +139,7 @@ export abstract class Chart extends Attempt<ChartParams> {
       const { lines, value, height } = names[i]!;
       const x = right + (LEAD + 34) * k;
       const top = middle - height / 2;
-      const { shapes, texts } = this.parts(id);
+      const { shapes, texts } = this.drawingsOf(id);
       const end: [number, number][] = Math.abs(middle - y) < 1 ? [[x - 14 * k, y]] : [[right + 8 * k, y], [x - 14 * k, middle]];
       shapes.push({ kind: 'line', role: 'limit', points: [[plot.x, y], ...end], stroke: this.ink(id), strokeWidth: (4 + 3 * lit) * k });
       texts.push(

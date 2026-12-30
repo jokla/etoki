@@ -1,9 +1,9 @@
 import { ACTION_PRESETS, transitionLength, type CoreAction } from '../stage/state.ts';
-import { changing, chartData, ChartParamsSchema, highest, past, valuesOf, written as amount, type ChartData, type ChartParams } from './chart-data.ts';
+import { changing, chartData, ChartParamsSchema, highest, past, valuesOf, writtenAmount, type ChartData, type ChartParams } from './chart-data.ts';
 import { chartLayout } from './chart-layout.ts';
 import { defineComponent, type CheckedBeat, type CheckFinding, type DrawContext, type ElementDecl } from './component.ts';
 import { fitFindings } from './fitting.ts';
-import { changeAt, changeFindings, changeLength, changeProblem, numberAt, written } from './versions.ts';
+import { changeAt, changeFindings, changeLength, changeProblem, numberAt, writtenCue } from './versions.ts';
 
 export const CHART_ACTIONS = {
   instance: [...ACTION_PRESETS.instance, 'show', 'reveal'],
@@ -85,9 +85,9 @@ function stackFindings(data: ChartData, beats: readonly CheckedBeat[], at: (time
   const { move, stack } = first;
   // Between the samples it can be a hair higher than the highest of them.
   const enough = (sum: number) => (between ? Math.ceil(sum * (1 + 1e-5) * 100) / 100 : Number(sum.toFixed(6)));
-  const [what, where, fix] = gauge ? ['the items add', `the total of ${amount(data, end)}`, 'make "total"'] : [`"${stack.id}" adds`, `the end of the scale at ${amount(data, end)}`, 'set "max" to'];
+  const [what, where, fix] = gauge ? ['the items add', `the total of ${writtenAmount(data, end)}`, 'make "total"'] : [`"${stack.id}" adds`, `the end of the scale at ${writtenAmount(data, end)}`, 'set "max" to'];
   const when = past(length(stack.parts, move.end), end) ? 'after' : 'during';
-  return [{ beat: move.beat.id, problem: `${when} ${written(move.cue)} ${what} up to ${amount(data, enough(first.sum))}, past ${where}; show the others in that Version first, or ${fix} at least ${enough(most)}` }];
+  return [{ beat: move.beat.id, problem: `${when} ${writtenCue(move.cue)} ${what} up to ${writtenAmount(data, enough(first.sum))}, past ${where}; show the others in that Version first, or ${fix} at least ${enough(most)}` }];
 }
 
 /**

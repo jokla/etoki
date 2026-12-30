@@ -7,13 +7,15 @@ import { valuesIn } from './chart-curves.ts';
 import { LINE_FIELDS, lineProblems, type Wrong } from './chart-line-problems.ts';
 import { SHAPE_NAMES } from './chart-shapes.ts';
 import { formatNumber, numberFormat } from './numbers.ts';
-import { everyVersion, versionedProblem, versionNameProblems, versionNames, type Changing, type Versioned } from './versions.ts';
+import { everyVersion, valueIn, versionedProblem, versionNameProblems, versionNames, type Changing, type Versioned } from './versions.ts';
 
 export const CHART_LAYOUTS = ['bars', 'gauge', 'lines'] as const;
 export type ChartLayout = (typeof CHART_LAYOUTS)[number];
 
 /** The most that can be read in a whole stage; how much fits a smaller area is found when it is laid out. */
 const MOST = { bars: 12, grouped: 16, gauge: 5, series: 5, limits: 3 };
+/** The most bars there can be without series, for Plugins whose data has to stay within it. */
+export const CHART_MOST_BARS = MOST.bars;
 
 const Amount = z.union([z.number(), z.record(Id, z.number())], { error: ({ input }) => versionedProblem(input, 'write a number, or one for each Version such as { before: 28, after: 14 }') });
 const Points = z.array(z.tuple([z.number(), z.number()]));
@@ -179,7 +181,7 @@ export function changing(data: ChartData): Changing[] {
 /** What amounts that stand on each other add up to in each Version, which is undefined where none of them has any. */
 export function sums(values: readonly Versioned<number>[]): { version: string | undefined; sum: number }[] {
   const versions = versionNames(values);
-  return (versions.length > 0 ? versions : [undefined]).map((version) => ({ version, sum: values.reduce<number>((sum, value) => sum + (typeof value === 'object' ? value[version!]! : value), 0) }));
+  return (versions.length > 0 ? versions : [undefined]).map((version) => ({ version, sum: values.reduce<number>((sum, value) => sum + valueIn(value, version), 0) }));
 }
 
 /** Whether something is past the end of a scale; adding up decimals is a little off. */
@@ -232,7 +234,7 @@ const PROBLEMS: Record<ChartLayout, (data: ChartData, wrong: Wrong) => void> = {
     if (items.length > MOST.gauge) wrong(['items'], `${items.length} items are too many to read in a gauge (at most ${MOST.gauge}); leave out ${items.length - MOST.gauge}`);
     if (data.series !== undefined || !itemProblems(data, wrong) || total === undefined) return;
     const over = sums(items.map(({ value }) => value!)).find(({ sum }) => past(sum, total));
-    if (over !== undefined) wrong(['items'], `${over.version === undefined ? '' : `in the Version "${over.version}" `}the items add up to ${written(data, over.sum)}, past the total of ${written(data, total)}; make "total" larger, or a value smaller`);
+    if (over !== undefined) wrong(['items'], `${over.version === undefined ? '' : `in the Version "${over.version}" `}the items add up to ${writtenAmount(data, over.sum)}, past the total of ${writtenAmount(data, total)}; make "total" larger, or a value smaller`);
   },
   lines(data, wrong) {
     const { series = [], limits = [] } = data;
@@ -246,7 +248,7 @@ const PROBLEMS: Record<ChartLayout, (data: ChartData, wrong: Wrong) => void> = {
 };
 
 /** An amount as the chart writes it, for messages. */
-export const written = (data: ChartData, amount: number) => formatNumber(amount, numberFormat([Number(amount.toFixed(6))], { ...data, decimals: undefined }));
+export const writtenAmount = (data: ChartData, amount: number) => formatNumber(amount, numberFormat([Number(amount.toFixed(6))], { ...data, decimals: undefined }));
 
 /** Items with a value each. Gives whether all have one. */
 function itemProblems({ items = [] }: ChartData, wrong: Wrong): boolean {

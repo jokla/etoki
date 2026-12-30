@@ -1,7 +1,7 @@
 /** Lays out a chart of amounts drawn as lengths: bars, with limits across, or a gauge, each with a trace of where its values started. */
 import { mixColour, type Box, type DisplayNode } from '../display/list.ts';
 import { readable } from '../styles/colour.ts';
-import { TONES, toneOf } from '../styles/look.ts';
+import { toneOf, toneInTurn } from '../styles/look.ts';
 import { lettersOn } from '../styles/style.ts';
 import { Chart } from './chart-base.ts';
 import { chartData, highest, valuesOf, type ChartParams } from './chart-data.ts';
@@ -68,7 +68,7 @@ class Amounts extends Chart {
 
   private now = ({ id, value }: Piece): number => numberAt(value, this.changes.get(id)!);
   /** What a value was, and will be again, where nothing moves: `side` of the change it is in. */
-  private rest = ({ id, value }: Piece, side: 'from' | 'to'): number => valueIn(value, this.changes.get(id)![side]);
+  private restingAmount = ({ id, value }: Piece, side: 'from' | 'to'): number => valueIn(value, this.changes.get(id)![side]);
   private atFirst = ({ value }: Piece): number => valueIn(value, this.first);
 
   /** How far a piece has left where it started, for its trace: a Version with as much as the first is not away from it. */
@@ -124,8 +124,8 @@ class Amounts extends Chart {
   private bars(inside: Box): void {
     const { k, kit, data } = this;
     const { items = [], series, stacked = false, limits = [] } = data;
-    const named = (series ?? []).map((one, i) => ({ ...one, tone: one.tone ?? (i % TONES) + 1 }));
-    const columns = items.map((item, i): Piece[] => valuesOf(data, item).map((one, j) => ({ ...one, tone: named[j]?.tone ?? item.tone ?? (i % TONES) + 1 })));
+    const named = (series ?? []).map((one, i) => ({ ...one, tone: toneInTurn(one.tone, i) }));
+    const columns = items.map((item, i): Piece[] => valuesOf(data, item).map((one, j) => ({ ...one, tone: named[j]?.tone ?? toneInTurn(item.tone, i) })));
     const below = series === undefined ? inside : this.key(inside, named);
     const names = this.limitNames(this.column(below));
     const beside = this.beside(below, names);
@@ -166,7 +166,7 @@ class Amounts extends Chart {
       if (stacked) this.stackedBar(pieces, { x: left, width }, y, lines, value, total, under ? base + wording + 6 * k + this.reach(total).up : undefined);
       else pieces.forEach((piece, j) => this.bar(piece, { x: left + j * (width + gap), width }, y, lines, value, widestNumber(everyVersion(piece.value), this.format, this.widest) * value > room + 0.01));
       const name = this.text(middle, base + 22 * k + label * kit.look.size * 0.76, words[i]!, label, 400, { align: 'middle', ...(series === undefined ? { fill: this.ink(item.id) } : {}) });
-      if (series === undefined) this.parts(item.id).texts.push(...name);
+      if (series === undefined) this.drawingsOf(item.id).texts.push(...name);
       else this.nodes.push(...name);
     });
     this.flush();
@@ -191,8 +191,8 @@ class Amounts extends Chart {
       return [y(amount), [...lines.limits, ...trace]] as const;
     };
     // Where one Version needs it in the bar and all have room for it there, it stays in: on the way it would cross the end of the bar.
-    const rests = byVersion(piece.value).map(([version]) => across(version));
-    const stays = !wider && rests.some(([end, crossing]) => this.above(end, lines.base, crossing, size) > 0) && rests.every(([end, crossing]) => this.inBar(end, lines.base, crossing, size) !== undefined);
+    const places = byVersion(piece.value).map(([version]) => across(version));
+    const stays = !wider && places.some(([end, crossing]) => this.above(end, lines.base, crossing, size) > 0) && places.every(([end, crossing]) => this.inBar(end, lines.base, crossing, size) !== undefined);
     const settled = (version: string | undefined) => {
       const [end, crossing] = across(version);
       return stays ? this.inBar(end, lines.base, crossing, size)! : this.above(end, lines.base, crossing, size, !wider);
@@ -202,7 +202,7 @@ class Amounts extends Chart {
     const start = this.above(lines.base, lines.base, [], size);
     const baseline = y(now) + start + (off - start) * grown;
     const within = baseline - this.reach(size).up / 2 > y(now);
-    const { shapes, texts } = this.parts(piece.id);
+    const { shapes, texts } = this.drawingsOf(piece.id);
     shapes.push(...this.inPlace(piece, box(now), box(first), 'bar', now < first));
     texts.push(...this.text(x + width / 2, baseline, [formatNumber(now, this.format)], size, 600, { role: 'value', align: 'middle', tabular: true, fill: within ? this.onTone(piece.tone) : this.ink(piece.id) }));
   }
@@ -240,7 +240,7 @@ class Amounts extends Chart {
   private stackedBar(pieces: readonly Piece[], { x, width }: { x: number; width: number }, y: (at: number) => number, lines: Crossing, size: number, totalSize: number, under: number | undefined): void {
     const { k, kit } = this;
     const [spans, before] = [this.stack(pieces, this.now), this.stack(pieces, this.atFirst)];
-    const [from, to] = (['from', 'to'] as const).map((side) => this.stack(pieces, (piece) => this.rest(piece, side)));
+    const [from, to] = (['from', 'to'] as const).map((side) => this.stack(pieces, (piece) => this.restingAmount(piece, side)));
     // Those that move do so together, or one by one.
     const moving = pieces.map(({ id }) => this.changes.get(id)!.progress).filter((progress) => progress < 1);
     const progress = moving.length > 0 ? Math.min(...moving) : 1;
@@ -248,7 +248,7 @@ class Amounts extends Chart {
     pieces.forEach((piece, i) => {
       const span = spans[i]!;
       const bar = this.slice(span, y);
-      const { shapes, texts } = this.parts(piece.id);
+      const { shapes, texts } = this.drawingsOf(piece.id);
       shapes.push({ ...this.filled(piece.id, { x, width, ...bar }, piece.tone, 'bar'), ...(bar.height > 0 ? {} : { opacity: 0 }) });
       const away = traces[i]!;
       if (away > 0) shapes.push(this.outline({ x: x - GHOST * width, width: GHOST * width - 10 * k, ...this.slice(before[i]!, y) }, readable(toneOf(kit.look, piece.tone), kit.look.paper, 3), away));
@@ -291,7 +291,7 @@ class Amounts extends Chart {
   private gauge(inside: Box): void {
     const { k, kit, data } = this;
     const { items = [] } = data;
-    const pieces = items.map(({ id, value, tone }, i): Piece => ({ id, tone: tone ?? (i % TONES) + 1, value: value! }));
+    const pieces = items.map(({ id, value, tone }, i): Piece => ({ id, tone: toneInTurn(tone, i), value: value! }));
     const one = pieces.length === 1;
     const place = inside.width / pieces.length;
     const [swatch, label, whole] = [36 * k, this.size(46, 400), this.size(50, 600)];
@@ -320,7 +320,7 @@ class Amounts extends Chart {
     const [spans, before] = [this.stack(pieces, this.now), this.stack(pieces, this.atFirst)];
     const traces = this.awayTogether(pieces);
     pieces.forEach((piece, i) => {
-      const { shapes, texts } = this.parts(piece.id);
+      const { shapes, texts } = this.drawingsOf(piece.id);
       const [now, first] = [across(spans[i]!), across(before[i]!)];
       const down = { y: top + inset, height: track - 2 * inset };
       if (one) shapes.push(...this.inPlace(piece, { ...now, ...down }, { ...first, ...down }, 'fill', now.width < first.width));
