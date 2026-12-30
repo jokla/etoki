@@ -25,6 +25,8 @@ Terms such as Script, Beat, Cue and Model are defined in [GLOSSARY.md](GLOSSARY.
 
 You need Node 22 or later. Etoki is tested on Linux only so far; macOS and Windows may work.
 
+A Presentation is made for current Chrome, Edge and Firefox, and for Safari from iOS 18 on.
+
 **Etoki is not on npm yet.** Get its package files, `etoki-<version>.tgz` and, for the official Plugins, `etoki-plugin-3d-<version>.tgz` and `etoki-plugin-flow-<version>.tgz`, from someone who has them, or make them in a checkout with `npm install && npm run pack` (they land in `out/packages/`). With them in a folder `packages`:
 
 ```bash

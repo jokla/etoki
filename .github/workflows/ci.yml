@@ -1,0 +1,82 @@
+# What every pull request has to pass. It runs the parts of `npm run verify` beside each other.
+# Skipped while the repo is private, where its minutes would cost money (docs/research/testing-and-benchmarks.md).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a pull request makes the run before it pointless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  types:
+    name: Types
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: npm run typecheck
+
+  tests:
+    name: Tests, part ${{ matrix.part }} of 4
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          browsers: chromium
+          voice: 'true'
+      - run: npm test -- --shard=${{ matrix.part }}/4
+
+  # One file a machine, for smoothness suffers where something else draws at the same time.
+  browsers:
+    name: Browsers, ${{ matrix.file }}
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        file: [pictures, smooth-presentation, touch-presentation]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          browsers: chromium firefox webkit
+          voice: 'true'
+      - run: npm run test:browsers -- test/browsers/${{ matrix.file }}.test.ts
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures-${{ matrix.file }}
+          path: out/browsers/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The one check the rule for `master` asks for, so that parts can be added without changing the rule.
+  passed:
+    name: CI passed
+    if: ${{ always() && !github.event.repository.private }}
+    needs: [types, tests, browsers]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: test "$RESULTS" = "success success success"
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}

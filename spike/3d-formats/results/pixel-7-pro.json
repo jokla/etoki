@@ -1,8 +1,0 @@
-{
-  "note": "First version of the page. The frame times (camera, arm, march11, march50) are too low to trust: many frames were drawn before waiting for the chip.",
-  "device": "Pixel 7 Pro, in the Claude app's web view, Chrome 159",
-  "card": "Mali-G710", "webgpu": true, "pixelRatio": 3.5,
-  "camera": 0.96, "arm": 3.78, "march11": 0.3, "march50": 2.22,
-  "fade": 593.1, "xray": 1098.8, "warmed": 52.2,
-  "manifold": 70.4, "cpu": 76.7, "compute": 71.32
-}

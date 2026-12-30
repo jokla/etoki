@@ -45,12 +45,27 @@ A Style has two parts ([ADR 0009](docs/adr/0009-styles-applied-by-the-engine.md)
 | `npm run verify` | The canonical local verification gate: runs `typecheck`, `npm test`, and `npm run test:browsers`. Takes about 4–5 minutes |
 | `npm test` | Everything but the browsers and the install |
 | `npm run test:browsers` | The Presentation in other browsers and on touch viewports: that it looks in Firefox and in WebKit (which Safari is built on) as it does in Chromium, moves evenly in Firefox, and passes phone/tablet Chromium and iPad WebKit touch playback, audio-clock, visual-SSIM, and planted-fault checks. Takes about 2 minutes |
+| `npm run test:devices` | One Presentation on a phone or tablet: a tap starts it, the voice carries it through two Beats, it looks as in Chromium, and two planted faults are noticed. Without a device it tries itself in Chromium with touch |
 | `npm run typecheck` | Types |
 | `npm run test:install` | Packs Etoki, creates a project outside the repo, moves it, installs it again and renders. With `-- voice`, `-- 3d` or `-- flow` it does so with the voice, or with that Plugin |
 
 `npm test` takes about 2 minutes on 32 cores and uses half of them, as each worker starts browsers of its own. The tests with the real voice need the voice model: without it they are skipped, with a hint, but fail where `CI` is set. The examples in `examples/` are loaded by a test, new ones by themselves.
 
 `npm run test:browsers` needs the voice model and, once, the browsers: `npx playwright install chromium firefox webkit`. On Linux, WebKit may also need `npx playwright install-deps webkit`, which asks for an administrator's password. Beats that look different are put into `out/browsers/`, next to what Chromium shows.
+
+### On devices
+
+`ETOKI_DEVICE` names the browser: `android` (an emulator, or a phone on the cable), `ios` and `safari` (both need a Mac), `firefox` or `chromium`. The scripts in `scripts/devices/` find or start the device first. `npm run test:devices` once without a device writes the Presentation that they open:
+
+```bash
+ETOKI_DEVICE_PAGE=out/devices/presentation.html bash scripts/devices/android.sh
+```
+
+What the device showed lands in `out/devices/<device>/`, beside the same frames from Chromium. This says nothing about smoothness: a simulator draws with the computer's processor.
+
+### On GitHub
+
+Every pull request runs `.github/workflows/ci.yml`: the parts of `npm run verify`, beside each other. `.github/workflows/devices.yml` opens one Presentation on a simulated iPhone, iPad and Android phone and in Safari on a Mac, when a change can matter there and once a week. It only reports: it is not needed for a merge until it has passed about 20 times in a row. Both are skipped while the repo is private.
 
 ## Packages
 

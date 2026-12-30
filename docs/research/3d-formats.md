@@ -1,6 +1,6 @@
 # Is three.js with GLB still the right way to draw Assemblies?
 
-23 December 2026. Code and raw results: [spike/3d-formats](../../spike/3d-formats). Follows the [3D spike](three-d-spike.md) and [real CAD](real-cad.md), which chose between engines; this note questions the approach itself.
+23 December 2026. Code and raw results: [spike/3d-formats](https://github.com/jokla/etoki/tree/2c91b19/spike/3d-formats), no longer in the current files. Follows the [3D spike](three-d-spike.md) and [real CAD](real-cad.md), which chose between engines; this note questions the approach itself.
 
 **Question:** of meshes, ray-marched shapes (SDFs), geometry made in the browser, voxels, splats, OpenUSD and streaming, which suits live 3D whose colours, materials and sizes change, on computers and phones? Did Etoki choose right?
 
@@ -212,7 +212,7 @@ This is distance only, without materials. Voxels suit smoke, scans and simulatio
 ## Run it
 
 ```bash
-cd spike/3d-formats && npm install
+git checkout 2c91b19 && cd spike/3d-formats && npm install
 ```
 
 Put `camera.glb` and `arm.glb` in `out/assets` (see the top of `run.mjs`), then for example:

@@ -1,5 +1,5 @@
-// The movement of Sensui, the one the author picked: Refined, of spike/logo/sensui/round-3, whose page plays it from
-// here. `pose(t)` depends on nothing but the time: it gives the place, the turn and the size of every Part, so that a
+// The movement of Sensui, the one the author picked: Refined, of spike/logo/sensui/round-3 (in the git history at
+// 2c91b19). `pose(t)` depends on nothing but the time: it gives the place, the turn and the size of every Part, so that a
 // page can draw it and a file can hold samples of it (glb.mjs). Units: the icon is 100 wide, 0 is its middle, y points
 // up, z to the viewer. A Part's own origin is that of its outline in shapes.mjs.
 // `view` is the camera of the page; an explainer moves its own with Cues (../sensui.yaml).

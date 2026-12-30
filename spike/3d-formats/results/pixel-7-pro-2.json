@@ -1,9 +1,0 @@
-{
-  "device": "Pixel 7 Pro, in the Claude app's web view, Chrome 159", "version": 2, "card": "Mali-G710", "webgpu": true, "pixelRatio": 3.5,
-  "camera many at once": 0.99, "camera": 15.1, "arm many at once": 3.73, "arm": 48,
-  "march 1 many at once": 0.34, "march 1 compile": 11, "march11": 22, "march 40 many at once": 1.59, "march 40 compile": 101, "march50": 138.8,
-  "steps": { "first frame": 802, "second frame": 60, "highlight": 35, "first fade, all Parts": 457, "fade again": 68, "back to solid": 41, "second fade, all Parts": 57, "back again": 41, "first xray": 813, "xray again": 66 },
-  "steps prepared": { "first frame": 65, "second frame": 28, "highlight": 27, "first fade, all Parts": 40, "fade again": 50, "back to solid": 34, "second fade, all Parts": 40, "back again": 39, "first xray": 72, "xray again": 50 },
-  "preparing": 2776, "manifold": 70.8, "cpu": 76, "compute": 73.4,
-  "heat": [60, 60, 60, 60, 60, 60, 60, 58, 58, 58, 59, 57, 58, 43, 59, 58, 58, 58]
-}
