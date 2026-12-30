@@ -13,6 +13,6 @@ if [ -n "${CI:-}" ]; then sleep 60; adb logcat -c || true; fi
 if ! ETOKI_DEVICE=android npm run test:devices; then
   # Whether Android closed Chrome, for want of memory for example. An emulator that is gone would be waited for for ever.
   echo "Still there: $(adb devices | sed 1d | tr '\n' ' ')"
-  timeout 20 adb logcat -d | grep -iE 'lowmemory|lmkd|am_kill|fatal|crash' | tail -60 || true
+  timeout 20 adb logcat -d | grep -iE 'lowmemory|lmkd|am_kill|fatal|crash' | grep -vE 'NamespaceManager|cr_CrashFileManager|crashed service' | tail -60 || true
   exit 1
 fi

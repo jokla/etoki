@@ -71,7 +71,8 @@ async function android(): Promise<Device> {
   if (device === undefined) throw new Error('No Android phone or emulator is connected: "adb devices" lists none.');
   if (others.length > 0) throw new Error('More than one Android phone or emulator is connected. Leave only one.');
   device.setDefaultTimeout(120_000);
-  const context = await device.launchBrowser();
+  // Without this, Playwright refuses to tap, though the screen is a touch screen.
+  const context = await device.launchBrowser({ hasTouch: true });
   context.setDefaultTimeout(120_000);
   const page = await context.newPage();
   const adb = (...args: string[]) => execFileSync('adb', ['-s', device.serial(), ...args]);

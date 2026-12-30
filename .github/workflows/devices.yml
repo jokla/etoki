@@ -114,19 +114,10 @@ jobs:
           retention-days: 14
 
   android:
-    name: Chrome on Android (${{ matrix.api }}, ${{ matrix.gpu }})
+    name: Chrome on Android
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    # A trial: which of these draws 3D without the emulator dying. One of them stays.
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { api: 34, gpu: swangle_indirect }
-          - { api: 34, gpu: guest }
-          - { api: 35, gpu: swiftshader_indirect }
-          - { api: 35, gpu: swangle_indirect }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
@@ -143,7 +134,8 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
-          api-level: ${{ matrix.api }}
+          # With 34 and this way of drawing, the emulator died as the page opened.
+          api-level: 35
           target: google_apis
           arch: x86_64
           profile: pixel_6
@@ -152,12 +144,12 @@ jobs:
           cores: 4
           heap-size: 512M
           disable-animations: true
-          emulator-options: -no-window -gpu ${{ matrix.gpu }} -no-snapshot -no-boot-anim -no-audio
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -no-audio
           script: bash scripts/devices/android.sh
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: seen-android-${{ matrix.api }}-${{ matrix.gpu }}
+          name: seen-android
           path: out/devices/android/
           if-no-files-found: ignore
           retention-days: 14
