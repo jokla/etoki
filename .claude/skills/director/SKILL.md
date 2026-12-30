@@ -89,7 +89,7 @@ Done when the author approves the outline or edits it. Their edits are the outli
 
 **Model** (`models/<name>.yaml`): the subject as data, with no narration or timing. A Plugin Model starts with `type: <plugin>/<type>` and follows that type's schema; a Model without `type` is plain data (a core `graph` takes `nodes` and `connections`). Ids are readable, lowercase and dashed (`order-service`), because Cues and the author use them.
 
-**Icons and tones.** Give the things of a diagram an `icon`, and choose `infographic` for steps, facts, numbers and comparisons that are not a diagram.
+**Icons and tones.** Give the things of a diagram an `icon`, and choose `infographic` for steps, facts, numbers and comparisons that are not a diagram, and `chart` for amounts to scale (rule 14 under [Documentary craft](#documentary-craft)).
 
 - Search before you name one: `npx etoki icons <words>`. Take a short name when there is one, else `tabler:<name>`.
 - A thing keeps its icon and its `tone` in every Script of the project, so look at the other Scripts and Models first. Put them in the Model, where all Scripts share them.
@@ -183,5 +183,10 @@ Use every visual habit that today's Components and the project's Plugins support
 11. **Open on a striking picture** *(works today)*: Pair the Chapter 1 hook with a visible Stage from frame 0 (`visible: true` or a `0s` Cue), never a blank frame.
 12. **Move closer for the key moment** *(works today)*: Zoom onto the payoff Element with `{<element> focus}`, then pull back with `{all focus}`.
 13. **Follow one concrete case by number** *(partial today)*: Trace one named frame, request, order, or PR through a diagram or timeline (for example *frame 0*). Continuous moving tokens, queue pile-ups, and jams need a domain Plugin; core Components do not simulate flow yet.
-14. **Show the real quantity and visible state change** *(partial today)*: Prefer measured scales, simulated collisions, and visible state changes over static boxes whenever a Component or Plugin computes them (such as `pipeline/schedule` overlaps or `latency-bar`). Use the core `code` Component for real source files, named line highlights, and sliding version diffs (`show`); live queue jams and smooth before-to-after Stage morphing are not in core yet.
-15. **Count it live** *(needs a domain Plugin)*: Animate numbers, bars, and curves on Cues rather than printing static totals. No core Component animates counters or charts yet; until one is installed, reveal static `infographic` `figures` or `latency-bar` segments on Cues without claiming live animation.
+14. **Show the real quantity and visible state change** *(works today)*: Draw a number that matters to scale, by what it is:
+    - `latency-bar`: one span made of steps, such as where 23 ms go.
+    - `chart`: amounts compared, held against a limit, or changing. Its lines are `points` where you have data and a `shape` where you only illustrate.
+    - `infographic`: a few numbers to remember (`figures`), or rules that are on or off (`switches`).
+
+    Where a Plugin computes the quantity (such as `pipeline/schedule` or `pipeline/frame-load`), draw that rather than typing its result. Use `code` for real source files, named line highlights, and sliding version diffs (`show`). *(Live queue jams still need a domain Plugin, and smooth before-to-after Stage morphing is not in core yet.)*
+15. **Count it live** *(works today)*: Give a value its Versions (`value: { before: 2.08, after: 1.32 }`) and switch on the word that says so: `fell to {rounds show after} one point three`. Fire the switch and the metric it changes on the same word, let new bars, lines and figures grow with `{load appear} {load reveal}`, and keep the trace, so that the Snapshot shows the change too. Say on screen and in the narration when numbers are made up.
