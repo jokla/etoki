@@ -1,0 +1,10 @@
+# A flow: changes to some code move through a small team, jam in front of review, and drain.
+# The team and all numbers are made up.
+etoki: 1
+plugins:
+  - ../../plugins/flow
+theme:
+  style: transit
+voice:
+  name: af_heart
+  speed: 0.95

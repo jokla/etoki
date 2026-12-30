@@ -1,4 +1,4 @@
-import { chart, closest, defineComponent, TONES, z, type ChartData } from 'etoki';
+import { chart, CHART_MOST_BARS, closest, defineComponent, TONES, z, type ChartData } from 'etoki';
 import type { Pipeline } from './model.ts';
 import { simulateCycle } from './simulate.ts';
 
@@ -18,9 +18,6 @@ const Params = z
   })
   .strict();
 type Params = z.infer<typeof Params>;
-
-/** The most bars the core chart takes. Its own message would speak of items, which the author has not written. */
-const MOST = 12;
 
 const rounded = (value: number, decimals: number) => Number(value.toFixed(decimals));
 
@@ -67,7 +64,8 @@ function asChart({ title, schedules, tone }: Params, model: Pipeline): ChartData
   if (problem !== undefined) throw new Error(problem);
   const versions = Object.entries(schedules ?? {}).map(([name, starts]) => ({ name, load: loadOf(startingOn(model, starts)) }));
   const own = loadOf(model);
-  if (own.length > MOST) throw new Error(`the cycle has ${own.length} frames, too many to read as bars (at most ${MOST}); give the Model a shorter "cycle"`);
+  // The chart's own message would speak of items, which the author has not written.
+  if (own.length > CHART_MOST_BARS) throw new Error(`the cycle has ${own.length} frames, too many to read as bars (at most ${CHART_MOST_BARS}); give the Model a shorter "cycle"`);
   return {
     layout: 'bars',
     title,

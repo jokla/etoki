@@ -25,7 +25,7 @@ In a project, run `npx etoki <command>` from its folder; `npx etoki --help` list
 A project is the folder holding `etoki.yaml`, with `scripts/`, `models/`, `assets/` and `out/` beside it. Use the one you are in, or one the author names. If there is none, create it, in a new folder next to the author's material, named after the subject; ask for the name or place only when they are unclear:
 
 ```bash
-etoki init <folder>          # add --3d for a product in 3D (a CAD file, or Parts as code), --no-voice for a silent one
+etoki init <folder>          # add --3d for a product in 3D (a CAD file, or Parts as code), --flow for work that queues and jams, --no-voice for a silent one
 ```
 
 When `etoki` is not a command there, use `npx etoki init <folder>`. While Etoki is not on npm, both need the folder with its package files: ask the author for it, then run `npx -y --package=<that folder>/etoki-<version>.tgz etoki init <folder> --packages <that folder>`. It downloads several hundred megabytes the first time, so say so first. Never write the project's files by hand instead.
@@ -167,7 +167,7 @@ Make every explainer effortless to follow even for a tired viewer watching passi
 ### Layer 1 — Story and hook
 
 1. **Hook with a broken expectation:** Open Chapter 1 on a real incident, paradox, or misconception that makes the viewer care why the mechanism matters — not a taxonomy, bullet list, or empty Stage.
-2. **Concrete case before the rule:** Prove why a problem hurts on one tangible failure, race, or bottleneck before naming the architecture, checklist, or pattern. *(No core Code Component exists yet, so use a diagram, timeline, or Footage rather than pretending to animate real code.)*
+2. **Concrete case before the rule:** Prove why a problem hurts on one tangible failure, race, or bottleneck before naming the architecture, checklist, or pattern. *(For real code, show the source with `code` rather than a diagram that pretends to animate it.)*
 3. **Narrative arc over flat lists:** Shape Chapters as *problem → mechanism → resolution → 3-point takeaway* rather than enumerating peer bullets.
 
 ### Layer 2 — Effortless comprehension
@@ -188,11 +188,11 @@ Use every visual habit that today's Components and the project's Plugins support
 
 11. **Open on a striking picture** *(works today)*: Pair the Chapter 1 hook with a visible Stage from frame 0 (`visible: true` or a `0s` Cue), never a blank frame.
 12. **Move closer for the key moment** *(works today)*: Zoom onto the payoff Element with `{<element> focus}`, then pull back with `{all focus}`.
-13. **Follow one concrete case by number** *(partial today)*: Trace one named frame, request, order, or PR through a diagram or timeline (for example *frame 0*). Continuous moving tokens, queue pile-ups, and jams need a domain Plugin; core Components do not simulate flow yet.
+13. **Follow one concrete case by number** *(works today)*: Trace one named frame, request, order, or PR through a diagram or timeline (for example *frame 0*). Where work queues, piles up or jams, use the flow Plugin, `etoki-plugin-flow`: its items move by themselves, and `{item-17 focus}` follows one.
 14. **Show the real quantity and visible state change** *(works today)*: Draw a number that matters to scale, by what it is:
     - `latency-bar`: one span made of steps, such as where 23 ms go.
     - `chart`: amounts compared, held against a limit, or changing. Its lines are `points` where you have data and a `shape` where you only illustrate.
     - `infographic`: a few numbers to remember (`figures`), or rules that are on or off (`switches`).
 
-    Where a Plugin computes the quantity (such as `pipeline/schedule` or `pipeline/frame-load`), draw that rather than typing its result. Use `code` for real source files, named line highlights, and sliding version diffs (`show`). For a structure that changes, give one `graph` its Versions: what stays glides to its new place on the word (`becomes {path show after} a single path`). *(Live queue jams still need a domain Plugin.)*
-15. **Count it live** *(works today)*: Give a value its Versions (`value: { before: 2.08, after: 1.32 }`) and switch on the word that says so: `fell to {rounds show after} one point three`. Fire the switch and the metric it changes on the same word, let new bars, lines and figures grow with `{load appear} {load reveal}`, and keep the trace, so that the Snapshot shows the change too. Say on screen and in the narration when numbers are made up.
+    Where a Plugin computes the quantity (such as `pipeline/schedule`, `pipeline/frame-load`, or the flow Plugin's queues, which are as long as the Model's numbers make them), draw that rather than typing its result. Use `code` for real source files, named line highlights, and sliding version diffs (`show`). For a structure that changes, give one `graph` its Versions: what stays glides to its new place on the word (`becomes {path show after} a single path`).
+15. **Count it live** *(works today)*: Give a value its Versions (`value: { before: 2.08, after: 1.32 }`) and switch on the word that says so: `fell to {rounds show after} one point three`. Fire a switch and the metric it changes on the same word when both are on screen, let new bars, lines and figures grow with `{load appear} {load reveal}`, and keep the trace, so that the Snapshot shows the change too. Say on screen and in the narration when numbers are made up.

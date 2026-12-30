@@ -10,7 +10,7 @@ import { kitOf, type Kit } from '../styles/style.ts';
 import { defineComponent, sinceAppeared, type CheckedBeat, type CheckFinding, type DrawContext, type ElementDecl } from './component.ts';
 import { drawIllustrated } from './illustrated-graph.ts';
 import { allOf, atRest, carried, carriedSquare, drift, evened, onTheWay, pointBetween, quietly, seenOf, underway, type Moment, type Piece, type Underway } from './passage.ts';
-import { changeAt, changeFindings, changeLength, changeProblem, everyVersion, hasVersions, noSuchVersion, written, type Changing, type Versioned } from './versions.ts';
+import { changeAt, changeFindings, changeLength, changeProblem, everyVersion, hasVersions, noSuchVersion, valueIn, writtenCue, type Changing, type Versioned } from './versions.ts';
 
 /** What a node or connection says, or a map with what it says in each Version it is in. */
 const versioned = <T extends z.ZodType>(one: T, say: string) =>
@@ -202,7 +202,7 @@ interface PlainGraph {
 
 /** The graph in one of its Versions, or as it is when it has none. */
 function asIn(graph: AsWritten, version: string | undefined): PlainGraph {
-  const own = <T>(value: Versioned<T> | undefined): T | undefined => (value !== undefined && hasVersions(value) ? value[version!] : value) as T | undefined;
+  const own = <T>(value: Versioned<T> | undefined): T | undefined => (value === undefined ? undefined : valueIn(value, version));
   const present = (thing: { in?: string | readonly string[] | undefined }) => version === undefined || isIn(thing, version);
   const nodes = graph.nodes.map(({ id, label, note, icon, tone, lane, in: within }, order) => ({ id, in: within, label: own<string>(label), note: own<string>(note), icon: own<string>(icon), tone: own<number>(tone), lane: own<string>(lane), order })).filter(present).map(({ in: _in, ...node }) => node);
   const connections = graph.connections.filter(present).map((c) => ({ id: connectionId(c), from: c.from, to: c.to, label: own<string>(c.label) }));
@@ -734,7 +734,7 @@ function shaded(beats: readonly CheckedBeat[], at: (time: number) => Pick<DrawCo
       if (cue.action !== 'show' || shown === undefined) return [];
       const { state } = at(beat.settled);
       if (!idsIn(shown).every((element) => state(element).dim > 0.5)) return [];
-      return [{ beat: beat.id, advice: `after ${written(cue)} everything shown is still dimmed, because what was kept clear is gone; put {${id} dim} before it, which brings all of it back` }];
+      return [{ beat: beat.id, advice: `after ${writtenCue(cue)} everything shown is still dimmed, because what was kept clear is gone; put {${id} dim} before it, which brings all of it back` }];
     }),
   );
 }

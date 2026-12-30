@@ -1,0 +1,25 @@
+# A made-up team: how a request becomes a change on the main branch, in hours.
+type: flow/flow
+clock: { unit: hour, length: 70, speed: 2 }
+sources:
+  - { id: requests, label: Requests, icon: message, every: 1.5 }
+stations:
+  - { id: write, label: Write, icon: code, tone: 5, workers: 3, takes: 1, sends: { review: 1, auto-check: 0 } }
+  - { id: review, label: Review, icon: eye, tone: 3, workers: 1, takes: 1, room: 12, fails: { items: [17] } }
+  - { id: auto-check, label: Auto check, icon: robot, tone: 2, workers: 2, takes: 1 }
+ends:
+  - { id: merged, label: Merged, tone: 2 }
+connections:
+  - { from: requests, to: write }
+  - { from: write, to: review }
+  - { from: write, to: auto-check }
+  - { from: review, to: merged }
+  - { from: auto-check, to: merged }
+events:
+  # One morning 30 requests arrive at once.
+  - { at: 11, source: requests, burst: 30 }
+  - { at: 20, station: review, do: halt }
+  - { at: 24, station: review, do: resume }
+  # Small requests do not need a person: three of four go to the automatic check.
+  - { at: 42, station: write, sends: { review: 1, auto-check: 3 } }
+marks: { calm: 10, jam: 19, stopped: 23, failed: 28.4, again: 41, open: 48, drained: 66 }

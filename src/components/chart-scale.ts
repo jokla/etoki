@@ -1,7 +1,5 @@
 /** The scale of a chart: what turns a value into a place along its axis. */
 export interface Scale {
-  min: number;
-  max: number;
   /** 0 at the start of the axis, 1 at its end. */
   at(value: number): number;
 }
@@ -13,7 +11,7 @@ export interface Scale {
 export function scaleFromZero(values: readonly number[], max = 0): Scale {
   // Where everything is zero, any end does.
   const end = Math.max(max, ...values) || 1;
-  return { min: 0, max: end, at: (value) => value / end };
+  return { at: (value) => value / end };
 }
 
 /** How far apart the numbers along an axis are: 1, 2 or 5 times a power of ten, not finer than `finest`, with at most `most` steps from `low` to `high`. */
@@ -27,8 +25,8 @@ export function stepFor(low: number, high: number, most: number, finest = 0): nu
 }
 
 const TINY = 1e-9;
-/** Without what a computer adds to a decimal: 0.30000000000000004 is 0.3. */
-const tidy = (value: number) => Number(value.toPrecision(12));
+/** Without what a computer adds to a decimal: 0.30000000000000004 is 0.3. To as many digits as it keeps, so that large numbers stay apart. */
+const tidy = (value: number) => Number(value.toPrecision(15));
 /** The multiples of `step` from one to another. */
 export const multiples = (step: number, first: number, last: number): number[] => Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => tidy((first + i) * step));
 export const within = (step: number, low: number, high: number): number[] => multiples(step, Math.ceil(low / step - TINY), Math.floor(high / step + TINY));
@@ -57,4 +55,4 @@ export function scaleWithZero(low: number, high: number, { min = 0, max = 0 }: {
   return between(Math.min(min, start < 0 ? start - room : 0), Math.max(max, end > 0 || start === 0 ? end + room : 0));
 }
 
-const between = (min: number, max: number): Scale => ({ min, max, at: (value) => (value - min) / (max - min) });
+const between = (min: number, max: number): Scale => ({ at: (value) => (value - min) / (max - min) });

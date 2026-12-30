@@ -46,6 +46,17 @@ describe('bars', () => {
     expect(['frame-0', 'frame-2'].map((id) => height(at(cue(4) + 0.5), id) / full)).toEqual([expect.closeTo(0.5), expect.closeTo(0.375)]);
   });
 
+  it('grow past a number that ends in the bar: it waits on the zero line until the bar has room for it', () => {
+    const { at, cue, end } = load('{ layout: bars, items: [{ id: a, label: A, value: 14 }], limits: [{ id: top, label: Top, value: 14.5 }] }', { more: '', say: ['See {load appear} {load reveal 1s} this.'] });
+    const seen = (time: number) => ({ y: number(parts(at(time), 'a', 'value')[0]!, 'y'), top: side(parts(at(time), 'a', 'bar')[0]!).top });
+    const [waiting, settled] = [seen(cue(0)).y, seen(end)];
+    expect(settled.y).toBeGreaterThan(settled.top);
+    for (let t = 0; t <= 1; t += 0.05) {
+      const { y, top } = seen(cue(0) + t);
+      expect(y).toBeCloseTo(Math.min(waiting, top + settled.y - settled.top), 1);
+    }
+  });
+
   it('give their Beat until they have moved, and draw the same frame whichever order times are asked in', () => {
     const say = ['Look {load appear} {load reveal 0.5s} here.', 'Now {load show staggered} it moves.', 'And {frame-0 show together} back.'];
     const { project, cue } = load(BARS, { more: '', say });
@@ -98,6 +109,41 @@ describe('bars with series', () => {
 });
 
 const GAUGE = '{ layout: gauge, title: Frame budget, total: 40, suffix: " ms", items: [{ id: detector, label: Detector, value: { before: 20, after: 8 } }, { id: segmenter, label: Segmentation, value: 10 }] }';
+
+describe('a number beside a limit', () => {
+  const bar = (after: number) => `{ layout: bars, limits: [{ id: budget, label: Budget, value: 16.7 }], items: [{ id: a, label: A, value: { before: 28, after: ${after} } }] }`;
+  const inside = (doc: Document) => number(parts(doc, 'a', 'value')[0]!, 'y') > side(parts(doc, 'a', 'bar')[0]!).top;
+
+  it('stays in the bar throughout, where one Version needs it there and all have room for it', () => {
+    const { at, cue, end } = load(bar(14), { say: ['Now {a show after 1s} it shrinks.'] });
+    expect([0, 0.2, 0.4, 0.5, 0.6, 0.8, 1].map((time) => inside(at(cue(0) + time)))).not.toContain(false);
+    expect([inside(at(0)), inside(at(end))]).toEqual([true, true]);
+  });
+
+  it('is above the bar where no Version needs it in there, or one has too little room', () => {
+    expect(inside(load(bar(21)).at(0))).toBe(false);
+    expect(inside(load(bar(0)).at(0))).toBe(false);
+  });
+});
+
+describe('a number wider than its bar', () => {
+  it.each([
+    ['a long suffix', '{ layout: bars, suffix: " requests", items: [{ id: a, label: A, value: 12500 }] }', '12,500 requests'],
+    ['a prefix and a suffix', '{ layout: bars, prefix: "about ", suffix: " ms", items: [{ id: a, label: A, value: 12500 }] }', 'about 12,500 ms'],
+  ])('is written above it where there is room, with %s', (_, params, written) => {
+    expect(problemsOf(write(params))).toEqual([]);
+    const doc = load(params).at(0);
+    expect(values(doc, 'a')).toEqual([written]);
+    expect(number(parts(doc, 'a', 'value')[0]!, 'y')).toBeLessThan(side(parts(doc, 'a', 'bar')[0]!).top);
+  });
+
+  it('stays out of the bar, and goes over a limit that would push it in', () => {
+    const params = '{ layout: bars, suffix: " requests", limits: [{ id: top, label: Most, value: 12800 }], items: [{ id: a, label: A, value: 12500 }] }';
+    const doc = load(params).at(0);
+    const level = Number(parts(doc, 'top', 'limit')[0]!.getAttribute('points')!.split(/[ ,]/)[1]);
+    expect(number(parts(doc, 'a', 'value')[0]!, 'y')).toBeLessThan(level);
+  });
+});
 
 describe('a gauge', () => {
   it('is a track as long as its total, filled by its items one after the other', () => {
@@ -194,6 +240,22 @@ describe('the trace', () => {
         expect(Math.abs(top - bars[i]!.top)).toBeLessThan(4);
         expect(Math.abs(bottom - bars[i]!.bottom)).toBeLessThan(4);
       });
+    }
+  });
+
+  it('eases in and out where another Version is as much as the first', () => {
+    const say = ['Now {load show y 1s} down.', 'Then {load show z 1s} back.', 'And {load show y 1s} again.'];
+    for (const params of ['{ layout: bars, items: [{ id: a, label: A, value: { x: 10, y: 4, z: 10 } }] }', '{ layout: gauge, total: 12, items: [{ id: a, label: A, value: { x: 10, y: 4, z: 10 } }] }']) {
+      const { at, cue, settled } = load(params, { say });
+      const seen = (time: number) => trace(at(time), 'a').map((outline) => Number(outline.opacity ?? 1));
+      expect(seen(settled[0]!)).toEqual([1]);
+      expect(seen(cue(1))).toEqual([1]);
+      expect(seen(cue(1) + 0.5)).toEqual([0.5]);
+      expect(seen(settled[1]!)).toEqual([]);
+      expect(seen(cue(2))).toEqual([]);
+      expect(seen(cue(2) + 0.5)).toEqual([0.5]);
+      // Asked for out of order, a moment looks the same.
+      expect(seen(cue(1) + 0.5)).toEqual([0.5]);
     }
   });
 
@@ -355,6 +417,19 @@ describe('etoki check', () => {
     const stack = 'layout: bars, stacked: true, series: [{ id: a, label: A }, { id: b, label: B }], items: [{ id: i, label: I, values: { a: { before: 30, after: 5 }, b: { before: 5, after: 30 } } }]';
     expect(problemsOf(write(`{ ${stack} }`, { say: ['Now {b show after} it.'] }))).toContainEqual(expect.stringMatching(/after \{load.b show after\} "i" adds up to 60, past the end of the scale at 35; show the others in that Version first, or set "max" to at least 60/));
     expect(problemsOf(write(`{ max: 60, ${stack} }`, { say: ['Now {b show after} it.'] }))).toEqual([]);
+  });
+
+  it('reports parts that leave the scale in the middle of a movement, with a size that is enough', () => {
+    const gauge = (total: number) => `{ layout: gauge, total: ${total}, items: [{ id: a, label: A, value: { x: 10, y: 0 } }, { id: b, label: B, value: { x: 0, y: 10 } }] }`;
+    const say = ['Now {b show y 1s} {a show y 1.2s} they swap.'];
+    const [problem] = problemsOf(write(gauge(10.2), { say }));
+    expect(problem).toMatch(/beat "b0": "load": during \{load.a show y 1.2s\} the items add up to [\d.]+, past the total of 10.2; .* or make "total" at least [\d.]+$/);
+    const enough = Number(problem!.match(/at least ([\d.]+)$/)![1]);
+    expect(problemsOf(write(gauge(enough), { say }))).toEqual([]);
+    expect(problemsOf(write(gauge(Math.round((enough - 0.02) * 100) / 100), { say }))).toHaveLength(1);
+    // All of the instance, or parts alike, are never more than in one of the Versions.
+    expect(problemsOf(write(gauge(10), { say: ['Now {load show y 1s} they swap.'] }))).toEqual([]);
+    expect(problemsOf(write(gauge(10), { say: ['Now {a show y 1s} {b show y 1s} they swap.'] }))).toEqual([]);
   });
 
   it('reports a change that is cut short, still moving, or of what is already seen', () => {

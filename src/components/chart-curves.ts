@@ -50,10 +50,10 @@ export function upTo(course: readonly Point[], end: number): Point[] {
 
 /** Whether a line is the same in two Versions. */
 export const sameIn = (line: Curve, a: string | undefined, b: string | undefined): boolean =>
-  a === b || valuesIn(line).every(({ value }) => JSON.stringify(between(value, still(a), (one) => one)) === JSON.stringify(between(value, still(b), (one) => one)));
+  a === b || valuesIn(line).every(({ value }) => JSON.stringify(between(value, settledIn(a), (one) => one)) === JSON.stringify(between(value, settledIn(b), (one) => one)));
 
 /** A change that is over, in this Version. */
-export const still = (version: string | undefined): Change => ({ from: version, to: version, progress: 1, passed: 1, during: [0, 0], grown: 1, away: 0 });
+export const settledIn = (version: string | undefined): Change => ({ from: version, to: version, progress: 1, passed: 1, during: [0, 0], grown: 1, away: 0 });
 
 /** Moments of a change between two Versions at which a shape is measured. */
 const MOMENTS = Array.from({ length: 11 }, (_, i) => i / 10);
@@ -64,6 +64,6 @@ export function reachOf(line: Curve): [low: number, high: number] {
   const heights =
     line.shape === undefined
       ? everyVersion(line.points!).flatMap((points) => points.map(([, y]) => y))
-      : (versions.length === 0 ? [still(undefined)] : versions.flatMap((from, i) => versions.slice(i).flatMap((to) => (from === to ? [still(from)] : MOMENTS.map((progress): Change => ({ ...still(to), from, progress })))))).flatMap((change) => courseOf(line, change).map(([, y]) => y));
+      : (versions.length === 0 ? [settledIn(undefined)] : versions.flatMap((from, i) => versions.slice(i).flatMap((to) => (from === to ? [settledIn(from)] : MOMENTS.map((progress): Change => ({ ...settledIn(to), from, progress })))))).flatMap((change) => courseOf(line, change).map(([, y]) => y));
   return heights.reduce(([low, high], y) => [Math.min(low, y), Math.max(high, y)], [Infinity, -Infinity]);
 }

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { mixColour, type Box, type DisplayNode, type Text } from '../display/list.ts';
 import { Id } from '../script/schema.ts';
 import { ACTION_PRESETS, type CoreAction } from '../stage/state.ts';
-import { TONES, toneOf } from '../styles/look.ts';
+import { TONES, toneOf, toneInTurn } from '../styles/look.ts';
 import { smooth } from '../styles/shapes.ts';
 import { defineComponent, sinceAppeared, type DrawContext, type ElementDecl } from './component.ts';
 import { Attempt, fitFindings, fitted, LEADING } from './fitting.ts';
@@ -126,7 +126,7 @@ class Layout extends Attempt<InfographicParams> {
   constructor(context: DrawContext<InfographicParams>, k: number) {
     super(context, k);
     this.panels = this.kit.material.panels === true;
-    this.items = context.params.items.map((item, i) => ({ ...item, tone: item.tone ?? (i % TONES) + 1 }));
+    this.items = context.params.items.map((item, i) => ({ ...item, tone: toneInTurn(item.tone, i) }));
     const inside = this.title(context.params.title);
     const { layout } = context.params;
     if (layout === 'steps') this.steps(inside);

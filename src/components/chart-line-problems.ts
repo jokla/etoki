@@ -1,11 +1,26 @@
 /** What is wrong with the lines of a chart, written for its author. */
-import { reachOf, shapeNumber } from './chart-curves.ts';
-import type { ChartData, Series } from './chart-data.ts';
+import { reachOf, shapeNumber, type Curve, type Point } from './chart-curves.ts';
 import { numbersOf, SHAPE_NAMES, SHAPES, type ShapeNumber } from './chart-shapes.ts';
-import { byVersion, versionNames } from './versions.ts';
+import { byVersion, valueIn, versionNames } from './versions.ts';
 
 /** Says what is wrong in which field. */
 export type Wrong = (path: (string | number)[], message: string) => void;
+
+type Line = Curve & { label: string };
+
+/** What is looked at here of the data of a chart, which has more than this. */
+interface Drawn {
+  series?: readonly Line[] | undefined;
+  limits?: readonly { id: string; label: string; value: number }[] | undefined;
+  title?: string | undefined;
+  x?: string | undefined;
+  y?: string | undefined;
+  min?: number | undefined;
+  max?: number | undefined;
+  prefix?: string | undefined;
+  suffix?: string | undefined;
+  decimals?: number | undefined;
+}
 
 /** The fields of a series that only lines have. */
 export const LINE_FIELDS = ['points', 'shape', ...new Set(SHAPE_NAMES.flatMap(numbersOf))] as const;
@@ -14,7 +29,7 @@ export const LINE_FIELDS = ['points', 'shape', ...new Set(SHAPE_NAMES.flatMap(nu
 const inVersion = (version: string | undefined) => (version === undefined ? '' : ` in the Version "${version}"`);
 
 /** What is wrong with the lines of a chart: with each of them, with them together, and with what stands around them. */
-export function lineProblems(data: ChartData, wrong: Wrong): void {
+export function lineProblems(data: Drawn, wrong: Wrong): void {
   const { series = [], limits = [] } = data;
   const readable = series.map((line, i) => (line.shape === undefined ? pointProblems(line, ['series', i], wrong) : shapeProblems(line, ['series', i], wrong))).every((fine) => fine);
 
@@ -33,21 +48,21 @@ export function lineProblems(data: ChartData, wrong: Wrong): void {
 }
 
 /** What is wrong with a line through points. Gives whether it can be drawn. */
-function pointProblems(line: Series, path: (string | number)[], wrong: Wrong): boolean {
+function pointProblems(line: Line, path: (string | number)[], wrong: Wrong): boolean {
   const { id, points } = line;
   for (const field of LINE_FIELDS) if (field !== 'points' && line[field] !== undefined) wrong([...path, field], points === undefined ? `"${field}" belongs to a "shape"; say which: ${SHAPE_NAMES.join(', ')}` : `"${field}" belongs to a "shape", and "${id}" has points; leave it out`);
   if (points === undefined) {
     wrong(path, `"${id}" has nothing to draw; give it its "points", or a "shape" (${SHAPE_NAMES.join(', ')}) if it is only an illustration`);
     return false;
   }
-  const versions = byVersion<[number, number][]>(points);
+  const versions = byVersion<Point[]>(points);
   if (versions.length === 0) return false;
   const problem = pointsProblem(id, versions);
   if (problem !== undefined) wrong([...path, 'points'], problem);
   return problem === undefined;
 }
 
-function pointsProblem(id: string, versions: [version: string | undefined, points: [number, number][]][]): string | undefined {
+function pointsProblem(id: string, versions: [version: string | undefined, points: Point[]][]): string | undefined {
   for (const [version, points] of versions) {
     if (points.length < 2) return `"${id}" needs at least two points${inVersion(version)}`;
     const back = points.findIndex(([x], i) => i > 0 && x <= points[i - 1]![0]);
@@ -64,7 +79,7 @@ function pointsProblem(id: string, versions: [version: string | undefined, point
 }
 
 /** What is wrong with a line that is a shape. Gives whether it can be drawn. */
-function shapeProblems(line: Series, path: (string | number)[], wrong: Wrong): boolean {
+function shapeProblems(line: Line, path: (string | number)[], wrong: Wrong): boolean {
   const { id } = line;
   const shape = line.shape!;
   let fine = true;
@@ -88,7 +103,7 @@ function shapeProblems(line: Series, path: (string | number)[], wrong: Wrong): b
   const [from, to] = [shapeNumber(line, 'from'), shapeNumber(line, 'to')];
   const versions = versionNames([from, to]);
   for (const version of versions.length > 0 ? versions : [undefined]) {
-    const [start, end] = [from, to].map((value) => (typeof value === 'object' ? (value as Readonly<Record<string, number>>)[version!] : (value as number)));
+    const [start, end] = [from, to].map((value) => valueIn(value!, version));
     // What lacks a Version is reported by the names of the Versions.
     if (start === undefined || end === undefined) return false;
     if (shape === 'fall' ? end > start : end < start) say([...path, 'shape'], `"${id}" goes ${end > start ? 'up' : 'down'} from ${start} to ${end}${inVersion(version)}; use shape: ${shape === 'fall' ? 'rise' : 'fall'}`);
@@ -96,15 +111,17 @@ function shapeProblems(line: Series, path: (string | number)[], wrong: Wrong): b
   return fine;
 }
 
-/** A number that stands by itself, unlike the one in "p99" or "v2". */
-const NUMBER = /(?<![\p{L}\d])[-+−]?\p{Sc}?\d/u;
+/** A short name that ends in a number, such as "p99", "Q3" or "v2", which says no amount. */
+const NAME = /(?<![\p{L}\p{N}])\p{L}{1,3}[0-9]{1,2}(?![\p{L}\p{N}])/gu;
+/** A number in any writing, such as "16", "½" or "٣". */
+const NUMBER = /\p{N}/u;
 
 /** A made-up curve must not pass as measured, so nothing on the chart is a number: not on its axes, at its limits or in what is written there. */
-function illustrationProblems(data: ChartData, wrong: Wrong): void {
+function illustrationProblems(data: Drawn, wrong: Wrong): void {
   const because = 'a chart with shapes is an illustration and carries no numbers';
   for (const field of ['prefix', 'suffix', 'decimals'] as const) if (data[field] !== undefined) wrong([field], `${because}; leave "${field}" out`);
   const inWords = (path: (string | number)[], text: string | undefined) => {
-    if (text !== undefined && NUMBER.test(text)) wrong(path, `${because}; say "${text}" in words`);
+    if (text !== undefined && NUMBER.test(text.replace(NAME, ''))) wrong(path, `${because}; say "${text}" in words`);
   };
   for (const field of ['title', 'x', 'y'] as const) inWords([field], data[field]);
   for (const field of ['series', 'limits'] as const) data[field]?.forEach(({ label }, i) => inWords([field, i, 'label'], label));

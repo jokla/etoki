@@ -5,16 +5,16 @@
  */
 import { mixColour, type Box, type DisplayNode } from '../display/list.ts';
 import { readable } from '../styles/colour.ts';
-import { TONES, toneOf } from '../styles/look.ts';
+import { toneOf, toneInTurn } from '../styles/look.ts';
 import { open, smooth } from '../styles/shapes.ts';
 import { Chart, LEAD, type Name } from './chart-base.ts';
-import { courseOf, endOf, reachOf, sameIn, still, upTo, type Point } from './chart-curves.ts';
+import { courseOf, endOf, reachOf, sameIn, settledIn, upTo, type Point } from './chart-curves.ts';
 import type { ChartData, ChartParams, Series } from './chart-data.ts';
 import { scaleAround, scaleWithZero, stepFor, within, type Scale } from './chart-scale.ts';
 import type { DrawContext } from './component.ts';
 import { LEADING } from './fitting.ts';
 import { formatNumber, numberFormat } from './numbers.ts';
-import type { Change } from './versions.ts';
+import { awayBy, type Change } from './versions.ts';
 
 /** Between two names at the ends of lines. */
 const GAP = 20;
@@ -36,14 +36,16 @@ export class Lines extends Chart {
   /** Shapes instead of points, and so no numbers anywhere. */
   private readonly illustration: boolean;
   private readonly series: Toned[];
+  /** Where each line goes now, by its id: it is asked for often, and a shape takes a while to measure. */
+  private readonly courses = new Map<string, Point[]>();
 
   constructor(context: DrawContext<ChartParams>, k: number) {
     super(context, k);
     const { limits = [], series = [] } = this.data;
-    this.series = series.map((line, i) => ({ ...line, tone: line.tone ?? (i % TONES) + 1 }));
+    this.series = series.map((line, i) => ({ ...line, tone: toneInTurn(line.tone, i) }));
     this.illustration = series.some(({ shape }) => shape !== undefined);
     // What comes first lies lowest: the lines go over the limits.
-    for (const { id } of limits) this.parts(id);
+    for (const { id } of limits) this.drawingsOf(id);
     const right = this.atEnds(this.inside);
     if (right !== undefined) this.plot(this.inside, right);
     else this.plot(this.key(this.inside, this.series, (x, y, side, tone) => ({ kind: 'rect', role: 'key', x, y: y + side / 2 - 5 * k, width: side, height: 10 * k, radius: 5 * k, fill: this.colour(tone) })), undefined);
@@ -58,6 +60,14 @@ export class Lines extends Chart {
 
   private changeOf = (line: Toned): Change => this.changes.get(line.id)!;
 
+  private course(line: Toned): Point[] {
+    let course = this.courses.get(line.id);
+    if (course === undefined) this.courses.set(line.id, (course = courseOf(line, this.changeOf(line))));
+    return course;
+  }
+
+  private end = (line: Toned): number => this.course(line).at(-1)![1];
+
   /** The names of the series as they are written at the ends of their lines; undefined where they have no room there. */
   private atEnds(inside: Box): Name[] | undefined {
     const { k, kit, series } = this;
@@ -67,7 +77,7 @@ export class Lines extends Chart {
       return { lines, width: Math.max(...lines.map((line) => kit.width(line, size, 600))), height: lines.length * size * LEADING * Math.max(1, kit.look.headingSize) };
     });
     const { low, high } = this.across();
-    const reached = series.every((line) => courseOf(line, this.changeOf(line)).at(-1)![0] === high && high > low);
+    const reached = series.every((line) => this.course(line).at(-1)![0] === high && high > low);
     const all = [...names, ...this.limitNames(most, !this.illustration)];
     const tall = all.reduce((sum, { height }) => sum + height, 0) + (all.length - 1) * GAP * k;
     return reached && names.every(({ width }) => width <= most) && tall <= inside.height * 0.72 ? names : undefined;
@@ -75,7 +85,7 @@ export class Lines extends Chart {
 
   /** The first and last x of all lines. */
   private across(): { low: number; high: number } {
-    const ends = this.series.map((line) => courseOf(line, this.changeOf(line))).map((course) => [course[0]![0], course.at(-1)![0]] as const);
+    const ends = this.series.map((line) => this.course(line)).map((course) => [course[0]![0], course.at(-1)![0]] as const);
     return { low: Math.min(...ends.map(([first]) => first)), high: Math.max(...ends.map(([, last]) => last)) };
   }
 
@@ -123,10 +133,10 @@ export class Lines extends Chart {
 
     const placed = this.placed(plot, y, names, limits);
     this.drawLimits(plot, scale, limits, names === undefined ? undefined : placed.slice(this.series.length));
-    const dotted = !this.illustration && this.series.every((line) => courseOf(line, this.changeOf(line)).every(([at], i, course) => i === 0 || x(at) - x(course[i - 1]![0]) > 60 * k));
+    const dotted = !this.illustration && this.series.every((line) => this.course(line).every(([at], i, course) => i === 0 || x(at) - x(course[i - 1]![0]) > 60 * k));
     this.series.forEach((line, i) => {
       this.line(line, x, y, dotted);
-      if (names !== undefined) this.nameLine(line, names[i]!, plot, y(endOf(line, this.changeOf(line))), placed[i]!, this.clear(i, placed, [...names, ...limits]));
+      if (names !== undefined) this.nameLine(line, names[i]!, plot, y(this.end(line)), placed[i]!, this.clear(i, placed, [...names, ...limits]));
     });
   }
 
@@ -139,7 +149,7 @@ export class Lines extends Chart {
 
   /** The numbers across: those that were measured, or round ones where these have no room. */
   private numbersAcross(low: number, high: number, x: (value: number) => number, size: number): { value: number; text: string }[] {
-    const measured = [...new Set(this.series.flatMap((line) => courseOf(line, this.changeOf(line)).map(([at]) => at)))].sort((a, b) => a - b);
+    const measured = [...new Set(this.series.flatMap((line) => this.course(line).map(([at]) => at)))].sort((a, b) => a - b);
     const written = (values: number[]) => {
       const format = numberFormat(values, {});
       // Years have no comma, so none of these have one unless some are longer.
@@ -166,16 +176,18 @@ export class Lines extends Chart {
     const heights = [...names, ...limits].map(({ height }) => height);
     const moving = series.filter((line) => this.changeOf(line).progress < 1);
     const off = heights.map(() => 0);
+    const restingOn = moving.map((line) => ({ from: y(endOf(line, settledIn(this.changeOf(line).from))), to: y(endOf(line, settledIn(this.changeOf(line).to))) }));
+    const now = series.map((line) => y(this.end(line)));
     // Lines may move at different times, so every mix of where each comes from and goes to counts by how near it is.
     for (let mix = 0; mix < 2 ** moving.length; mix++) {
       const there = (line: Toned) => (mix >> moving.indexOf(line)) & 1;
       const share = moving.reduce((product, line) => product * (there(line) ? this.changeOf(line).progress : 1 - this.changeOf(line).progress), 1);
-      const ends = [...series.map((line) => y(endOf(line, still(this.changeOf(line)[!moving.includes(line) || there(line) ? 'to' : 'from'])))), ...levels];
+      const ends = [...series.map((line, i) => (moving.includes(line) ? restingOn[moving.indexOf(line)]![there(line) ? 'to' : 'from'] : now[i]!)), ...levels];
       const middles = gathered(ends.map((at, i) => ({ at, height: heights[i]! })), GAP * k, plot.y - 20 * k, plot.y + plot.height + 16 * k);
       if (middles === undefined) this.fits = false;
       else middles.forEach((middle, i) => (off[i]! += share * (middle - ends[i]!)));
     }
-    const ends = [...series.map((line) => y(endOf(line, this.changeOf(line)))), ...levels];
+    const ends = [...now, ...levels];
     return ends.map((end, i) => end + off[i]!);
   }
 
@@ -192,16 +204,16 @@ export class Lines extends Chart {
     const { k, kit } = this;
     const change = this.changeOf(line);
     if (change.grown <= 0) return;
-    const { shapes } = this.parts(line.id);
+    const { shapes } = this.drawingsOf(line.id);
     const [colour, lit] = [this.colour(line.tone), this.lit(line.id)];
-    const course = courseOf(line, change);
+    const course = this.course(line);
     const [first, last] = [course[0]![0], course.at(-1)![0]];
     const front = first + (last - first) * change.grown;
     const drawn = (points: readonly Point[]) => open((change.grown < 1 ? upTo(points, front) : points).map(([at, value]) => [x(at), y(value)]));
     const path = (role: string, points: readonly Point[], stroke: string, strokeWidth: number, opacity = 1): DisplayNode => ({ kind: 'path', role, d: drawn(points), stroke, strokeWidth, ...(opacity < 1 ? { opacity } : {}) });
 
-    const moved = !sameIn(line, this.first, change.from) || !sameIn(line, this.first, change.to);
-    if (this.traced && moved && change.away > 0) shapes.push(path('trace', courseOf(line, still(this.first)), colour, 5 * k, 0.45 * change.away));
+    const away = this.traced ? awayBy(change, (version) => !sameIn(line, this.first, version)) : 0;
+    if (away > 0) shapes.push(path('trace', courseOf(line, settledIn(this.first)), colour, 5 * k, 0.45 * away));
     if (lit > 0) shapes.push(path('light', course, kit.look.accent, 24 * k, 0.3 * lit));
     shapes.push(path('line', course, colour, (8 + 2 * lit) * k));
     if (!dotted) return;
@@ -217,7 +229,7 @@ export class Lines extends Chart {
     const { k, kit } = this;
     const size = this.size(44, 600);
     const there = clear * smooth((this.changeOf(line).grown - 0.85) / 0.15);
-    const { shapes, texts } = this.parts(line.id);
+    const { shapes, texts } = this.drawingsOf(line.id);
     const [right, x] = [plot.x + plot.width, plot.x + plot.width + (LEAD + 34) * k];
     const led = there * smooth((Math.abs(middle - end) - 8 * k) / (16 * k));
     if (led > 0) shapes.push({ kind: 'line', role: 'leader', points: [[right + 8 * k, end], [x - 12 * k, middle]], stroke: this.colour(line.tone), strokeWidth: 3 * k, ...(led < 1 ? { opacity: led } : {}) });

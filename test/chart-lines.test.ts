@@ -116,6 +116,14 @@ describe('the axes of measured lines', () => {
     expect([wide[0], wide.at(-1)]).toEqual(['-10', '30']);
   });
 
+  it('tell apart values that are large and close together', () => {
+    const doc = one('[[1, 1000000000001], [2, 1000000000002]]');
+    expect(doc.documentElement.outerHTML).not.toContain('NaN');
+    const [from, to] = course(doc, 'a') as [Point, Point];
+    expect(from[1]).toBeGreaterThan(to[1]);
+    expect(texts(doc, 'number-up').slice(0, 2)).toEqual(['1,000,000,000,001.0', '1,000,000,000,001.2']);
+  });
+
   it('have round numbers across where those that were measured have no room', () => {
     const doc = one(`[${Array.from({ length: 61 }, (_, i) => `[${i}, ${i % 7}]`).join(', ')}]`);
     expect(texts(doc, 'number-across')).toEqual(['0', '10', '20', '30', '40', '50', '60']);
@@ -152,6 +160,16 @@ describe('show and reveal', () => {
     expect(course(again, 'rounds', 'trace').at(-1)![0]).toBe(course(again, 'rounds').at(-1)![0]);
     expect(course(at(end), 'rounds', 'trace')).toEqual(whole);
     expect(course(at(cue(4)), 'rounds')).toEqual([]);
+  });
+
+  it('ease the trace in and out where another Version is the same as the first', () => {
+    const points = 'points: { x: [[1, 2], [2, 4]], y: [[1, 2], [2, 1]], z: [[1, 2], [2, 4]] }';
+    const { at, cue, settled } = load(`{ layout: lines, series: [{ id: a, label: A, ${points} }] }`, { say: ['Now {load show y 1s} down.', 'Then {load show z 1s} back.', 'And {load show y 1s} again.'] });
+    const seen = (time: number) => parts(at(time), 'a', 'trace').map((path) => Number(path.getAttribute('opacity')));
+    const full = seen(settled[0]!)[0]!;
+    expect(seen(cue(1) + 0.5)[0]! / full).toBeCloseTo(0.5);
+    expect(seen(settled[1]!)).toEqual([]);
+    expect(seen(cue(2) + 0.5)[0]! / full).toBeCloseTo(0.5);
   });
 
   it('draw the same frame whichever order times are asked in', () => {
@@ -331,6 +349,12 @@ describe('etoki check', () => {
     ['a number in the title over shapes', one('shape: fall', 'title: "Rounds: -40%",'), /params.title: a chart with shapes/],
     ['a Version without a name', one('points: {}'), /params.series.0.points: name at least one Version/],
     ['a number in the label of a shape', '{ layout: lines, series: [{ id: a, label: "-40 %", shape: fall }] }', /params.series.0.label: a chart with shapes/],
+    ['a number written after letters with shapes', one('shape: wave', 'title: "USD30000",'), /params.title: a chart with shapes is an illustration and carries no numbers/],
+    ['a number written into a word with shapes', one('shape: wave', 'title: "about16",'), /params.title: a chart with shapes is an illustration and carries no numbers/],
+    ['a number written in fullwidth digits with shapes', one('shape: wave', 'title: "１６ ms",'), /params.title: a chart with shapes is an illustration and carries no numbers/],
+    ['a number written as a fraction with shapes', one('shape: wave', 'title: "½ of it",'), /params.title: a chart with shapes is an illustration and carries no numbers/],
+    ['a number written in other digits with shapes', one('shape: wave', 'title: "٣ rounds",'), /params.title: a chart with shapes is an illustration and carries no numbers/],
+    ['a number written into a short word with shapes', one('shape: wave', 'title: "Q123",'), /params.title: a chart with shapes is an illustration and carries no numbers/],
     ['too many series', `{ layout: lines, series: [${Array.from({ length: 6 }, (_, i) => `{ id: s${i}, label: S${i}, ${LIST} }`).join(', ')}] }`, /params.series: 6 series are too many to tell apart \(at most 5\); leave out 1/],
     ['too many limits', one(LIST, `limits: [${Array.from({ length: 4 }, (_, i) => `{ id: l${i}, label: L, value: 2 }`).join(', ')}],`), /params.limits: 4 limits are too many to read \(at most 3\); leave out 1/],
     ['items', one(LIST, 'items: [{ id: i, label: I, value: 3 }],'), /params.items: the layout "lines" has "series" instead of items/],
@@ -345,7 +369,7 @@ describe('etoki check', () => {
   });
 
   it.each([
-    ['a name with a digit in it', one('shape: wave', 'limits: [{ id: top, label: The p99 of v2, value: 1 }],')],
+    ['a name with a digit in it', one('shape: wave', 'limits: [{ id: top, label: The p99 of v2 in Q3, value: 1 }],')],
     ['a level that has not fallen yet', one('shape: fall, from: 1, to: { before: 1, after: 0.1 }')],
     ['a wider scale for shapes', one('shape: wave', 'min: -3, max: 3,')],
     ['negative values and limits', one('points: [[-3, -2], [0, -7]]', 'max: 0, limits: [{ id: low, label: Low, value: -5 }],')],
