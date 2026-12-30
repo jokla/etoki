@@ -78,7 +78,7 @@ function asChart({ title, schedules, tone }: Params, model: Pipeline): ChartData
       value: versions.length > 0 ? Object.fromEntries(versions.map(({ name, load }) => [name, load[i]!])) : load,
       tone,
     })),
-    limits: [{ id: 'budget', label: 'Frame budget', value: rounded(1000 / model.schedule.frameRate, 1) }],
+    limits: [{ id: 'frame-budget', label: 'Frame budget', value: rounded(1000 / model.schedule.frameRate, 1) }],
   };
 }
 

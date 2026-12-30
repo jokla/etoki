@@ -69,11 +69,11 @@ describe('the GPU work of each frame', () => {
 
   it('stands against the time until the next frame, drawn to the same scale', () => {
     const doc = load(BOTH).at(0);
-    expect(parts(doc, 'budget', 'limit')).toHaveLength(1);
-    expect(doc.querySelector('[data-etoki-id="load.budget"]')!.textContent).toContain('16.7 ms');
+    expect(parts(doc, 'frame-budget', 'limit')).toHaveLength(1);
+    expect(doc.querySelector('[data-etoki-id="load.frame-budget"]')!.textContent).toContain('16.7 ms');
     const [bar] = parts(doc, 'frame-0', 'bar');
     const base = number(bar!, 'y') + number(bar!, 'height');
-    const level = Number(parts(doc, 'budget', 'limit')[0]!.getAttribute('points')!.split(' ')[0]!.split(',')[1]);
+    const level = Number(parts(doc, 'frame-budget', 'limit')[0]!.getAttribute('points')!.split(' ')[0]!.split(',')[1]);
     expect((base - level) / number(bar!, 'height')).toBeCloseTo(16.7 / 28, 2);
   });
 
