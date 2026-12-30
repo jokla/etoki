@@ -1,28 +1,8 @@
 # Publishing Etoki
 
-Two steps that do not depend on each other: the repo becomes public, and the packages go to npm. Neither is done yet.
+The repo has been public since 30 December 2026. The packages are not on npm yet.
 
-## Making the repo public
-
-A public repo shows every commit with its author's email address, and every issue and pull request. This is hard to take back: GitHub keeps the commits of a pull request even after the history is rewritten.
-
-1. **Permission.** Written, from the employer, if anything in Etoki was built for work ([PLAN.md](../PLAN.md)). This is the author's to confirm.
-2. **Make it public,** in the repo's settings, under "Danger Zone".
-3. **Protect `master`:** changes only by a squashed pull request that has passed CI, and no force pushes. GitHub refuses this for a private repo without a paid plan. No approval is required, as the author cannot approve their own pull request.
-
-   ```bash
-   gh api --method POST repos/jokla/etoki/rulesets --input .github/master-ruleset.json
-   ```
-
-4. **Run the workflows once** by hand, and fix what GitHub's machines show. They have only run on the author's computer, or, for iPhone, iPad, Android and Mac, not at all:
-
-   ```bash
-   gh workflow run ci.yml
-   ```
-
-   ```bash
-   gh workflow run devices.yml
-   ```
+`master` changes only by a squashed pull request that has passed CI. The rule is kept in `.github/master-ruleset.json`; what is in force is in the repo's settings, under "Rules". No approval is required, as the author cannot approve their own pull request.
 
 ## Publishing on npm
 

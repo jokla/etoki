@@ -65,7 +65,7 @@ What the device showed lands in `out/devices/<device>/`, beside the same frames 
 
 ### On GitHub
 
-Every pull request runs `.github/workflows/ci.yml`: the parts of `npm run verify`, beside each other. `.github/workflows/devices.yml` opens one Presentation on a simulated iPhone, iPad and Android phone and in Safari on a Mac, when a change can matter there and once a week. It only reports: it is not needed for a merge until it has passed about 20 times in a row. Both are skipped while the repo is private.
+Every pull request runs `.github/workflows/ci.yml`: the parts of `npm run verify`, beside each other. `.github/workflows/devices.yml` opens one Presentation on a simulated iPhone, iPad and Android phone and in Safari on a Mac, when a change can matter there and once a week. It only reports: it is not needed for a merge until it has passed about 20 times in a row. Both are skipped in a private copy of the repo, where their minutes would cost money.
 
 ## Packages
 
