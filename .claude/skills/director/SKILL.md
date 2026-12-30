@@ -161,7 +161,7 @@ Make every explainer effortless to follow even for a tired viewer watching passi
 ### Layer 1 — Story and hook
 
 1. **Hook with a broken expectation:** Open Chapter 1 on a real incident, paradox, or misconception that makes the viewer care why the mechanism matters — not a taxonomy, bullet list, or empty Stage.
-2. **Concrete case before the rule:** Prove why a problem hurts on one tangible failure, race, or bottleneck before naming the architecture, checklist, or pattern. *(No core Code Component exists yet, so use a diagram, timeline, or Footage rather than pretending to animate real code.)*
+2. **Concrete case before the rule:** Prove why a problem hurts on one tangible failure, race, or bottleneck before naming the architecture, checklist, or pattern. *(For real code, show the source with `code` rather than a diagram that pretends to animate it.)*
 3. **Narrative arc over flat lists:** Shape Chapters as *problem → mechanism → resolution → 3-point takeaway* rather than enumerating peer bullets.
 
 ### Layer 2 — Effortless comprehension
@@ -189,4 +189,4 @@ Use every visual habit that today's Components and the project's Plugins support
     - `infographic`: a few numbers to remember (`figures`), or rules that are on or off (`switches`).
 
     Where a Plugin computes the quantity (such as `pipeline/schedule` or `pipeline/frame-load`), draw that rather than typing its result. Use `code` for real source files, named line highlights, and sliding version diffs (`show`). *(Live queue jams still need a domain Plugin, and smooth before-to-after Stage morphing is not in core yet.)*
-15. **Count it live** *(works today)*: Give a value its Versions (`value: { before: 2.08, after: 1.32 }`) and switch on the word that says so: `fell to {rounds show after} one point three`. Fire the switch and the metric it changes on the same word, let new bars, lines and figures grow with `{load appear} {load reveal}`, and keep the trace, so that the Snapshot shows the change too. Say on screen and in the narration when numbers are made up.
+15. **Count it live** *(works today)*: Give a value its Versions (`value: { before: 2.08, after: 1.32 }`) and switch on the word that says so: `fell to {rounds show after} one point three`. Fire a switch and the metric it changes on the same word when both are on screen, let new bars, lines and figures grow with `{load appear} {load reveal}`, and keep the trace, so that the Snapshot shows the change too. Say on screen and in the narration when numbers are made up.
