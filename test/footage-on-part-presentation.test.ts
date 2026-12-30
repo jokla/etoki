@@ -78,7 +78,7 @@ async function open(file: string): Promise<Page> {
   const page = await (await browser.newContext({ viewport: { width: 640, height: 500 } })).newPage();
   page.on('pageerror', (error) => expect.fail(error.message));
   await page.addInitScript(() => {
-    const seen = { contexts: [] as WebGL2RenderingContext[], videos: [] as HTMLVideoElement[], sounding: 0, startedAt: -1 };
+    const seen = { contexts: [] as WebGL2RenderingContext[], videos: [] as HTMLVideoElement[], sounding: 0, apart: -1 };
     Object.assign(window, { seen });
     const { getContext } = HTMLCanvasElement.prototype;
     HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: Parameters<typeof getContext>) {
@@ -91,11 +91,11 @@ async function open(file: string): Promise<Page> {
       if (this instanceof HTMLVideoElement && !seen.videos.includes(this)) seen.videos.push(this);
       return play.call(this);
     };
-    // How many sounds are on, but for the voice, and where in its file the last one started, in seconds.
+    // How many sounds are on, but for the voice, and how many seconds away from its video the last one started.
     const { start } = AudioBufferSourceNode.prototype;
     AudioBufferSourceNode.prototype.start = function (...args) {
       seen.sounding++;
-      seen.startedAt = args[1] ?? 0;
+      seen.apart = Math.abs((args[1] ?? 0) - seen.videos[0]!.currentTime);
       this.addEventListener('ended', () => seen.sounding--);
       start.apply(this, args);
     };
@@ -207,14 +207,15 @@ describe('Footage on a Part in the Presentation', () => {
       }, state);
       await Promise.all([there, page.keyboard.press(key)]);
     };
-    /** Where in the video its sound came in: near its start, however slow the machine is, for the Beat's clock goes at most 0.25 s a frame. */
-    const startedAt = () => page.evaluate(() => (window as unknown as { seen: { startedAt: number } }).seen.startedAt);
+    /** How far from its video the sound came in. When it does depends on how fast the machine is; that it is at the same place, give or take some slow frames, does not. */
+    const apart = () => page.evaluate(() => (window as unknown as { seen: { apart: number } }).seen.apart);
     await press('ArrowRight', on);
-    expect(await startedAt()).toBeLessThan(1);
+    expect(await apart()).toBeLessThan(0.5);
     await press('Space', off);
     await page.waitForTimeout(500);
     expect(await video()).toEqual(off);
     await press('Space', on);
+    expect(await apart()).toBeLessThan(0.5);
     // Skipping from a Pause leaves it silent.
     await press('Space', off);
     await page.keyboard.press('ArrowRight');
@@ -223,7 +224,7 @@ describe('Footage on a Part in the Presentation', () => {
     await page.keyboard.press('Home');
     await step(page, 'still');
     await press('ArrowRight', on);
-    expect(await startedAt()).toBeLessThan(1);
+    expect(await apart()).toBeLessThan(0.5);
     await page.waitForFunction(() => document.body.dataset.etokiPhase === 'settled');
     await page.waitForFunction(() => (window as unknown as { seen: { sounding: number } }).seen.sounding === 0);
     expect(await video()).toEqual(off);
