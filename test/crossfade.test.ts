@@ -9,6 +9,7 @@ import { loadProject } from '../src/project/load.ts';
 import { STYLE_NAMES } from '../src/styles/look.ts';
 import { loadVoicedProject } from '../src/voice/project.ts';
 import { assemblyProject } from './support/assembly.ts';
+import { pluginFlow } from './support/flow.ts';
 import { attr, frames, problemsOf, writeProject } from './support/project.ts';
 
 const work = mkdtempSync(join(tmpdir(), 'etoki-crossfade-'));
@@ -240,5 +241,51 @@ describe('check and clearing', () => {
     const path = cards(beat('{all hide +1s}'));
     writeFileSync(path, readFileSync(path, 'utf8').replace('id: a,', 'id: all,'));
     expect(seen(path)(3, 'all', 'logo')).toEqual([0, 1]);
+  });
+});
+
+describe('a flow whose clock runs through a crossfade', () => {
+  /** A flow beside a card, on a clock that never stops; only the Cues that come between differ. */
+  const flow = (style: string | undefined, cues: string) =>
+    writeProject(join(work, String(made++)), {
+      settings: `plugins: [${JSON.stringify(pluginFlow)}]${style === undefined ? '' : `\ntheme: { style: ${style} }`}`,
+      files: {
+        'models/flow.yaml': `type: flow/flow
+clock: { unit: hour, length: 12, speed: 2 }
+sources: [{ id: changes, every: 1, count: 12 }]
+stations: [{ id: review, takes: 2, room: 8, fails: { items: [2] } }]
+ends: [{ id: merged }]
+connections: [{ from: changes, to: review }, { from: review, to: merged }]
+`,
+      },
+      script: `etoki: 1
+title: A flow comes and goes
+models: { flow: ../models/flow.yaml }
+stage:
+  - { id: line, component: flow/line, model: flow, visible: true, area: { height: 0.7 } }
+  - { id: card, component: callout, area: { y: 0.7, height: 0.3 }, params: { text: Next } }
+chapters:
+  - id: c
+    beats:
+      - { id: go, duration: 9s, say: "{line play end 7s} {item-2 highlight +1.5s} ${cues} Off." }
+`,
+    });
+  /** What is drawn inside an instance, whatever its own opacity. */
+  const inside = (doc: Document, id: string) => doc.querySelector(`[data-etoki-id="${id}"]`)!.innerHTML;
+
+  it.each([undefined, 'transit', 'aurora'])('fades as one, with every item where it would be anyway: %s', (style) => {
+    const path = flow(style, '{all hide 0.8s +2s} {card appear +2s} {all hide 0.8s +4s} {line appear +4s}');
+    const [at, alone] = [frames(loadProject(path)), frames(loadProject(flow(style, '')))];
+    const cleared = seen(path);
+    expect(cleared(2.4, 'line', 'card')).toEqual([0.5, 0.5]);
+    expect(cleared(3.5, 'line', 'card')).toEqual([0, 1]);
+    expect(cleared(4.4, 'line', 'card')).toEqual([0.5, 0.5]);
+    expect(cleared(5, 'line', 'card')).toEqual([1, 0]);
+    for (const time of [1.9, 2.2, 2.4, 2.7, 4.1, 4.4, 4.7, 5, 6.5]) expect(inside(at(time), 'line'), String(time)).toBe(inside(alone(time), 'line'));
+  });
+
+  it('does not notice a clearing that it stays through', () => {
+    const [at, alone] = [frames(loadProject(flow('transit', '{all hide 0.8s +2s} {line appear +2s}'))), frames(loadProject(flow('transit', '')))];
+    for (let time = 1.9; time < 3; time += 0.1) expect(at(time).querySelector('[data-etoki-id="line"]')!.outerHTML, String(time)).toBe(alone(time).querySelector('[data-etoki-id="line"]')!.outerHTML);
   });
 });
