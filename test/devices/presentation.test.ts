@@ -156,11 +156,12 @@ it('starts with a tap, speaks through both Beats and looks as in Chromium; a hid
   expect(problems, device.name).toEqual([]);
 
   const [seen, baseline] = [await settledFrames(), await expected()];
+  const density = await device.evaluate<number>('devicePixelRatio');
   for (const beat of BEATS) {
     writeFileSync(join(out, `${beat}-device.png`), seen.get(beat)!);
     writeFileSync(join(out, `${beat}-chromium.png`), baseline.get(beat)!);
   }
-  const alike = await compareSettledFrames(chromium, baseline, seen, wanted, false);
+  const alike = await compareSettledFrames(chromium, baseline, seen, wanted, false, density);
   writeFileSync(join(out, 'report.json'), `${JSON.stringify({ device: device.name, problems, worst: alike.report }, null, 2)}\n`);
   console.log(`Worst squares on ${device.name}: ${JSON.stringify(alike.report)}`);
   expect(alike.unlike, `${device.name}: pictures in ${out}`).toEqual([]);
@@ -169,7 +170,7 @@ it('starts with a tap, speaks through both Beats and looks as in Chromium; a hid
   await press('ArrowRight');
   await press('ArrowRight');
   const hidden = await settledFrames(`[...document.querySelectorAll('#stage text')].filter((t) => t.textContent.trim() === 'Camera').forEach((t) => t.setAttribute('visibility', 'hidden'))`);
-  expect((await compareSettledFrames(chromium, baseline, hidden, wanted, false)).unlike, 'a hidden label must be noticed').not.toEqual([]);
+  expect((await compareSettledFrames(chromium, baseline, hidden, wanted, false, density)).unlike, 'a hidden label must be noticed').not.toEqual([]);
 }, 600_000);
 
 it('notices speech that never plays', async () => {

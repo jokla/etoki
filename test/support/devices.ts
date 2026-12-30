@@ -81,17 +81,23 @@ async function android(): Promise<Device> {
     name: `Chrome on ${device.model()}`,
     touch: true,
     close: async () => {
-      await context.close();
-      if (forwarded !== undefined) adb('reverse', '--remove', forwarded);
-      await device.close();
+      // Each by itself: when Chrome or the emulator has died, that is the error to show, not one of these.
+      await context.close().catch(() => undefined);
+      try {
+        if (forwarded !== undefined) adb('reverse', '--remove', forwarded);
+      } catch {
+        // Gone with the emulator.
+      }
+      await device.close().catch(() => undefined);
     },
   });
   return {
     ...opened,
     open: async (port, path) => {
       // The phone's own 127.0.0.1 then leads to this computer.
-      forwarded = `tcp:${port}`;
-      adb('reverse', forwarded, forwarded);
+      const wanted = `tcp:${port}`;
+      if (forwarded !== wanted) adb('reverse', wanted, wanted);
+      forwarded = wanted;
       await opened.open(port, path);
     },
   };

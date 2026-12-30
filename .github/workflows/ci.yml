@@ -59,15 +59,16 @@ jobs:
         file: [pictures, smooth-presentation, touch-presentation]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup
+      - id: setup
+        uses: ./.github/actions/setup
         with:
           browsers: chromium firefox webkit
           voice: 'true'
           speech: ${{ matrix.file == 'pictures' }}
       # With a virtual screen, without which Firefox has no WebGL here.
       - run: xvfb-run -a npm run test:browsers -- test/browsers/${{ matrix.file }}.test.ts
-      # For the next run. It is there already when no narration has changed.
-      - if: matrix.file == 'pictures'
+      # For the next run, unless it is there already.
+      - if: matrix.file == 'pictures' && steps.setup.outputs.speech-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: examples/*/.etoki/voice
@@ -80,7 +81,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # The one check the rule for `master` asks for, so that parts can be added without changing the rule.
+  # The one check the rule for `master` asks for, so that parts can be added without changing the rule. It must fail, not be
+  # skipped, when a run is cancelled: GitHub takes a skipped check for a passed one.
   passed:
     name: CI passed
     if: ${{ always() && !github.event.repository.private }}
@@ -88,6 +90,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - run: test "$RESULTS" = "success success success"
+      - run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do test "$result" = success; done
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}

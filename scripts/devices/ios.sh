@@ -11,8 +11,10 @@ ios=${2:?"say which iOS, such as 18"}
 udid=$(xcrun simctl list devices available --json | node -e '
   const [device, ios] = process.argv.slice(1);
   const { devices } = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-  const minor = (runtime) => Number(runtime.split("-").at(-1));
-  const runtimes = Object.keys(devices).filter((r) => r.includes(`.iOS-${ios}-`)).sort((a, b) => minor(b) - minor(a));
+  // "…iOS-18-3-1" is 18.3.1.
+  const version = (runtime) => runtime.split(".iOS-")[1].split("-").map(Number);
+  const newer = (a, b) => version(b).reduce((order, part, i) => order || part - (version(a)[i] ?? 0), 0) || version(b).length - version(a).length;
+  const runtimes = Object.keys(devices).filter((r) => r.includes(`.iOS-${ios}-`)).sort(newer);
   const found = runtimes.flatMap((r) => devices[r]).find((d) => d.name.startsWith(`${device} `));
   if (!found) { console.error(`No ${device} with iOS ${ios}. There are: ${Object.keys(devices).join(", ")}`); process.exit(1); }
   console.error(`${found.name}, iOS ${ios}, ${found.udid}`);

@@ -5,7 +5,7 @@
 set -euo pipefail
 
 adb wait-for-device
-adb shell dumpsys package com.android.chrome | grep -m1 versionName || { echo "This Android has no Chrome."; exit 1; }
+adb shell dumpsys package com.android.chrome | grep versionName || { echo "This Android has no Chrome."; exit 1; }
 
 # A new emulator is busy with updates of its own at first.
 if [ -n "${CI:-}" ]; then sleep 60; adb logcat -c || true; fi

@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Browser } from 'playwright';
 import { assemblyProject } from './assembly.ts';
-import { SSIM_LIMIT, worstSquares } from './ssim.ts';
+import { DEVICE_SSIM_LIMIT, SSIM_LIMIT, worstSquares } from './ssim.ts';
 
 const repo = join(import.meta.dirname, '../..');
 const cli = join(repo, 'dist/etoki.mjs');
@@ -105,21 +105,22 @@ export async function captureDesktopBaseline(chromium: Browser, file: string, st
   return captures;
 }
 
-/** Compares each Beat's settled Stage frame against the desktop Chromium baseline tile by tile. */
+/** Compares each Beat's settled Stage frame against the desktop Chromium baseline tile by tile. `density`: see `worstSquares`. */
 export async function compareSettledFrames(
   chromium: Browser,
   baseline: Map<BeatId, Buffer>,
   actual: Map<BeatId, Buffer>,
   tag: string,
   saveDiffs: boolean,
+  density?: number,
 ): Promise<{ ok: boolean; unlike: string[]; report: Record<string, { least: number; x: number; y: number }> }> {
   const pairs = BEATS.map((beat) => [baseline.get(beat)!, actual.get(beat)!] as const);
-  const scores = await worstSquares(chromium, pairs);
+  const scores = await worstSquares(chromium, pairs, density);
   const report = Object.fromEntries(BEATS.map((beat, i) => [beat, scores[i]!]));
   const unlike: string[] = [];
   for (const beat of BEATS) {
     const score = report[beat]!;
-    if (score.least >= SSIM_LIMIT) continue;
+    if (score.least >= (density === undefined ? SSIM_LIMIT : DEVICE_SSIM_LIMIT)) continue;
     unlike.push(`${beat}: ${score.least.toFixed(2)} at ${score.x}, ${score.y}`);
     if (saveDiffs) {
       mkdirSync(kept, { recursive: true });

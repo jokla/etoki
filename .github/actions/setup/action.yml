@@ -10,6 +10,10 @@ inputs:
   speech:
     description: Whether the examples' narration is needed. "true" fetches what an earlier run spoke; the job "Browsers, pictures" keeps it.
     default: 'false'
+outputs:
+  speech-hit:
+    description: '"true" when the kept narration is that of exactly these examples.'
+    value: ${{ steps.speech.outputs.cache-hit }}
 runs:
   using: composite
   steps:
@@ -49,6 +53,7 @@ runs:
     # Speaking three examples takes minutes. Etoki finds each Beat's speech by its text and settings, so an older set does no harm:
     # what is missing is spoken.
     - if: inputs.speech == 'true'
+      id: speech
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: examples/*/.etoki/voice
