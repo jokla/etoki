@@ -127,13 +127,16 @@ const FRAME = 1000 / 60;
 /** Pairs of frames that follow each other within a Beat. */
 const pairs = (seen: readonly Seen[]) => seen.slice(1).flatMap((b, i) => (seen[i]!.beat === b.beat ? [[seen[i]!, b] as const] : []));
 
-/** The share of frames that moved half a frame too far or too little for the time that passed, against the mean of their Beat. */
+/** To stay with the speech, the clock goes up to this share faster or slower (CATCH_UP in page.ts), which nobody sees. */
+const CATCH_UP = 0.1;
+
+/** The share of frames that moved half a frame too far or too little for the time that passed, against the mean of their Beat, beyond what catching up with the speech may take. */
 function uneven(seen: readonly Seen[], where: (frame: Seen) => number): number {
   const steps = [...new Set(seen.map(({ beat }) => beat))].flatMap((beat) => {
     const of = pairs(seen.filter((frame) => frame.beat === beat)).map(([a, b]) => ({ time: b.at - a.at, way: where(b) - where(a) }));
     const sum = (list: number[]) => list.reduce((total, x) => total + x, 0);
     const pace = sum(of.map(({ way }) => way)) / sum(of.map(({ time }) => time));
-    return of.map(({ time, way }) => Math.abs(way / pace - time) > FRAME / 2);
+    return of.map(({ time, way }) => Math.abs(way / pace - time) > FRAME / 2 + CATCH_UP * time);
   });
   return steps.filter(Boolean).length / steps.length;
 }
