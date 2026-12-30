@@ -192,39 +192,40 @@ describe('Footage on a Part in the Presentation', () => {
     const { file } = await presentation('sound', { clip: TONES, params: '{ file: ../assets/clip.mp4, sound: true }', beats: ['{ id: still, say: Look. }', '{ id: plays, say: "It {clip play} plays.", hold: 2s }'] });
     const page = await open(file);
     await step(page, 'still');
-    await page.keyboard.press('ArrowRight');
-    await page.waitForFunction(() => (window as unknown as { seen: { videos: HTMLVideoElement[] } }).seen.videos[0]?.paused === false);
     const video = () => page.evaluate(() => (({ videos, sounding }) => ({ paused: videos[0]!.paused, sounding }))((window as unknown as { seen: { videos: HTMLVideoElement[]; sounding: number } }).seen));
     const [on, off] = [{ paused: false, sounding: 1 }, { paused: true, sounding: 0 }];
     /**
-     * Waits until the video and its sound are both on, or both off. Looks at every frame, for as long as it takes: the sound comes in
-     * with the second frame of a play, and on a busy machine two frames can take more than a second. Sound that never comes still fails.
+     * Presses a key and waits until the video and its sound are both on, or both off. It starts to look before the key is pressed, for
+     * the video lasts only 2 s, and on a small machine it can be over by the time the page answers again. It looks at every frame, for as long
+     * as it takes: the sound comes in with the second frame of a play, and there two frames can take more than a second. Sound that never
+     * comes still fails.
      */
-    const becomes = (state: typeof on) =>
-      page.waitForFunction(({ paused, sounding }) => {
+    const press = async (key: string, state: typeof on) => {
+      const there = page.waitForFunction(({ paused, sounding }) => {
         const { seen } = window as unknown as { seen: { videos: HTMLVideoElement[]; sounding: number } };
-        return seen.videos[0]!.paused === paused && seen.sounding === sounding;
+        return seen.videos[0]?.paused === paused && seen.sounding === sounding;
       }, state);
+      await Promise.all([there, page.keyboard.press(key)]);
+    };
     /** Where in the video its sound came in: near its start, however slow the machine is, for the Beat's clock goes at most 0.25 s a frame. */
     const startedAt = () => page.evaluate(() => (window as unknown as { seen: { startedAt: number } }).seen.startedAt);
-    await becomes(on);
+    await press('ArrowRight', on);
     expect(await startedAt()).toBeLessThan(1);
-    await page.keyboard.press('Space');
-    await becomes(off);
+    await press('Space', off);
     await page.waitForTimeout(500);
     expect(await video()).toEqual(off);
-    await page.keyboard.press('Space');
-    await becomes(on);
+    await press('Space', on);
     // Skipping from a Pause leaves it silent.
-    await page.keyboard.press('Space');
+    await press('Space', off);
     await page.keyboard.press('ArrowRight');
-    await becomes(off);
+    await page.waitForFunction(() => document.body.dataset.etokiPhase === 'settled');
+    expect(await video()).toEqual(off);
     await page.keyboard.press('Home');
     await step(page, 'still');
-    await page.keyboard.press('ArrowRight');
-    await becomes(on);
+    await press('ArrowRight', on);
     expect(await startedAt()).toBeLessThan(1);
     await page.waitForFunction(() => document.body.dataset.etokiPhase === 'settled');
-    await becomes(off);
+    await page.waitForFunction(() => (window as unknown as { seen: { sounding: number } }).seen.sounding === 0);
+    expect(await video()).toEqual(off);
   }, 120_000);
 });
