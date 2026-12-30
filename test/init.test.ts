@@ -14,7 +14,7 @@ const work = mkdtempSync(join(tmpdir(), 'etoki-init-'));
 afterAll(() => rmSync(work, { recursive: true, force: true }));
 
 const director = directorFiles(join(import.meta.dirname, '../.claude/skills/director'));
-const files = (options: Partial<NewProject> = {}) => newProject({ name: 'my-video', threeD: false, voice: true, etoki: '1.2.3', plugin3d: '1.2.3', director, ...options });
+const files = (options: Partial<NewProject> = {}) => newProject({ name: 'my-video', voice: true, etoki: '1.2.3', plugins: {}, director, ...options });
 
 function write(name: string, content: Record<string, string>): string {
   const root = join(work, name);
@@ -42,9 +42,21 @@ describe('a new project', () => {
 
   it('lists the 3D Plugin and what reads CAD files only when asked', () => {
     expect(parse(files()['etoki.yaml']!)).not.toHaveProperty('plugins');
-    const made = files({ threeD: true, plugin3d: 'file:vendor/x.tgz' });
+    const made = files({ plugins: { '3d': 'file:vendor/x.tgz' } });
     expect(parse(made['etoki.yaml']!).plugins).toEqual(['etoki-plugin-3d']);
     expect(Object.keys(JSON.parse(made['package.json']!).dependencies)).toEqual(['etoki', 'etoki-plugin-3d', 'occt-wasm', 'replicad', 'replicad-opencascadejs']);
+  });
+
+  it('lists the flow Plugin, which brings no other package, when asked', () => {
+    const made = files({ plugins: { flow: 'file:vendor/y.tgz' } });
+    expect(parse(made['etoki.yaml']!).plugins).toEqual(['etoki-plugin-flow']);
+    expect(JSON.parse(made['package.json']!).dependencies).toEqual({ etoki: '1.2.3', 'etoki-plugin-flow': 'file:vendor/y.tgz' });
+  });
+
+  it('can have both Plugins', () => {
+    const made = files({ plugins: { '3d': '1.2.3', flow: '1.2.3' } });
+    expect(parse(made['etoki.yaml']!).plugins).toEqual(['etoki-plugin-3d', 'etoki-plugin-flow']);
+    expect(Object.keys(JSON.parse(made['package.json']!).dependencies)).toEqual(['etoki', 'etoki-plugin-3d', 'occt-wasm', 'replicad', 'replicad-opencascadejs', 'etoki-plugin-flow']);
   });
 
   it.each([
@@ -57,14 +69,15 @@ describe('a new project', () => {
 
   it('is refused in a folder in use, which stays as it was', () => {
     const root = write('used', { 'notes.txt': 'mine' });
-    expect(() => initProject(root, { threeD: false, voice: true, setup: false, log: () => {} })).toThrow('is not empty (it has notes.txt)');
+    expect(() => initProject(root, { plugins: [], voice: true, setup: false, log: () => {} })).toThrow('is not empty (it has notes.txt)');
     expect(existsSync(join(root, 'etoki.yaml'))).toBe(false);
   });
 
   it('is refused before anything is written when a package file is missing', () => {
     const packages = write('packages', { 'etoki-0.0.0.tgz': '' });
     const root = join(work, 'refused');
-    expect(() => initProject(root, { threeD: true, voice: true, setup: false, packages, log: () => {} })).toThrow('must hold one file etoki-plugin-3d-<version>.tgz');
+    expect(() => initProject(root, { plugins: ['3d'], voice: true, setup: false, packages, log: () => {} })).toThrow('must hold one file etoki-plugin-3d-<version>.tgz');
+    expect(() => initProject(root, { plugins: ['flow'], voice: true, setup: false, packages, log: () => {} })).toThrow('must hold one file etoki-plugin-flow-<version>.tgz');
     expect(existsSync(root)).toBe(false);
   });
 });

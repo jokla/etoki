@@ -9,7 +9,7 @@ import { relative } from 'node:path';
 import { parseArgs } from 'node:util';
 import { BrowserError } from './browser.ts';
 import { preparedLine } from './plugins/prepare.ts';
-import { InitError, initProject } from './project/init.ts';
+import { InitError, initProject, PLUGIN_FLAGS } from './project/init.ts';
 import { projectSettings } from './project/load.ts';
 import { directorNotes } from './project/notes.ts';
 import { ProjectError } from './project/problems.ts';
@@ -27,7 +27,7 @@ import { VoiceModelError } from './voice/model.ts';
 import { loadVoicedProject, localVoice, spokeLine } from './voice/project.ts';
 
 const USAGE = `Usage:
-  etoki init <folder> [--3d] [--no-voice] [--no-setup] [--packages <folder>]
+  etoki init <folder> [--3d] [--flow] [--no-voice] [--no-setup] [--packages <folder>]
   etoki setup
   etoki skill [--user]
   etoki check <script.yaml>
@@ -42,7 +42,7 @@ const USAGE = `Usage:
 
 Commands:
   init     Create a project in a new folder: settings, a sample Script, Etoki at a fixed version and the Director for AI assistants. Then install it and do "setup".
-           --3d adds the 3D Plugin; --no-voice leaves the voice out; --no-setup downloads neither Chromium nor the voice; --packages installs from a folder with Etoki's package files instead of npm.
+           --3d adds the 3D Plugin, --flow the flow Plugin; --no-voice leaves the voice out; --no-setup downloads neither Chromium nor the voice; --packages installs from a folder with Etoki's package files instead of npm.
   setup    Download what is missing: Chromium (about 130 MB) and, in a project with a voice, the voice model (about 330 MB). Once per user; run again, it says that all is there.
   skill    Write the Director, the AI skill, into this project, or with --user into your home folder for every project. Run it again after updating Etoki.
   check    List every problem in the project (Script, Models, Cues, layout); exit non-zero if any.
@@ -89,14 +89,14 @@ async function main(argv: string[]): Promise<number> {
       args: rest,
       allowPositionals: true,
       allowNegative: true,
-      options: { '3d': { type: 'boolean', default: false }, voice: { type: 'boolean', default: true }, setup: { type: 'boolean', default: true }, packages: { type: 'string' } },
+      options: { '3d': { type: 'boolean', default: false }, flow: { type: 'boolean', default: false }, voice: { type: 'boolean', default: true }, setup: { type: 'boolean', default: true }, packages: { type: 'string' } },
     });
     if (positionals.length !== 1) {
       console.error(`etoki init needs the name of one new folder.\n\n${USAGE}`);
       return 1;
     }
     const folder = positionals[0]!;
-    initProject(folder, { threeD: values['3d'], voice: values.voice, setup: values.setup, ...(values.packages !== undefined ? { packages: values.packages } : {}), log: (line) => console.log(line) });
+    initProject(folder, { plugins: PLUGIN_FLAGS.filter((flag) => values[flag]), voice: values.voice, setup: values.setup, ...(values.packages !== undefined ? { packages: values.packages } : {}), log: (line) => console.log(line) });
     console.log(`
 Your project is ready. Next:
   cd ${/^[\w./-]+$/.test(folder) ? folder : JSON.stringify(folder)}

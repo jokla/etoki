@@ -15,7 +15,7 @@ export { chart, CHART_ACTIONS } from '../components/chart.ts';
 export { CHART_MOST_BARS, type ChartData } from '../components/chart-data.ts';
 export { timeline, TIMELINE_ACTIONS, type TimelineData } from '../components/timeline.ts';
 export { bounds, mixColour, pointAlong, textWidth, wrapText, type Box, type DisplayNode } from '../display/list.ts';
-export { kitOf, type Kit, type Style } from '../styles/style.ts';
+export { kitOf, linkCourse, type Kit, type Style } from '../styles/style.ts';
 export { TONES, toneOf, type Look, type StyleName } from '../styles/look.ts';
 export { contrast, hex, lch, lit, readable } from '../styles/colour.ts';
 export { sinceAppeared } from '../components/component.ts';
