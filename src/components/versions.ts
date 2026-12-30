@@ -117,6 +117,12 @@ export function versionNameProblems(values: readonly { id: string; value: Versio
   });
 }
 
+/** What to say of a name that is not among the `versions`. */
+export function noSuchVersion(version: string, versions: readonly string[]): string {
+  const near = closest(version, versions);
+  return `there is no Version "${version}"${near !== undefined ? `; did you mean "${near}"?` : ''} (Versions: ${versions.join(', ')})`;
+}
+
 /**
  * What is wrong with a `show` or `reveal`, for `Component.checkCue`. `instead` says what to do
  * where there is nothing to show or to grow, which only the Component knows.
@@ -133,10 +139,7 @@ export function changeProblem({ element, action, args }: { element: string | und
   const [version, ...rest] = args;
   const such = `e.g. "show ${versions.at(-1)} 1s"`;
   if (version === undefined || DURATION.test(version)) return `say which Version to show (${versions.join(', ')}), ${such}`;
-  if (!versions.includes(version)) {
-    const near = closest(version, versions);
-    return `there is no Version "${version}"${near !== undefined ? `; did you mean "${near}"?` : ''} (Versions: ${versions.join(', ')})`;
-  }
+  if (!versions.includes(version)) return noSuchVersion(version, versions);
   return rest.length > 1 || rest.some((arg) => !DURATION.test(arg)) ? `write the Version and, if wanted, how long it takes, ${such}` : undefined;
 }
 

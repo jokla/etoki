@@ -10,7 +10,7 @@ import { kitOf, type Kit } from '../styles/style.ts';
 import { defineComponent, sinceAppeared, type CheckedBeat, type CheckFinding, type DrawContext, type ElementDecl } from './component.ts';
 import { drawIllustrated } from './illustrated-graph.ts';
 import { allOf, atRest, carried, carriedSquare, drift, evened, onTheWay, pointBetween, quietly, seenOf, underway, type Moment, type Piece, type Underway } from './passage.ts';
-import { changeAt, changeFindings, changeLength, changeProblem, everyVersion, hasVersions, type Changing, type Versioned } from './versions.ts';
+import { changeAt, changeFindings, changeLength, changeProblem, everyVersion, hasVersions, noSuchVersion, written, type Changing, type Versioned } from './versions.ts';
 
 /** What a node or connection says, or a map with what it says in each Version it is in. */
 const versioned = <T extends z.ZodType>(one: T, say: string) =>
@@ -135,10 +135,7 @@ function versionProblems(graph: AsWritten, wrong: (path: (string | number)[], me
     return;
   }
   const wrongList = listProblems(versions, wrong);
-  const unknown = (version: string) => {
-    const near = closest(version, versions);
-    return `there is no Version "${version}"${near === undefined ? '' : `; did you mean "${near}"?`} (Versions: ${versions.join(', ')})`;
-  };
+  const unknown = (version: string) => noSuchVersion(version, versions);
   let clear = !wrongList;
   const report: typeof wrong = (path, message) => {
     clear = false;
@@ -737,7 +734,7 @@ function shaded(beats: readonly CheckedBeat[], at: (time: number) => Pick<DrawCo
       if (cue.action !== 'show' || shown === undefined) return [];
       const { state } = at(beat.settled);
       if (!idsIn(shown).every((element) => state(element).dim > 0.5)) return [];
-      return [{ beat: beat.id, advice: `after {${[cue.key, cue.action, ...cue.args].join(' ')}} everything shown is still dimmed, because what was kept clear is gone; put {${id} dim} before it, which brings all of it back` }];
+      return [{ beat: beat.id, advice: `after ${written(cue)} everything shown is still dimmed, because what was kept clear is gone; put {${id} dim} before it, which brings all of it back` }];
     }),
   );
 }
