@@ -134,6 +134,38 @@ chapters:
 - **Timing:** a Beat lasts its narration plus its `hold` (default `1s`). A Beat with no narration needs a fixed `duration`, such as `duration: 2s`.
 - **Snapshots:** `snapshot: <name>` exports the Beat's settled frame as a Snapshot.
 
+### From one picture to the next
+
+`{all hide}` clears the stage: everything goes, except what appears on the same word. So one picture takes the place of another, between two Chapters or within one:
+
+```yaml
+say: "{all hide} {after appear} Now the other side of it."
+```
+
+The old picture goes first, in 0.25 s or as long as you say (`{all hide 0.5s}`), then the new one builds itself up. `{all hide 0s}` is a cut. To keep an instance, such as a logo, let it `appear` on that word too.
+
+A diagram that changes does not have to be replaced: give the `graph` Versions, and `show` moves it from one to another.
+
+```yaml
+stage:
+  - id: path
+    component: graph
+    params:
+      versions: [before, after]        # the first one is shown at the start
+      nodes:
+        - { id: app, label: App }
+        - { id: retry, label: Retry, in: before }
+        - { id: limiter, label: Limiter, in: after }
+        - { id: orders, label: Orders, note: { before: overloaded, after: steady }, tone: { before: 4, after: 2 } }
+      connections:
+        - { from: app, to: retry, in: before }
+        - { from: retry, to: orders, in: before }
+        - { from: app, to: limiter, in: after }
+        - { from: limiter, to: orders, in: after }
+```
+
+`{path show after}` takes away what is only in `before`, then lets what stays glide to its new place, then brings in what is new. The steps overlap a little and take 1.8 s together, or the duration you give. `in` names one Version or a list, and what has none is always there. A label, note, icon, tone or lane can have one value for each Version. [examples/retry-storm](examples/retry-storm) uses both.
+
 ### Footage
 
 `footage` shows a video, such as a screen recording, and plays it along with the narration:
@@ -280,7 +312,7 @@ nodes:
 - **`icon`:** a name such as `camera` or `database`; `etoki icons <words>` finds one. All 5,000 outline icons of [Tabler](https://tabler.io/icons) are there as `tabler:<name>`. Your own go into `icons/<name>.svg` and come first: `<path>`s only, on a grid of 24 by 24, 2 wide, without colours.
 - **`tone`:** a colour by number, 1 to 5. Give the same thing the same tone in all your videos. What has none gets one in turn.
 - **`infographic`** is a Component for things that are not a diagram: `steps`, `cards`, a `list`, large `figures`, two sides to `compare`, or `switches` that are on or off. It lays itself out.
-- **`chart`** is a Component for amounts drawn to scale: `bars`, a `gauge` or `lines`, with named limits across them. Its values, and figures and switches, can change on a Cue: `value: { before: 28, after: 14 }` and `{load show after}`.
+- **`chart`** is a Component for amounts drawn to scale: `bars`, a `gauge` or `lines`, with named limits across them. Its values, and figures and switches, can change on a Cue: `value: { before: 28, after: 14 }` and `{load show after}`. A diagram changes [in the same way](#from-one-picture-to-the-next).
 
 ### Your own Style
 
@@ -350,6 +382,8 @@ plugins:
 ```
 
 A Plugin is a folder with a `package.json` whose `etoki` field names its entry file and its Director notes. See [examples/pipeline-plugin](examples/pipeline-plugin) for one with a Model, four Components and a scheduler simulator, and [examples/what-is-etoki](examples/what-is-etoki) for one that draws scenes with its own icons. In a Style, a filled box is drawn the Style's way and loses its `stroke`: draw an outline that must stay as a second box with `fill: 'none'`.
+
+A Component that draws with the core `graph`, as the pipeline Plugin's does, hands its own graph to `graph.elements` and `graph.draw`. For a graph with Versions, hand the hooks `checkCue`, `cueLength`, `brings` and `check` on in the same way; `show` then works and is checked as on the core diagram.
 
 `etoki check` inspects every Beat's settled frame from the display list for small text, low contrast, overlapping labels or shapes, text leaving the Stage or camera view, empty Stages, and duplicate Element ids (see [ADR 0013](docs/adr/0013-settled-frame-readability-checks.md)). Small text, clipped text, empty Stages, and duplicate Element ids are problems (blocking renders); contrast and overlap estimates are printed as suggestions (`advice`) without blocking renders. A Component that breaks a readability rule on purpose may opt out with `unchecked: ['smallText' | 'contrast' | 'overlap' | 'outOfFrame']`, and miniature icon text or ornamental halos may carry `decorative: true` on `Text` or `Group`. Empty Stages and duplicate Element ids cannot be opted out.
 

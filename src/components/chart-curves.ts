@@ -53,7 +53,7 @@ export const sameIn = (line: Curve, a: string | undefined, b: string | undefined
   a === b || valuesIn(line).every(({ value }) => JSON.stringify(between(value, settledIn(a), (one) => one)) === JSON.stringify(between(value, settledIn(b), (one) => one)));
 
 /** A change that is over, in this Version. */
-export const settledIn = (version: string | undefined): Change => ({ from: version, to: version, progress: 1, grown: 1, away: 0 });
+export const settledIn = (version: string | undefined): Change => ({ from: version, to: version, progress: 1, passed: 1, during: [0, 0], grown: 1, away: 0 });
 
 /** Moments of a change between two Versions at which a shape is measured. */
 const MOMENTS = Array.from({ length: 11 }, (_, i) => i / 10);

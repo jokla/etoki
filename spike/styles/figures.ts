@@ -153,7 +153,7 @@ export const graph: Component<any> = {
   draw(context) {
     const extra = new Map(((context.params.nodes ?? []) as Node[]).map((d) => [d.id, d])); const data = graphData(plain(context.params) as never, context.model);
     const nodes = data.nodes.map((d, i) => { const e = extra.get(d.id); return { id: d.id, label: d.label ?? d.id, ...(d.note !== undefined ? { note: d.note } : {}), ...(e?.icon !== undefined || guess(d.id) !== undefined ? { icon: e?.icon ?? guess(d.id)! } : {}), tone: e?.tone ?? (i % 5) + 1 }; });
-    return drawGraph(context, nodes, data.connections.map((c) => ({ id: c.id ?? `${c.from}-${c.to}`, from: c.from, to: c.to, ...(c.label !== undefined ? { label: c.label } : {}) })), context.params.direction ?? 'right', context.model as object ?? context.params);
+    return drawGraph(context, nodes as Node[], data.connections.map((c) => ({ id: c.id ?? `${c.from}-${c.to}`, from: c.from, to: c.to, ...(c.label !== undefined ? { label: c.label as string } : {}) })), context.params.direction ?? 'right', context.model as object ?? context.params);
   },
 };
 const plain = (params: any) => ({ ...params, ...(params.nodes !== undefined ? { nodes: params.nodes.map(({ icon: _i, tone: _t, ...d }: any) => d) } : {}) });

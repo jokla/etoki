@@ -244,10 +244,14 @@ export function animationEnds(scene: Scene, registry: ComponentRegistry = sceneC
   return new Map(scene.timeline.chapters.flatMap((c) => c.beats).map((b) => [b.id, stage.animationEnd(b.id)]));
 }
 
-/** The box of every addressable element (canonical id) as laid out at `time`, in frame pixels. */
+/** The box of every addressable element (canonical id) as laid out at `time`, in frame pixels, but for those of which nothing is drawn then, such as a node of another Version. */
 export function elementBoxes(scene: Scene, stage: Stage, time: number): Map<string, Box> {
   const boxes = new Map<string, Box>();
-  drawStage(scene, stage, time, boxes);
+  const leaveOut = (node: DisplayNode): void => {
+    if (node.opacity === 0 && node.id !== undefined) boxes.delete(node.id);
+    if (node.kind === 'group') node.children.forEach(leaveOut);
+  };
+  drawStage(scene, stage, time, boxes).forEach((inst) => inst.kind === 'group' && inst.children.forEach(leaveOut));
   return boxes;
 }
 

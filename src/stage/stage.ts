@@ -4,7 +4,7 @@ import type { Box } from '../display/list.ts';
 import { HOME, type Area } from '../script/schema.ts';
 import { closest } from '../project/closest.ts';
 import { MATERIALS } from '../styles/materials/index.ts';
-import { fitInto, foldBox, foldCamera, foldState, transitionLength, type ElementState, type ResolvedCue } from './state.ts';
+import { fitInto, foldBox, foldCamera, foldState, isDuration, transitionLength, type ElementState, type ResolvedCue } from './state.ts';
 
 /** A stage instance bound to its Component, validated params and Model. */
 export interface ResolvedInstance {
@@ -41,7 +41,7 @@ export interface Stage {
   stateAt(key: string, time: number): ElementState;
   /**
    * The Cues aimed at an element (by canonical key) that have fired by `time`, in order,
-   * including those the stage derives from `dim` (focus Cues go to the camera instead).
+   * including those the stage derives from `dim` and `{all hide}` (focus Cues go to the camera instead).
    */
   cuesAt(key: string, time: number): ResolvedCue[];
   /**
@@ -67,9 +67,11 @@ export interface Stage {
    * its Cues' animations, or the Beat's start if it has no Cues. May fall after the Beat's end.
    */
   animationEnd(beatId: string): number;
+  /** When a Cue at a target (by canonical key) written for `time` fires: later, if its instance waits for a clearing. */
+  firesAt(key: string, time: number): number;
 }
 
-/** The Cue target that means the whole stage: `{all focus}` sends the camera home. */
+/** The Cue target that means the whole stage: `{all focus}` sends the camera home, `{all hide}` clears the stage for what comes next. */
 export const WHOLE_STAGE = 'all';
 
 /** The result of resolving a stage: either a Stage or every problem found. */
@@ -133,12 +135,15 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry, unloaded
 
   const cuesByKey = new Map<string, ResolvedCue[]>();
   const cameraCues: ResolvedCue[] = [];
+  // Each `{all hide}`: it becomes a `hide` of every instance it takes away, once it is known what stays.
+  const clearings: Clearing[] = [];
   const moves = new Map<string, ResolvedCue[]>();
   // Cues as written, each aimed at its own target, before expand() derives the rest.
   const direct: ResolvedCue[] = [];
   const endAt = (beatId: string, end: number) => endByBeat.set(beatId, Math.max(endByBeat.get(beatId)!, end));
   const endByBeat = new Map<string, number>();
   let written = 0;
+  const moveBeats: { beatId: string; cue: ResolvedCue }[] = [];
   const animations: { beatId: string; inst: ResolvedInstance; element: string | undefined; cue: ResolvedCue }[] = [];
   for (const chapter of scene.timeline.chapters) {
     for (const beat of chapter.beats) {
@@ -148,10 +153,17 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry, unloaded
         const order = written++;
         const where = `beat "${beat.id}": Cue {${cue.target} ${cue.action}}`;
         if (cue.target === WHOLE_STAGE && !actionsByKey.has(WHOLE_STAGE) && !bare.has(WHOLE_STAGE)) {
-          if (cue.action === 'focus') {
-            cameraCues.push({ key: WHOLE_STAGE, action, args, time, order });
-            endAt(beat.id, cue.time + transitionLength(cue.args));
-          } else problems.push(`${where}: "${WHOLE_STAGE}" (the whole stage) only supports "focus"`);
+          if (action !== 'focus' && action !== 'hide') {
+            problems.push(`${where}: "${WHOLE_STAGE}" (the whole stage) only supports "focus" and "hide"`);
+            continue;
+          }
+          if (action === 'hide' && (args.length > 1 || !args.every(isDuration))) {
+            problems.push(`${where}: write {all hide}, with how long it takes if wanted, e.g. {all hide 1s}; to keep an instance, write its appear on the same word, e.g. {logo appear}`);
+            continue;
+          }
+          if (action === 'focus') cameraCues.push({ key: WHOLE_STAGE, action, args, time, order });
+          else clearings.push({ args: args.length > 0 ? args : [CLEARING], time, order });
+          endAt(beat.id, time + transitionLength(action === 'focus' ? args : clearings.at(-1)!.args));
           continue;
         }
         let key: string | undefined;
@@ -177,8 +189,9 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry, unloaded
             problems.push(`${where}: ${wrong}`);
             continue;
           }
-          moves.set(key, [...(moves.get(key) ?? []), { key, action, args, time, order }]);
-          endAt(beat.id, time + transitionLength(args));
+          const move: ResolvedCue = { key, action, args, time, order };
+          moves.set(key, [...(moves.get(key) ?? []), move]);
+          moveBeats.push({ beatId: beat.id, cue: move });
           continue;
         }
         const actions = actionsByKey.get(key)!;
@@ -201,12 +214,15 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry, unloaded
   }
 
   if (problems.length > 0) return { ok: false, problems };
+  const cleared = clear(clearings, instances, direct);
+  for (const cue of [...direct, ...moveBeats.map((m) => m.cue)]) cue.time = cleared.held(cue.key, cue.time);
+  for (const { beatId, cue } of moveBeats) endAt(beatId, cue.time + transitionLength(cue.args));
   // A Cue's animation runs its Component's length for it, or a plain transition; in a Style, what appears takes its time to arrive.
   animations.sort((a, b) => a.cue.time - b.cue.time);
   animations.forEach(({ beatId, inst, element, cue }, i) => {
     const earlier = animations.slice(0, i).filter((a) => a.cue.key === cue.key).map((a) => a.cue);
     const length = inst.component.cueLength?.({ element, action: cue.action, args: cue.args, params: inst.params, model: inst.model, media: scene.media ?? {}, time: cue.time, earlier });
-    endAt(beatId, cue.time + Math.max(length ?? transitionLength(cue.args), cue.action === 'appear' ? arrival : 0));
+    endAt(beatId, cue.time + Math.max(length ?? transitionLength(cue.args), cue.action === 'appear' && !cue.whole ? arrival : 0));
   });
   direct.forEach((cue, i) => {
     const earlier = direct.filter((c, j) => c.time < cue.time || (c.time === cue.time && j < i));
@@ -215,6 +231,9 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry, unloaded
     }
   });
   for (const cues of cuesByKey.values()) cues.sort((a, b) => a.time - b.time);
+  for (const hide of cleared.hides) cuesByKey.set(hide.key, [...(cuesByKey.get(hide.key) ?? []), hide].sort((a, b) => a.time - b.time));
+  bring(direct, instances, cuesByKey);
+  bringWhole(instances, cuesByKey);
   cameraCues.sort((a, b) => a.time - b.time);
   for (const cues of moves.values()) cues.sort((a, b) => a.time - b.time);
 
@@ -235,14 +254,113 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry, unloaded
       },
       sinceAppeared(key, time) {
         const came = (cuesByKey.get(key) ?? []).filter((c) => c.action === 'appear' && c.time <= time).findLast((c) => foldState(initiallyVisible.get(key) ?? false, cuesByKey.get(key)!.filter((o) => o.time < c.time), c.time).visibility === 'hidden');
-        if (came === undefined) return Infinity;
+        if (came === undefined || came.whole) return Infinity;
         const beat = beats.find((b) => came.time < b.end - 1e-6);
         const left = beat === undefined ? Infinity : settledTime(beat, scene.output.fps) - came.time;
         return (time - came.time) * Math.max(1, arrival / Math.max(left, 1e-3));
       },
       animationEnd: (beatId) => endByBeat.get(beatId) ?? 0,
+      firesAt: cleared.held,
     },
   };
+}
+
+/** Whether two Cues fire at the same moment. */
+const together = (a: number, b: number): boolean => Math.abs(a - b) < 1e-6;
+
+/** The last Cue in a list that decides whether something is there at a time, counting those at that very moment. */
+const lastComeOrGone = (cues: readonly ResolvedCue[], time: number) => cues.filter((c) => (c.action === 'appear' || c.action === 'hide') && (c.time <= time || together(c.time, time))).at(-1);
+
+/** An `{all hide}`: `args` is how long what goes takes to go. */
+type Clearing = Pick<ResolvedCue, 'args' | 'time' | 'order'>;
+
+/** How long a clearing takes if it does not say: just enough not to be a cut, for the frame is empty after it. */
+const CLEARING = '0.25s';
+
+/**
+ * What the clearings do to the instances on the stage. Each one that is seen or on its way in by then
+ * gets a `hide` of its own, except those that appear at the same moment, be it one element of them.
+ * What appears and was not seen waits until the old picture is gone, and every Cue at it meanwhile waits
+ * with it (`held`): two pictures that have nothing in common are never seen through each other. With `0s`
+ * it is a cut, so there what appears is whole at once.
+ */
+function clear(clearings: Clearing[], instances: readonly ResolvedInstance[], direct: readonly ResolvedCue[]): { hides: ResolvedCue[]; held(key: string, time: number): number } {
+  const hides: ResolvedCue[] = [];
+  const waits: { id: string; from: number; until: number }[] = [];
+  const held = (key: string, time: number) => waits.find((w) => w.id === instanceOf(key) && (together(w.from, time) || (time > w.from && time < w.until)))?.until ?? time;
+  // When each instance came or went, as written: an element's `appear` brings its instance.
+  const comings = new Map(instances.map(({ id }) => [id, direct.filter((c) => (c.action === 'appear' && instanceOf(c.key) === id) || (c.action === 'hide' && c.key === id))]));
+  for (const { args, time, order } of clearings.sort((a, b) => a.time - b.time)) {
+    const length = transitionLength(args);
+    const coming = instances.filter(({ id }) => comings.get(id)!.some((c) => c.action === 'appear' && together(c.time, time)));
+    const seenBefore = (inst: ResolvedInstance) => {
+      const last = comings.get(inst.id)!.filter((c) => c.time < time && !together(c.time, time)).sort((a, b) => a.time - b.time).at(-1);
+      return last === undefined ? inst.visible : last.action === 'appear';
+    };
+    const leaving = instances.filter((inst) => !coming.includes(inst) && seenBefore(inst));
+    const entering = coming.filter((inst) => !seenBefore(inst));
+    for (const { id } of leaving) {
+      // One that a Cue of its own hides on this very word goes in its own time.
+      if (comings.get(id)!.some((c) => together(c.time, time))) continue;
+      const hide: ResolvedCue = { key: id, action: 'hide', args, time: held(id, time), order };
+      hides.push(hide);
+      comings.get(id)!.push({ ...hide, time });
+    }
+    if (length > 0 && leaving.length > 0) waits.push(...entering.map(({ id }) => ({ id, from: time, until: time + length })));
+    if (length > 0) continue;
+    for (const { id } of coming) {
+      for (const cue of comings.get(id)!.filter((c) => c.action === 'appear' && together(c.time, time))) {
+        cue.whole = true;
+        if (!cue.args.some(isDuration)) cue.args = [...cue.args, ...args];
+      }
+    }
+  }
+  return { hides, held };
+}
+
+/** The instance a canonical key belongs to. */
+const instanceOf = (key: string): string => key.split('.')[0]!;
+
+/**
+ * Let elements appear that a Cue at their whole instance brings (`Component.brings`), such as what is
+ * new in a Version. They are there at once and whole: how they come is the Component's to draw. What a
+ * Cue of its own hid stays hidden, and so does everything new in an instance that was never seen: it is
+ * still built up from the start.
+ */
+function bring(direct: readonly ResolvedCue[], instances: readonly ResolvedInstance[], cuesByKey: Map<string, ResolvedCue[]>): void {
+  for (const inst of instances) {
+    if (inst.component.brings === undefined) continue;
+    const own = direct.filter(({ key }) => key === inst.id).sort((a, b) => a.time - b.time);
+    own.forEach((cue, i) => {
+      if (!inst.visible && lastComeOrGone(cuesByKey.get(inst.id) ?? [], cue.time) === undefined) return;
+      for (const element of inst.component.brings!({ action: cue.action, args: cue.args, params: inst.params, model: inst.model, earlier: own.slice(0, i) })) {
+        const key = `${inst.id}.${element}`;
+        const cues = cuesByKey.get(key) ?? [];
+        const last = lastComeOrGone(cues, cue.time);
+        // An `appear` on the same word says the same.
+        const same = last?.action === 'appear' && together(last.time, cue.time);
+        if (last === undefined ? inst.visible : !same) continue;
+        const brought: ResolvedCue = { key, action: 'appear', args: ['0s'], time: cue.time, order: cue.order, whole: true };
+        cuesByKey.set(key, [...cues.filter((c) => c !== last), brought].sort((a, b) => a.time - b.time));
+      }
+    });
+  }
+}
+
+/**
+ * An element that comes whole with an instance that is not seen at all yet is there at once: the
+ * instance's own fade brings it in. Two fades over each other would leave it faint half way.
+ */
+function bringWhole(instances: readonly ResolvedInstance[], cuesByKey: Map<string, ResolvedCue[]>): void {
+  for (const inst of instances) {
+    const own = cuesByKey.get(inst.id) ?? [];
+    for (const element of inst.elements) {
+      const key = `${inst.id}.${element.id}`;
+      const unseen = (time: number) => foldState(inst.visible, own.filter((c) => c.time < time && !together(c.time, time)), time).opacity === 0;
+      const cues = cuesByKey.get(key);
+      if (cues !== undefined) cuesByKey.set(key, cues.map((c) => (c.whole && c.action === 'appear' && unseen(c.time) ? { ...c, args: ['0s'] } : c)));
+    }
+  }
 }
 
 /** What is wrong with a `move` Cue at `key`, if anything; `inst` is the instance it names, unless it names an element. */
@@ -256,7 +374,7 @@ function moveProblem(inst: ResolvedInstance | undefined, args: readonly string[]
     const near = place === undefined ? undefined : closest(place, known);
     return `${place === undefined ? 'say where to' : `"${inst.id}" has no place "${place}"`}${near !== undefined ? `; did you mean "${near}"?` : ` (its places: ${known.join(', ')})`}`;
   }
-  const extra = rest.filter((arg) => !/^\d+(\.\d+)?(ms|s)$/.test(arg));
+  const extra = rest.filter((arg) => !isDuration(arg));
   return rest.length > 1 || extra.length > 0 ? `write the place and, if wanted, how long it takes, e.g. {${inst.id} move ${place} 1s}` : undefined;
 }
 

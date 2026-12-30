@@ -30,6 +30,8 @@ The outputs land in `examples/frame-scheduling/out/frame-scheduling/`. The examp
 
 `examples/quieter-alerts` is one short Chapter of values that change on Cues: switches, a curve and figures, with made-up numbers.
 
+`examples/retry-storm` is short and shows how pictures change: one that takes the place of another between two Chapters, and a diagram that goes from one Version to another.
+
 `examples/what-is-etoki` is the showcase of Etoki itself, so far only its opening: the logo, which plays a Movement from its GLB.
 
 ## Adding a Style

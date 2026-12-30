@@ -8,14 +8,14 @@ import { z } from 'zod';
 import { MONO_ADVANCE, mixColour, monoTextWidth, type DisplayNode, type TextSpan } from '../display/list.ts';
 import { closest } from '../project/closest.ts';
 import { Id } from '../script/schema.ts';
-import { ACTION_PRESETS, DIMMED, ease, transitionLength, type CoreAction, type ResolvedCue } from '../stage/state.ts';
+import { ACTION_PRESETS, DIMMED, ease, isDuration, transitionLength, type CoreAction, type ResolvedCue } from '../stage/state.ts';
 import { readable } from '../styles/colour.ts';
 import { toneOf } from '../styles/look.ts';
 import { kitOf } from '../styles/style.ts';
 import { diffLines } from './code-diff.ts';
 import { inferLanguage, multiLineBridges, syntaxPalette, tokenizeFile, type CodeLanguage, type Token, type TokenKind } from './code-syntax.ts';
 import { defineComponent, type CheckFinding, type DrawContext, type ElementDecl, type NeededSourceLines, type Sources } from './component.ts';
-import { DURATION, showLength } from './versions.ts';
+import { showLength } from './versions.ts';
 
 const EndpointSchema = z.union([z.number().int().min(1), z.string().min(1)]);
 
@@ -746,7 +746,7 @@ export const code = defineComponent<CodeParams>({
       return `there is no version "${target}"${near !== undefined ? `; did you mean "${near}"?` : ''} (versions: ${known.join(', ')})`;
     }
     const rest = args.slice(1);
-    const bad = rest.find((a) => !DURATION.test(a));
+    const bad = rest.find((a) => !isDuration(a));
     if (rest.length > 1 || bad !== undefined) {
       return `write the version name and an optional duration, e.g. {code show ${target} 0.8s}`;
     }

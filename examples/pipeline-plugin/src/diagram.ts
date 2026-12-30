@@ -67,6 +67,8 @@ export const diagram = defineComponent<Params>({
   elements({ params, model }): ElementDecl[] {
     return graph.elements!({ params: paramsFor(params), model: asGraph(model as Pipeline) });
   },
+  // A Pipeline has no Versions, so the core graph says why there is nothing to "show".
+  checkCue: (cue) => graph.checkCue!({ ...cue, params: paramsFor(cue.params), model: asGraph(cue.model as Pipeline) }),
   icons: ({ model }) => (model as Pipeline).stages.flatMap(({ icon }) => icon ?? []),
   draw(context) {
     const pipeline = context.model as Pipeline;

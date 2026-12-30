@@ -33,6 +33,7 @@ export function directorNotes(path: string): string {
   out.push(`Core: ${CORE_ACTIONS.join(', ')}`);
   for (const plugin of plugins) for (const action of plugin.definition.actions ?? []) out.push(`${action} (Plugin ${plugin.name})`);
   out.push('', 'Which element supports which action depends on the Component; `etoki check` names the supported ones when a Cue uses another.', '');
+  out.push(...CLEARING_NOTES);
 
   out.push(...VOICE_NOTES);
   out.push(...styleNotes(root));
@@ -54,6 +55,18 @@ export function directorNotes(path: string): string {
   }
   return out.join('\n');
 }
+
+/** How to go from one picture to the next with one Cue. */
+const CLEARING_NOTES = [
+  '`all` is the whole stage: `{all focus}` sends the camera home, and `{all hide}` clears the stage for what comes next.',
+  '',
+  '- `{all hide}` takes away every instance that is seen or on its way in, except those with an `appear` on the same word. An element\'s `appear` counts for its instance. So `{all hide} {after appear}` puts one picture in the place of another, between Chapters or within one.',
+  '- To keep an instance, such as a logo, write its `appear` on the same word too: `{logo appear}`. For a diagram that is built only in part, take the `appear` of an element that is already there: the instance\'s own brings all of its elements.',
+  '- The old picture goes first, in 0.25 s or the duration you write, e.g. `{all hide 0.5s}`. What appears on that word waits until it is gone, with every other Cue at it, and then builds itself up as usual in its Style.',
+  '- `{all hide 0s}` is a cut: what appears with it is there at once, whole.',
+  '- Elements keep their states, as with `hide` on one instance: an instance that comes back is as it was.',
+  '',
+];
 
 /** What the Director needs to know about the narration voice; the same for every project. */
 const VOICE_NOTES = [
@@ -118,6 +131,9 @@ const CORE_DETAILS: Record<string, () => string[]> = {
     'Draws a laid-out node-and-connection diagram, from its Model or from `params.nodes` and `params.connections`. Laid out with dagre, or in lanes when nodes have a `lane`: each lane a labelled band (rows when the graph runs right, columns when it runs down), in the order of `lanes` or of first use.',
     `Elements: each lane id, node id and connection id (default "from-to"). Lanes support: ${GRAPH_ACTIONS.lane.join(', ')}. Nodes support: ${GRAPH_ACTIONS.node.join(', ')}. Connections support: ${GRAPH_ACTIONS.connection.join(', ')}.`,
     'With an `icon` on its nodes, a graph is drawn large, as pictures joined by lines, and fills its area: prefer this for the few things an explainer is about (up to about eight), and boxes for detail. In lanes, a node\'s icon goes into its box.',
+    'To let a diagram change, from before to after say, give it Versions: `versions: [before, after]`. The first one is shown at the start. `in: before` (or a list) on a node or connection says which Versions it is in, all of them by default, and `label`, `note`, `icon`, `tone`, `lane` and a connection\'s `label` take one value for each: `tone: { before: 4, after: 2 }`. Write a thing that stays once, so that it is seen to stay.',
+    'Cue `{<instance> show after}` goes to another Version, forwards or back, in 1.8 s or the duration given, in three steps that overlap a little: what leaves fades out, then what stays glides to its new place, then what is new fades in, without an `appear` of its own. What is new is seen only towards the end, so name it a moment after the Cue. To leave out something new, `hide` it on the same word. Each Version is laid out by itself, all at one scale.',
+    'Before a `show`, send the camera home, and end a `dim` that keeps something clear that leaves. A `show` has to end before its Beat settles and before the next one starts. A Cue at a node or connection has to come while a Version that has it is shown; `etoki check` names the others.',
     '',
     'The graph (the Model, or nodes and connections in params):',
     '',

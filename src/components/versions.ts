@@ -5,13 +5,13 @@
  */
 import { closest } from '../project/closest.ts';
 import { Id } from '../script/schema.ts';
-import { ease, transitionLength, type ResolvedCue } from '../stage/state.ts';
+import { ease, isDuration, transitionLength, type ResolvedCue } from '../stage/state.ts';
 import type { CheckedBeat, CheckFinding, DrawContext } from './component.ts';
 
 /** A value, or one for each Version: `2.08` or `{ before: 2.08, after: 1.32 }`. */
 export type Versioned<T> = T | Readonly<Record<string, T>>;
 
-const hasVersions = <T>(value: Versioned<T>): value is Readonly<Record<string, T>> => typeof value === 'object' && value !== null && !Array.isArray(value);
+export const hasVersions = <T>(value: Versioned<T>): value is Readonly<Record<string, T>> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** Everything a value can be, in the order its Versions are written. */
 export const everyVersion = <T>(value: Versioned<T>): T[] => (hasVersions(value) ? Object.values(value) : [value]);
@@ -29,6 +29,8 @@ export interface Changing {
   versions: readonly string[];
   /** Whether `reveal` lets it grow from nothing. */
   grows: boolean;
+  /** Seconds a `show` takes where its Cue does not say; 1.2 unless given. */
+  takes?: number;
 }
 
 /** Where a value is on its way at one moment. */
@@ -38,35 +40,38 @@ export interface Change {
   to: string | undefined;
   /** 0..1, eased: how far it is from the one to the other. */
   progress: number;
+  /** 0..1: how much of the time it takes to get there has passed. */
+  passed: number;
+  /** When it sets out and when it is there, in seconds. */
+  during: readonly [number, number];
   /** 0..1, eased: how much of it has grown since its `reveal`; 1 without one. */
   grown: number;
   /** 0..1: how far it has left its first Version, for the trace of where it started. */
   away: number;
 }
 
-/** How a Cue writes how long it takes: "0.8s" or "400ms". */
-export const DURATION = /^\d+(\.\d+)?(ms|s)$/;
 /** Seconds a `show` takes where its Cue does not say. */
 const DEFAULT_SHOW_TRANSITION = 1.2;
 
 /** Seconds a `show` with these arguments takes. */
-export const showLength = (args: readonly string[]): number => (args.some((arg) => DURATION.test(arg)) ? transitionLength(args) : DEFAULT_SHOW_TRANSITION);
+export const showLength = (args: readonly string[], takes = DEFAULT_SHOW_TRANSITION): number => (args.some(isDuration) ? transitionLength(args) : takes);
 const changes = (cue: Pick<ResolvedCue, 'action'>) => cue.action === 'show' || cue.action === 'reveal';
 
 /** Seconds a `show` or `reveal` takes, for `Component.cueLength`; undefined for other actions. */
-export function changeLength({ action, args }: { action: string; args: readonly string[] }): number | undefined {
-  return changes({ action }) ? showLength(args) : undefined;
+export function changeLength({ action, args }: { action: string; args: readonly string[] }, takes?: number): number | undefined {
+  return changes({ action }) ? showLength(args, takes) : undefined;
 }
 
 /** Where a value is at the time of `context`: from the Cues before it alone, so any moment can be asked for on its own. */
-export function changeAt({ cues, time }: Pick<DrawContext<never>, 'cues' | 'time'>, { id, versions }: Changing): Change {
+export function changeAt({ cues, time }: Pick<DrawContext<never>, 'cues' | 'time'>, { id, versions, takes }: Changing): Change {
   const first = versions[0];
-  const change: Change = { from: first, to: first, progress: 1, grown: 1, away: 0 };
+  const change: Change = { from: first, to: first, progress: 1, passed: 1, during: [0, 0], grown: 1, away: 0 };
   for (const cue of [...cues(), ...cues(id)].filter(changes).sort((a, b) => a.time - b.time || a.order - b.order)) {
-    const length = changeLength(cue)!;
-    const progress = length <= 0 ? 1 : ease(Math.min(1, Math.max(0, (time - cue.time) / length)));
+    const length = changeLength(cue, takes)!;
+    const passed = length <= 0 ? 1 : Math.min(1, Math.max(0, (time - cue.time) / length));
+    const progress = ease(passed);
     if (cue.action === 'reveal') change.grown = progress;
-    else if (versions.includes(cue.args[0]!)) Object.assign(change, { from: change.to, to: cue.args[0], progress });
+    else if (versions.includes(cue.args[0]!)) Object.assign(change, { from: change.to, to: cue.args[0], progress, passed, during: [cue.time, cue.time + length] });
   }
   return { ...change, away: awayBy(change, (version) => version !== first) };
 }
@@ -124,6 +129,12 @@ export function versionNameProblems(values: readonly { id: string; value: Versio
   });
 }
 
+/** What to say of a name that is not among the `versions`. */
+export function noSuchVersion(version: string, versions: readonly string[]): string {
+  const near = closest(version, versions);
+  return `there is no Version "${version}"${near !== undefined ? `; did you mean "${near}"?` : ''} (Versions: ${versions.join(', ')})`;
+}
+
 /**
  * What is wrong with a `show` or `reveal`, for `Component.checkCue`. `instead` says what to do
  * where there is nothing to show or to grow, which only the Component knows.
@@ -133,18 +144,15 @@ export function changeProblem({ element, action, args }: { element: string | und
   const aimedAt = changing.filter(({ id }) => element === undefined || id === element);
   if (action === 'reveal') {
     if (!aimedAt.some(({ grows }) => grows)) return `${element === undefined ? 'nothing in it can' : `"${element}" cannot`} grow from zero; ${instead.reveal}`;
-    return args.length > 1 || args.some((arg) => !DURATION.test(arg)) ? '"reveal" takes only how long it lasts, e.g. "reveal 1s"' : undefined;
+    return args.length > 1 || args.some((arg) => !isDuration(arg)) ? '"reveal" takes only how long it lasts, e.g. "reveal 1s"' : undefined;
   }
   const versions = aimedAt.find((one) => one.versions.length > 0)?.versions;
   if (versions === undefined) return `${element === undefined ? 'nothing in it has' : `"${element}" has no`} Versions to show; ${instead.show}`;
   const [version, ...rest] = args;
   const such = `e.g. "show ${versions.at(-1)} 1s"`;
-  if (version === undefined || DURATION.test(version)) return `say which Version to show (${versions.join(', ')}), ${such}`;
-  if (!versions.includes(version)) {
-    const near = closest(version, versions);
-    return `there is no Version "${version}"${near !== undefined ? `; did you mean "${near}"?` : ''} (Versions: ${versions.join(', ')})`;
-  }
-  return rest.length > 1 || rest.some((arg) => !DURATION.test(arg)) ? `write the Version and, if wanted, how long it takes, ${such}` : undefined;
+  if (version === undefined || isDuration(version)) return `say which Version to show (${versions.join(', ')}), ${such}`;
+  if (!versions.includes(version)) return noSuchVersion(version, versions);
+  return rest.length > 1 || rest.some((arg) => !isDuration(arg)) ? `write the Version and, if wanted, how long it takes, ${such}` : undefined;
 }
 
 const EPSILON = 1e-6;
@@ -160,8 +168,9 @@ export const writtenCue = ({ key, action, args }: ResolvedCue) => `{${[key, acti
  */
 export function changeFindings({ beats, at }: { beats: readonly CheckedBeat[]; at(time: number): Pick<DrawContext<never>, 'state'> }, changing: readonly Changing[]): CheckFinding[] {
   const findings: CheckFinding[] = [];
-  const cues = beats.flatMap((beat) => (beat.targeted ?? []).filter(changes).map((cue) => ({ beat, cue, end: cue.time + changeLength(cue)! }))).sort((a, b) => a.cue.time - b.cue.time || a.cue.order - b.cue.order);
   const moves = (cue: ResolvedCue, { id, versions, grows }: Changing) => (!cue.key.includes('.') || cue.key.endsWith(`.${id}`)) && (cue.action === 'reveal' ? grows : versions.length > 0);
+  const endOf = (cue: ResolvedCue) => cue.time + changeLength(cue, changing.find((one) => moves(cue, one))?.takes)!;
+  const cues = beats.flatMap((beat) => (beat.targeted ?? []).filter(changes).map((cue) => ({ beat, cue, end: endOf(cue) }))).sort((a, b) => a.cue.time - b.cue.time || a.cue.order - b.cue.order);
   cues.forEach(({ beat, cue, end }, i) => {
     const moved = changing.filter((one) => moves(cue, one));
     if (end > beat.settled + EPSILON) {
