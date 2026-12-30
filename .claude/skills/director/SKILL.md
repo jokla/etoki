@@ -89,7 +89,7 @@ Done when the author approves the outline or edits it. Their edits are the outli
 
 **Model** (`models/<name>.yaml`): the subject as data, with no narration or timing. A Plugin Model starts with `type: <plugin>/<type>` and follows that type's schema; a Model without `type` is plain data (a core `graph` takes `nodes` and `connections`). Ids are readable, lowercase and dashed (`order-service`), because Cues and the author use them.
 
-**Icons and tones.** Give the things of a diagram an `icon`, and choose `infographic` for steps, facts, numbers and comparisons that are not a diagram.
+**Icons and tones.** Give the things of a diagram an `icon`, and choose `infographic` for steps, facts, numbers and comparisons that are not a diagram, and `chart` for amounts to scale (rule 14 under [Documentary craft](#documentary-craft)).
 
 - Search before you name one: `npx etoki icons <words>`. Take a short name when there is one, else `tabler:<name>`.
 - A thing keeps its icon and its `tone` in every Script of the project, so look at the other Scripts and Models first. Put them in the Model, where all Scripts share them.
@@ -161,7 +161,7 @@ Make every explainer effortless to follow even for a tired viewer watching passi
 ### Layer 1 — Story and hook
 
 1. **Hook with a broken expectation:** Open Chapter 1 on a real incident, paradox, or misconception that makes the viewer care why the mechanism matters — not a taxonomy, bullet list, or empty Stage.
-2. **Concrete case before the rule:** Prove why a problem hurts on one tangible failure, race, or bottleneck before naming the architecture, checklist, or pattern. *(No core Code Component exists yet, so use a diagram, timeline, or Footage rather than pretending to animate real code.)*
+2. **Concrete case before the rule:** Prove why a problem hurts on one tangible failure, race, or bottleneck before naming the architecture, checklist, or pattern. *(For real code, show the source with `code` rather than a diagram that pretends to animate it.)*
 3. **Narrative arc over flat lists:** Shape Chapters as *problem → mechanism → resolution → 3-point takeaway* rather than enumerating peer bullets.
 
 ### Layer 2 — Effortless comprehension
@@ -183,5 +183,10 @@ Use every visual habit that today's Components and the project's Plugins support
 11. **Open on a striking picture** *(works today)*: Pair the Chapter 1 hook with a visible Stage from frame 0 (`visible: true` or a `0s` Cue), never a blank frame.
 12. **Move closer for the key moment** *(works today)*: Zoom onto the payoff Element with `{<element> focus}`, then pull back with `{all focus}`.
 13. **Follow one concrete case by number** *(works today)*: Trace one named frame, request, order, or PR through a diagram or timeline (for example *frame 0*). Where work queues, piles up or jams, use the flow Plugin, `etoki-plugin-flow`: its items move by themselves, and `{item-17 focus}` follows one.
-14. **Show the real quantity and visible state change** *(partial today)*: Prefer measured scales, simulated collisions, and visible state changes over static boxes whenever a Component or Plugin computes them (such as `pipeline/schedule` overlaps, `latency-bar`, or the flow Plugin's queues, which are as long as the Model's numbers make them). Use the core `code` Component for real source files, named line highlights, and sliding version diffs (`show`); smooth before-to-after Stage morphing is not in core yet.
-15. **Count it live** *(needs a domain Plugin)*: Animate numbers, bars, and curves on Cues rather than printing static totals. No core Component animates counters or charts yet; until one is installed, reveal static `infographic` `figures` or `latency-bar` segments on Cues without claiming live animation.
+14. **Show the real quantity and visible state change** *(works today)*: Draw a number that matters to scale, by what it is:
+    - `latency-bar`: one span made of steps, such as where 23 ms go.
+    - `chart`: amounts compared, held against a limit, or changing. Its lines are `points` where you have data and a `shape` where you only illustrate.
+    - `infographic`: a few numbers to remember (`figures`), or rules that are on or off (`switches`).
+
+    Where a Plugin computes the quantity (such as `pipeline/schedule`, `pipeline/frame-load`, or the flow Plugin's queues, which are as long as the Model's numbers make them), draw that rather than typing its result. Use `code` for real source files, named line highlights, and sliding version diffs (`show`). *(Smooth before-to-after Stage morphing is not in core yet.)*
+15. **Count it live** *(works today)*: Give a value its Versions (`value: { before: 2.08, after: 1.32 }`) and switch on the word that says so: `fell to {rounds show after} one point three`. Fire a switch and the metric it changes on the same word when both are on screen, let new bars, lines and figures grow with `{load appear} {load reveal}`, and keep the trace, so that the Snapshot shows the change too. Say on screen and in the narration when numbers are made up.

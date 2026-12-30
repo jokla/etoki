@@ -6,6 +6,7 @@
 import { relative } from 'node:path';
 import { z } from 'zod';
 import type { Component } from '../components/component.ts';
+import { CHART_ACTIONS } from '../components/chart.ts';
 import { CODE_ACTIONS } from '../components/code.ts';
 import { GRAPH_ACTIONS, GraphDataSchema } from '../components/graph.ts';
 import { LATENCY_BAR_ACTIONS, LatencyBarDataSchema } from '../components/latency-bar.ts';
@@ -122,10 +123,32 @@ const CORE_DETAILS: Record<string, () => string[]> = {
     '',
     ...json(GraphDataSchema),
   ],
+  chart: () => [
+    'Draws amounts to scale. Use it to compare amounts, or to show one changing or developing; use `infographic` for a few numbers to remember, and `latency-bar` for one span made of steps.',
+    'Layouts: `bars`, one for each of up to 12 `items`, with its number; `gauge`, a track as long as `total`, filled by up to 5 `items` one after the other; `lines`, one for each of up to 5 `series`. Bars and gauges start at zero, so their values are never negative.',
+    'With `series` (up to 5), each item of `bars` has `values` by the id of the series instead of one `value`: side by side (up to 16 bars in all), or on top of each other with `stacked: true` and their sum written out. A part of a stack too thin for its number has none.',
+    'A line in `lines` is either measured or made up, and all lines of one chart are the same:',
+    '- `points`, when you have data: `points: [[1, 2.1], [2, 1.8]]`, each `[x, y]`, from left to right. They stand on axes with numbers, joined by straight lines. The axis starts at zero where that is near and elsewhere where it is not; `min: 0` has it start there. Values may be negative. To let the line change, write one list for each Version, `points: { before: [...], after: [...] }`, with the same x values in all.',
+    '- `shape`, for an illustration without data, such as "it wobbles, then settles". Such a chart carries no numbers anywhere, so `prefix`, `suffix` and `decimals` are errors, and so is a number in its title, labels or axis names. Never use one for something that was measured. `wave` swings about its `level` with a `height`, `cycles` (0 to 20), `damping` (0 to 20: 3 settles by the end) and `noise` (0 to 1); `rise` and `fall` go from `from` to `to` with a `steepness` (0 straight, 8 a bend, 50 a sudden step). Each of these numbers can have Versions.',
+    '- A noisy wave that settles: `{ id: calm, label: Rounds, shape: wave, level: { before: 2.4, after: 1.4 }, damping: { before: 0, after: 4 }, noise: 0.4 }` and `{calm show after 2s}`. A level that collapses: `{ id: trust, label: Trust, shape: fall, to: { before: 1, after: 0.1 }, steepness: 20 }`.',
+    '- `x` and `y` name the axes in a few words. Each line is named at its end, or in a key where there is no room.',
+    '`limits` (up to 3) are named values drawn across bars or lines. The scale covers every Version and limit and never moves; `max`, and `min` for `lines`, can only widen it.',
+    `Elements: each item id, or in a chart with \`series\` each series id (a line, or all bars of that series, not a single one) (${CHART_ACTIONS.value.join(', ')}); each limit id (${CHART_ACTIONS.limit.join(', ')}).`,
+    'To let amounts change, give them Versions: `value: { together: 28, staggered: 14 }`. The first one written is shown at the start. Cue `{load show staggered 1.2s}` moves the whole chart to another (1.2 s is the default), `{frame-0 show staggered}` one bar. All values have the same Versions, or one number that stays. Once a value has left its first Version, a dashed outline, or the old line drawn faintly, shows where it started, so the Snapshot tells the change; a bar or fill that started at zero leaves no outline. `trace: false` leaves it out.',
+    'Cues `{frame-0 appear} {frame-0 reveal}` on the same word let a bar or fill grow from zero, or draw a line from left to right, `{load appear} {load reveal}` the whole chart; `appear` alone shows it finished. In a stack or a gauge, what has not appeared takes no room yet.',
+    'A `show` or `reveal` has to end before its Beat settles, and before the next one on the same value starts.',
+    'The data comes from these params, or, with the same fields, from a Model; then only `title` and `trace` may stand here too. A Plugin can compute it and draw it with `chart`.',
+    '',
+  ],
   infographic: () => [
     'Says a few things with an icon, a few words and a sentence each. It lays itself out; give it the whole stage, or a half beside something else.',
-    'Layouts: `steps` (up to 6 in a row, joined: how something happens), `cards` (up to 9 in a grid: things of one kind), `list` (up to 6, one under the other: for a half of the stage), `figures` (up to 5 large numbers, each a `value` with its unit), `compare` (`left` and `right`, each item on a `side`).',
-    `Elements: each item id (${INFOGRAPHIC_ACTIONS.item.join(', ')}). Let items appear as the narration names them.`,
+    'Layouts: `steps` (up to 6 in a row, joined: how something happens), `cards` (up to 9 in a grid: things of one kind), `list` (up to 6, one under the other: for a half of the stage), `figures` (up to 5 large numbers, each a `value`), `compare` (`left` and `right`, each item on a `side`), `switches` (up to 6 that are on or off, one under the other: for a half of the stage).',
+    `Elements: each item id (${INFOGRAPHIC_ACTIONS.item.join(', ')}; in \`figures\` also show and reveal, in \`switches\` also show). Let items appear as the narration names them.`,
+    'A `value` in `figures` is a number, with what goes around it in `prefix` and `suffix` exactly as it should be written (`" ms"`, `"%"`), or a text such as `23 ms`, which stands still. Digits after the point are those of the most precise number unless `decimals` says otherwise, and thousands get a comma.',
+    'To let a figure change, give it Versions: `value: { before: 2.08, after: 1.32 }`. The first one written is shown at the start. Cue `{rounds show after 1.2s}` counts to another (1.2 s is the default); aimed at the instance, it moves every figure at once. All figures of an instance have the same Versions, or one number that stays. Once a figure has left its first Version, a small "from 2.08" stands under it, so the Snapshot tells the change; `trace: false` on the instance leaves it out.',
+    'Cues `{rounds appear} {rounds reveal}` on the same word count a figure up from zero, in 1.2 s or the duration given; `appear` alone shows it finished.',
+    'In `switches`, an item is off unless it says `on: true`. Cues `{cap show on}` and `{cap show off}` flip it. A switch and the metric it changes are two Cues on the same word.',
+    'A `show` or `reveal` has to end before its Beat settles, and before the next one on the same value starts; `etoki check` says how much `hold` is missing.',
     'Keep a `label` to a few words and a `text` to one short sentence: the narration says the rest. Text gets smaller where there is much of it, and `etoki check` says when it no longer fits.',
     '',
   ],

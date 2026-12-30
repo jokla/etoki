@@ -17,6 +17,8 @@ export { code, CODE_ACTIONS, CodeParamsSchema, type CodeParams } from './compone
 export { footage, FOOTAGE_ACTIONS, type FootageFrame } from './components/footage.ts';
 export { graph, graphData, GraphDataSchema, GRAPH_ACTIONS, type GraphData } from './components/graph.ts';
 export { latencyBar, latencyBarData, LatencyBarDataSchema, LATENCY_BAR_ACTIONS, type LatencyBarData } from './components/latency-bar.ts';
+export { chart, CHART_ACTIONS } from './components/chart.ts';
+export { chartData, ChartDataSchema, type ChartData } from './components/chart-data.ts';
 export { infographic, INFOGRAPHIC_ACTIONS } from './components/infographic.ts';
 export { STYLE_NAMES, TONES, type Look, type StyleName } from './styles/look.ts';
 export type { Style } from './styles/style.ts';

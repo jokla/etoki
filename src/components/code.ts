@@ -15,6 +15,7 @@ import { kitOf } from '../styles/style.ts';
 import { diffLines } from './code-diff.ts';
 import { inferLanguage, multiLineBridges, syntaxPalette, tokenizeFile, type CodeLanguage, type Token, type TokenKind } from './code-syntax.ts';
 import { defineComponent, type CheckFinding, type DrawContext, type ElementDecl, type NeededSourceLines, type Sources } from './component.ts';
+import { DURATION, showLength } from './versions.ts';
 
 const EndpointSchema = z.union([z.number().int().min(1), z.string().min(1)]);
 
@@ -113,25 +114,17 @@ interface ResolvedVersion {
 }
 
 const DEFAULT_VERSION_ID = 'default';
-/** Default duration for `{code show <version>}` transitions when no explicit duration is given. */
-export const DEFAULT_SHOW_TRANSITION = 1.2;
 const MAX_CODE_FONT = 36;
 const MIN_READABLE_1080 = 24;
 const LINE_HEIGHT_RATIO = 1.45;
 const HEADER_FONT = 26;
 const TAB_WIDTH = 4;
-const DURATION_RE = /^\d+(\.\d+)?(ms|s)$/;
 const LINE_RANGE_RE = /^(\d+)\.\.(\d+)$/;
 
 // Comment anchor patterns (standalone line markers and inline trailing markers).
 const STANDALONE_START_RE = /^\s*(?:\/\/|#|--|\/\*)\s*etoki:start\s+([a-z][a-z0-9-]*)\s*(?:\*\/)?\s*$/;
 const STANDALONE_END_RE = /^\s*(?:\/\/|#|--|\/\*)\s*etoki:end\s+([a-z][a-z0-9-]*)\s*(?:\*\/)?\s*$/;
 const INLINE_ANCHOR_RE = /\s*(?:\/\/|#|--)\s*etoki:([a-z][a-z0-9-]*)\s*$|\s*\/\*\s*etoki:([a-z][a-z0-9-]*)\s*\*\/\s*$/;
-
-function showLength(args: readonly string[]): number {
-  const arg = args.find((a) => DURATION_RE.test(a));
-  return arg !== undefined ? transitionLength(args) : DEFAULT_SHOW_TRANSITION;
-}
 
 function clamp01(value: number): number {
   return Math.min(1, Math.max(0, value));
@@ -753,7 +746,7 @@ export const code = defineComponent<CodeParams>({
       return `there is no version "${target}"${near !== undefined ? `; did you mean "${near}"?` : ''} (versions: ${known.join(', ')})`;
     }
     const rest = args.slice(1);
-    const bad = rest.find((a) => !DURATION_RE.test(a));
+    const bad = rest.find((a) => !DURATION.test(a));
     if (rest.length > 1 || bad !== undefined) {
       return `write the version name and an optional duration, e.g. {code show ${target} 0.8s}`;
     }

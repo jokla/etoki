@@ -5,6 +5,8 @@ export type StyleName = (typeof STYLE_NAMES)[number];
 
 /** How many tones a Style has. A number beyond them starts again at the first. */
 export const TONES = 5;
+/** The Tone of the thing at `i`: its own, or else they take turns. */
+export const toneInTurn = (tone: number | undefined, i: number): number => tone ?? (i % TONES) + 1;
 
 export interface Look {
   /** The shipped Style this is, or is made from. It says how things are drawn. */

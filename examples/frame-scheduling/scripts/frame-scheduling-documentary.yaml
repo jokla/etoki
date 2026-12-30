@@ -34,6 +34,16 @@ stage:
     model: staggered
     params:
       title: Staggered 100 ms
+  - id: work
+    component: pipeline/frame-load
+    model: staggered
+    params:
+      title: GPU work, together then staggered
+      # Both are simulated from the one Model: the frame each AI model starts on.
+      schedules:
+        together: { detector: 0, tracker: 0, anonymizer: 0 }
+        staggered: { detector: 0, tracker: 1, anonymizer: 2 }
+      tone: 4
   - id: rules
     component: infographic
     params:
@@ -96,10 +106,17 @@ chapters:
           {schedule play 66.7ms..100ms 1.6s} idle. That headroom keeps the GPU on time.
         hold: 1.8s
         snapshot: staggered-headroom
+      - id: load-per-frame
+        say: >
+          {schedule hide} {work appear} {work reveal 1s} Now weigh each frame. Started together,
+          {work.frame-0 pulse} frame zero carries twenty-eight milliseconds, far past its {frame-budget highlight} budget.
+          {work show staggered 1.6s} Staggered, the same work stays under that line on every frame.
+        hold: 1.8s
+        snapshot: true
       - id: takeaway
         say: >
           Three habits keep sixty frames steady:
-          respect the {schedule hide} {rule-budget appear} frame budget,
+          respect the {work hide} {rule-budget appear} frame budget,
           assign {rule-stagger appear} one model per frame,
           and leave {rule-headroom appear} idle headroom every cycle.
         hold: 2s

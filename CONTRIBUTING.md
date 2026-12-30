@@ -28,6 +28,8 @@ The outputs land in `examples/frame-scheduling/out/frame-scheduling/`. The examp
 
 `examples/smart-camera` shows a diagram, infographics and a 3D product in one Style. It needs the packages for Parts as code, which `npm install` at the root brings.
 
+`examples/quieter-alerts` is one short Chapter of values that change on Cues: switches, a curve and figures, with made-up numbers.
+
 `examples/what-is-etoki` is the showcase of Etoki itself, so far only its opening: the logo, which plays a Movement from its GLB.
 
 ## Adding a Style

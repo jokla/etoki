@@ -441,6 +441,20 @@ describe('what the Director reads before writing a Script', () => {
     expect(none).toContain('### infographic');
   });
 
+  it('etoki notes tells how figures count between Versions and how switches flip', () => {
+    const text = etoki('notes', oneBeat).stdout;
+    const notes = text.slice(text.indexOf('### infographic'), text.indexOf('### latency-bar'));
+    for (const said of ['value: { before: 2.08, after: 1.32 }', '{rounds show after 1.2s}', '{rounds appear} {rounds reveal}', '{cap show on}', 'trace: false', '`switches`', 'from 2.08', '"decimals"', '"on"']) expect(notes).toContain(said);
+  });
+
+  it('etoki notes tells what a chart draws, when to use it, and which Cues move it', () => {
+    const text = etoki('notes', oneBeat).stdout;
+    const notes = text.slice(text.indexOf('### chart'), text.indexOf('### code'));
+    for (const said of ['`bars`', '`gauge`', '`infographic`', '`latency-bar`', '{load show staggered 1.2s}', '{frame-0 appear} {frame-0 reveal}', '`stacked: true`', '`limits`', '`max`', 'trace: false', 'Model', '"series"', '"total"']) expect(notes).toContain(said);
+    // Lines: what was measured and what is only illustrated, and what that means for numbers.
+    for (const said of ['`lines`', '`points`', '`shape`', '`wave`', '`rise`', '`fall`', '`damping`', '`noise`', '`steepness`', 'measured', 'illustration', 'no numbers', 'the same x values', '{calm show after 2s}', '`min`', 'left to right', '"points"', '"shape"']) expect(notes).toContain(said);
+  });
+
   it('etoki styles lists the Styles', () => {
     const result = etoki('styles');
     expect(result.status).toBe(0);

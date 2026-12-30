@@ -279,7 +279,8 @@ nodes:
 
 - **`icon`:** a name such as `camera` or `database`; `etoki icons <words>` finds one. All 5,000 outline icons of [Tabler](https://tabler.io/icons) are there as `tabler:<name>`. Your own go into `icons/<name>.svg` and come first: `<path>`s only, on a grid of 24 by 24, 2 wide, without colours.
 - **`tone`:** a colour by number, 1 to 5. Give the same thing the same tone in all your videos. What has none gets one in turn.
-- **`infographic`** is a Component for things that are not a diagram: `steps`, `cards`, a `list`, large `figures`, or two sides to `compare`. It lays itself out.
+- **`infographic`** is a Component for things that are not a diagram: `steps`, `cards`, a `list`, large `figures`, two sides to `compare`, or `switches` that are on or off. It lays itself out.
+- **`chart`** is a Component for amounts drawn to scale: `bars`, a `gauge` or `lines`, with named limits across them. Its values, and figures and switches, can change on a Cue: `value: { before: 28, after: 14 }` and `{load show after}`.
 
 ### Your own Style
 
@@ -348,7 +349,7 @@ plugins:
   - ../pipeline-plugin
 ```
 
-A Plugin is a folder with a `package.json` whose `etoki` field names its entry file and its Director notes. See [examples/pipeline-plugin](examples/pipeline-plugin) for one with a Model, three Components and a scheduler simulator, and [examples/what-is-etoki](examples/what-is-etoki) for one that draws scenes with its own icons. In a Style, a filled box is drawn the Style's way and loses its `stroke`: draw an outline that must stay as a second box with `fill: 'none'`.
+A Plugin is a folder with a `package.json` whose `etoki` field names its entry file and its Director notes. See [examples/pipeline-plugin](examples/pipeline-plugin) for one with a Model, four Components and a scheduler simulator, and [examples/what-is-etoki](examples/what-is-etoki) for one that draws scenes with its own icons. In a Style, a filled box is drawn the Style's way and loses its `stroke`: draw an outline that must stay as a second box with `fill: 'none'`.
 
 `etoki check` inspects every Beat's settled frame from the display list for small text, low contrast, overlapping labels or shapes, text leaving the Stage or camera view, empty Stages, and duplicate Element ids (see [ADR 0013](docs/adr/0013-settled-frame-readability-checks.md)). Small text, clipped text, empty Stages, and duplicate Element ids are problems (blocking renders); contrast and overlap estimates are printed as suggestions (`advice`) without blocking renders. A Component that breaks a readability rule on purpose may opt out with `unchecked: ['smallText' | 'contrast' | 'overlap' | 'outOfFrame']`, and miniature icon text or ornamental halos may carry `decorative: true` on `Text` or `Group`. Empty Stages and duplicate Element ids cannot be opted out.
 

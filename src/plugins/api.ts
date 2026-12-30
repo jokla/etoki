@@ -11,6 +11,8 @@ export { z } from 'zod';
 export { defineComponent, type CheckedBeat, type CheckFinding, type Component, type DrawContext, type ElementDecl, type Picture, type ReadabilityCheck } from '../components/component.ts';
 export { graph, GRAPH_ACTIONS } from '../components/graph.ts';
 export { latencyBar, LATENCY_BAR_ACTIONS, type LatencyBarData } from '../components/latency-bar.ts';
+export { chart, CHART_ACTIONS } from '../components/chart.ts';
+export { CHART_MOST_BARS, type ChartData } from '../components/chart-data.ts';
 export { timeline, TIMELINE_ACTIONS, type TimelineData } from '../components/timeline.ts';
 export { bounds, mixColour, pointAlong, textWidth, wrapText, type Box, type DisplayNode } from '../display/list.ts';
 export { kitOf, linkCourse, type Kit, type Style } from '../styles/style.ts';
