@@ -3,6 +3,9 @@
  * iPhone. One tap has to start it, the voice has to carry it over two Beats, and its settled frames
  * have to look as in desktop Chromium at the same size. Two planted faults prove that the check can fail.
  *
+ * A slow computer can hold the simulated finger down for seconds. No phone takes that for a tap, so iOS then refuses the
+ * voice. When such a run has problems, it is done over; after a tap of normal length, problems count at once.
+ *
  * It says nothing about smoothness: a simulator draws with the computer's processor.
  *
  *   ETOKI_DEVICE        chromium (default), firefox, android, ios or safari
@@ -35,9 +38,17 @@ interface Track {
   beats: string[];
   /** How far the speech of each Beat got, in seconds. */
   spoken: Record<string, number>;
-  /** What a tap was to the page, with its time in milliseconds. */
+  /** What a tap was to the page: when the page heard of it and when it was made, in milliseconds. */
   touches: string[];
+  /** When the finger came down, in milliseconds, and for how long it stayed; without the second, it was never lifted. */
+  down?: number;
+  held?: number;
 }
+
+/** Milliseconds after which iOS takes a finger for a long press, not for a tap. */
+const LONG_PRESS = 500;
+/** How often the Presentation is opened and tapped before a finger held too long counts as a problem. */
+const TRIES = 3;
 
 /** Runs in the page before its own code: notes errors, the Beats it passes and how far their speech gets. */
 function watch(fault: Fault): void {
@@ -46,7 +57,12 @@ function watch(fault: Fault): void {
   addEventListener('error', (event) => track.errors.push(event.message));
   addEventListener('unhandledrejection', (event) => track.errors.push(String(event.reason)));
   for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'touchend', 'click'])
-    addEventListener(type, (event) => track.touches.push(`${Math.round(performance.now())} ${type} ${(event as PointerEvent).pointerType ?? ''} on ${(event.target as Element).id || (event.target as Element).tagName}`), true);
+    addEventListener(type, (event) => {
+      const now = performance.now();
+      if (type === 'pointerdown') track.down ??= now;
+      if (type === 'pointerup' && track.down !== undefined) track.held ??= now - track.down;
+      track.touches.push(`${Math.round(now)} (made at ${Math.round(event.timeStamp)}) ${type} ${(event as PointerEvent).pointerType ?? ''} on ${(event.target as Element).id || (event.target as Element).tagName}`);
+    }, true);
   if (fault === 'silent') HTMLMediaElement.prototype.play = () => Promise.resolve();
   setInterval(() => {
     const { etokiBeat: beat, etokiPhase: phase } = document.body?.dataset ?? {};
@@ -101,8 +117,22 @@ async function until(expression: string, seconds: number): Promise<boolean> {
 const picturesAre = (...states: string[]) => `[...document.querySelectorAll('[data-etoki-picture]')].every((p) => !${JSON.stringify(states)}.includes(p.dataset.etokiReady))`;
 const press = (key: string) => device.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)} }))`);
 
-/** Opens the Presentation, taps it and lets it play to its end. Says what went wrong. */
+/** Opens the Presentation, taps it and lets it play to its end. Says what went wrong. Problems after a finger held too long do not count, unless it is so every time. */
 async function play(fault: Fault, seconds: number): Promise<string[]> {
+  for (let tries = 1; ; tries++) {
+    const problems = await playOnce(fault, seconds);
+    const { down, held, touches } = await device.evaluate<Track>('window.track');
+    const finger = down === undefined ? 'never came down' : held === undefined ? 'was never lifted' : `was down for ${Math.round(held)} ms`;
+    console.log(`Try ${tries}: the finger ${finger}`);
+    if (problems.length === 0) return problems;
+    // Nobody can look at the device itself.
+    console.log(`Problems: ${problems.join('; ')}\nWhat the taps were: ${touches.join('; ')}`);
+    if (down === undefined || (held ?? Infinity) <= LONG_PRESS) return problems;
+    if (tries === TRIES) return [...problems, `no tap was a real one in ${TRIES} tries: the finger ${finger}`];
+  }
+}
+
+async function playOnce(fault: Fault, seconds: number): Promise<string[]> {
   const problems: string[] = [];
   await device.open(port, `/?fault=${fault}`);
   if (!(await until(`document.body.dataset.etokiPhase === 'ready' && ${picturesAre('false')}`, 90))) problems.push('the first picture never got ready');
@@ -149,8 +179,6 @@ async function expected(): Promise<Map<BeatId, Buffer>> {
 
 it('starts with a tap, speaks through both Beats and looks as in Chromium; a hidden label is noticed', async () => {
   const problems = await play('none', 90);
-  // Nobody can look at the device itself.
-  if (problems.length > 0) console.log(`What the taps were: ${(await device.evaluate<Track>('window.track')).touches.join('; ')}`);
   if (problems.length > 0) await device.screenshot('#stage').then((seen) => writeFileSync(join(out, 'problem.png'), seen), () => undefined);
   writeFileSync(join(out, 'report.json'), `${JSON.stringify({ device: device.name, problems }, null, 2)}\n`);
   expect(problems, device.name).toEqual([]);
