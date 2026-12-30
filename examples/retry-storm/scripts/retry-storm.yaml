@@ -44,7 +44,7 @@ chapters:
         snapshot: before
       - id: prune
         say: >
-          So let one layer retry, and only once. The storm {path show bounded 1.8s} becomes a single path,
+          So let one layer retry, and only once. The storm {path show bounded} becomes a single path,
           all the way to a receipt.
         hold: 1.4s
         snapshot: after

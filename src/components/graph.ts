@@ -517,8 +517,11 @@ function cachedLayouts(params: GraphParams, { versions }: Read, area: Box, kit: 
   return result;
 }
 
+/** Seconds a `show` takes where its Cue does not say: longer than for a value, as it goes in three steps. */
+const SHOW_LENGTH = 1.8;
+
 /** The instance as what a `show` changes: a diagram is in one Version as a whole. */
-const changing = (id: string, { names }: Read): Changing => ({ id, versions: names, grows: false });
+const changing = (id: string, { names }: Read): Changing => ({ id, versions: names, grows: false, takes: SHOW_LENGTH });
 
 function momentOf(context: Pick<DrawContext<GraphParams>, 'id' | 'cues' | 'time'>, read: Read): Moment {
   const { from, to, passed, during } = changeAt(context, changing(context.id, read));
@@ -526,7 +529,7 @@ function momentOf(context: Pick<DrawContext<GraphParams>, 'id' | 'cues' | 'time'
   return { from: place(from), to: place(to), passed: from === to ? 1 : passed, during };
 }
 
-const idsIn = ({ nodes, connections, lanes }: PlainGraph) => [...(lanes ?? []), ...nodes, ...connections].map(({ id }) => id);
+const idsIn = ({ nodes, connections, lanes }: Pick<PlainGraph, 'nodes' | 'connections'> & { lanes?: readonly { id: string }[] | undefined }) => [...(lanes ?? []), ...nodes, ...connections].map(({ id }) => id);
 
 /** The part of a line outside a box it starts in: where an arrow meets a node whose sides have moved. */
 function outOf(points: readonly Point[], box: Box): Point[] {
@@ -554,7 +557,16 @@ class Boxes {
     moment: Moment,
   ) {
     this.kit = kitOf(context);
-    this.way = underway(layouts, moment, ({ nodes }) => nodes, (id, time) => context.state(id, time).opacity > 0.5);
+    this.way = underway(
+      layouts,
+      moment,
+      {
+        places: ({ nodes }) => new Map(nodes.map(({ id, box }) => [id, [box.x + box.width / 2, box.y + box.height / 2]])),
+        ids: idsIn,
+        side: Math.max(context.area.width, context.area.height),
+      },
+      (id, time) => context.state(id, time).opacity > 0.5,
+    );
     const { from, to } = this.way;
     this.whole = drift(from.nodes.flatMap(({ id, box: a }): Point[] => {
       const b = to.nodes.find((n) => n.id === id)?.box;
@@ -761,7 +773,7 @@ export const graph = defineComponent<GraphParams>({
   },
   icons: ({ params, model }) => graphData(params, model).nodes.flatMap((n) => (n.icon === undefined ? [] : everyVersion<string>(n.icon))),
   checkCue: ({ element, action, args, params, model }) => changeProblem({ element, action, args }, [changing('the diagram', readGraph(params, model))], { show: 'list them, e.g. versions: [before, after], and say with "in" which ones a node or connection is in', reveal: '' }),
-  cueLength: changeLength,
+  cueLength: (cue) => changeLength(cue, SHOW_LENGTH),
   brings({ action, args, params, model, earlier }) {
     if (action !== 'show') return [];
     const { names, versions } = readGraph(params, model);

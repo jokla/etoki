@@ -164,7 +164,7 @@ stage:
         - { from: limiter, to: orders, in: after }
 ```
 
-`{path show after}` takes away what is only in `before`, lets what stays glide to its new place, and brings in what is new, in 1.2 s or the duration you give. `in` names one Version or a list, and what has none is always there. A label, note, icon, tone or lane can have one value for each Version. [examples/retry-storm](examples/retry-storm) uses both.
+`{path show after}` takes away what is only in `before`, then lets what stays glide to its new place, then brings in what is new. The steps overlap a little and take 1.8 s together, or the duration you give. `in` names one Version or a list, and what has none is always there. A label, note, icon, tone or lane can have one value for each Version. [examples/retry-storm](examples/retry-storm) uses both.
 
 ### Footage
 

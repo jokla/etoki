@@ -364,7 +364,16 @@ export function drawIllustrated(context: DrawContext<unknown>, versions: readonl
   const network = material.network === true;
   const all = placedFor(versions, kit, area, direction, owner).map((placed, i) => ({ ...placed, graph: versions[i]!, byId: new Map(versions[i]!.nodes.map((node) => [node.id, node])) }));
   type Version = (typeof all)[number];
-  const now = underway(all, moment, ({ graph }) => graph.nodes, (id, time) => state(id, time).opacity > 0.5);
+  const now = underway(
+    all,
+    moment,
+    {
+      places: ({ nodes }) => new Map([...nodes].map(([id, { at }]) => [id, at])),
+      ids: ({ graph }) => [...graph.nodes, ...graph.connections].map(({ id }) => id),
+      side: Math.max(area.width, area.height),
+    },
+    (id, time) => state(id, time).opacity > 0.5,
+  );
   const { from, to, settled, glide } = now;
   const { scale } = to;
 

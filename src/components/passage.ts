@@ -1,6 +1,6 @@
 /**
- * How a diagram gets from one of its Versions to another (ADR 0016): what leaves fades out, what stays
- * glides to its new place, what is new fades in. Both kinds of `graph` draw each thing as it is in either
+ * How a diagram gets from one of its Versions to another (ADR 0016): first what leaves fades out, then what
+ * stays glides to its new place, then what is new fades in. Both kinds of `graph` draw each thing as it is in either
  * Version, in pieces, and this gives what lies between the two. Pure: a moment depends on nothing before it.
  */
 import { bounds, type DisplayNode, type Group } from '../display/list.ts';
@@ -24,17 +24,29 @@ export interface Passage {
   coming: number;
 }
 
-const during = (passed: number, from: number, to: number) => smooth((passed - from) / (to - from));
+/** What there is to do between two Versions. */
+interface Steps {
+  /** Whether something seen leaves, and whether something new comes. */
+  leaves: boolean;
+  comes: boolean;
+  /** 0..1: how far what stays has to go; 0 when it hardly moves or nothing stays. */
+  far: number;
+}
 
 /**
- * Three movements that overlap, so that they read as one: room is made, taken, and filled. What is new is
- * seen before what leaves is gone, or for a moment what stays would stand there in pieces, joined to nothing.
- * Where nothing `stays` to be looked at meanwhile, the one fades straight into the other.
+ * Three steps: room is made, taken, and filled. Each starts just before the last one ends, so that nothing waits,
+ * but what is new is not seen before what leaves is all but gone: they may be in the same place. The less what stays
+ * has to move, the sooner what is new comes, as there is less to wait for. A step with nothing to do gives its time
+ * to the others.
  */
-const passageAt = (passed: number, stays: boolean): Passage =>
-  stays
-    ? { leaving: 1 - during(passed, 0, 0.8), glide: during(passed, 0.1, 0.9), coming: during(passed, 0.2, 1) }
-    : { leaving: 1 - during(passed, 0, 1), glide: 1, coming: during(passed, 0, 1) };
+function passageAt(passed: number, { leaves, comes, far }: Steps): Passage {
+  const by = (still: number, moving: number) => between(still, moving, far);
+  const [left, sets, there, enters] = [by(0.5, 0.42), by(0.1, 0.18), by(0.9, 0.72), by(0.38, 0.5)];
+  const start = leaves ? 0 : by(enters, sets);
+  const end = comes ? 1 : by(left, there);
+  const during = (from: number, to: number) => smooth((between(start, end, passed) - Math.max(start, from)) / (Math.min(end, to) - Math.max(start, from)));
+  return { leaving: 1 - during(0, left), glide: during(sets, there), coming: during(enters, 1) };
+}
 
 /** Something an element is drawn with. */
 export interface Piece {
@@ -79,7 +91,7 @@ const pointsOf = (node: DisplayNode) => (node.kind === 'link' ? node.stops : nod
 /** Shapes lie over each other while one takes the other's place, so that nothing shows through them. */
 const overlapping = (t: number) => [1 - t * t, 1 - (1 - t) ** 2] as const;
 /** Two texts in one place could not be read, so one mostly makes way first. */
-const inTurn = (t: number) => [1 - during(t, 0, 0.6), during(t, 0.4, 1)] as const;
+const inTurn = (t: number) => [1 - smooth(t / 0.6), smooth((t - 0.4) / 0.6)] as const;
 /** Words that stay and only change their colour, with the box they are on, are not in each other's way. */
 const saysOther = (a: DisplayNode | undefined, b: DisplayNode | undefined) => (a ?? b)!.kind === 'text' && !(a?.kind === 'text' && b?.kind === 'text' && a.lines.join('\n') === b.lines.join('\n'));
 
@@ -162,6 +174,9 @@ export function drift(ways: readonly Point[]): Point {
 /** Words on a connection that comes or goes: they pass over what stays, so they are the first to go and the last to come. */
 export const quietly = (pieces: readonly Piece[], opacity: number): Piece[] => pieces.map((one) => (one.node.kind === 'text' ? { ...one, node: faded(one.node, opacity) } : one));
 
+/** Parts of the area's longer side: what moves less than the one hardly moves, what moves more than the other goes far. */
+const [HARDLY, FAR] = [0.04, 0.08];
+
 /** A moment of the way between two of a diagram's `versions`, each as it is laid out. */
 export interface Underway<V> extends Passage {
   versions: readonly V[];
@@ -172,13 +187,23 @@ export interface Underway<V> extends Passage {
 }
 
 /**
- * Where a diagram is at a moment. Its `nodes` decide whether anything stays to be looked at: one that is in both
- * Versions and is `seen` when it sets out or when it is there, so that the answer is the same all the way.
+ * Where a diagram is at a moment. `places` has the centre of each node in a Version, `ids` all its elements, and `side`
+ * is the longer one of the area it is drawn in. What there is to do is asked of what is `seen` when it sets out and
+ * when it is there, so that the answer is the same all the way.
  */
-export function underway<V>(versions: readonly V[], { from: before, to: after, passed, during: ends }: Moment, nodes: (version: V) => readonly { id: string }[], seen: (id: string, time: number) => boolean): Underway<V> {
+export function underway<V>(versions: readonly V[], { from: before, to: after, passed, during: [out, there] }: Moment, { places, ids, side }: { places(version: V): ReadonlyMap<string, Point>; ids(version: V): readonly string[]; side: number }, seen: (id: string, time: number) => boolean): Underway<V> {
   const [from, to] = [versions[before]!, versions[after]!];
-  const stays = nodes(from).some(({ id }) => nodes(to).some((node) => node.id === id) && ends.some((time) => seen(id, time)));
-  return { versions, from, to, settled: passed >= 1, ...passageAt(passed, stays) };
+  if (passed >= 1) return { versions, from, to, settled: true, leaving: 0, glide: 1, coming: 1 };
+  const [old, now] = [new Set(ids(from)), new Set(ids(to))];
+  const [a, b] = [places(from), places(to)];
+  const farthest = Math.max(0, ...[...a].filter(([id]) => b.has(id) && (seen(id, out) || seen(id, there))).map(([id, [x, y]]) => Math.hypot(b.get(id)![0] - x, b.get(id)![1] - y)));
+  const steps: Steps = {
+    // One that is still on its way in as it leaves is there later on.
+    leaves: [...old].some((id) => !now.has(id) && (seen(id, out) || seen(id, there))),
+    comes: [...now].some((id) => !old.has(id) && seen(id, there)),
+    far: Math.min(1, Math.max(0, (farthest / side - HARDLY) / (FAR - HARDLY))),
+  };
+  return { versions, from, to, settled: false, ...passageAt(passed, steps) };
 }
 
 /** How much is seen of something that only `version` has; what is not drawn at all counts as whole. */

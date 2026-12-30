@@ -68,6 +68,9 @@ const ONLY_BEFORE = ['retry-a', 'retry-b', 'request-retry-a', 'request-retry-b',
 const ONLY_AFTER = ['limiter', 'request-limiter', 'limiter-orders'];
 const STAY = ['request', 'orders', 'store', 'orders-store'];
 const CHANGE = ['Now {tree show after} it changes.'];
+/** Seconds a `show` takes at a diagram by itself. */
+const LENGTH = 1.8;
+const STEP = 1 / 30;
 
 const el = (doc: Document, id: string) => doc.querySelector(`[data-etoki-id="tree.${id}"]`);
 /** How much of an element is seen: 0 when it is not drawn at all. */
@@ -112,48 +115,78 @@ describe.each(KINDS)('a diagram of %s with Versions', (_, params) => {
     }
   });
 
-  it('lets what is old go first and what is new come last, while what stays moves', () => {
-    const { at, cue } = load(params, { say: CHANGE });
-    const [early, middle, late] = [0.2, 0.6, 1].map((after) => at(cue(0) + after)) as [Document, Document, Document];
-    const [start, end] = [at(cue(0)), at(cue(0) + 1.2)];
-    expect(seen(early, 'retry-a')).toBeLessThan(1);
-    expect(seen(early, 'limiter')).toBe(0);
-    expect(seen(late, 'retry-a')).toBe(0);
-    expect(seen(late, 'limiter')).toBeLessThan(1);
-    for (const id of STAY) for (const doc of [early, middle, late]) expect(seen(doc, id), id).toBe(1);
-    // What stays lies between its two places.
-    for (const id of ['request', 'orders', 'store']) {
-      const [a, m, b] = [start, middle, end].map((doc) => centre(doc, id));
-      expect(apart(a!, m!) + apart(m!, b!), id).toBeCloseTo(apart(a!, b!), 0);
-    }
-  });
+  describe.each([['there', 0, ONLY_BEFORE, ONLY_AFTER], ['back', 1, ONLY_AFTER, ONLY_BEFORE]] as const)('on the way %s', (_, n, old, fresh) => {
+    const moments = () => {
+      const { at, cue } = load(params, { say: [...CHANGE, 'And {tree show before} back.'] });
+      const start = cue(n);
+      return Array.from({ length: Math.round(LENGTH / STEP) + 1 }, (_, i) => at(start + i * STEP));
+    };
 
-  it('never stands there in pieces: at every moment, what leaves or what is new is clearly seen, connections too', () => {
-    const { at, cue } = load(params, { say: CHANGE });
-    for (let after = 0; after <= 1.2; after += 1 / 30) {
-      const doc = at(cue(0) + after);
-      for (const [old, fresh] of [['retry-a', 'limiter'], ['request-retry-a', 'request-limiter'], ['retry-a-orders', 'limiter-orders']] as const) {
-        expect(Math.max(seen(doc, old), seen(doc, fresh)), `${old} or ${fresh} at ${after}`).toBeGreaterThan(0.3);
+    it('takes away what is old, then moves what stays, then brings what is new', () => {
+      const docs = moments();
+      const half = (done: (doc: Document) => boolean) => docs.findIndex(done);
+      const gone = half((doc) => old.every((id) => seen(doc, id) < 0.5));
+      const come = half((doc) => fresh.every((id) => seen(doc, id) > 0.5));
+      const farthest = ['request', 'orders', 'store'].reduce((a, b) => (apart(centre(docs[0]!, a), centre(docs.at(-1)!, a)) > apart(centre(docs[0]!, b), centre(docs.at(-1)!, b)) ? a : b));
+      const way = apart(centre(docs[0]!, farthest), centre(docs.at(-1)!, farthest));
+      const moved = half((doc) => apart(centre(docs[0]!, farthest), centre(doc, farthest)) > way / 2);
+      expect(gone).toBeGreaterThan(0);
+      expect(come).toBeGreaterThan(gone);
+      // In some of these diagrams nothing has to move.
+      if (way < 40) return;
+      expect(moved).toBeGreaterThan(gone);
+      expect(come).toBeGreaterThan(moved);
+    });
+
+    it('never has old and new over each other, nor their words', () => {
+      moments().forEach((doc, i) => {
+        const most = (ids: readonly string[]) => Math.max(...ids.flatMap((id) => [seen(doc, id), ...(seen(doc, id) === 0 ? [] : words(doc, id).map(({ opacity }) => opacity * seen(doc, id)))]));
+        expect(Math.min(most(old), most(fresh)), `frame ${i}`).toBeLessThan(0.1);
+      });
+    });
+
+    it('never waits: something goes, moves or comes all the time', () => {
+      const docs = moments();
+      const WINDOW = 6;
+      const way = STAY.map((id) => apart(centre(docs[0]!, id), centre(docs.at(-1)!, id)));
+      for (let i = 0; i + WINDOW < docs.length; i++) {
+        const [a, b] = [docs[i]!, docs[i + WINDOW]!];
+        const faded = Math.max(...[...old, ...fresh].map((id) => Math.abs(seen(a, id) - seen(b, id))));
+        const moved = Math.max(...STAY.map((id, k) => (way[k]! < 40 ? 0 : apart(centre(a, id), centre(b, id)) / way[k]!)));
+        expect(Math.max(faded, moved), `from frame ${i}`).toBeGreaterThan(0.05);
       }
-    }
+    });
+
+    it('always shows what stays, somewhere between its two places', () => {
+      const docs = moments();
+      docs.forEach((doc, i) => {
+        for (const id of STAY) expect(seen(doc, id), `${id} in frame ${i}`).toBe(1);
+        for (const id of ['request', 'orders', 'store']) {
+          const [a, m, b] = [docs[0]!, doc, docs.at(-1)!].map((one) => centre(one, id));
+          expect(Math.abs(apart(a!, m!) + apart(m!, b!) - apart(a!, b!)), `${id} in frame ${i}`).toBeLessThan(0.5);
+        }
+      });
+    });
   });
 
-  it('takes 1.2 s, or as long as the Cue says', () => {
+  it('takes 1.8 s, or as long as the Cue says', () => {
     const end = (say: string) => {
       const { at, cue } = load(params, { say: [say], hold: '4s' });
       return (after: number) => seen(at(cue(0) + after), 'limiter');
     };
-    expect(end(CHANGE[0]!)(1.19)).toBeLessThan(1);
-    expect(end(CHANGE[0]!)(1.2)).toBe(1);
+    expect(end(CHANGE[0]!)(1.79)).toBeLessThan(1);
+    expect(end(CHANGE[0]!)(LENGTH)).toBe(1);
     expect(end('Now {tree show after 3s} slowly.')(2.9)).toBeLessThan(1);
     expect(end('Now {tree show after 3s} slowly.')(3)).toBe(1);
     expect(end('Now {tree show after 0s} at once.')(0)).toBe(1);
+    expect(end('Now {tree show after 0.3s} quickly.')(0.28)).toBeLessThan(1);
+    expect(end('Now {tree show after 0.3s} quickly.')(0.3)).toBe(1);
   });
 
   it('keeps its words one size, and puts the arrows of what stays at their nodes throughout', () => {
     const { at, cue } = load(params, { say: CHANGE });
     const sizes = new Set<number>();
-    for (let after = 0; after <= 1.2; after += 0.05) {
+    for (let after = 0; after <= LENGTH; after += 0.05) {
       const doc = at(cue(0) + after);
       for (const { size } of words(doc, 'request')) sizes.add(size);
       const [link, from, to] = ['orders-store', 'orders', 'store'].map((id) => box(doc, id));
@@ -167,15 +200,15 @@ describe.each(KINDS)('a diagram of %s with Versions', (_, params) => {
     const { at, cue } = load(params, { say: CHANGE });
     const notes = (after: number) => Object.fromEntries(words(at(cue(0) + after), 'orders').filter(({ said }) => /overloaded|steady/i.test(said)).map(({ said, opacity }) => [said.toLowerCase(), opacity]));
     expect(notes(0)).toEqual({ overloaded: 1 });
-    expect(notes(1.2)).toEqual({ steady: 1 });
-    for (let after = 0; after <= 1.2; after += 0.05) expect(Object.values(notes(after)).filter((opacity) => opacity > 0.5).length).toBeLessThan(2);
+    expect(notes(LENGTH)).toEqual({ steady: 1 });
+    for (let after = 0; after <= LENGTH; after += 0.05) expect(Object.values(notes(after)).filter((opacity) => opacity > 0.5).length).toBeLessThan(2);
   });
 
   it('draws a moment the same whichever was drawn before it', () => {
     const path = write(params, { say: CHANGE });
     const [one, other] = [loadProject(path), loadProject(path)].map((project) => frameRenderer(project.scene, project.components));
     const start = loadProject(path).timeline.chapters[0]!.beats[0]!.cues[0]!.time;
-    const times = [0, 0.1, 0.3, 0.5, 0.7, 0.9, 1.1, 1.2, 2].map((after) => start + after);
+    const times = [0, 0.1, 0.3, 0.6, 0.9, 1.2, 1.5, LENGTH, 2.4].map((after) => start + after);
     const forwards = times.map((time) => one!(time));
     const backwards = [...times].reverse().map((time) => other!(time)).reverse();
     expect(backwards).toEqual(forwards);
@@ -196,11 +229,10 @@ describe('the movement in every Style', () => {
         });
       }
       // From frame to frame nothing moves or fades by more than a part of its way.
-      const STEP = 1 / 30;
       for (const n of [0, 1]) {
         let before = at(cue(n) - STEP);
-        const travel = STAY.map((id) => apart(centre(before, id), centre(at(cue(n) + 1.3), id)));
-        for (let time = cue(n); time <= cue(n) + 1.3; time += STEP) {
+        const travel = STAY.map((id) => apart(centre(before, id), centre(at(cue(n) + LENGTH), id)));
+        for (let time = cue(n); time <= cue(n) + LENGTH + 0.1; time += STEP) {
           const doc = at(time);
           STAY.forEach((id, i) => expect(apart(centre(before, id), centre(doc, id)), `${id} at ${time - cue(n)}`).toBeLessThan(6 + travel[i]! * 0.14));
           for (const id of [...ONLY_BEFORE, ...ONLY_AFTER]) expect(Math.abs(seen(before, id) - seen(doc, id)), id).toBeLessThan(0.2);
@@ -225,7 +257,7 @@ describe('Cues at a diagram with Versions', () => {
     expect(['request', 'orders', 'store', 'orders-store'].map((id) => seen(start, id))).toEqual([1, 1, 1, 1]);
     expect(seen(start, 'retry-a')).toBe(0);
     for (const id of ONLY_AFTER) expect(seen(at(settled[1]!), id), id).toBe(1);
-    expect(seen(at(cue(4) + 0.95), 'limiter')).toBeLessThan(0.9);
+    expect(seen(at(cue(4) + 1.4), 'limiter')).toBeLessThan(0.9);
   });
 
   it('bring what is new while the diagram is off the stage for a while, but not before it ever was on it', () => {
@@ -263,28 +295,64 @@ describe('Cues at a diagram with Versions', () => {
   it.each(['', 'icon: server, ', 'lane: main, '])('go past a Version whose nodes are in neither of the two (%s)', (face) => {
     const past = `{ versions: [a, b, c], nodes: [{ ${face}id: x }, { ${face}id: y, in: b }, { ${face}id: w, in: b }, { ${face}id: z, in: c }], connections: [{ from: x, to: y, in: b }, { from: y, to: w, in: b }, { from: x, to: z, in: c }] }`;
     const { at, cue } = load(past, { say: ['To {tree show c} the last.'] });
-    for (const after of [0.2, 0.6, 1, 1.3]) expect(['y', 'w', 'x-y', 'y-w'].map((id) => seen(at(cue(0) + after), id))).toEqual([0, 0, 0, 0]);
+    for (const after of [0.2, 0.6, 1, 1.4, 1.9]) expect(['y', 'w', 'x-y', 'y-w'].map((id) => seen(at(cue(0) + after), id))).toEqual([0, 0, 0, 0]);
   });
 
-  it('fade one Version straight into another that has none of its nodes, never through nothing', () => {
+  it('take one Version away before they bring another that has none of its nodes', () => {
     const swap = '{ versions: [a, b], nodes: [{ id: x, in: a }, { id: y, in: b }] }';
     const { at, cue } = load(swap, { say: ['Now {tree show b} it swaps.'] });
-    for (let after = 0; after <= 1.2; after += 0.05) {
+    for (let after = 0; after <= LENGTH; after += STEP) {
       const doc = at(cue(0) + after);
-      expect(1 - (1 - seen(doc, 'x')) * (1 - seen(doc, 'y')), `at ${after}`).toBeGreaterThan(0.6);
+      expect(Math.min(seen(doc, 'x'), seen(doc, 'y')), `at ${after}`).toBeLessThan(0.1);
     }
+    expect(seen(at(cue(0) + LENGTH * 0.25), 'x')).toBeCloseTo(0.5, 1);
+    expect(seen(at(cue(0) + LENGTH * 0.7), 'y')).toBeGreaterThan(0.4);
+  });
+
+  /** The first moment, in seconds after the Cue, at which something holds. */
+  const firstly = (params: string, holds: (doc: Document) => boolean) => {
+    const { at, cue } = load(params, { say: CHANGE });
+    for (let after = 0; after <= LENGTH; after += STEP) if (holds(at(cue(0) + after))) return after;
+    return Infinity;
+  };
+
+  it.each(['', 'icon: server, ', 'lane: main, '])('bring what is new sooner the less has to move first (%s)', (face) => {
+    // One node becomes another in its place, or a long way shorter.
+    const chain = (extra: number) => {
+      const more = Array.from({ length: extra }, (_, i) => `p${i}`);
+      const old = ['a', ...more, 'm', 'z'];
+      const link = (ids: string[], version: string) => ids.slice(1).map((id, i) => `{ id: ${version}-${id}, from: ${ids[i]}, to: ${id}, in: ${version} }`).join(', ');
+      return `{ versions: [before, after], nodes: [{ ${face}id: a }, ${[...more, 'm'].map((id) => `{ ${face}id: ${id}, in: before }`).join(', ')}, { ${face}id: n, in: after }, { ${face}id: z }], connections: [${link(old, 'before')}, ${link(['a', 'n', 'z'], 'after')}] }`;
+    };
+    const coming = (params: string) => firstly(params, (doc) => seen(doc, 'n') > 0.1);
+    const leaving = (params: string) => firstly(params, (doc) => seen(doc, 'm') < 0.1);
+    expect(coming(chain(0))).toBeLessThan(coming(chain(3)) - 0.1);
+    for (const extra of [0, 3]) expect(coming(chain(extra))).toBeGreaterThanOrEqual(leaving(chain(extra)));
+  });
+
+  it('start at once when nothing leaves, and do not linger when nothing is new', () => {
+    const nodes = '{ versions: [before, after], nodes: [{ id: a }, { id: b, in: VERSION }], connections: [{ from: a, to: b, in: VERSION }] }';
+    const [adds, removes] = ['after', 'before'].map((version) => nodes.replaceAll('VERSION', version)) as [string, string];
+    const start = load(adds, { say: CHANGE });
+    const [from, soon] = [0, 0.4].map((after) => centre(start.at(start.cue(0) + after), 'a'));
+    expect(apart(from!, soon!)).toBeGreaterThan(10);
+    const end = load(removes, { say: CHANGE });
+    const [late, there] = [LENGTH - 0.4, LENGTH].map((after) => centre(end.at(end.cue(0) + after), 'a'));
+    expect(apart(late!, there!)).toBeGreaterThan(10);
+    // With nothing to move or take away either, what is new does not keep one waiting.
+    const beside = '{ versions: [before, after], nodes: [{ id: a, lane: one }, { id: b, lane: two }], connections: [{ from: a, to: b, in: after }] }';
+    expect(firstly(beside, (doc) => seen(doc, 'a-b') > 0.05)).toBeLessThan(0.35);
   });
 
   it('do not let an emblem that stays arrive again', () => {
     const { at, cue } = load(tree({ icons: true }), { say: CHANGE, style: 'diorama' });
-    for (let after = 0; after < 1.2; after += 0.1) expect(seen(at(cue(0) + after), 'request')).toBe(1);
+    for (let after = 0; after < LENGTH; after += 0.1) expect(seen(at(cue(0) + after), 'request')).toBe(1);
     const inner = (time: number) => el(at(time), 'store')!.querySelectorAll('path').length;
     expect(inner(cue(0) + 0.6)).toBe(inner(cue(0)));
   });
 });
 
 describe('nothing jumps', () => {
-  const STEP = 1 / 30;
   /** The largest step from frame to frame: how far an element moves, and how much of it comes or goes. */
   const steps = (doc: (time: number) => Document, from: number, to: number, ids: readonly string[]) => {
     let [far, faded] = [0, 0];
@@ -313,7 +381,7 @@ describe('nothing jumps', () => {
 
   it('when the diagram appears on the word that changes it', () => {
     const { at, cue } = load(tree(), { more: '', say: ['Now {tree appear} {tree show after} there.'] });
-    const { far, faded } = steps(at, cue(0) - 0.1, cue(0) + 1.3, ['request', 'store', 'limiter']);
+    const { far, faded } = steps(at, cue(0) - 0.1, cue(0) + LENGTH + 0.1, ['request', 'store', 'limiter']);
     expect(far).toBeLessThan(30);
     // An appearing takes 0.4 s, so it goes faster.
     expect(faded).toBeLessThan(0.25);
@@ -326,20 +394,20 @@ describe('nothing jumps', () => {
 
   it.each([['boxes', tree()], ['emblems', tree({ icons: true })], ['lanes', tree({ lanes: true })]])('for a camera on a connection that leaves, in %s', (_, params) => {
     const { at, cue } = load(params, { say: ['See {retry-a-orders focus} this.', 'Now {tree show after} it goes.'] });
-    expect(cameraSteps(at, cue(1) - 0.1, cue(1) + 1.4)).toBeLessThan(25);
+    expect(cameraSteps(at, cue(1) - 0.1, cue(1) + LENGTH + 0.1)).toBeLessThan(25);
   });
 
   it.each(['icon: server, ', '', 'lane: main, '])('for a camera on a connection that takes another way (%s)', (face) => {
     const turned = `{ versions: [a, b], nodes: [{ ${face}id: x }, { ${face}id: y }, { ${face}id: m, in: b }], connections: [{ from: x, to: y }, { from: y, to: m, in: b }, { from: m, to: x, in: b }] }`;
     const { at, cue } = load(turned, { say: ['See {x-y focus} this.', 'Now {tree show b} it turns.'] });
-    expect(cameraSteps(at, cue(1) - 0.1, cue(1) + 1.4)).toBeLessThan(120);
+    expect(cameraSteps(at, cue(1) - 0.1, cue(1) + LENGTH + 0.1)).toBeLessThan(120);
   });
 });
 
 it('draws a connection between lanes anew where it runs another way, at right angles throughout', () => {
   const turned = '{ versions: [before, after], nodes: [{ id: a, lane: one }, { id: b, lane: two }, { id: m, lane: one, in: after }], connections: [{ from: a, to: b }, { from: b, to: m, in: after }, { from: m, to: a, in: after }] }';
   const { at, cue } = load(turned, { say: CHANGE });
-  for (let after = 0.1; after < 1.2; after += 0.1) {
+  for (let after = 0.1; after < LENGTH; after += 0.1) {
     for (const line of [...el(at(cue(0) + after), 'a-b')!.querySelectorAll('path, polyline')].map((shape) => (shape.getAttribute('d') ?? shape.getAttribute('points'))!)) {
       const points = [...line.matchAll(/(-?[\d.]+)[ ,](-?[\d.]+)/g)].map(([, x, y]) => [Number(x), Number(y)] as const);
       if (points.length < 4) continue;
@@ -376,8 +444,8 @@ export default definePlugin({ name: 'maps', components: [map] });
 `;
     const options = { settings: 'plugins: [./plugins/maps]', component: 'maps/map', files: { 'plugins/maps/package.json': '{ "name": "maps", "etoki": {} }', 'plugins/maps/plugin.ts': plugin, 'plugins/maps/DIRECTOR.md': '# maps\n' } };
     const { at, cue, settled } = load('{}', { say: CHANGE, ...options });
-    expect(seen(at(cue(0) + 0.95), 'b')).toBeGreaterThan(0);
-    expect(seen(at(cue(0) + 0.95), 'b')).toBeLessThan(1);
+    expect(seen(at(cue(0) + 1.4), 'b')).toBeGreaterThan(0);
+    expect(seen(at(cue(0) + LENGTH - 0.05), 'b')).toBeLessThan(1);
     expect(seen(at(settled[0]!), 'b')).toBe(1);
     expect(problemsOf(write('{}', { say: ['Now {tree show aftr}.'], ...options })).join()).toMatch(/did you mean "after"/);
   });

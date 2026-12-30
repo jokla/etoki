@@ -29,6 +29,8 @@ export interface Changing {
   versions: readonly string[];
   /** Whether `reveal` lets it grow from nothing. */
   grows: boolean;
+  /** Seconds a `show` takes where its Cue does not say; 1.2 unless given. */
+  takes?: number;
 }
 
 /** Where a value is on its way at one moment. */
@@ -52,20 +54,20 @@ export interface Change {
 const DEFAULT_SHOW_TRANSITION = 1.2;
 
 /** Seconds a `show` with these arguments takes. */
-export const showLength = (args: readonly string[]): number => (args.some(isDuration) ? transitionLength(args) : DEFAULT_SHOW_TRANSITION);
+export const showLength = (args: readonly string[], takes = DEFAULT_SHOW_TRANSITION): number => (args.some(isDuration) ? transitionLength(args) : takes);
 const changes = (cue: Pick<ResolvedCue, 'action'>) => cue.action === 'show' || cue.action === 'reveal';
 
 /** Seconds a `show` or `reveal` takes, for `Component.cueLength`; undefined for other actions. */
-export function changeLength({ action, args }: { action: string; args: readonly string[] }): number | undefined {
-  return changes({ action }) ? showLength(args) : undefined;
+export function changeLength({ action, args }: { action: string; args: readonly string[] }, takes?: number): number | undefined {
+  return changes({ action }) ? showLength(args, takes) : undefined;
 }
 
 /** Where a value is at the time of `context`: from the Cues before it alone, so any moment can be asked for on its own. */
-export function changeAt({ cues, time }: Pick<DrawContext<never>, 'cues' | 'time'>, { id, versions }: Changing): Change {
+export function changeAt({ cues, time }: Pick<DrawContext<never>, 'cues' | 'time'>, { id, versions, takes }: Changing): Change {
   const first = versions[0];
   const change: Change = { from: first, to: first, progress: 1, passed: 1, during: [0, 0], grown: 1, away: 0 };
   for (const cue of [...cues(), ...cues(id)].filter(changes).sort((a, b) => a.time - b.time || a.order - b.order)) {
-    const length = changeLength(cue)!;
+    const length = changeLength(cue, takes)!;
     const passed = length <= 0 ? 1 : Math.min(1, Math.max(0, (time - cue.time) / length));
     const progress = ease(passed);
     if (cue.action === 'reveal') change.grown = progress;
@@ -166,8 +168,9 @@ export const writtenCue = ({ key, action, args }: ResolvedCue) => `{${[key, acti
  */
 export function changeFindings({ beats, at }: { beats: readonly CheckedBeat[]; at(time: number): Pick<DrawContext<never>, 'state'> }, changing: readonly Changing[]): CheckFinding[] {
   const findings: CheckFinding[] = [];
-  const cues = beats.flatMap((beat) => (beat.targeted ?? []).filter(changes).map((cue) => ({ beat, cue, end: cue.time + changeLength(cue)! }))).sort((a, b) => a.cue.time - b.cue.time || a.cue.order - b.cue.order);
   const moves = (cue: ResolvedCue, { id, versions, grows }: Changing) => (!cue.key.includes('.') || cue.key.endsWith(`.${id}`)) && (cue.action === 'reveal' ? grows : versions.length > 0);
+  const endOf = (cue: ResolvedCue) => cue.time + changeLength(cue, changing.find((one) => moves(cue, one))?.takes)!;
+  const cues = beats.flatMap((beat) => (beat.targeted ?? []).filter(changes).map((cue) => ({ beat, cue, end: endOf(cue) }))).sort((a, b) => a.cue.time - b.cue.time || a.cue.order - b.cue.order);
   cues.forEach(({ beat, cue, end }, i) => {
     const moved = changing.filter((one) => moves(cue, one));
     if (end > beat.settled + EPSILON) {
