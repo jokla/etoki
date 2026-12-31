@@ -100,6 +100,16 @@ _Avoid_: image, symbol, glyph
 A separately owned package that adds Model types, Components or behaviour to Etoki, which its author can keep private or share.
 _Avoid_: extension, add-on, module
 
+### Sound
+
+**Bed**:
+The quiet music under a whole explainer, which makes way for the voice, rises gently in long pauses and ends with the explainer.
+_Avoid_: background music, ambience, soundtrack, drone
+
+**Sound effect**:
+A short sound named by its meaning, such as `error`, that a Cue plays as its word is spoken.
+_Avoid_: effect on its own, chime, jingle, sting
+
 ### Outputs
 
 **Snapshot**:
