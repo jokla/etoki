@@ -72,7 +72,8 @@ describe('Sound effects', () => {
       const loud = loudnessWhileHeard(sound, peak);
       expect(loud, name).toBeGreaterThan(-24);
       expect(loud, name).toBeLessThan(-18);
-      expect(sound[0].length / 48000, name).toBeLessThan(1.3);
+      // What people do takes its time, and a Cue can say how long.
+      expect(sound[0].length / 48000, name).toBeLessThan(name === 'typing' || name === 'ring' ? 8 : 1.3);
     }
   });
 

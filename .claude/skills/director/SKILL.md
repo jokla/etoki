@@ -26,7 +26,7 @@ In a project, run `npx etoki <command>` from its folder; `npx etoki --help` list
 A project is the folder holding `etoki.yaml`, with `scripts/`, `models/`, `assets/` and `out/` beside it. Use the one you are in, or one the author names. If there is none, create it, in a new folder next to the author's material, named after the subject; ask for the name or place only when they are unclear:
 
 ```bash
-etoki init <folder>          # add --3d for a product in 3D (a CAD file, or Parts as code), --flow for work that queues and jams, --no-voice for a silent one
+etoki init <folder>          # add --3d for a product in 3D (a CAD file, or Parts as code), --flow for work that queues and jams, --fun for applause and other fun sounds, --no-voice for a silent one
 ```
 
 When `etoki` is not a command there, use `npx etoki init <folder>`. While Etoki is not on npm, both need the folder with its package files: ask the author for it, then run `npx -y --package=<that folder>/etoki-<version>.tgz etoki init <folder> --packages <that folder>`. It downloads several hundred megabytes the first time, so say so first. Never write the project's files by hand instead.

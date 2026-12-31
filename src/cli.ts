@@ -31,7 +31,7 @@ import { VoiceModelError } from './voice/model.ts';
 import { loadVoicedProject, localVoice, spokeLine } from './voice/project.ts';
 
 const USAGE = `Usage:
-  etoki init <folder> [--3d] [--flow] [--no-voice] [--no-setup] [--packages <folder>]
+  etoki init <folder> [--3d] [--flow] [--fun] [--no-voice] [--no-setup] [--packages <folder>]
   etoki setup
   etoki skill [--user]
   etoki check <script.yaml> [--sound]
@@ -46,7 +46,7 @@ const USAGE = `Usage:
 
 Commands:
   init     Create a project in a new folder: settings, a sample Script, Etoki at a fixed version and the Director for AI assistants. Then install it and do "setup".
-           --3d adds the 3D Plugin, --flow the flow Plugin; --no-voice leaves the voice out; --no-setup downloads neither Chromium nor the voice; --packages installs from a folder with Etoki's package files instead of npm.
+           --3d adds the 3D Plugin, --flow the flow Plugin, --fun the fun sounds; --no-voice leaves the voice out; --no-setup downloads neither Chromium nor the voice; --packages installs from a folder with Etoki's package files instead of npm.
   setup    Download what is missing: Chromium (about 130 MB) and, in a project with a voice, the voice model (about 330 MB) and, for a Bed, the recorded instruments of its Score (none to 231 MB). Once per user; run again, it says that all is there.
   skill    Write the Director, the AI skill, into this project, or with --user into your home folder for every project. Run it again after updating Etoki.
   check    List every problem in the project (Script, Models, Cues, layout); exit non-zero if any. --sound also makes the project's sound and measures it.
@@ -97,7 +97,7 @@ async function main(argv: string[]): Promise<number> {
       args: rest,
       allowPositionals: true,
       allowNegative: true,
-      options: { '3d': { type: 'boolean', default: false }, flow: { type: 'boolean', default: false }, voice: { type: 'boolean', default: true }, setup: { type: 'boolean', default: true }, packages: { type: 'string' } },
+      options: { '3d': { type: 'boolean', default: false }, flow: { type: 'boolean', default: false }, fun: { type: 'boolean', default: false }, voice: { type: 'boolean', default: true }, setup: { type: 'boolean', default: true }, packages: { type: 'string' } },
     });
     if (positionals.length !== 1) {
       console.error(`etoki init needs the name of one new folder.\n\n${USAGE}`);

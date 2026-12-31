@@ -53,7 +53,13 @@ describe('a new project', () => {
     expect(JSON.parse(made['package.json']!).dependencies).toEqual({ etoki: '1.2.3', 'etoki-plugin-flow': 'file:vendor/y.tgz' });
   });
 
-  it('can have both Plugins', () => {
+  it('has Sound effects on when it asks for the fun ones', () => {
+    const made = files({ plugins: { fun: 'file:vendor/z.tgz' } });
+    expect(parse(made['etoki.yaml']!)).toMatchObject({ plugins: ['etoki-plugin-fun'], sound: { effects: {} } });
+    expect(parse(files({ plugins: { flow: 'file:vendor/y.tgz' } })['etoki.yaml']!)).not.toHaveProperty('sound');
+  });
+
+  it('can have several Plugins', () => {
     const made = files({ plugins: { '3d': '1.2.3', flow: '1.2.3' } });
     expect(parse(made['etoki.yaml']!).plugins).toEqual(['etoki-plugin-3d', 'etoki-plugin-flow']);
     expect(Object.keys(JSON.parse(made['package.json']!).dependencies)).toEqual(['etoki', 'etoki-plugin-3d', 'occt-wasm', 'replicad', 'replicad-opencascadejs', 'etoki-plugin-flow']);

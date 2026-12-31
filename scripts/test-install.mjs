@@ -4,9 +4,10 @@
 //   npm run test:install -- voice    with the voice; needs the voice model to be on this machine
 //   npm run test:install -- 3d       with the 3D Plugin and Parts as code
 //   npm run test:install -- flow     with the flow Plugin
-// The four can run at the same time once "npm run pack" has run: add --packed to use what it wrote.
+//   npm run test:install -- fun      with the fun sounds
+// The five can run at the same time once "npm run pack" has run: add --packed to use what it wrote.
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
@@ -15,7 +16,7 @@ const repo = join(import.meta.dirname, '..');
 const packages = join(repo, 'out/packages');
 const args = process.argv.slice(2);
 const kind = args.find((a) => !a.startsWith('--')) ?? 'plain';
-if (!['plain', 'voice', '3d', 'flow'].includes(kind)) throw new Error(`unknown part "${kind}": use voice, 3d, flow or nothing`);
+if (!['plain', 'voice', '3d', 'flow', 'fun'].includes(kind)) throw new Error(`unknown part "${kind}": use voice, 3d, flow, fun or nothing`);
 const shell = process.platform === 'win32';
 
 // What has been downloaded for this user is reused: this tests the packages, not the downloads.
@@ -52,7 +53,7 @@ try {
   if (!args.includes('--packed')) run(repo, ['npm', 'run', 'pack']);
   const first = join(work, 'my video');
   const etoki = join(packages, readdirSync(packages).find((f) => /^etoki-\d/.test(f)));
-  const flags = { plain: ['--no-voice'], voice: [], '3d': ['--no-voice', '--3d'], flow: ['--no-voice', '--flow'] }[kind];
+  const flags = { plain: ['--no-voice'], voice: [], '3d': ['--no-voice', '--3d'], flow: ['--no-voice', '--flow'], fun: ['--no-voice', '--fun'] }[kind];
   run(work, ['npx', '-y', `--package=${etoki}`, 'etoki', 'init', shell ? `"${first}"` : first, '--no-setup', '--packages', packages, ...flags]);
   const limit = kind === '3d' ? 260 : 150;
   const size = megabytes(join(first, 'node_modules'));
@@ -88,6 +89,12 @@ try {
     expect(run(moved, ['npx', 'etoki', 'check', 'scripts/review-queue.yaml']).includes('No problems found'), 'the flow is simulated and checked');
     run(moved, ['npx', 'etoki', 'snapshot', 'scripts/review-queue.yaml', '--every-beat']);
     expect(existsSync(join(moved, 'out/review-queue/snapshots')), 'the flow is drawn');
+  }
+  if (kind === 'fun') {
+    const script = join(moved, 'scripts/hello.yaml');
+    writeFileSync(script, readFileSync(script, 'utf8').replace(/( appear\})/, '$1 {sound fun/applause 2s}'));
+    run(moved, ['npx', 'etoki', 'render', 'scripts/hello.yaml', '--only', 'video,timeline']);
+    expect(readFileSync(join(moved, 'out/hello/sound/audio-plan.json'), 'utf8').includes('fun/applause'), 'a fun sound is heard');
   }
   if (kind === 'voice') expect(/Spoke 0 Beats .* 2 from the cache/.test(run(moved, ['npx', 'etoki', 'check', 'scripts/hello.yaml'])), 'the sample was spoken, and is kept');
   expect(JSON.parse(readFileSync(join(moved, 'package.json'), 'utf8')).dependencies.etoki.startsWith('file:vendor/'), 'the project carries its packages');

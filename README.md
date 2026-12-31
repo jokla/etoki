@@ -27,7 +27,7 @@ You need Node 22 or later. Etoki is tested on Linux only so far; macOS and Windo
 
 A Presentation is made for current Chrome, Edge and Firefox, and for Safari from iOS 18 on.
 
-**Etoki is not on npm yet.** Get its package files, `etoki-<version>.tgz` and, for the official Plugins, `etoki-plugin-3d-<version>.tgz` and `etoki-plugin-flow-<version>.tgz`, from someone who has them, or make them in a checkout with `npm install && npm run pack` (they land in `out/packages/`). With them in a folder `packages`:
+**Etoki is not on npm yet.** Get its package files, `etoki-<version>.tgz` and, for the official Plugins, `etoki-plugin-3d-<version>.tgz`, `etoki-plugin-flow-<version>.tgz` and `etoki-plugin-fun-<version>.tgz`, from someone who has them, or make them in a checkout with `npm install && npm run pack` (they land in `out/packages/`). With them in a folder `packages`:
 
 ```bash
 npx -y --package=./packages/etoki-0.0.0.tgz etoki init my-video --packages ./packages
@@ -63,6 +63,7 @@ npx etoki skill --user
 
 - `--3d`: add the [3D Plugin](#the-3d-plugin), for products from CAD files or written as code (250 MB of packages instead of 90).
 - `--flow`: add the [flow Plugin](#the-flow-plugin), for work that queues, jams and drains.
+- `--fun`: add the [fun Plugin](#the-fun-plugin), for applause, a sad horn and the like.
 - `--no-voice`: a silent project, without the voice's download.
 - `--no-setup`: download neither Chromium nor the voice; `npx etoki setup` does it later.
 
@@ -285,7 +286,7 @@ sound:
 | `minimal-piano` | a warm upright piano, D major; more like a soundtrack | 73 MB |
 | `analog-synth-pulse` | 1980s synthesizers, A minor to C major; more like a soundtrack | none |
 
-- **In the Script,** `music: { mood: curious }` on a Chapter says how it feels (`calm`, `curious`, `tense`, `bright` or `resolve`), and `revealSilence: true` takes the Bed away just before its first word. `{sound success}` plays a Sound effect on a word, and nothing else does: `pop`, `switch`, `success`, `error`, `tick`, `transition`, `shutter`, `latch` or `servo`, or [one of your own](#your-own-sounds). It begins exactly with the Cue beside it. `{sound rain 4s}` plays only the first 4 s of a long one and lets it die away.
+- **In the Script,** `music: { mood: curious }` on a Chapter says how it feels (`calm`, `curious`, `tense`, `bright` or `resolve`), and `revealSilence: true` takes the Bed away just before its first word. `{sound success}` plays a Sound effect on a word, and nothing else does: `pop`, `switch`, `success`, `error`, `tick`, `transition`, `shutter`, `latch`, `servo`, `typing`, `delete` or `ring`, one of the [fun Plugin](#the-fun-plugin), or [one of your own](#your-own-sounds). It begins exactly with the Cue beside it. `{sound typing 2s}` plays only the first 2 s of a long one and lets it die away.
 - **The mix:** the voice is at −16 LUFS; the Bed goes down under it, comes up in pauses, and ends on a chord after the last word. The last Beat is held until that has died away, so the explainer gets a few seconds longer.
 - **Your own music:** the Director can write a **Score** ([composing.md](.claude/skills/director/composing.md)), or name a finished WAV with `bed: { file: assets/music.wav }`.
 - **In the Presentation** up to 32 s of the Bed go round for as long as you talk. Press B to turn it and the Sound effects off.
@@ -520,6 +521,10 @@ marks: { calm: 10, jam: 16 }
 ```
 
 With `{ id: line, component: flow/line, model: line, visible: true }` on the stage, `{line play jam 6s}` runs to that Mark, `{review highlight}` points at a station, and `{item-9 focus}` follows one item with the camera. [examples/review-queue](examples/review-queue) tells a whole story with it, and the Plugin's [Director notes](plugins/flow/DIRECTOR.md) explain the rest.
+
+### The fun Plugin
+
+[plugins/fun](plugins/fun) has Sound effects for a light explainer: `{sound fun/applause}`, `fun/applause-long`, `fun/cheer`, `fun/wow`, `fun/oooh`, `fun/joke-drum`, `fun/boing` and `fun/sad-horn`. `{sound fun/applause 3s}` plays a part of one. All are in the public domain, so your videos need no credit; [where they are from](plugins/fun/THIRD-PARTY-NOTICES.md) is listed. `etoki init --fun` adds the Plugin and turns Sound effects on; in a project you have, `npm install ./vendor/etoki-plugin-fun-0.0.0.tgz`, list `etoki-plugin-fun` in `etoki.yaml` and add `sound: { effects: {} }`.
 
 ## Further reading
 

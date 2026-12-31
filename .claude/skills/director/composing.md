@@ -106,14 +106,14 @@ Etoki places none itself: with `sound.effects` in `etoki.yaml` you hear only wha
 Unless they say so, use few, on what the story turns on. Ask of each: would a viewer who is not looking miss something? Good places:
 
 - An outcome: a check passes, an answer arrives (`success`), something fails or breaks (`error`).
-- What makes that sound in life: a picture is taken (`shutter`), a button is pressed or a light goes on (`switch`).
+- What makes that sound in life: a picture is taken (`shutter`), a button is pressed or a light goes on (`switch`), somebody types (`typing 2s`), a phone rings (`ring`), something is thrown away (`delete`).
 - A count or a row of steps that is the point of the sentence (`tick`), one for each step.
 
 Not for everything that appears or moves, nor for a 3D Model that opens and closes.
 
-**Whose sounds.** `npx etoki notes .` lists what this project can name: Etoki's nine, the project's own (`sounds/<name>.wav`, `{sound <name>}`) and those of its Plugins (`{sound acme/chime}`). Take a brand's sound where its notes say so. When `etoki.yaml` has `effects.replace`, go on writing `{sound success}`: it is heard as the project's.
+**Whose sounds.** `npx etoki notes .` lists what this project can name: Etoki's own, the project's (`sounds/<name>.wav`, `{sound <name>}`) and those of its Plugins (`{sound acme/chime}`). Take a brand's sound where its notes say so. When `etoki.yaml` has `effects.replace`, go on writing `{sound success}`: it is heard as the project's.
 
-When the author gives you a sound file, copy it into `sounds/` with a name for what it means, and add a row to `SOURCES.md`. Ask whether they may share it, because it will be inside every video. Never take a sound from the internet or from a film, show or game on your own. If something is missing, such as applause, say so and ask for a file.
+When the author gives you a sound file, copy it into `sounds/` with a name for what it means, and add a row to `SOURCES.md`. Ask whether they may share it, because it will be inside every video. Never take a sound from the internet or from a film, show or game on your own. If something is missing, say so and ask for a file. Applause, a cheer, a wow, a sad horn and other fun sounds are in Etoki's fun Plugin (`etoki-plugin-fun`): offer it when the author wants some.
 
 **Always together with its picture.** Write it next to the Cue that shows the event, with the same offset: `{film appear +0.4s} {sound success +0.4s}`. It then begins on that very moment, also under the voice, which is fine. If one should stand alone in a pause of the voice, move both there, never only the sound.
 

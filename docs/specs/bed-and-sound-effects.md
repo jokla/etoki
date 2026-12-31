@@ -112,11 +112,14 @@ Score → notes → stems (one per instrument) → each stem at its level → lo
 | `shutter` | a picture is taken | no |
 | `latch` | Parts lock in place | no |
 | `servo` | Parts move | no |
+| `typing` | somebody writes; lasts 7 s, so give it a [length](#how-long-one-is-heard) | no |
+| `delete` | something is thrown away | no |
+| `ring` | a phone rings | no |
 
 - Every one is at −21 LUFS while it sounds, with a peak of at most −4.5 dBFS.
 - **In sync:** a sound begins exactly on its Cue, together with what is seen, also under the voice. When it is written beside another Cue for the same moment, it begins as that one really fires: from the first frame for what opens the video with `0s`, and after `{all hide}` once the old picture is gone.
 - `tick` and `switch` vary by ±25 cents from one time to the next.
-- The engine `modal` calculates `pop`, `switch`, `tick`, `latch`, `success` and `error`. `transition`, `shutter` and `servo` are noise and motors, which it cannot do: it leaves them out, and `etoki check` says so where a Script asks for one.
+- The engine `modal` calculates `pop`, `switch`, `tick`, `latch`, `success` and `error`. The others are noise, motors and things people do, which it cannot calculate: it leaves them out, and `etoki check` says so where a Script asks for one.
 - **Only what the Script asks for** is played, with `{sound …}`. One is for an event that matters to the story, such as a check that passes; what moves, appears or opens is silent.
 
 **Decided here:**
@@ -145,7 +148,7 @@ Score → notes → stems (one per instrument) → each stem at its level → lo
 | `music/morning.yaml` in the Plugin `acme`, a Score | `bed: { score: acme/morning }` |
 | `music/theme.wav` in the Plugin `acme`, finished music | `bed: { file: acme/theme }` |
 
-- **In the place of Etoki's:** `effects.replace` takes any of the nine names and gives it a sound of the project or a Plugin. A project's `sounds/success.wav` does the same without a setting; if there are both, the setting counts.
+- **In the place of Etoki's:** `effects.replace` takes the name of any of them and gives it a sound of the project or a Plugin. A project's `sounds/success.wav` does the same without a setting; if there are both, the setting counts.
 - **How it is played:** at −21 LUFS while it sounds, with a peak of at most −4.5 dBFS, like Etoki's own. Silence at its start is left out, so that it is heard on its Cue. Otherwise it stays as it is: not in the Bed's key, not varied, not filtered. The engine `modal` plays it too, for that only says how Etoki's own are made.
 - **Long ones** play to their end, over the next Beat too, unless the Cue says [how long](#how-long-one-is-heard).
 - **Names** are lowercase letters, digits and dashes. A project's sound cannot have the name of a Cue action, such as `pulse`. A file that cannot be used is not a problem until a Script asks for it; then `etoki check` says why, also for an MP3 with the command that converts it.
@@ -246,4 +249,4 @@ What was missing is music that stays in the background and is happy or inspiring
 
 ## Not in this work
 
-Neural music, stems, reading `.sfz` files, a different Bed for each language or Style, and more sounds in the core or in an official Plugin.
+Neural music, stems, reading `.sfz` files, a different Bed for each language or Style.

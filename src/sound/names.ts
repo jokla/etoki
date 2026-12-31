@@ -1,5 +1,5 @@
 /** The Sound effects, each named by what it means. */
-export const SOUND_EFFECTS = ['pop', 'switch', 'success', 'error', 'tick', 'transition', 'shutter', 'latch', 'servo'] as const;
+export const SOUND_EFFECTS = ['pop', 'switch', 'success', 'error', 'tick', 'transition', 'shutter', 'latch', 'servo', 'typing', 'delete', 'ring'] as const;
 export type SoundEffectName = (typeof SOUND_EFFECTS)[number];
 
 /** The Cue target that means a Sound effect, as in `{sound success}`, when its action is the name of one. */

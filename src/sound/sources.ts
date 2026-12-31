@@ -24,6 +24,9 @@ const EFFECT_SOURCES: Readonly<Record<Exclude<SoundEffectName, 'error'>, SoundSo
   shutter: { title: 'Earshot, shutter', ...EARSHOT },
   latch: { title: 'Earshot, metal latch', ...EARSHOT },
   servo: { title: 'Earshot, servo', ...EARSHOT },
+  typing: { title: 'Freesound 561102', by: 'Sorinious_Genious', home: 'https://freesound.org/people/Sorinious_Genious/sounds/561102/', ...CC0 },
+  delete: { title: 'Freesound 713220', by: 'franzzle', home: 'https://freesound.org/people/franzzle/sounds/713220/', ...CC0 },
+  ring: { title: 'Freesound 164690', by: 'deleted_user_2104797', home: 'https://freesound.org/people/deleted_user_2104797/sounds/164690/', ...CC0 },
 };
 
 export const SHIPPED: readonly (SoundSource & { file: string })[] = Object.entries(EFFECT_SOURCES).map(([name, source]) => ({ file: `effects/${name}.wav`, ...source }));

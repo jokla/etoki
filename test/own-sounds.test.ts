@@ -1,5 +1,5 @@
 /** Sounds and Scores that a project or its Plugins bring: found by name, played as they are, and in the place of Etoki's when asked. */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -80,10 +80,10 @@ describe('a sound of the project', () => {
   });
 
   it('that cannot be used says why, once a Cue asks for it', () => {
-    const files = { 'sounds/ring.mp3': 'x', 'sounds/Door Bell.wav': tone(), 'sounds/pulse.wav': tone(), 'sounds/empty.wav': encodeWav(silence(4800)), 'sounds/broken.wav': 'RIFF', 'sounds/bell.wav': tone() };
+    const files = { 'sounds/gong.mp3': 'x', 'sounds/Door Bell.wav': tone(), 'sounds/pulse.wav': tone(), 'sounds/empty.wav': encodeWav(silence(4800)), 'sounds/broken.wav': 'RIFF', 'sounds/bell.wav': tone() };
     const why = (cue: string) => problemsOf(project(ON, cue, files)).join('\n');
     expect(why('{sound bell}')).toBe('');
-    expect(why('{sound ring}')).toMatch(/sounds\/ring\.mp3 is not a WAV file; convert it with: ffmpeg -i "sounds\/ring\.mp3" .* "sounds\/ring\.wav"/);
+    expect(why('{sound gong}')).toMatch(/sounds\/gong\.mp3 is not a WAV file; convert it with: ffmpeg -i "sounds\/gong\.mp3" .* "sounds\/gong\.wav"/);
     expect(why('{sound door-bell}')).toMatch(/sounds\/Door Bell\.wav needs a name of lowercase.*"door-bell\.wav"/);
     expect(why('{sound pulse}')).toMatch(/sounds\/pulse\.wav has the name of a Cue action/);
     expect(why('{sound empty}')).toMatch(/sounds\/empty\.wav cannot be played: there is nothing to hear in it/);
@@ -130,6 +130,24 @@ describe('a Sound effect with a length', () => {
     expect(wrong('{sound pop 2s}')).toMatch(/lasts only 0\.\d s/);
     for (const cue of ['{sound rain loud}', '{sound rain 0s}', '{sound rain 2s 3s}']) expect(wrong(cue), cue).toMatch(/takes only how long it is heard.*\{sound rain 2s \+0\.2s\}/);
     expect(wrong('{sound rain 2s +0.2s}')).toBe('');
+  });
+});
+
+describe('the fun Plugin', () => {
+  const fun = join(import.meta.dirname, '../plugins/fun');
+  const names = readdirSync(join(fun, 'sounds')).map((f) => f.slice(0, -4));
+
+  it('says of every sound where it is from, and what it is for', () => {
+    expect(names.length).toBeGreaterThan(0);
+    const [notices, notes] = ['THIRD-PARTY-NOTICES.md', 'DIRECTOR.md'].map((f) => readFileSync(join(fun, f), 'utf8')) as [string, string];
+    const listed = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].map((m) => m[1]!).sort();
+    expect(listed(notices, /^\| `sounds\/([a-z-]+)\.wav` \| \[/gm)).toEqual([...names].sort());
+    expect(listed(notes, /^\| `\{sound fun\/([a-z-]+)\}`/gm)).toEqual([...names].sort());
+  });
+
+  it('is heard in a project that lists it', () => {
+    const { sound } = loadProject(project(`${ON}\nplugins: [${JSON.stringify(fun)}]`, '{sound fun/applause 3s}'));
+    expect(sound!.effects).toMatchObject([{ effect: 'fun/applause', seconds: 3 }]);
   });
 });
 

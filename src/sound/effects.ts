@@ -37,9 +37,12 @@ export const EFFECTS: Readonly<Record<SoundEffectName, Effect>> = {
   shutter: {},
   latch: { calculated: () => struck(LATCH) },
   servo: {},
+  typing: {},
+  delete: {},
+  ring: {},
 };
 
-/** Whether an engine has this Sound effect: three of them exist as recordings only. */
+/** Whether an engine has this Sound effect: some exist as recordings only. */
 export const hasEffect = (engine: EffectEngine, name: SoundEffectName): boolean => engine === 'sfz' || EFFECTS[name].calculated !== undefined;
 
 /** How one is played. A project's or a Plugin's is always played as it is. */

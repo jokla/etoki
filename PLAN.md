@@ -62,7 +62,7 @@ Principle: every feature is judged first by "can the Director use it reliably?",
 
 ## Plugins
 
-Domain-specific Models, Components and simulators live in **Plugins**, outside this repo ([ADR 0004](docs/adr/0004-plugins-outside-core.md)). Generic official ones may live in it under `plugins/`, outside the core; the first is `plugins/3d`, for Assemblies, the second `plugins/flow`, for work that queues, jams and drains. A Plugin is a folder with a manifest, referenced from a project's `etoki.yaml` by local path, git URL or npm name, so it can stay private. Every Plugin ships Director notes: a short Markdown guide telling the AI what it is for and how to use it. A community repo for sharing Plugins may come later.
+Domain-specific Models, Components and simulators live in **Plugins**, outside this repo ([ADR 0004](docs/adr/0004-plugins-outside-core.md)). Generic official ones may live in it under `plugins/`, outside the core; the first is `plugins/3d`, for Assemblies, the second `plugins/flow`, for work that queues, jams and drains, the third `plugins/fun`, for applause and other fun Sound effects. A Plugin is a folder with a manifest, referenced from a project's `etoki.yaml` by local path, git URL or npm name, so it can stay private. Every Plugin ships Director notes: a short Markdown guide telling the AI what it is for and how to use it. A community repo for sharing Plugins may come later.
 
 ## A user's project
 
