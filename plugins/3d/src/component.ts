@@ -62,6 +62,11 @@ export const assembly = defineComponent<AssemblyParams, AssemblyState>({
   },
   check: ({ model, beats, at }) => [...checkMovements(at(0).id, model as PreparedAssembly, beats, at), ...checkShells(model as PreparedAssembly, beats, at)],
   cueLength: (cue) => (VIEW_ACTIONS.includes(cue.action) ? viewLength(cue) : playLengthOf(cue.model as PreparedAssembly, cue.action, cue.args) ?? cueLengthOf(cue.model as PreparedAssembly, cue.element, cue.action, cue.args)),
+  // Motors while Parts move, and the click of a lock once they are together again.
+  effect({ element, action, args, model }) {
+    if (action === 'assemble') return { name: 'latch', after: cueLengthOf(model as PreparedAssembly, element, action, args) ?? 0 };
+    return action === 'explode' || MOVEMENT_ACTIONS.includes(action) ? 'servo' : undefined;
+  },
   surface({ element, model }) {
     const parts = (model as PreparedAssembly).parts;
     const part = parts.find((p) => p.name === element);

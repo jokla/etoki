@@ -26,6 +26,9 @@
  * the Beat's clock follows the audio, so the Beat settles, and autoplay moves on, only once
  * the narration has ended. `data-etoki-voice` on the body says whether the voice is on.
  *
+ * The Bed and Sound effects are in sound.ts, with their key, B. What calls it here has the label SOUND, which the build takes out of the
+ * page that projects without sound get (scripts/build.mjs): theirs has no code that plays any.
+ *
  * Pictures: a frame's layers are stacked in the stage, each picture on a canvas of its own
  * (pictures.ts). One that its painter lets a presenter turn is turned by dragging or swiping it
  * and zoomed with the wheel or a pinch (gestures.ts). Taking hold of it pauses a playing Beat
@@ -43,6 +46,7 @@ import { pluginPainters } from '../picture/plugins.ts';
 import { DebugView } from './debug.ts';
 import { listen } from './gestures.ts';
 import { patch } from './patch.ts';
+import { followSound, soundFailed, startSound, type EmbeddedSound } from './sound.ts';
 import { StagePictures, type BeatClock, type Hold } from './pictures.ts';
 import { autoplay, autoplayTurned, back, current, currentCue, holdLeft, jumpToBeat, jumpToChapter, next, playLength, playPause, progress, start, tick, type Pacing, type Position, type Progress } from './player.ts';
 
@@ -52,6 +56,8 @@ export interface PresentationData {
   voice?: Record<string, string>;
   /** The files the stage shows, by name (`Project.files`): embedded, or where they are next to this file. Absent when it shows none. */
   files?: Record<string, { base64: string } | { url: string }>;
+  /** The Bed and Sound effects. Absent when the project asks for no sound. */
+  sound?: EmbeddedSound;
   /** What stands in for pictures that a device cannot draw: WebP images, base64-encoded, and by Beat id and instance which of them. Absent when there are none. */
   stills?: { images: string[]; beats: Record<string, Record<string, number>> };
 }
@@ -234,6 +240,8 @@ voiceButton.addEventListener('click', () => {
   voiceButton.blur();
 });
 if (voiced) toggles.append(voiceButton);
+
+SOUND: startSound(data.sound!, decodeBase64, toggles);
 
 const chapterHeads: HTMLButtonElement[] = [];
 const rows: Row[] = [];
@@ -452,6 +460,7 @@ function drawTrouble(): void {
   // Once in the whole Presentation: a still is drawn anew in every Beat, and the message lies over what the stage shows.
   say(still, said.has(still) || pictures.stats().some(({ state }) => state === 'still'));
   say('This browser cannot play the voice. A newer one may.', mute && voiceOn);
+  SOUND: say('This browser cannot play the music or the Sound effects. A newer one may.', soundFailed());
   say('The sound of a video could not be loaded. Loading the page again may help.', soundless);
 }
 
@@ -480,6 +489,12 @@ function frameLoop(now: number): void {
   if (autoplaying && asked) position = autoplay(timeline, position, seconds, pacing());
   else if (position.phase === 'playing') position = tick(timeline, position, seconds, pacing());
   if (position !== before) followVoice(before, true);
+  SOUND: {
+    const beat = beats[position.beat]!;
+    // Between Beats the clock stands at one's start or end, and the Bed goes on.
+    const time = position.phase === 'settled' ? beat.end : beat.start + position.elapsed;
+    followSound({ beatId: beat.id, time, elapsed: position.elapsed, running: running(position), voice: voiceOn, begun: asked, over: progress(timeline, position).step === 'end' });
+  }
   // Also where autoplay starts a Beat that was ready: what was turned meanwhile would else stand astray until its end.
   if (position.beat !== before.beat || (position.phase === 'playing' && before.phase === 'ready')) letGo();
   // A new frame while playing or on a change of Beat or phase; a held frame only counts down, and a paused one stays.

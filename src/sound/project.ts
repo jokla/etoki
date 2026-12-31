@@ -1,0 +1,130 @@
+/** A project's sound as far as it is known before any is made: its Bed's notes and its Sound effects. Part of loading a project. */
+import { existsSync, readFileSync } from 'node:fs';
+import { relative, resolve } from 'node:path';
+import { parse as parseYaml, YAMLParseError } from 'yaml';
+import { closest } from '../project/closest.ts';
+import type { BedSettings, SoundSettings } from '../project/settings.ts';
+import { SETTINGS_FILE } from '../project/settings.ts';
+import type { Script } from '../script/schema.ts';
+import type { Stage } from '../stage/stage.ts';
+import type { Timeline } from '../timing/compile.ts';
+import { compose, keyHeard, transposition, type Composition } from './compose.ts';
+import type { RecordingSet } from './instruments.ts';
+import { lintBed } from './lint.ts';
+import { parseKey, type Key } from './notation.ts';
+import { placeEffects, type PlacedEffect } from './place-effects.ts';
+import { holdUntil, planBed, type BedPlan } from './plan.ts';
+import { recordingsFor, ScoreSchema, starterScoreFile, starterScores, type Score } from './score.ts';
+
+/** A Bed as its files have it. */
+export interface BedSource {
+  /** The Score, or the finished music in its place. */
+  score?: Score;
+  music?: string;
+  /** How messages show its file. */
+  shown: string;
+  transpose: number;
+  key: Key | undefined;
+}
+
+export interface ProjectBed extends BedSource {
+  plan: BedPlan;
+  /** The notes of a Score. */
+  composition?: Composition;
+}
+
+/** Present in a project whose settings have `sound`. */
+export interface ProjectSound {
+  bed?: ProjectBed;
+  effects: PlacedEffect[];
+  engine: 'sfz' | 'modal';
+}
+
+/** How long finished music rings after the last word, in seconds. */
+const MUSIC_DECAY = 3.5;
+
+/** Read what the settings' `bed` names; undefined when there is a problem. */
+export function readBed(root: string, bed: BedSettings, problems: string[]): BedSource | undefined {
+  const where = `${SETTINGS_FILE}: sound.bed`;
+  let key: Key | undefined;
+  if (bed.key !== 'auto') {
+    try {
+      key = parseKey(bed.key);
+    } catch (error) {
+      problems.push(`${where}.key: ${(error as Error).message}`);
+      return undefined;
+    }
+  }
+  if (bed.file !== undefined) {
+    const music = resolve(root, bed.file);
+    if (!/\.wav$/i.test(music)) problems.push(`${where}.file: "${bed.file}" is not a WAV file; convert it with: ffmpeg -i <file> -ar 48000 -c:a pcm_s16le <file>.wav`);
+    else if (!existsSync(music)) problems.push(`${where}.file: "${bed.file}" not found (looked for ${relative(root, music)} in the project folder)`);
+    else return { music, shown: bed.file, transpose: 0, key };
+    return undefined;
+  }
+  const name = bed.score!;
+  const own = /\.ya?ml$/i.test(name);
+  const file = own ? resolve(root, name) : starterScoreFile(name);
+  if (!existsSync(file)) {
+    const starters = starterScores();
+    const near = closest(name, starters);
+    problems.push(own ? `${where}.score: Score file "${name}" not found (looked for ${relative(root, file)} in the project folder)` : `${where}.score: no Score "${name}"${near !== undefined ? `; did you mean "${near}"?` : ''} (Etoki's own: ${starters.join(', ')}; for one of the project, name its file, e.g. "music/${name}.yaml")`);
+    return undefined;
+  }
+  const shown = own ? relative(root, file) : `Score "${name}"`;
+  const score = readScore(readFileSync(file, 'utf8'), shown, problems);
+  if (score === undefined) return undefined;
+  const written = parseKey(score.key);
+  if (key !== undefined && written === undefined) problems.push(`${where}.key: ${shown} has no key ("none"), so it cannot be played in ${bed.key}; leave key out`);
+  else if (key !== undefined && key.mode !== written!.mode) problems.push(`${where}.key: ${shown} is in ${score.key}, and a ${written!.mode} Score cannot be played in a ${key.mode} key; choose a ${written!.mode} key`);
+  else return { score, shown, transpose: transposition(score, bed.key), key: keyHeard(score, bed.key) };
+  return undefined;
+}
+
+export function readScore(text: string, shown: string, problems: string[]): Score | undefined {
+  let data: unknown;
+  try {
+    data = parseYaml(text);
+  } catch (error) {
+    if (!(error instanceof YAMLParseError)) throw error;
+    problems.push(`${shown}: ${error.message}`);
+    return undefined;
+  }
+  const result = ScoreSchema.safeParse(data);
+  if (result.success) return result.data;
+  problems.push(...result.error.issues.map((issue) => `${shown}: ${issue.path.length > 0 ? issue.path.map(String).join('.') : '(top level)'}: ${issue.message}`));
+  return undefined;
+}
+
+/** Plan a Bed for a timeline, and give the timeline that has room for its ending. */
+export function fitBed(source: BedSource, script: Script, timeline: Timeline, scriptShown: string, found: { problems: string[]; advice: string[] }): { bed: ProjectBed; timeline: Timeline } {
+  const { score, shown } = source;
+  const { plan, advice } = planBed(script, timeline, score?.cadence.decaySeconds ?? MUSIC_DECAY);
+  found.advice.push(...advice.map((a) => `${scriptShown}: ${a}`));
+  if (score === undefined) return { bed: { ...source, plan }, timeline: holdUntil(timeline, plan.end) };
+  const sections = Object.keys(score.sections);
+  for (const { id, section } of plan.chapters) {
+    if (section === undefined || sections.includes(section)) continue;
+    const near = closest(section, sections);
+    found.problems.push(`${scriptShown}: chapter "${id}": music.section: ${shown} has no section "${section}"${near !== undefined ? `; did you mean "${near}"?` : ''} (sections: ${sections.join(', ')})`);
+  }
+  if (found.problems.length > 0) return { bed: { ...source, plan }, timeline };
+  const composition = compose(score, plan, source.transpose);
+  const lint = lintBed(score, composition, plan);
+  found.problems.push(...lint.problems.map((p) => `${shown}: ${p}`));
+  found.advice.push(...lint.advice.map((a) => `${shown}: ${a}`));
+  return { bed: { ...source, plan, composition }, timeline: holdUntil(timeline, plan.end) };
+}
+
+export function fitEffects(settings: SoundSettings, bed: ProjectBed | undefined, script: Script, timeline: Timeline, stage: Stage): { sound: ProjectSound; advice: string[] } {
+  const { effects: wanted } = settings;
+  const engine = wanted?.engine === 'modal' ? 'modal' : 'sfz';
+  const { effects, advice } = wanted === undefined || wanted.engine === 'none' ? { effects: [], advice: [] } : placeEffects(timeline, stage, { engine, auto: wanted.auto, key: bed?.key, revealed: new Set(bed === undefined ? [] : script.chapters.filter((c) => c.music?.revealSilence).map((c) => c.id)) });
+  return { sound: { ...(bed !== undefined ? { bed } : {}), effects, engine }, advice };
+}
+
+/** The recorded instruments that settings ask for, for `etoki setup`: none for a Score that has problems, which `etoki check` reports. */
+export function recordingsWanted(root: string, settings: SoundSettings | undefined): RecordingSet[] {
+  const source = settings?.bed === undefined ? undefined : readBed(root, settings.bed, []);
+  return source?.score === undefined ? [] : recordingsFor(source.score);
+}

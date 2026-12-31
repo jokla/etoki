@@ -1,0 +1,275 @@
+/** Lays a Score over a plan: the notes of the whole Bed, the same every time. */
+import { createHash } from 'node:crypto';
+import { random } from './dsp.ts';
+import { isKit } from './instruments.ts';
+import { bassNote, DRUMS, parseChord, parseKey, parseNotes, semitonesTo, voice, type Key } from './notation.ts';
+import { playPattern, type Hit } from './patterns.ts';
+import type { Mood } from './names.ts';
+import { tidy, type BedPlan, type Span } from './plan.ts';
+import { beatsPerBar, parseFlourish, type Score, type ScoreInstrument, type ScoreTrack } from './score.ts';
+
+export interface Note {
+  /** The Score's instrument that plays it. */
+  instrument: string;
+  pitch: number;
+  velocity: number;
+  start: number;
+  end: number;
+}
+
+/** A pedal (64) or expression (11) value of an instrument, as MIDI has them. */
+export interface Control {
+  instrument: string;
+  control: 64 | 11;
+  value: number;
+  time: number;
+}
+
+export interface Composition {
+  notes: Note[];
+  controls: Control[];
+}
+
+const within = (spans: readonly Span[], time: number): boolean => spans.some((s) => time >= s.start && time < s.end);
+/** The most of a note's velocity where the voice is, between these pitches, while someone speaks. */
+const VOICE_PITCHES: readonly [number, number] = [62, 82];
+const UNDER_VOICE = 80;
+
+/** Semitones to play a Score higher for a project's key; the key must have been checked (`keyProblem`). */
+export function transposition(score: Score, key: string | undefined): number {
+  const [from, to] = [parseKey(score.key), key === undefined || key === 'auto' ? undefined : parseKey(key)];
+  return from === undefined || to === undefined ? 0 : semitonesTo(from.tonic, to.tonic);
+}
+
+/** The key a Bed is heard in. */
+export function keyHeard(score: Score, key: string | undefined): Key | undefined {
+  const own = parseKey(score.key);
+  return own && { ...own, tonic: (((own.tonic + transposition(score, key)) % 12) + 12) % 12 };
+}
+
+export function compose(score: Score, plan: BedPlan, transpose = 0): Composition {
+  const composer = new Composer(score, plan, transpose);
+  composer.bars();
+  composer.cadence();
+  return composer.finish();
+}
+
+/** The section that a Chapter hears: the one its Script names, else the first with its mood, else the first. */
+export function sectionFor({ sections }: Score, { section, mood }: { section?: string; mood: Mood }): string {
+  const names = Object.keys(sections);
+  return section ?? names.find((name) => sections[name]!.moods.includes(mood)) ?? names[0]!;
+}
+
+class Composer {
+  readonly #score: Score;
+  readonly #plan: BedPlan;
+  readonly #transpose: number;
+  readonly #notes: Note[] = [];
+  readonly #controls: Control[] = [];
+  readonly #random: () => number;
+  readonly #beat: number;
+  /** When the cadence begins and the bars end. */
+  readonly #turn: number;
+
+  constructor(score: Score, plan: BedPlan, transpose: number) {
+    this.#score = score;
+    this.#plan = plan;
+    this.#transpose = transpose;
+    this.#beat = 60 / score.bpm;
+    // Seeded by the Score itself, so that its small unevennesses are always the same ones.
+    this.#random = random(createHash('sha256').update(`${score.name}|${score.bpm}|${score.key}|${score.meter}`).digest().readUInt32LE(0));
+    const { chords, beats, tracks } = score.cadence;
+    const before = Object.values(tracks).map((track) => track.slice(0, -1).reduce((sum, token) => sum + parseNotes(token).beats, 0));
+    const lead = Math.max(chords === undefined ? 2 : Math.max(1, (chords.length - 1) * beats), ...before);
+    this.#turn = Math.max(0, plan.cadence - lead * this.#beat);
+  }
+
+  #add(instrument: ScoreInstrument, pitch: number, velocity: number, start: number, end: number): void {
+    const heard = isKit(instrument.sound) ? pitch : pitch + this.#transpose;
+    this.#notes.push({ instrument: instrument.id, pitch: heard, velocity: Math.max(1, Math.min(127, Math.round(velocity))), start: tidy(start), end: tidy(end) });
+  }
+
+  #control(instrument: ScoreInstrument, control: Control['control'], value: number, time: number): void {
+    this.#controls.push({ instrument: instrument.id, control, value, time: tidy(Math.max(0, time)) });
+  }
+
+  #sectionAt(time: number): string {
+    const { chapters } = this.#plan;
+    const chapter = chapters.find((c) => time < c.end) ?? chapters.at(-1)!;
+    return sectionFor(this.#score, chapter);
+  }
+
+  bars(): void {
+    const { sections, instruments, meter } = this.#score;
+    const beats = beatsPerBar(meter);
+    const length = beats * this.#beat;
+    let playing = '';
+    let count = 0;
+    for (let bar = 0; bar * length < this.#turn; bar++) {
+      const start = bar * length;
+      const name = this.#sectionAt(start + 0.05);
+      count = name === playing ? count + 1 : 0;
+      playing = name;
+      const section = sections[name]!;
+      const inSection = count % section.bars;
+      const chord = section.chords && parseChord(section.chords[inSection % section.chords.length]!);
+      for (const instrument of instruments) {
+        const track = section.tracks[instrument.id];
+        if (track === undefined) continue;
+        const dense = instrument.thinOnDenseBeat !== false && within(this.#plan.dense, start + length / 2);
+        if (dense && instrument.thinOnDenseBeat === 'rest') continue;
+        this.#express(instrument, start, length);
+        const hits: { hit: Hit; given?: number }[] = track.motif !== undefined ? motifBar(track.motif, inSection * beats, beats) : playPattern(track.pattern!, { chord, octave: track.octave, voicing: track.voicing, beats, inSection, inBed: bar }).map((hit) => ({ hit }));
+        const progress = section.bars > 1 ? inSection / (section.bars - 1) : 0.5;
+        const speaking = instrument.role === 'lead' && within(this.#plan.speech, start + length / 2);
+        const velocity = Math.max(24, track.velocity - (speaking ? 8 : 0) - (dense ? 12 : 0));
+        for (const { hit, given } of hits) this.#play(instrument, track, hit, given ?? velocity + hit[3], { start, dense, progress });
+      }
+    }
+  }
+
+  #express(instrument: ScoreInstrument, start: number, length: number): void {
+    const { expression, pedal } = instrument;
+    if (expression !== 'none') {
+      for (let s = 0; s < 8; s++) this.#control(instrument, 11, Math.round(expression === 'arch' ? 78 + 34 * Math.sin((Math.PI * s) / 8) : 72 + 5 * s), start + (s / 8) * length);
+    }
+    if (pedal && start < this.#turn - 0.1) {
+      if (start > 0) this.#control(instrument, 64, 0, start - 0.04);
+      this.#control(instrument, 64, 110, start + 0.04);
+    }
+  }
+
+  /** One note as someone would play it: a few milliseconds and a little force off, softer where the voice is. */
+  #play(instrument: ScoreInstrument, track: ScoreTrack, [pitch, at, beats]: Hit, wanted: number, bar: { start: number; dense: boolean; progress: number }): void {
+    const next = this.#random;
+    if (bar.dense && at % 1 !== 0 && next() > 0.45) return;
+    const offbeat = Math.abs((at % 1) - 0.5) < 0.05;
+    const swung = this.#score.swing > 0 && offbeat ? this.#score.swing - 0.5 : 0;
+    const start = Math.max(0, bar.start + (at + swung) * this.#beat + (next() - 0.5) * 0.012);
+    const end = Math.min(this.#turn, start + Math.max(0.08, beats * this.#beat * 0.94));
+    if (start >= this.#turn - 0.02 || end <= start + 0.03) return;
+    const ramp = track.dynamicsRamp === 'flat' ? 0 : Math.round((track.dynamicsRamp === 'crescendo' ? 1 : -1) * (bar.progress - 0.5) * 14);
+    const accent = at === 0 ? 4 : at % 1 > 0.1 ? -4 : 0;
+    let velocity = Math.max(18, Math.min(115, wanted + accent + ramp + Math.round((next() - 0.5) * 10)));
+    if (instrument.role !== 'percussion' && velocity > UNDER_VOICE && pitch >= VOICE_PITCHES[0] && pitch <= VOICE_PITCHES[1] && within(this.#plan.speech, start)) velocity = 74 + Math.round((next() - 0.5) * 8);
+    this.#add(instrument, pitch, velocity, start, end);
+  }
+
+  /** The ending: the last chord lands at the plan's cadence, and rings until the Bed is silent. */
+  cadence(): void {
+    const { instruments, cadence } = this.#score;
+    const { cadence: lands, silent } = this.#plan;
+    const rings = silent - 0.3;
+    const chords = cadence.chords?.map(parseChord);
+    const own = (i: ScoreInstrument) => cadence.tracks[i.id];
+    for (const instrument of instruments) {
+      const track = own(instrument);
+      if (track !== undefined) this.#cadenceTrack(instrument, track.map(parseNotes), rings);
+      else if (chords !== undefined) this.#cadenceChords(instrument, chords, rings);
+    }
+    if (chords === undefined) {
+      // Percussion alone: a pickup and a last hit.
+      const drum = instruments.find((i) => i.role === 'percussion') ?? instruments[0]!;
+      const kit = isKit(drum.sound);
+      if (own(drum) === undefined) {
+        this.#add(drum, kit ? DRUMS['tom-mid']! : 50, Math.max(40, cadence.velocity - 14), lands - 0.28, lands - 0.05);
+        this.#add(drum, kit ? DRUMS.kick! : 45, cadence.velocity, lands, rings);
+      }
+      const pitched = instruments.find((i) => !isKit(i.sound) && i !== drum);
+      if (pitched !== undefined && own(pitched) === undefined) this.#add(pitched, 62, cadence.velocity, lands, rings);
+    }
+    if (cadence.flourish !== undefined) {
+      const instrument = instruments.find((i) => i.id === cadence.flourish!.instrument)!;
+      for (const { notes, after } of cadence.flourish.notes.map(parseFlourish)) {
+        for (const note of notes) this.#add(instrument, note.pitch, note.velocity ?? cadence.velocity, lands + after, silent - 1);
+      }
+    }
+  }
+
+  #cadencePedal(instrument: ScoreInstrument, starts: readonly number[]): void {
+    if (!instrument.pedal) return;
+    for (const start of starts) {
+      this.#control(instrument, 64, 0, start - 0.04);
+      this.#control(instrument, 64, 112, start + 0.03);
+    }
+    this.#control(instrument, 64, 0, this.#plan.silent - 0.25);
+  }
+
+  #cadenceTrack(instrument: ScoreInstrument, tokens: ReturnType<typeof parseNotes>[], rings: number): void {
+    const lands = this.#plan.cadence;
+    let start = lands - tokens.slice(0, -1).reduce((sum, t) => sum + t.beats, 0) * this.#beat;
+    const starts: number[] = [];
+    tokens.forEach(({ notes, beats }, i) => {
+      const last = i === tokens.length - 1;
+      starts.push(start);
+      // A chord is rolled a little, from the bottom.
+      notes.forEach((note, n) => this.#add(instrument, note.pitch, note.velocity ?? this.#score.cadence.velocity, start + n * 0.012, last ? rings : start + beats * this.#beat - 0.05));
+      start += beats * this.#beat;
+    });
+    this.#cadencePedal(instrument, starts);
+  }
+
+  #cadenceChords(instrument: ScoreInstrument, chords: ReturnType<typeof parseChord>[], rings: number): void {
+    const { velocity, beats } = this.#score.cadence;
+    const lands = this.#plan.cadence;
+    if (isKit(instrument.sound)) return this.#add(instrument, DRUMS.ride!, Math.max(36, velocity - 16), lands, rings);
+    const octave = instrument.role === 'bass' ? 2 : instrument.role === 'pad' ? 3 : 4;
+    const starts = chords.map((_, i) => Math.max(0, lands - (chords.length - 1 - i) * beats * this.#beat));
+    chords.forEach((chord, i) => {
+      const last = i === chords.length - 1;
+      if (instrument.role === 'percussion' && !last) return;
+      const notes = instrument.role === 'bass' ? [bassNote(chord)] : instrument.role === 'percussion' ? [Math.max(38, bassNote(chord))] : voice(chord, octave, 'open');
+      for (const pitch of last ? notes : notes.slice(0, 3)) this.#add(instrument, pitch, last ? velocity : velocity - (instrument.role === 'bass' ? 6 : 8), starts[i]!, last ? rings : starts[i + 1]! - 0.04);
+    });
+    this.#cadencePedal(instrument, starts);
+  }
+
+  /** Take out what would sound in a silence, and end each note before the same one is struck again. */
+  finish(): Composition {
+    const { silences, silent } = this.#plan;
+    const order = new Map(this.#score.instruments.map((i, n) => [i.id, n]));
+    const kept: Note[] = [];
+    for (const note of this.#notes) {
+      if (silences.some((s) => note.start >= s.start - 0.02 && note.start < s.end - 0.01)) continue;
+      let end = Math.min(note.end, silent - 0.15);
+      for (const s of silences) if (note.start < s.start) end = Math.min(end, end > s.start - 0.05 ? s.start - 0.05 : end);
+      if (end > note.start + 0.03) kept.push({ ...note, end: tidy(end) });
+    }
+    kept.sort((a, b) => order.get(a.instrument)! - order.get(b.instrument)! || a.pitch - b.pitch || a.start - b.start);
+    const notes: Note[] = [];
+    for (const note of kept) {
+      const last = notes.at(-1);
+      if (last?.instrument === note.instrument && last.pitch === note.pitch && last.end > note.start - 0.015) {
+        last.end = tidy(Math.max(last.start + 0.025, note.start - 0.015));
+        if (note.start <= last.start + 0.025) continue;
+      }
+      notes.push(note);
+    }
+    notes.sort((a, b) => a.start - b.start || order.get(a.instrument)! - order.get(b.instrument)! || a.pitch - b.pitch);
+
+    const down = (c: Control) => c.control === 64 && c.value > 0;
+    const controls = this.#controls.filter((c) => !down(c) || (c.time < silent - 0.25 && !silences.some((s) => c.time >= s.start - 0.08 && c.time <= s.end)));
+    for (const { id, pedal } of this.#score.instruments) {
+      if (!pedal) continue;
+      for (const time of [...silences.map((s) => tidy(Math.max(0, s.start - 0.05))), tidy(silent - 0.2)]) controls.push({ instrument: id, control: 64, value: 0, time });
+    }
+    controls.sort((a, b) => a.time - b.time || a.value - b.value);
+    return { notes, controls };
+  }
+}
+
+/** The notes of a motif that are struck in one of its bars. A note ends with its bar. */
+function motifBar(motif: readonly string[], from: number, beats: number): { hit: Hit; given?: number }[] {
+  const hits: { hit: Hit; given?: number }[] = [];
+  let at = -from;
+  for (const token of motif) {
+    const parsed = parseNotes(token);
+    if (at >= -1e-4 && at < beats - 1e-4) {
+      // Thirds of a beat add up to nearly whole ones.
+      const place = Math.round(at * 1e4) / 1e4;
+      for (const { pitch, velocity } of parsed.notes) hits.push({ hit: [pitch, place, Math.min(parsed.beats, beats - place), 0], ...(velocity !== undefined ? { given: velocity } : {}) });
+    }
+    at += parsed.beats;
+  }
+  return hits;
+}

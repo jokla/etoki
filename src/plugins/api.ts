@@ -22,6 +22,7 @@ export { sinceAppeared } from '../components/component.ts';
 export { infographic, INFOGRAPHIC_ACTIONS } from '../components/infographic.ts';
 export { code, CODE_ACTIONS, CodeParamsSchema, type CodeParams } from '../components/code.ts';
 export { ACTION_PRESETS, CORE_ACTIONS, DEFAULT_TRANSITION, ease, seenOpacity, transitionLength, type CoreAction, type ElementState, type ResolvedCue } from '../stage/state.ts';
+export { SOUND_EFFECTS, type SoundEffectName } from '../sound/names.ts';
 export { closest } from '../project/closest.ts';
 export type { Theme } from '../project/settings.ts';
 export type { ByHand, OpenFile, OpenPainter, OwnCanvas, Painter, PictureCanvas, SurfacePicture } from '../picture/painter.ts';

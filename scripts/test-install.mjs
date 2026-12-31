@@ -73,7 +73,9 @@ try {
   run(moved, ['npx', 'etoki', 'render', 'scripts/hello.yaml']);
   const made = readdirSync(join(moved, 'out/hello'));
   expect(['hello.mp4', 'hello.html', 'hello.vtt'].every((f) => made.includes(f)), 'render writes the video, Presentation and subtitles');
-  expect(run(moved, ['npx', 'etoki', 'skill']).split('wrote').length === 3, 'etoki skill writes both copies of the Director');
+  run(moved, ['npx', 'etoki', 'skill']);
+  const director = readdirSync(join(repo, 'dist/skill/director'));
+  expect(['.claude', '.agents'].every((folder) => director.every((f) => existsSync(join(moved, folder, 'skills/director', f)))), 'etoki skill writes both copies of the Director');
 
   if (kind === '3d') {
     for (const folder of ['assets', 'models', 'scripts']) cpSync(join(repo, 'examples/camera-module', folder), join(moved, folder), { recursive: true });

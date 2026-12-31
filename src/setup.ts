@@ -3,11 +3,15 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { BrowserError, launchBrowser } from './browser.ts';
+import type { RecordingSet } from './sound/instruments.ts';
+import { ensureLibrary, soundFilesDir } from './sound/library.ts';
 import { ensureVoiceModel, hasVoiceModel, voiceModelDir } from './voice/model.ts';
 
 export interface SetupOptions {
   /** The voice whose model to download; undefined in a project without a voice, or outside one. */
   voice: string | undefined;
+  /** The recorded instruments that the project's Bed plays. */
+  recordings?: readonly RecordingSet[];
   log: (line: string) => void;
   /** Replaces trying and downloading Chromium; for tests. */
   browser?: BrowserSteps;
@@ -32,7 +36,7 @@ const chromium: BrowserSteps = {
 };
 
 /** Everything downloaded already is left alone, so running it again is safe and quick. */
-export async function setUp({ voice, log, browser = chromium }: SetupOptions): Promise<void> {
+export async function setUp({ voice, recordings = [], log, browser = chromium }: SetupOptions): Promise<void> {
   try {
     await browser.start();
     log('Chromium: ready');
@@ -43,7 +47,12 @@ export async function setUp({ voice, log, browser = chromium }: SetupOptions): P
     await browser.start();
     log('Chromium: ready');
   }
-  if (voice === undefined) return;
-  if (!hasVoiceModel(voice)) await ensureVoiceModel(voice, { log });
-  log(`Voice "${voice}": ready (in ${voiceModelDir()})`);
+  if (voice !== undefined) {
+    if (!hasVoiceModel(voice)) await ensureVoiceModel(voice, { log });
+    log(`Voice "${voice}": ready (in ${voiceModelDir()})`);
+  }
+  if (recordings.length > 0) {
+    await ensureLibrary(recordings, log);
+    log(`Recorded instruments for the Bed: ready (in ${soundFilesDir()})`);
+  }
 }

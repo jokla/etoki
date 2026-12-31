@@ -104,6 +104,8 @@ export const chart = defineComponent<ChartParams>({
     const data = chartData(params, model);
     return [...changing(data).map(({ id }) => ({ id, actions: CHART_ACTIONS.value })), ...(data.limits ?? []).map(({ id }) => ({ id, actions: CHART_ACTIONS.limit }))];
   },
+  // Values count.
+  effect: ({ action }) => (action === 'show' || action === 'reveal' ? 'tick' : undefined),
   checkCue({ params, model, ...cue }) {
     const data = chartData(params, model);
     return changeProblem(cue, changing(data), instead(data));

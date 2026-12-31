@@ -76,6 +76,31 @@ export const VoiceSchema = z
   })
   .strict();
 
+/** Quiet music under the explainer. */
+export const BedSchema = z
+  .object({
+    /** A Score that Etoki ships, by name, or a Score file relative to the project folder. */
+    score: z.string().min(1).optional(),
+    /** Finished music instead of a Score: a WAV file relative to the project folder. */
+    file: z.string().min(1).optional(),
+    /** Play the Score in this key, such as "E major"; as it is written by default. With `file`, the key it is in, for the Sound effects. */
+    key: z.string().min(1).default('auto'),
+  })
+  .strict()
+  .refine((bed) => (bed.score === undefined) !== (bed.file === undefined), { message: 'give the Bed a "score" (a Score by name or file) or a "file" (a WAV file), one of them' });
+
+export const EffectsSchema = z
+  .object({
+    /** `sfz` plays recordings, `modal` calculates most of them, `none` plays no Sound effects. */
+    engine: z.enum(['sfz', 'modal', 'none'], { error: 'must be "sfz" (recorded), "modal" (calculated) or "none"' }).default('sfz'),
+    /** Also place Sound effects on Cues by what they do; otherwise only `{sound …}` in the Script plays any. */
+    auto: z.boolean().default(true),
+  })
+  .strict();
+
+/** Present (even empty) makes the project's sound mixed: the voice gets its loudness, and a Bed and Sound effects play when asked for. */
+export const SoundSchema = z.object({ bed: BedSchema.optional(), effects: EffectsSchema.optional() }).strict();
+
 /** The Presentation's file. */
 export const PresentationSchema = z
   .object({
@@ -93,6 +118,7 @@ export const ProjectSettingsSchema = z
     theme: ThemeSchema.default(ThemeSchema.parse({})),
     output: OutputSchema.default(OutputSchema.parse({})),
     voice: VoiceSchema.optional(),
+    sound: SoundSchema.optional(),
     presentation: PresentationSchema.default(PresentationSchema.parse({})),
   })
   .strict();
@@ -103,5 +129,7 @@ export type ThemeSettings = z.infer<typeof ThemeSchema>;
 export type Theme = Omit<ThemeSettings, 'style' | 'products'>;
 export type OutputSettings = z.infer<typeof OutputSchema>;
 export type VoiceSettings = z.infer<typeof VoiceSchema>;
+export type SoundSettings = z.infer<typeof SoundSchema>;
+export type BedSettings = z.infer<typeof BedSchema>;
 
 export const SETTINGS_FILE = 'etoki.yaml';

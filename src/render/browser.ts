@@ -6,20 +6,26 @@ import { launchBrowser } from '../browser.ts';
 import type { SnapshotPicture } from '../frame/excalidraw.ts';
 import type { Scene } from '../frame/scene.ts';
 import { oneCoreArgs, usableCores, useCores } from './cores.ts';
-import { FILES_PATH } from './files.ts';
+import type { Stereo } from '../sound/dsp.ts';
+import { FILES_PATH, SOUND_PATH } from './files.ts';
 import { GraphicsError, isSoftwareRenderer, rendererArgs, webglRenderer, type Renderer } from './renderer.ts';
 import type { PictureStillsRequest, PictureStillsResult, StillsRequest, StillsResult, VideoRequest, VideoResult, VoiceClipsResult, VoiceTrackRequest } from './page.ts';
 
 /** One open render page in Etoki's pinned headless Chromium. Reuse it for every output of a render. */
 export interface RenderSession {
-  /** Encode [from, to) seconds of the Scene as an MP4, with a voice track when `voice` is given. */
-  video(scene: Scene, range: { from: number; to: number; captions: boolean; voice?: VoiceTrackRequest }): Promise<{ bytes: Uint8Array; frames: number; renderMs: number }>;
+  /**
+   * Encode [from, to) seconds of the Scene as an MP4, with a voice track when `voice` is given. `sound` takes the place of
+   * the voice: everything heard in that time but Footage, already mixed.
+   */
+  video(scene: Scene, range: { from: number; to: number; captions: boolean; voice?: VoiceTrackRequest; sound?: { mix: Stereo; spoken: boolean } }): Promise<{ bytes: Uint8Array; frames: number; renderMs: number }>;
   /** The frames at `times` as SVG (fonts and pictures embedded, no external references) and PNG, and each picture by itself. */
   stills(scene: Scene, times: number[], options?: { captions?: boolean }): Promise<{ svg: string; png: Uint8Array; pictures: SnapshotPicture[] }[]>;
   /** The pictures of these stage instances in the frames at `times`, whole and at full strength: WebP images, each once, and per time which of them each instance shows. */
   pictureStills(scene: Scene, times: number[], instances: string[]): Promise<{ images: Uint8Array[]; shown: Record<string, number>[] }>;
   /** Each Beat's speech as its own Opus-in-WebM clip, in the order given, for the Presentation. */
   voiceClips(voice: VoiceTrackRequest): Promise<Uint8Array[]>;
+  /** `sound` as AAC in an .m4a file. */
+  soundFile(sound: Stereo): Promise<Uint8Array>;
   /** The browser's own name for what it draws with (WebGL's unmasked renderer), when it has WebGL. */
   readonly graphics: string | undefined;
   /** Whether the video encoder counts one core whatever the machine has, so that videos of any size are the same bytes everywhere. */
@@ -46,7 +52,13 @@ export interface SessionOptions {
  */
 export async function openRenderSession(fontFaceCss: string, files: ReadonlyMap<string, string> = new Map(), pageScript = readFileSync(new URL('./page.js', import.meta.url), 'utf8'), { renderer = 'software', chromiumArgs }: SessionOptions = {}): Promise<RenderSession> {
   const html = `<!doctype html><meta charset="utf-8"><script>${pageScript.replace(/<\/script/gi, '<\\/script')}</script>`;
+  let served: Stereo | undefined;
   const server = createServer((req, res) => {
+    if (req.url === SOUND_PATH && served !== undefined) {
+      res.writeHead(200, { 'content-type': 'application/octet-stream' });
+      for (const side of served) res.write(Buffer.from(side.buffer, side.byteOffset, side.byteLength));
+      return void res.end();
+    }
     if (req.url?.startsWith(FILES_PATH) === true) {
       const file = files.get(decodeURIComponent(req.url.slice(FILES_PATH.length)));
       if (file === undefined) return void res.writeHead(404).end();
@@ -85,8 +97,9 @@ export async function openRenderSession(fontFaceCss: string, files: ReadonlyMap<
     return {
       graphics,
       oneCore,
-      async video(scene, range) {
-        const request: VideoRequest = { scene, ...range, fontFaceCss, renderer };
+      async video(scene, { sound, ...range }) {
+        served = sound?.mix;
+        const request: VideoRequest = { scene, ...range, fontFaceCss, renderer, ...(sound !== undefined ? { sound: { spoken: sound.spoken } } : {}) };
         const result: VideoResult = await page.evaluate((r) => window.etoki.renderVideo(r), request);
         return { bytes: Buffer.from(result.base64, 'base64'), frames: result.frames, renderMs: result.renderMs };
       },
@@ -99,6 +112,10 @@ export async function openRenderSession(fontFaceCss: string, files: ReadonlyMap<
         const request: PictureStillsRequest = { scene, times, instances };
         const result: PictureStillsResult = await page.evaluate((r) => window.etoki.renderPictureStills(r), request);
         return { ...result, images: result.images.map((image) => Buffer.from(image, 'base64')) };
+      },
+      async soundFile(sound) {
+        served = sound;
+        return Buffer.from(await page.evaluate(() => window.etoki.encodeSound()), 'base64');
       },
       async voiceClips(voice) {
         const result: VoiceClipsResult = await page.evaluate((r) => window.etoki.encodeVoiceClips(r), voice);

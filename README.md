@@ -71,7 +71,7 @@ npx etoki skill --user
 A project is one folder:
 
 ```
-etoki.yaml        # Plugins, theme, output size, voice
+etoki.yaml        # Plugins, theme, output size, voice, sound
 scripts/*.yaml    # one explainer each
 models/*.yaml     # data about the subject, reused by many Scripts
 styles/*.yaml     # a Style of your own, if you make one
@@ -217,13 +217,13 @@ Run `etoki schema` for the full JSON Schema of a Script. Run `etoki notes <proje
 | Command | What it does |
 | --- | --- |
 | `etoki init <folder>` | Creates a project, installs it and does `setup`. See [Start](#start). |
-| `etoki setup` | Downloads what is missing: Chromium and, with a voice, the voice model. |
+| `etoki setup` | Downloads what is missing: Chromium and, with a voice, the voice model; with a Bed, the recorded instruments it plays. |
 | `etoki skill` | Writes the Director into the project, or with `--user` for all of yours. Run it again after updating Etoki. |
-| `etoki check <script.yaml>` | Lists every problem (Script, Models, Cues, layout, and settled-frame readability) with how to fix it, plus non-blocking suggestions (such as low contrast, overlapping labels, or portability hints). Exits non-zero if there are any problems. |
+| `etoki check <script.yaml>` | Lists every problem (Script, Models, Cues, layout, and settled-frame readability) with how to fix it, plus non-blocking suggestions (such as low contrast, overlapping labels, or portability hints). Exits non-zero if there are any problems. `--sound` also makes the [Bed and Sound effects](#music-and-sound-effects) and measures them. |
 | `etoki render <script.yaml>` | Checks, then writes every output into `<project>/out/<script>/`. |
 | `etoki preview <script.yaml>` | Serves the Presentation at `http://127.0.0.1:<port>/` and reloads it when the Script, a Model, a Plugin or a video is saved. |
 | `etoki snapshot <script.yaml> [name...]` | Exports only the Snapshots. `--every-beat` adds every Beat's settled frame. |
-| `etoki schema` | Prints the JSON Schema of a Script. |
+| `etoki schema` | Prints the JSON Schema of a Script, or with `score` that of a Score. |
 | `etoki notes <project>` | Prints what the project offers a Script author. |
 | `etoki styles [script.yaml]` | Lists the Styles. With a Script, draws one of its Beats in each, all on one picture, into `out/styles/<script>/` (`--beat <id>` chooses the Beat). |
 | `etoki icons [words]` | Finds icons by name or by what they are for. |
@@ -258,6 +258,36 @@ voice:
 
 Narration text never leaves your machine. The only download is the model itself.
 
+## Music and Sound effects
+
+Off by default. Add `sound` to `etoki.yaml` for a **Bed**, quiet music that makes room for the voice, and **Sound effects** on what happens in the picture:
+
+```yaml
+sound:
+  bed:
+    score: minimal-piano    # or acoustic-jazz, analog-synth-pulse, cinematic-orchestral, or a file: music/launch.yaml
+    key: E major            # optional: another key of the same mode
+  effects:
+    engine: sfz             # recorded (default); modal: calculated, no recordings; none
+    auto: true              # false: only those the Script asks for
+```
+
+| Score | Sounds like | Download, once |
+| --- | --- | --- |
+| `minimal-piano` | a warm upright piano, D major | 73 MB |
+| `acoustic-jazz` | bass, brushes, piano and vibraphone, F major | 175 MB |
+| `analog-synth-pulse` | 1980s synthesizers, A minor to C major | none |
+| `cinematic-orchestral` | a calm orchestra with a little magic, G major | 231 MB |
+
+- **In the Script,** `music: { mood: curious }` on a Chapter says how it feels (`calm`, `curious`, `tense`, `bright` or `resolve`), and `revealSilence: true` takes the Bed away just before its first word. `{sound success}` plays a Sound effect on a word: `pop`, `switch`, `success`, `error`, `tick`, `transition`, `shutter`, `latch` or `servo`.
+- **The mix:** the voice is at −16 LUFS; the Bed goes down under it, comes up in pauses, and ends on a chord after the last word. The last Beat is held until that has died away, so the explainer gets a few seconds longer.
+- **Your own music:** the Director can write a **Score** ([composing.md](.claude/skills/director/composing.md)), or name a finished WAV with `bed: { file: assets/music.wav }`.
+- **In the Presentation** up to 32 s of the Bed go round for as long as you talk. Press B to turn it and the Sound effects off.
+- **Instruments** are downloaded once into `~/.cache/etoki/sound/`, each file checked. On an offline machine, copy that folder and set `ETOKI_SOUND_FILES=<folder>`. They are CC0 or MIT, so your videos need no credit.
+- **The notes:** `out/<script>/sound/` has the Bed and the Sound effects as MIDI files, and the plan of what is heard when.
+
+The same project always gives the same sound, to the byte.
+
 ## Presentation keys
 
 | Key | Action |
@@ -268,6 +298,7 @@ Narration text never leaves your machine. The only download is the model itself.
 | Home | Back to the start |
 | A | Autoplay on or off |
 | V | Voice on or off (on by default) |
+| B | Bed and Sound effects on or off (on by default), in a project with `sound` |
 | C | Captions on or off |
 | N | Show or hide the notes |
 | M | Show or hide the Beat outline |
@@ -474,4 +505,4 @@ With `{ id: line, component: flow/line, model: line, visible: true }` on the sta
 
 ## Licence
 
-[Apache-2.0](LICENSE). The package carries others' code; their licences are in its `dist/THIRD-PARTY-NOTICES.md`.
+[Apache-2.0](LICENSE). The package carries others' code and recordings; their licences, and those of the instruments it downloads, are in its `dist/THIRD-PARTY-NOTICES.md`.

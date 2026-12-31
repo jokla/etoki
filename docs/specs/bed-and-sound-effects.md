@@ -62,14 +62,20 @@ A YAML file, `music/<name>.yaml`, checked with Zod. Tempo, meter, swing, key, ro
 | --- | --- |
 | `loudness` | How loud the Bed is under the voice, in LUFS (default −26) |
 | `instruments[].level` | Loudness of an instrument against the others, in LUFS |
+| `instruments[].sound` | What plays it: `piano`, `jazz-piano`, `cellos`, `strings`, `flute`, `horn`, `harp`, `vibraphone`, `double-bass`, `jazz-drums`, `analog-bass`, `analog-arp`, `analog-pad`, `analog-bell`, `midi-drums`, or `midi` with a `program` |
+| `instruments[].touch` | How much louder a hard note is than a soft one |
+| `instruments[].thinOnDenseBeat: rest` | Silent, not only thinner, on a dense Beat |
 | `instruments[].lowpass`, `width` | Takes the brightness, or part of the stereo width, away |
 | `reverb` | `dry`, `studio-warm`, `hall-subtle`, or `{ seconds, lowpass, wet }` |
 | `cadence.beats` | Beats each chord before the last is held for (default 2) |
-| `cadence.flourish` | Notes after the last chord lands, `"G4@74+0.14s"` |
+| `cadence.tracks` | What an instrument plays instead of the last chords |
+| `cadence.flourish` | An instrument and its notes after the last chord lands, `"G4@74+0.14s"` |
 | `cadence.bloom` | Lift of the ending, in dB |
 | `"C4+E4+G4@60:2"` | Several notes at once in a motif |
 
 `gainDb` is gone: the prototypes ignored it and set levels by loudness.
+
+**Decided here:** a Score writes the pitch that is heard. The collections name some recordings an octave lower (strings, flute, horn, vibraphone) or higher (double bass) than they sound, and the prototypes took those names as pitches. The table of instruments has the true ones, and the starter Scores were rewritten with it, so they sound as approved and a new Score means what it says.
 
 ## What is heard
 
@@ -91,7 +97,7 @@ Score → notes → stems (one per instrument) → each stem at its level → lo
 
 - **Sampler** (`sampler.ts`): recordings of an upright piano, strings, harp, flute, horn, double bass, vibraphone and jazz drums. The nearest recorded note is shifted to pitch. Two repairs are always made: a recording whose channels are in opposite phase has one flipped (16 of the piano's are), and every recording is brought to one peak, so that loud and soft layers join.
 - **Analog voices** (`analog.ts`): four calculated synthesizers.
-- **General MIDI** (`soundfont.ts`): `spessasynth_core` with `MuseScore_General.sf3`.
+- **General MIDI** (`soundfont.ts`): `spessasynth_core` with `MuseScore_General.sf3`. **Decided here:** it is bundled into the CLI. It asks npm for the latest version of its decoder, and another version could make other bytes on a user's machine.
 
 ### Sound effects
 
@@ -108,14 +114,16 @@ Score → notes → stems (one per instrument) → each stem at its level → lo
 | `servo` | Parts move | no |
 
 - Every one is at −21 LUFS while it sounds, with a peak of at most −4.5 dBFS.
-- **Spotting:** a sound may move into a gap between two words, from 120 ms before to 40 ms after its Cue, to land 40 ms before the next word. If there is no gap it stays, and `etoki check` says so.
+- **Spotting:** a sound may move into a gap between two words, from 120 ms before to 40 ms after its Cue, to land 40 ms before the next word. If there is no gap it stays, and `etoki check --sound` says how many did. That is most of them: Kokoro's words follow each other without a gap (in `what-is-etoki` 17 of 254 have 40 ms), so it is one line and no advice.
 - `tick` and `switch` vary by ±25 cents from one time to the next.
-- **On their own** (`auto`): `appear` → `pop`, `show` → `switch`, `{all hide}` and a new Chapter → `transition`. A Component can say what its own actions sound like (`Component.effect`): the 3D Plugin gives `servo` for a Movement and for taking an Assembly apart, `latch` for putting it together; counters give `tick`.
+- The engine `modal` calculates `pop`, `switch`, `tick`, `latch`, `success` and `error`. `transition`, `shutter` and `servo` are noise and motors, which it cannot do: it leaves them out, and `etoki check` says so where a Script asks for one.
+- **On their own** (`auto`): `appear` → `pop`, `show` → `switch`, `{all hide}` and a new Chapter → `transition`. A Component can say what its own actions sound like (`Component.effect`): the 3D Plugin gives `servo` for a Movement and for taking an Assembly apart, `latch` for putting it together; counters give `tick`. What is on the stage already does not `pop` again.
 
 **Decided here:**
 
 - At most three automatic sounds in a Beat and none within 250 ms of another, the more telling one first. An explainer brings in dozens of things; a pop on each would be noise. Sounds the author wrote are never left out.
 - `success`, `error` and `shutter` are never automatic. No Cue in Etoki means pass or fail, and `snapshot` on a Beat is about export, not about anything seen.
+- No `transition` at a Chapter that begins with a Reveal silence, for it would break that silence.
 - In a minor key `success` and `error` move to the relative major (A minor: C). `success` is a major triad, which clashes with the minor third of its own key.
 
 ### The mix
@@ -127,7 +135,7 @@ All of it is plain samples at 48 kHz (`src/render/mix.ts`), in this order:
 3. Silences and the last fade. Another 6 dB less while Footage plays its own sound.
 4. Sound effects, unchanged.
 5. Footage, as before.
-6. A limiter that holds the true peak (measured at four times the rate) under −1 dBTP.
+6. A limiter that holds the true peak (measured at four times the rate) under −1 dBTP: it looks 5 ms ahead and lets go over 60 ms.
 
 **A Chapter's clip** is cut from the same mix. Any but the last fades the Bed out over its last 250 ms. **Decided here:** a small cadence for every clip would have to change the notes, and the clip would no longer be a piece of the video.
 
@@ -135,10 +143,11 @@ All of it is plain samples at 48 kHz (`src/render/mix.ts`), in this order:
 
 ### In a Presentation
 
-- The Bed is a loop of up to 32 s: whole bars of the Score with the tail of the last bar laid over the first, so there is no seam. 128 kbit/s AAC in an `.m4a`, about 12 MB in memory.
+- The Bed is a loop of up to 32 s: whole bars of the Score with the tail of the last bar laid over the first, so there is no seam. 128 kbit/s AAC in an `.m4a`, about 12 MB in memory. Coding changes the two ends a little differently, so the page blends the last 50 ms into what comes before the first. The section is the one that the explainer hears most.
 - It starts when the presenter starts the first Beat, plays on through a Pause and between Beats, and goes down under the voice with the same levels and the same cut at 2.2 kHz, through a `GainNode` and a `BiquadFilterNode`.
 - Sound effects play when the Beat's clock passes them, through the same `AudioContext`.
 - `B` turns Bed and Sound effects off and on.
+- The code that plays them is only in the page of a project with sound (`dist/presentation-sound.js`).
 - **Decided here:** there is one source, not a Bed with a crossfade to a Pause loop. The whole Bed does not fit in a tablet's memory, so the loop is all there is, and it need not change when a Beat ends.
 
 ## Checking
@@ -149,21 +158,20 @@ All of it is plain samples at 48 kHz (`src/render/mix.ts`), in this order:
 | --- | --- | --- |
 | Score, section, Sound effect or key unknown; `score` and `file` together | problem | always |
 | Note below or above what the instrument can play | problem | always |
-| Note or pedal in a Reveal silence or after the end | problem | always |
 | 4 or more pairs of low notes too close together for 0.3 s or longer | advice | always |
 | Loud notes (velocity 95 or more) in the voice's range for 30% of the speech | advice | always |
-| An instrument that plays 24 notes or more, all equally loud | advice | always |
-| Semitone clashes on 30% of the strong beats | advice | always |
+| An instrument other than a pad that plays 24 notes or more, all equally loud | advice | always |
+| Semitones between two instruments on 30% of the strong beats | advice | always |
 | A melody on one note, or one that jumps about at random | advice | always |
 | A hand of the piano wider than 14 semitones, 4 times or more | advice | always |
-| More than 3 Sound effects in a Beat, two within 250 ms, one that found no gap | advice | always |
+| More than 3 written Sound effects in a Beat, or two within 250 ms | advice | always |
 | True peak over −0.95 dBTP; sound in the last 0.3 s or in a Reveal silence | problem | `--sound` |
-| Voice less than 18 dB above the Bed at 1 to 4 kHz | advice | `--sound` |
-| Bed too dark for small speakers (centroid under 200 Hz) | advice | `--sound` |
+| Voice less than 10 dB above the Bed at 1 to 4 kHz | advice | `--sound` |
+| Bed too dark for small speakers (centroid under 120 Hz) | advice | `--sound` |
 | Bed that a single speaker cancels (correlation under 0.3) | advice | `--sound` |
 | Loudness of the whole not −16 ± 1 LUFS | advice | `--sound` |
 
-**Decided here:** the lower limit of the centroid is 200 Hz and there is no upper one. The report's 250 to 650 Hz would warn about the approved piano (215 Hz). Nothing is left out for a note that is never closed: the compiler writes both ends of every note.
+**Decided here:** the limits leave the four approved Scores alone, for the ear decided first. Measured the same way, their approved mixes have the voice 11 to 21 dB above the Bed, not 18, and centroids from 139 Hz, not 250; so the limits are 10 dB and 120 Hz, with no upper one for the centroid. A semitone within one instrument's chord is colour (the approved Am9 has one), and the approved horn melody goes up to Bb5, where a player stops at F5. With these limits all five good tracks of the research's corpus pass, and all seven broken ones are found, but for the held pedal, which cannot happen here: the compiler ends every note and lifts the pedal before a silence, and `--sound` measures that it is one.
 
 ## Files and licences
 

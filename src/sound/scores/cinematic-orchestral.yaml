@@ -1,0 +1,145 @@
+etoki-score: 1
+name: cinematic-orchestral
+description: A calm orchestra with a little magic in it. Soft strings, harp, celesta, a flute and a distant horn, in G major with a raised fourth.
+bpm: 84
+key: G major
+reverb: hall-subtle
+loudness: -27.5
+
+instruments:
+  - { id: cellos, sound: cellos, role: bass, level: -21.5, pan: 0.1, lowpass: 3200, width: 0.72, expression: arch }
+  - { id: strings, sound: strings, role: pad, level: -26.5, pan: -0.1, lowpass: 3200, width: 0.72, expression: arch }
+  - { id: harp, sound: harp, role: arp, level: -23.5, pan: 0.16, width: 0.72 }
+  - { id: celesta, sound: midi, program: 8, role: arp, level: -26, pan: -0.16, width: 0.72, thinOnDenseBeat: true }
+  - { id: flute, sound: flute, role: lead, level: -26.5, pan: 0.12, lowpass: 3200, width: 0.72, thinOnDenseBeat: true, expression: arch }
+  - { id: horn, sound: horn, role: lead, level: -27, pan: -0.06, lowpass: 3200, width: 0.72, thinOnDenseBeat: true, expression: arch }
+
+sections:
+  dawn:
+    moods: [calm]
+    bars: 4
+    chords: [Gadd9, A/G, Em9, Cadd9]
+    tracks:
+      cellos:
+        motif: [
+          "G3@48:1.92", ".:0.08", "G3@42:1.8", ".:0.2",
+          "G3@48:1.92", ".:0.08", "G3@42:1.8", ".:0.2",
+          "E3@48:1.92", ".:0.08", "E3@42:1.8", ".:0.2",
+          "C3@48:1.92", ".:0.08", "C3@42:1.8", ".:0.2"
+        ]
+        velocity: 44
+      harp:
+        motif: [
+          "G3@44:0.5", "D4@42:0.5", "A4@44:0.5", "B4@46:1.5", ".:1",
+          "G3@44:0.5", "E4@42:0.5", "A4@44:0.5", "C#5@46:1.5", ".:1",
+          "E3@44:0.5", "B3@42:0.5", "F#4@44:0.5", "G4@46:1.5", ".:1",
+          "C4@44:0.5", "G4@42:0.5", "D5@44:0.5", "E5@46:1.5", ".:1"
+        ]
+        velocity: 45
+      celesta:
+        motif: [".:2", "B5@46:0.5", "D6@48:1.5", ".:2", "C#6@46:0.5", "A5@44:1.5", ".:2", "F#5@44:0.5", "G5@46:1.5", ".:2", "E5@44:0.5", "D5@44:1.5"]
+        velocity: 46
+      strings:
+        motif: [".:4", "A4@40:3.5", ".:0.5", "G4@40:3.5", ".:4.5"]
+        velocity: 40
+
+  wonder:
+    moods: [curious]
+    bars: 4
+    chords: [Gadd9, D/F#, Em9, Cadd9]
+    tracks:
+      cellos:
+        motif: [
+          "G3@50:1.92", ".:0.08", "G3@44:1.8", ".:0.2",
+          "F#3@50:1.92", ".:0.08", "F#3@44:1.8", ".:0.2",
+          "E3@50:1.92", ".:0.08", "E3@44:1.8", ".:0.2",
+          "C3@50:1.92", ".:0.08", "C3@44:1.8", ".:0.2"
+        ]
+        velocity: 46
+      harp:
+        motif: [
+          "G3@46:0.5", "D4@44:0.5", "B4@46:1", ".:2",
+          "F#3@44:0.5", "D4@42:0.5", "A4@46:1", ".:2",
+          "E3@44:0.5", "B3@42:0.5", "G4@46:1", ".:2",
+          "C4@46:0.5", "G4@44:0.5", "E5@46:1", ".:2"
+        ]
+        velocity: 46
+      celesta:
+        motif: [".:3", "D6@44:0.5", "B5@42:0.5", ".:3", "A5@44:0.5", "F#5@42:0.5", ".:3", "G5@44:0.5", "B5@44:0.5", ".:2", "E6@44:0.5", "D6@42:1.5"]
+        velocity: 44
+      flute:
+        motif: ["B5@48:1.5", "D6@50:0.5", "E6@52:2", "D6@48:2", "A5@46:2", ".:4", "G5@46:1", "A5@48:1", "B5@50:2"]
+        velocity: 48
+      strings:
+        motif: [".:8", "G4@42:3.5", ".:0.5", "G4@42:3.5", ".:0.5"]
+        velocity: 42
+
+  magic:
+    moods: [tense, bright]
+    bars: 4
+    chords: [Gadd9, Ebmaj7, Cadd9, Dsus4]
+    tracks:
+      cellos:
+        motif: [
+          "G3@52:1.8", ".:0.2", "D4@46:1.8", ".:0.2",
+          "Eb3@52:1.8", ".:0.2", "Bb3@46:1.8", ".:0.2",
+          "C3@52:1.8", ".:0.2", "G3@46:1.8", ".:0.2",
+          "D3@52:1.8", ".:0.2", "A3@46:1.8", ".:0.2"
+        ]
+        velocity: 48
+      strings:
+        motif: ["B4@44:3.5", ".:0.5", "Bb4@46:3.5", ".:0.5", "G4@44:3.5", ".:0.5", "A4@44:3.5", ".:0.5"]
+        velocity: 44
+      harp:
+        motif: [
+          "G3@46:0.5", "D4@44:0.5", "A4@46:0.5", "B4@48:1.5", ".:1",
+          "Eb3@46:0.5", "Bb3@44:0.5", "G4@46:0.5", "D5@48:1.5", ".:1",
+          "C4@46:0.5", "G4@44:0.5", "D5@46:0.5", "E5@48:1.5", ".:1",
+          "D4@46:0.5", "G4@44:0.5", "A4@46:0.5", "D5@48:1.5", ".:1"
+        ]
+        velocity: 48
+      celesta:
+        motif: ["D6@48:0.5", "B5@46:0.5", "G5@46:1", ".:2", "D6@48:0.5", "Bb5@46:0.5", "G5@46:1", ".:2", "E6@48:0.5", "D6@46:0.5", "C6@46:1", ".:2", "A5@46:0.5", "D6@48:1.5", ".:2"]
+        velocity: 48
+      horn:
+        motif: [".:2", "G5@50:2", "Bb5@52:2", "G5@48:2", "E5@48:2", "G5@50:2", "A5@50:2", ".:2"]
+        velocity: 50
+
+  starlight:
+    moods: [resolve]
+    bars: 4
+    chords: [Cadd9, D/F#, Em9, Gadd9]
+    tracks:
+      cellos:
+        motif: [
+          "C3@50:1.92", ".:0.08", "C3@44:1.8", ".:0.2",
+          "F#3@50:1.92", ".:0.08", "F#3@44:1.8", ".:0.2",
+          "E3@50:1.92", ".:0.08", "E3@44:1.8", ".:0.2",
+          "G3@50:1.92", ".:0.08", "G3@44:1.8", ".:0.2"
+        ]
+        velocity: 46
+      strings:
+        motif: ["G4@44:3.5", ".:0.5", "A4@46:3.5", ".:0.5", "B4@46:3.5", ".:0.5", "B4@48:3.5", ".:0.5"]
+        velocity: 44
+      harp:
+        motif: ["C4@46:0.5", "G4@44:0.5", "E5@48:1", ".:2", "D4@46:0.5", "A4@44:0.5", "F#5@48:1", ".:2", "E3@44:0.5", "B3@42:0.5", "G4@46:1", ".:2", "G3@46:0.5", "D4@44:0.5", "B4@48:1.5", ".:1.5"]
+        velocity: 46
+      celesta:
+        motif: [".:2", "E6@46:1", "D6@46:1", ".:2", "F#5@44:1", "A5@46:1", ".:2", "G5@46:1", "B5@48:1", "D6@48:1", "F#6@48:1", "G6@50:2"]
+        velocity: 48
+      flute:
+        motif: ["E6@48:2", "D6@48:2", "A5@46:2", "B5@48:2", "B5@48:2", "D6@50:2", "B5@48:3", ".:1"]
+        velocity: 48
+
+cadence:
+  chords: [Dsus4, Gadd9]
+  decaySeconds: 3.9
+  velocity: 52
+  bloom: 1.9
+  # The strings and winds an octave above where the chords would put them, clear of the voice's lower half.
+  tracks:
+    cellos: ["D3@46:2", "G3@52"]
+    strings: ["D4+A4+G5@44:2", "G4+D5+B5+A5@52"]
+    flute: ["D5+A5+G6@44:2", "G5+D6+A6+B6@52"]
+    horn: ["D4+A4@44:2", "G4+D5@52"]
+  flourish: { instrument: celesta, notes: ["G5@58", "B5@55+0.13s", "D6@52+0.26s", "F#6@49+0.4s", "G6@46+0.56s"] }

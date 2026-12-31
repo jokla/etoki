@@ -1,6 +1,7 @@
 import { CueSyntaxError, parseNarration } from '../script/cues.ts';
 import { ScriptError } from '../script/load.ts';
 import { parseDuration, type Script } from '../script/schema.ts';
+import { isSoundEffect, SOUND_TARGET, type SoundEffectName } from '../sound/names.ts';
 import { transitionLength } from '../stage/state.ts';
 import { readingSpeedTimer, round, type TimingSource, type WordTimer, type WordTiming } from './word-timer.ts';
 
@@ -14,6 +15,12 @@ export interface TimedCue {
   beatId: string;
 }
 
+/** A `{sound …}` Cue: which Sound effect the author wants, and when. */
+export interface SoundCue {
+  effect: SoundEffectName;
+  time: number;
+}
+
 export interface TimedBeat {
   id: string;
   chapterId: string;
@@ -25,6 +32,8 @@ export interface TimedBeat {
   /** Absolute word timings. */
   words: WordTiming[];
   cues: TimedCue[];
+  /** The Beat's `{sound …}` Cues, when it has any. They are not among `cues`, for nothing on the stage changes. */
+  sounds?: SoundCue[];
   /** Narration as spoken, without Cues. */
   caption: string;
   snapshot?: string;
@@ -102,6 +111,7 @@ export function compileTimelineLoose(script: Script, timer?: WordTimer): { timel
       const end = round(start + length);
       const words = relative.map((w) => ({ text: w.text, start: round(start + w.start), end: round(start + w.end) }));
       const cues: TimedCue[] = [];
+      const sounds: SoundCue[] = [];
       for (const cue of narration.cues) {
         const anchor = cue.wordIndex < words.length ? words[cue.wordIndex]!.start : round(start + spoken);
         // What the Script opens with: a voice says its first word a moment into the video, and the picture would jump there.
@@ -109,6 +119,11 @@ export function compileTimelineLoose(script: Script, timer?: WordTimer): { timel
         const time = opening ? start : round(anchor + cue.offset);
         if (time < start || time > end) {
           problems.push(`${where}: Cue ${cue.raw} would fire at ${(time - start).toFixed(2)}s, outside the Beat (0–${length.toFixed(2)}s); reduce its offset`);
+          continue;
+        }
+        if (cue.target === SOUND_TARGET && isSoundEffect(cue.action)) {
+          if (cue.args.length > 0) problems.push(`${where}: Cue ${cue.raw}: a Sound effect takes nothing but an offset, such as {sound ${cue.action} +0.2s}`);
+          sounds.push({ effect: cue.action, time });
           continue;
         }
         cues.push({ target: cue.target, action: cue.action, args: cue.args, time, beatId: beat.id });
@@ -123,6 +138,7 @@ export function compileTimelineLoose(script: Script, timer?: WordTimer): { timel
         end,
         words,
         cues,
+        ...(sounds.length > 0 ? { sounds } : {}),
         caption: narration.words.join(' '),
         ...(snapshot !== undefined ? { snapshot } : {}),
       });

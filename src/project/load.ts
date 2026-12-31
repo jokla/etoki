@@ -11,6 +11,7 @@ import { componentRegistry, type ModelType } from '../plugins/plugin.ts';
 import type { PreparedModel } from '../plugins/prepare.ts';
 import { loadScript, ScriptError } from '../script/load.ts';
 import type { Area, Script } from '../script/schema.ts';
+import { fitBed, fitEffects, readBed, type BedSource, type ProjectSound } from '../sound/project.ts';
 import { resolveStage, type ResolvedInstance, type Stage } from '../stage/stage.ts';
 import { CORE_ACTIONS } from '../stage/state.ts';
 import { compileTimelineLoose, type Timeline } from '../timing/compile.ts';
@@ -54,6 +55,8 @@ export interface Project {
   style?: LoadedStyle;
   /** The fields of `theme` that the settings file gives itself. */
   givenTheme: ReadonlySet<string>;
+  /** The Bed's notes and the Sound effects, when the settings ask for sound. */
+  sound?: ProjectSound;
   /** Suggestions that Components made while checking (`etoki check` prints them). */
   advice: string[];
 }
@@ -86,6 +89,8 @@ export interface ReadProject {
   plugins: LoadedPlugin[];
   /** By the name the Script gives them; those with problems are left out. */
   models: ReadonlyMap<string, ReadModel>;
+  /** What the settings' `sound.bed` names, when they have one. */
+  bed: BedSource | undefined;
   problems: string[];
 }
 
@@ -166,7 +171,8 @@ export function readProject(scriptPath: string, styleName?: string): ReadProject
       if (model !== undefined) models.set(name, { file, shown: show(file), data: model.data, ...(preparedBy !== undefined ? { preparedBy } : {}) });
     }
   }
-  return { scriptPath: absScript, root, settings, script, fontFile, style, givenTheme: given, plugins, models, problems };
+  const bed = root !== undefined && settings?.sound?.bed !== undefined ? readBed(root, settings.sound.bed, problems) : undefined;
+  return { scriptPath: absScript, root, settings, script, fontFile, style, givenTheme: given, plugins, models, bed, problems };
 }
 
 const shownFrom = (root: string | undefined, absScript: string) => (file: string) => relative(root ?? dirname(absScript), file) || basename(file);
@@ -204,6 +210,14 @@ export function finishProject(read: ReadProject, options: LoadOptions = {}, prep
     problems.push(...compiled.problems.map((p) => `${show(absScript)}: ${p}`));
   }
 
+  // A Bed holds the last Beat until its ending is over, so the timeline that everything is made from already has that.
+  const advice: string[] = [];
+  let bed: ProjectSound['bed'];
+  if (read.bed !== undefined && script !== undefined && timeline !== undefined && problems.length === 0) {
+    ({ bed, timeline } = fitBed(read.bed, script, timeline, show(absScript), { problems, advice }));
+  }
+  let sound: ProjectSound | undefined;
+
   const components = componentRegistry(plugins.map((p) => p.definition));
   const actions = new Set<string>([...CORE_ACTIONS, ...plugins.flatMap((p) => p.definition.actions ?? [])]);
   const media: Record<string, MediaInfo> = {};
@@ -215,7 +229,7 @@ export function finishProject(read: ReadProject, options: LoadOptions = {}, prep
   problems.push(...textProblems.map((p) => `${show(absScript)}: ${p}`));
   const allSources = [...prepared.sources, ...textFilePaths];
   let scene: Scene | undefined;
-  const advice: string[] = root === undefined || settings === undefined || script === undefined ? [] : portabilityAdvice({ root, script: show(absScript), settings, scriptDir: dirname(absScript), models: script.models, footage: files, sources: allSources, style: style?.files ?? [] });
+  if (root !== undefined && settings !== undefined && script !== undefined) advice.push(...portabilityAdvice({ root, script: show(absScript), settings, scriptDir: dirname(absScript), models: script.models, footage: files, sources: allSources, style: style?.files ?? [] }));
   advice.push(...(style?.advice ?? []));
   if (settings !== undefined && script !== undefined && timeline !== undefined) {
     // Frames name the font by family; a font file gets its own family name.
@@ -235,6 +249,11 @@ export function finishProject(read: ReadProject, options: LoadOptions = {}, prep
       plugins: plugins.map((p) => (p.painters !== undefined && showsPicture(p) ? { ...p.bundle, painters: p.painters } : p.bundle)),
     };
     const stage = resolveStage(scene, components, new Set(script.stage.filter((i) => i.model !== undefined && !Object.hasOwn(models, i.model)).map((i) => i.id)));
+    if (stage.ok && settings.sound !== undefined) {
+      const fitted = fitEffects(settings.sound, bed, script, timeline, stage.stage);
+      sound = fitted.sound;
+      advice.push(...fitted.advice.map((a) => `${show(absScript)}: ${a}`));
+    }
     const wrongIcons = stage.ok && root !== undefined ? readIcons(scene, stage.stage, root) : [];
     const band = stage.ok && modelsLoaded ? bandProblems(scene, stage.stage) : { problems: [], reported: new Set<string>() };
     const areas = stage.ok ? areaProblems(scene, stage.stage) : { problems: [], reported: new Set<string>() };
@@ -263,7 +282,7 @@ export function finishProject(read: ReadProject, options: LoadOptions = {}, prep
     const resolved = resolveStage(scene, components);
     if (resolved.ok) pruneSceneSources(scene, resolved.stage);
   }
-  return { root, settings, scriptPath: absScript, scriptName: basename(absScript, extname(absScript)), script, timeline, scene, components, plugins, files, sources: allSources, advice, givenTheme: read.givenTheme, ...(fontFile !== undefined ? { fontFile } : {}), ...(style !== undefined ? { style } : {}) };
+  return { root, settings, scriptPath: absScript, scriptName: basename(absScript, extname(absScript)), script, timeline, scene, components, plugins, files, sources: allSources, advice, givenTheme: read.givenTheme, ...(sound !== undefined ? { sound } : {}), ...(fontFile !== undefined ? { fontFile } : {}), ...(style !== undefined ? { style } : {}) };
 }
 
 /**

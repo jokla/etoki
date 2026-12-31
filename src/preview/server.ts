@@ -15,17 +15,20 @@ import type { AddressInfo } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { preparedLine } from '../plugins/prepare.ts';
 import { FAVICON } from '../presentation/favicon.ts';
-import { buildPresentation } from '../presentation/html.ts';
+import { buildPresentation, type PresentationInput } from '../presentation/html.ts';
 import { ProjectError } from '../project/problems.ts';
 import { SETTINGS_FILE } from '../project/settings.ts';
 import { openRenderSession, type RenderSession } from '../render/browser.ts';
-import { presentationFiles, presentationVoice } from '../render/render.ts';
+import { presentationFiles, presentationSound, presentationVoice } from '../render/render.ts';
+import { SoundFilesError } from '../sound/library.ts';
 import { VoiceModelError } from '../voice/model.ts';
 import { keptOpenVoice, loadVoicedProject, localVoice, spokeLine, type VoicedLoadOptions } from '../voice/project.ts';
 
 export interface PreviewOptions {
   /** The bundled in-page code of the Presentation (`dist/presentation.js`). */
   pageScript: string;
+  /** The same for a project with sound (`dist/presentation-sound.js`). */
+  soundPageScript?: string;
   /** `@font-face` rules with fonts as data URIs; by default the project's theme font, embedded. */
   fontFaceCss?: string;
   /** Port to listen on; 0 (default) picks a free one. */
@@ -47,7 +50,7 @@ export interface Preview {
 }
 
 // Icons and fonts change how it looks. Videos too, so that a project whose video was missing or unusable recovers once that is replaced.
-const WATCHED = /\.(ya?ml|json|[cm]?[jt]s|svg|woff2?|ttf|otf|mp4|m4v|mov)$/i;
+const WATCHED = /\.(ya?ml|json|[cm]?[jt]s|svg|woff2?|ttf|otf|mp4|m4v|mov|wav)$/i;
 // `.etoki` holds the speech cache and prepared Models, which the preview itself writes.
 const SKIPPED = new Set(['node_modules', 'out', 'dist', '.git', '.scratch', '.claude', '.agents', '.etoki']);
 const VERSION_PATH = '/__etoki/version';
@@ -143,7 +146,8 @@ export async function startPreview(scriptPath: string, options: PreviewOptions):
       watch(current, { folders: project.plugins.map((p) => p.folder), files: [...project.files.values(), ...project.sources, ...(project.style?.files ?? [])] });
       const fontFaceCss = options.fontFaceCss ?? projectFontFaceCss(project);
       let clips: Map<string, Uint8Array> | undefined;
-      if (voice !== undefined) {
+      let sound: PresentationInput['sound'];
+      if (voice !== undefined || project.sound !== undefined) {
         if (session === undefined) {
           const opening = openRenderSession(fontFaceCss, undefined, options.renderPageScript);
           opening.catch(() => {
@@ -151,15 +155,16 @@ export async function startPreview(scriptPath: string, options: PreviewOptions):
           });
           session = opening;
         }
-        clips = await presentationVoice(await session, project.timeline, voice);
+        if (voice !== undefined) clips = await presentationVoice(await session, project, voice);
+        sound = await presentationSound(await session, project, log);
       }
-      const html = buildPresentation({ scene: project.scene, pageScript: options.pageScript, fontFaceCss, files: presentationFiles(project), ...(clips !== undefined ? { voice: clips } : {}) });
+      const html = buildPresentation({ scene: project.scene, pageScript: (sound !== undefined ? options.soundPageScript : undefined) ?? options.pageScript, fontFaceCss, files: presentationFiles(project), ...(clips !== undefined ? { voice: clips } : {}), ...(sound !== undefined ? { sound } : {}) });
       const end = html.lastIndexOf('</body>');
       return `${html.slice(0, end)}${RELOAD_SCRIPT(current.version)}${html.slice(end)}`;
     } catch (error) {
-      if (error instanceof VoiceModelError || error instanceof BrowserError) {
+      if (error instanceof VoiceModelError || error instanceof SoundFilesError || error instanceof BrowserError) {
         log(error.message);
-        return problemsPage(error instanceof BrowserError ? 'Etoki preview: no Chromium' : 'Etoki preview: no voice', [error.message]).replace('</body>', `${RELOAD_SCRIPT(current.version)}</body>`);
+        return problemsPage(error instanceof BrowserError ? 'Etoki preview: no Chromium' : error instanceof SoundFilesError ? 'Etoki preview: no instruments' : 'Etoki preview: no voice', [error.message]).replace('</body>', `${RELOAD_SCRIPT(current.version)}</body>`);
       }
       if (!(error instanceof ProjectError)) throw error;
       // Also what a Model is prepared from, so that replacing a file with a problem is noticed.

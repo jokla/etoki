@@ -22,6 +22,10 @@ import { startPreview } from './preview/server.ts';
 import { parseOutputs, realTime, renderProject, renderSnapshots } from './render/render.ts';
 import { GraphicsError } from './render/renderer.ts';
 import { setUp } from './setup.ts';
+import { checkSound } from './sound/check.ts';
+import { SoundFilesError } from './sound/library.ts';
+import { recordingsWanted } from './sound/project.ts';
+import { scoreJsonSchema } from './sound/score.ts';
 import { STYLE_NAMES } from './styles/look.ts';
 import { VoiceModelError } from './voice/model.ts';
 import { loadVoicedProject, localVoice, spokeLine } from './voice/project.ts';
@@ -30,11 +34,11 @@ const USAGE = `Usage:
   etoki init <folder> [--3d] [--flow] [--no-voice] [--no-setup] [--packages <folder>]
   etoki setup
   etoki skill [--user]
-  etoki check <script.yaml>
+  etoki check <script.yaml> [--sound]
   etoki render <script.yaml> [--out <folder>] [--no-captions] [--no-voice] [--only <outputs>] [--gpu]
   etoki snapshot <script.yaml> [name...] [--every-beat] [--out <folder>]
   etoki preview <script.yaml> [--port <number>]
-  etoki schema
+  etoki schema [score]
   etoki notes <project folder | script.yaml>
   etoki parts <model.yaml> [--out <folder>]
   etoki styles [<script.yaml> [--beat <id>] [--out <folder>]]
@@ -43,14 +47,14 @@ const USAGE = `Usage:
 Commands:
   init     Create a project in a new folder: settings, a sample Script, Etoki at a fixed version and the Director for AI assistants. Then install it and do "setup".
            --3d adds the 3D Plugin, --flow the flow Plugin; --no-voice leaves the voice out; --no-setup downloads neither Chromium nor the voice; --packages installs from a folder with Etoki's package files instead of npm.
-  setup    Download what is missing: Chromium (about 130 MB) and, in a project with a voice, the voice model (about 330 MB). Once per user; run again, it says that all is there.
+  setup    Download what is missing: Chromium (about 130 MB) and, in a project with a voice, the voice model (about 330 MB) and, for a Bed, the recorded instruments of its Score (none to 231 MB). Once per user; run again, it says that all is there.
   skill    Write the Director, the AI skill, into this project, or with --user into your home folder for every project. Run it again after updating Etoki.
-  check    List every problem in the project (Script, Models, Cues, layout); exit non-zero if any.
+  check    List every problem in the project (Script, Models, Cues, layout); exit non-zero if any. --sound also makes the project's sound and measures it.
   render   Check the project, then write the video, Chapter clips and posters, Presentation, Snapshots, subtitles and timeline.json into one folder per Script (default <project>/out/<script>). --only writes just the outputs named, comma-separated, from: video, clips, presentation, snapshots, vtt, timeline.
   --gpu    (render, snapshot) Draw on the graphics card, as "output: renderer: gpu" does. Faster, but the files are not the same bytes on another machine, and timeline.json records it. If no graphics card can be used it stops; it never falls back to software.
   snapshot Export only the Snapshots (SVG, PNG and Excalidraw), all or the named ones; --every-beat adds the settled frame of every Beat, named after the Beat.
   preview  Serve the Presentation at http://127.0.0.1:<port>/ and reload it when the Script, a Model or a Plugin is saved; problems are shown in the page and here.
-  schema   Print the JSON Schema of a Script.
+  schema   Print the JSON Schema of a Script, or with "score" of a Score.
   notes    Print what a project offers a Script author: Cue actions, Components and their params, Model types and every Plugin's Director notes.
   parts    Write a sheet of a Model, pictures and a list of what is in it, into <project>/out/parts/<model>/, and print the list. The Model's Plugin makes it; its Director notes say what is on it. Cached like preparing.
   styles   List the Styles a project can have ("theme: { style: <name> }" in etoki.yaml). With a Script, draw one of its Beats in each, all on one picture, into <project>/out/styles/<script>/. Without --beat it takes the fullest.
@@ -63,7 +67,11 @@ Voice (when etoki.yaml has a voice section):
   check, render, snapshot and preview speak the narration first and use the voice's timings; check then lists each Beat's length.
   render --no-voice leaves the voice out of the video, clips and Presentation, but still prepares it (and may download the model): the voice's timings set the timeline.
   Speech is cached per Beat in <project>/.etoki/voice/. The Kokoro model is downloaded once (about 330 MB) into ~/.cache/etoki/voice/.
-  ETOKI_VOICE_MODEL=<folder> uses the model files in that folder instead and never downloads (for offline machines).`;
+  ETOKI_VOICE_MODEL=<folder> uses the model files in that folder instead and never downloads (for offline machines).
+
+Sound (when etoki.yaml has a sound section):
+  The video, clips and Presentation have a Bed and Sound effects as it says. Recorded instruments are downloaded once per user into ~/.cache/etoki/sound/, each file checked.
+  ETOKI_SOUND_FILES=<folder> uses the recordings in that folder instead and never downloads.`;
 
 /**
  * Load a project; when it is voiced, prepare the voice first (speaking only what the cache
@@ -110,7 +118,7 @@ Then open the folder in your AI assistant and ask, for example: "Make an explain
       return 1;
     }
     const project = projectSettings(process.cwd());
-    await setUp({ voice: project?.settings.voice?.name, log: (line) => console.log(line) });
+    await setUp({ voice: project?.settings.voice?.name, recordings: project === undefined ? [] : recordingsWanted(project.root, project.settings.sound), log: (line) => console.log(line) });
     if (project === undefined) console.log('No Etoki project here, so no voice model was looked for; run this in a project with a voice for that.');
     return 0;
   }
@@ -126,13 +134,20 @@ Then open the folder in your AI assistant and ask, for example: "Make an explain
     return 0;
   }
   if (command === 'check') {
-    if (rest.length !== 1 || rest[0]!.startsWith('-')) {
+    const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { sound: { type: 'boolean', default: false } } });
+    if (positionals.length !== 1) {
       console.error(`etoki check needs exactly one Script file.\n\n${USAGE}`);
       return 1;
     }
-    const { project, voice } = await loadWithVoice(rest[0]!);
+    const { project, voice } = await loadWithVoice(positionals[0]!);
+    const sound = values.sound ? await checkSound(project, voice, (line) => console.error(line)) : undefined;
+    if (sound !== undefined && sound.problems.length > 0) throw new ProjectError(sound.problems);
     console.log(`No problems found in "${project.script.title}" (${project.timeline.chapters.length} Chapters, ${project.timeline.duration.toFixed(2)} s).`);
-    for (const advice of project.advice) console.log(`Suggestion: ${advice}`);
+    for (const advice of [...project.advice, ...(sound?.advice ?? [])]) console.log(`Suggestion: ${advice}`);
+    if (sound !== undefined) {
+      console.log('Sound:');
+      for (const line of sound.measured) console.log(`  ${line}`);
+    }
     // With a voice, speech sets each Beat's length: listed so the Director can reason about pacing.
     if (voice !== undefined) {
       console.log(`Beat lengths, spoken with ${voice.settings.name}:`);
@@ -145,7 +160,11 @@ Then open the folder in your AI assistant and ask, for example: "Make an explain
     return 0;
   }
   if (command === 'schema') {
-    console.log(JSON.stringify(scriptJsonSchema(), null, 2));
+    if (rest.length > 1 || (rest.length === 1 && rest[0] !== 'score')) {
+      console.error(`etoki schema takes nothing, or "score".\n\n${USAGE}`);
+      return 1;
+    }
+    console.log(JSON.stringify(rest[0] === 'score' ? scoreJsonSchema() : scriptJsonSchema(), null, 2));
     return 0;
   }
   if (command === 'notes') {
@@ -216,6 +235,7 @@ Then open the folder in your AI assistant and ask, for example: "Make an explain
     }
     const preview = await startPreview(positionals[0]!, {
       pageScript: readFileSync(new URL('./presentation.js', import.meta.url), 'utf8'),
+      soundPageScript: readFileSync(new URL('./presentation-sound.js', import.meta.url), 'utf8'),
       port: values.port === undefined ? 4173 : Number(values.port),
       log: (line) => console.error(line),
     });
@@ -263,6 +283,7 @@ Then open the folder in your AI assistant and ask, for example: "Make an explain
   const report = await renderProject(project, {
     ...(values.out !== undefined ? { outDir: values.out } : {}),
     captions: values.captions,
+    log: (line) => console.error(line),
     voiceTrack: values.voice,
     ...(values.gpu ? { renderer: 'gpu' as const } : {}),
     ...(only !== undefined ? { only } : {}),
@@ -290,7 +311,7 @@ main(process.argv.slice(2)).then(
     process.exitCode = code;
   },
   (error: unknown) => {
-    if (error instanceof ProjectError || error instanceof InitError || error instanceof BrowserError || error instanceof VoiceModelError || error instanceof GraphicsError) {
+    if (error instanceof ProjectError || error instanceof InitError || error instanceof BrowserError || error instanceof VoiceModelError || error instanceof SoundFilesError || error instanceof GraphicsError) {
       console.error(error.message);
     } else if (error instanceof Error && error.name === 'TypeError' && 'code' in error && String(error.code).startsWith('ERR_PARSE_ARGS')) {
       console.error(`${error.message}\n\n${USAGE}`);

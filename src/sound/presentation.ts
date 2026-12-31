@@ -1,0 +1,100 @@
+/** What a Presentation's page needs to make a project's sound itself, at the presenter's pace. */
+import { soundRuns } from '../frame/sound.ts';
+import type { Project } from '../project/load.ts';
+import { DUCK, GIVE_WAY, PAUSE_LIFT, VOICE_LOUDNESS, UNDER_FOOTAGE } from '../render/mix.ts';
+import type { PreparedVoice } from '../voice/prepare.ts';
+import { fromDb, limit, loudness, mixInto, silence, type Stereo } from './dsp.ts';
+import { EFFECTS, EffectSounds } from './effects.ts';
+import { bedLibrary } from './make.ts';
+import { loopOf } from './loop.ts';
+import type { Span } from './plan.ts';
+import { decodeRecording, encodeWav } from './recording.ts';
+
+/** Times are seconds on the timeline's clock. */
+export interface PresentationSound {
+  bed?: {
+    /** Seconds of the encoded sound that go round. */
+    from: number;
+    to: number;
+    /** How the Bed gives way to the voice: `mix.ts` has the same numbers for the video. */
+    duck: { down: number; up: number; lift: number; under: { frequency: number; q: number; gain: number }; footage: number };
+    speech: Span[];
+    silences: Span[];
+    footage: Span[];
+    /** From here on it fades, over `fade` seconds. */
+    ends: number;
+    fade: number;
+  };
+  /** By Beat id, `at` seconds after its start. `rate` is how fast its sound is played. */
+  effects: Record<string, { sound: string; at: number; rate: number }[]>;
+}
+
+export interface MadePresentationSound {
+  data: PresentationSound;
+  /** The loop with a little more of itself at either end, so that no encoder's edge is ever heard. Undefined without a Bed. */
+  loop?: Stereo;
+  /** WAV files by the name that `effects` gives them. */
+  sounds: Map<string, Uint8Array>;
+}
+
+const MARGIN = 0.25;
+
+export async function makePresentationSound(project: Project, log?: (line: string) => void): Promise<MadePresentationSound | undefined> {
+  const { sound, scene, components, timeline } = project;
+  if (sound === undefined) return undefined;
+  const made: MadePresentationSound = { data: { effects: {} }, sounds: new Map() };
+  const sounds = new EffectSounds(sound.engine, decodeRecording);
+  const starts = new Map(timeline.chapters.flatMap((c) => c.beats).map((b) => [b.id, b.start]));
+  for (const { effect, beatId, time, semitones } of sound.effects) {
+    // What follows the key is embedded in that key, for one that is calculated stays as long. The others are played a little faster or slower.
+    const inKey = EFFECTS[effect].key !== undefined;
+    if (!made.sounds.has(effect)) made.sounds.set(effect, encodeWav(sounds.get(effect, inKey ? semitones : 0)));
+    (made.data.effects[beatId] ??= []).push({ sound: effect, at: Math.max(0, time - starts.get(beatId)!), rate: inKey ? 1 : 2 ** (semitones / 12) });
+  }
+  const { bed } = sound;
+  if (bed === undefined) return made;
+  const once = await loopOf(bed, await bedLibrary(bed, log));
+  const [length, margin] = [once[0].length, Math.round(MARGIN * 48000)];
+  made.loop = silence(length + 2 * margin);
+  for (const at of [margin - length, margin, margin + length]) mixInto(made.loop, once, at);
+  made.data.bed = {
+    from: margin / 48000,
+    to: (margin + length) / 48000,
+    duck: { down: DUCK.down, up: DUCK.up, lift: fromDb(PAUSE_LIFT), under: GIVE_WAY, footage: fromDb(UNDER_FOOTAGE) },
+    speech: bed.plan.speech,
+    silences: bed.plan.silences,
+    footage: soundRuns(scene, components).map((run) => ({ start: run.time, end: run.time + run.duration })),
+    ends: bed.plan.cadence,
+    fade: 1.5,
+  };
+  return made;
+}
+
+/** The voice of a project with sound, at the loudness that it has in the video: every Beat raised by as much. */
+export function voiceAtLoudness(voice: PreparedVoice, sampleRate: number, order: readonly string[]): PreparedVoice {
+  const spoken = order.flatMap((id) => voice.beats.get(id) ?? []);
+  const track = new Float32Array(spoken.reduce((sum, { pcm }) => sum + pcm.length, 0));
+  let at = 0;
+  for (const { pcm } of spoken) {
+    for (let i = 0; i < pcm.length; i++) track[at + i] = pcm[i]! / 32768;
+    at += pcm.length;
+  }
+  // Loudness is measured at 48 kHz, which is twice the rate of the voice: every sample counts twice.
+  const wide = new Float32Array(Math.round((track.length * 48000) / sampleRate));
+  for (let i = 0; i < wide.length; i++) {
+    const place = (i * sampleRate) / 48000;
+    const before = Math.floor(place);
+    wide[i] = track[before]! + ((track[before + 1] ?? 0) - track[before]!) * (place - before);
+  }
+  const now = loudness([wide, wide]);
+  if (now === undefined) return voice;
+  const gain = fromDb(VOICE_LOUDNESS - now);
+  const beats = new Map([...voice.beats].map(([id, speech]) => {
+    const side = Float32Array.from(speech.pcm, (x) => (x / 32768) * gain);
+    // One side is enough for the limiter, which wants two.
+    const pair: Stereo = [side, new Float32Array(side.length)];
+    limit(pair);
+    return [id, { ...speech, pcm: Int16Array.from(side, (x) => Math.round(Math.max(-1, Math.min(1, x)) * 32767)) }];
+  }));
+  return { ...voice, beats };
+}

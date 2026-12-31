@@ -1,0 +1,186 @@
+/** Bed and Sound effects in what the bundled CLI writes: the same bytes each time, and nothing at all unless a project asks. */
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { chromium, type Browser, type Page } from 'playwright';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { highest, loudness, toDb, truePeaks, type Stereo } from '../src/sound/dsp.ts';
+import { levelIn } from '../src/sound/check.ts';
+import { writeProject } from './support/project.ts';
+
+const cli = join(import.meta.dirname, '../dist/etoki.mjs');
+const work = mkdtempSync(join(tmpdir(), 'etoki-sound-render-'));
+let browser: Browser;
+beforeAll(async () => {
+  browser = await chromium.launch();
+});
+afterAll(async () => {
+  await browser.close();
+  rmSync(work, { recursive: true, force: true });
+});
+
+const script = (hints: boolean) => `
+etoki: 1
+title: Sound
+stage:
+  - { id: a, component: callout, area: { height: 0.35 }, params: { text: First } }
+  - { id: b, component: callout, area: { y: 0.4, height: 0.35 }, params: { text: Second } }
+chapters:
+  - id: one
+    beats:
+      - { id: first, say: "Here is {a appear} the first of our notes." }
+  - id: two${hints ? '\n    music: { mood: bright, revealSilence: true }' : ''}
+    beats:
+      - { id: second, say: "And here {b appear} is${hints ? ' {sound success}' : ''} the second." }
+`;
+const OUTPUT = 'output: { width: 640, height: 360, fps: 5 }';
+const SOUND = `${OUTPUT}\nsound:\n  bed: { score: analog-synth-pulse }\n  effects: { engine: sfz }`;
+
+function etoki(...args: string[]) {
+  // Whatever this computer has downloaded: none of this may need a recording.
+  return spawnSync(process.execPath, ['--no-experimental-strip-types', cli, ...args], { encoding: 'utf8', env: { ...process.env, ETOKI_SOUND_FILES: join(work, 'none') } });
+}
+function render(name: string, settings: string, hints: boolean): (file: string) => string {
+  const out = join(work, name);
+  const result = etoki('render', writeProject(join(work, `${name}-project`), { script: script(hints), settings }), '--out', out);
+  expect(result.stderr).toBe('');
+  expect(result.status).toBe(0);
+  return (file) => join(out, file);
+}
+const sha = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex');
+const FILES = ['test.mp4', '01-one.mp4', '02-two.mp4', 'test.html'];
+
+/** The sound of a file as a browser decodes it. */
+async function listen(file: string): Promise<Stereo | undefined> {
+  const page = await browser.newPage();
+  const sides = await page.evaluate(async (base64) => {
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    const audio = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(bytes.buffer).catch(() => undefined);
+    if (audio === undefined) return undefined;
+    return [0, 1].map((c) => {
+      const raw = new Uint8Array(audio.getChannelData(c).buffer);
+      let text = '';
+      for (let i = 0; i < raw.length; i += 32768) text += String.fromCharCode(...raw.subarray(i, i + 32768));
+      return btoa(text);
+    });
+  }, readFileSync(file).toString('base64'));
+  await page.close();
+  return sides?.map((side) => new Float32Array(new Uint8Array(Buffer.from(side, 'base64')).buffer)) as Stereo | undefined;
+}
+
+describe('a render with sound', () => {
+  let first: ReturnType<typeof render>;
+  beforeAll(() => {
+    first = render('first', SOUND, true);
+  }, 120_000);
+
+  it('is the same bytes each time, for the video, every clip and the Presentation', () => {
+    const second = render('second', SOUND, true);
+    for (const file of FILES) expect(sha(second(file)), file).toBe(sha(first(file)));
+  }, 120_000);
+
+  it('is heard, stays under -1 dBTP, is silent before the reveal and at the end', async () => {
+    const sound = (await listen(first('test.mp4')))!;
+    const timeline = JSON.parse(readFileSync(first('timeline.json'), 'utf8')) as { duration: number; chapters: { beats: { words: { start: number }[] }[] }[] };
+    expect(loudness(sound)).toBeGreaterThan(-32);
+    // The encoder adds a little to what the limiter left.
+    expect(toDb(highest(truePeaks(sound)))).toBeLessThan(-0.5);
+    const word = timeline.chapters[1]!.beats[0]!.words[0]!.start;
+    expect(levelIn(sound, word - 0.8, word - 0.2)).toBeLessThan(-60);
+    expect(levelIn(sound, timeline.duration - 0.25, timeline.duration)).toBeLessThan(-80);
+    expect(levelIn(sound, 0.5, 2)).toBeGreaterThan(-45);
+  }, 60_000);
+
+  it('gives each clip its part of the same sound', async () => {
+    const [whole, clip] = [(await listen(first('test.mp4')))!, (await listen(first('01-one.mp4')))!];
+    // Until the clip's Bed fades: coded anew, so alike and not equal.
+    let [error, power] = [0, 0];
+    for (let i = 4800; i < 2 * 48000; i++) {
+      error += (whole[0][i]! - clip[0][i]!) ** 2;
+      power += whole[0][i]! ** 2;
+    }
+    expect(10 * Math.log10(error / power)).toBeLessThan(-10);
+    const seconds = clip[0].length / 48000;
+    expect(levelIn(clip, seconds - 0.06, seconds)).toBeLessThan(levelIn(clip, 0.5, 2) - 10);
+  }, 60_000);
+
+  it('writes the plan and the notes beside the timeline', () => {
+    const plan = JSON.parse(readFileSync(first('sound/audio-plan.json'), 'utf8')) as { bed: { score: string }; effects: { placed: { effect: string }[] } };
+    expect(plan.bed.score).toBe('analog-synth-pulse');
+    expect(plan.effects.placed.map((e) => e.effect)).toContain('success');
+    for (const file of ['bed.mid', 'effects.mid']) expect(readFileSync(first(`sound/${file}`)).toString('latin1', 0, 4)).toBe('MThd');
+  });
+
+  it('is measured by etoki check --sound', () => {
+    const result = etoki('check', '--sound', join(work, 'first-project/scripts/test.yaml'));
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    expect(result.stdout).toMatch(/Sound:\n {2}Loudness of the whole/);
+  });
+});
+
+describe('a render without sound', () => {
+  it('has the same video and clips with hints as without, and no sound track', async () => {
+    const [plain, hinted] = [render('plain', OUTPUT, false), render('hinted', OUTPUT, true)];
+    for (const file of FILES.slice(0, 3)) expect(sha(hinted(file)), file).toBe(sha(plain(file)));
+    expect(await listen(plain('test.mp4'))).toBeUndefined();
+    expect(existsSync(hinted('sound'))).toBe(false);
+  }, 120_000);
+});
+
+describe('a Presentation with sound', () => {
+  /** What reaches the loudspeaker, by listening to every node that is connected to it. */
+  async function open(file: string): Promise<Page> {
+    const page = await browser.newPage();
+    page.on('pageerror', (error) => expect.fail(error.message));
+    await page.addInitScript(() => {
+      const connect = AudioNode.prototype.connect as (this: AudioNode, to: AudioNode, ...more: number[]) => AudioNode;
+      let ear: AnalyserNode | undefined;
+      AudioNode.prototype.connect = function (this: AudioNode, to: AudioNode, ...more: number[]) {
+        if (to instanceof AudioDestinationNode && this.context instanceof AudioContext) {
+          ear ??= Object.assign(this.context.createAnalyser(), { fftSize: 16384 });
+          connect.call(this, ear);
+        }
+        return connect.call(this, to, ...more);
+      } as typeof AudioNode.prototype.connect;
+      Object.assign(window, {
+        level: () => {
+          if (ear === undefined) return -200;
+          const x = new Float32Array(ear.fftSize);
+          ear.getFloatTimeDomainData(x);
+          return 20 * Math.log10(Math.sqrt(x.reduce((s, v) => s + v * v, 0) / x.length) + 1e-10);
+        },
+      });
+    });
+    await page.goto(pathToFileURL(file).href);
+    return page;
+  }
+  const level = (page: Page) => page.evaluate(() => (window as unknown as { level(): number }).level());
+
+  it('plays from the first key on, goes on in a Pause, and B turns it off and on', async () => {
+    const page = await open(join(work, 'first/test.html'));
+    expect(await level(page)).toBe(-200);
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => level(page)).toBeGreaterThan(-45);
+    await page.keyboard.press(' ');
+    await expect.poll(() => page.evaluate(() => document.body.dataset.etokiBed)).toBe('up');
+    await expect.poll(() => level(page)).toBeGreaterThan(-45);
+    await page.keyboard.press('b');
+    expect(await page.locator('#sound').textContent()).toContain('off');
+    await expect.poll(() => level(page)).toBeLessThan(-80);
+    await page.keyboard.press('b');
+    await expect.poll(() => level(page)).toBeGreaterThan(-45);
+    await page.close();
+  });
+
+  it('has no button for it in a project without sound', async () => {
+    const page = await open(join(work, 'plain/test.html'));
+    expect(await page.locator('#sound').count()).toBe(0);
+    await page.keyboard.press('b');
+    expect(await page.evaluate(() => document.body.dataset.etokiSound)).toBeUndefined();
+    await page.close();
+  });
+});

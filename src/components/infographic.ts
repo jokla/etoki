@@ -373,6 +373,8 @@ export const infographic = defineComponent<InfographicParams>({
   elements: ({ params }): ElementDecl[] => params.items.map(({ id }) => ({ id, actions: INFOGRAPHIC_ACTIONS[params.layout === 'figures' ? 'figure' : params.layout === 'switches' ? 'switch' : 'item'] })),
   checkCue: ({ params, ...cue }) => changeProblem(cue, changing(params), INSTEAD),
   cueLength: changeLength,
+  // Figures count.
+  effect: ({ params, action }) => (params.layout === 'figures' && (action === 'show' || action === 'reveal') ? 'tick' : undefined),
   icons: ({ params }) => params.items.flatMap(({ icon }) => icon ?? []),
   check({ params, output, beats, at }) {
     const shown = beats[0];

@@ -1,0 +1,117 @@
+etoki-score: 1
+name: analog-synth-pulse
+description: Synthesizers of the 1980s. A steady pulse that starts out thoughtful in A minor and ends bright in C major.
+bpm: 108
+key: A minor
+reverb: { seconds: 1.55, lowpass: 3400, wet: 0.22 }
+
+instruments:
+  - { id: bass, sound: analog-bass, role: bass, level: -20, touch: 1.2 }
+  - { id: arp, sound: analog-arp, role: arp, level: -22.5, pan: -0.1, touch: 1.2 }
+  - { id: pad, sound: analog-pad, role: pad, level: -25.8, pan: 0.1, touch: 1.2 }
+  - { id: bell, sound: analog-bell, role: lead, level: -26.5, pan: 0.14, touch: 1.2, thinOnDenseBeat: true }
+
+sections:
+  twilight:
+    moods: [calm]
+    bars: 4
+    chords: [Am9, Fmaj7, Cmaj7, G6]
+    tracks:
+      bass:
+        pattern: sub-pulse
+        octave: 2
+        velocity: 58
+      arp:
+        motif: [
+          "A2@54:0.5", "E3@50:0.5", "B3@53:0.5", "C4@52:0.5", "E4@56:0.5", "C4@50:0.5", "B3@52:0.5", "E3@48:0.5",
+          "F2@54:0.5", "C3@50:0.5", "G3@53:0.5", "A3@52:0.5", "C4@56:0.5", "A3@50:0.5", "G3@52:0.5", "C3@48:0.5",
+          "C3@54:0.5", "G3@50:0.5", "B3@53:0.5", "E4@52:0.5", "G4@56:0.5", "E4@50:0.5", "B3@52:0.5", "G3@48:0.5",
+          "G2@54:0.5", "D3@50:0.5", "A3@53:0.5", "B3@52:0.5", "D4@55:0.5", "B3@50:0.5", "A3@52:0.5", "D3@48:0.5"
+        ]
+        velocity: 53
+      pad:
+        pattern: sustained-chords
+        octave: 3
+        voicing: open
+        velocity: 45
+
+  horizon:
+    moods: [curious]
+    bars: 4
+    chords: [Am9, Fmaj7, Cmaj7, G6]
+    tracks:
+      bass:
+        pattern: pulse-8th
+        octave: 2
+        velocity: 62
+      arp:
+        pattern: pulse-16th
+        octave: 3
+        voicing: close
+        velocity: 58
+      pad:
+        pattern: sustained-chords
+        octave: 3
+        voicing: open
+        velocity: 48
+      bell:
+        motif: [".:2", "E5@56:1", "D5@52:1", "C5@56:2", "B4@52:2", ".:2", "G4@54:1", "A4@56:1", "C5@58:2", "B4@54:2"]
+        velocity: 56
+
+  starlight:
+    moods: [tense, bright]
+    bars: 4
+    chords: [Fmaj7, G6, Am9, Cmaj7]
+    tracks:
+      bass:
+        pattern: pulse-8th
+        octave: 2
+        velocity: 66
+      arp:
+        pattern: pulse-16th
+        octave: 4
+        voicing: open
+        velocity: 62
+        dynamicsRamp: crescendo
+      pad:
+        pattern: sustained-chords
+        octave: 3
+        voicing: open
+        velocity: 54
+      bell:
+        motif: ["A4@58:1", "B4@60:1", "C5@62:2", "B4@58:1", "C5@60:1", "D5@62:2", "E5@64:2", "D5@60:1", "C5@60:1", "G5@64:2", ".:2"]
+        velocity: 60
+
+  glow:
+    moods: [resolve]
+    bars: 4
+    chords: [Fmaj7, G6, Am9, G6]
+    tracks:
+      bass:
+        pattern: sub-pulse
+        octave: 2
+        velocity: 60
+      arp:
+        motif: [
+          "F3@52:0.5", "A3@48:0.5", "C4@52:0.5", "E4@50:0.5", "A4@54:0.5", "E4@48:0.5", "C4@50:0.5", "A3@46:0.5",
+          "G3@52:0.5", "B3@48:0.5", "D4@52:0.5", "E4@50:0.5", "G4@54:0.5", "E4@48:0.5", "D4@50:0.5", "B3@46:0.5",
+          "A3@52:0.5", "C4@48:0.5", "E4@52:0.5", "G4@50:0.5", "B4@54:0.5", "G4@48:0.5", "E4@50:0.5", "C4@46:0.5",
+          "G3@54:0.5", "B3@50:0.5", "D4@54:0.5", "G4@56:0.5", "B4@56:1", "D5@58:1"
+        ]
+        velocity: 54
+      pad:
+        pattern: sustained-chords
+        octave: 3
+        voicing: open
+        velocity: 56
+        dynamicsRamp: crescendo
+      bell:
+        motif: ["C5@58:2", "D5@58:2", "E5@60:2", "G5@62:2", "E5@58:2", "D5@56:2", "G5@60:2", ".:2"]
+        velocity: 58
+
+cadence:
+  chords: [G6, Cmaj9]
+  decaySeconds: 3.8
+  velocity: 66
+  bloom: 1.9
+  flourish: { instrument: bell, notes: ["G4@74", "C5@71+0.14s", "E5@68+0.28s", "G5@65+0.44s"] }

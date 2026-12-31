@@ -5,7 +5,7 @@ Three of the four starter Scores play recordings: 70 to 190 MB of files from fou
 ## Decisions
 
 - **Instruments are downloaded from the collections' own repositories,** each file from a pinned revision and checked against a SHA-256 in Etoki's code. Only the files that an instrument can really play are listed, and only those that the project's Score needs are fetched.
-- **The nine Sound effects ship in the package,** ready to play. They are small, and a project that only wants those needs no download.
+- **The Sound effects ship in the package,** eight ready to play and one calculated. They are small, and a project that only wants those needs no download.
 - **Only CC0, MIT and Apache-2.0,** with nothing that asks for a credit in the user's video. Never GeneralUser GS (nobody can say where its samples are from), Salamander, YDP (CC BY 3.0), DrumGizmo (CC BY 4.0), FreePats' General MIDI set (GPL), or anything CC BY-NC.
 - **The notices cover what Etoki downloads as well as what it carries,** and the build stops when a source has no licence text.
 

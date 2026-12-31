@@ -1,0 +1,123 @@
+# Composing a Bed
+
+Read this before you choose or write a **Score** (`music/<name>.yaml`), the music of a project's **Bed**. You cannot hear it: a check can find what is wrong with notes and levels, never whether it is good music. The author decides that by listening.
+
+## A starter Score, or one of its own
+
+Take a starter unless the author asks for something else. Propose one by who will watch, with its download, in one sentence:
+
+| Starter | Sounds like | Good for | Download, once |
+| --- | --- | --- | --- |
+| `minimal-piano` | a warm upright piano, alone, D major, 90 BPM | nearly everything; the safe choice | 73 MB |
+| `acoustic-jazz` | bass, brushes, piano and vibraphone, F major, 116 BPM, swung | products, light subjects | 175 MB |
+| `analog-synth-pulse` | 1980s synthesizers, A minor to C major, 108 BPM | software, night-time drama | none |
+| `cinematic-orchestral` | a calm orchestra with a little magic, G major, 84 BPM | big pictures, 3D reveals | 231 MB |
+
+Write a Score when the author wants another genre, or a theme of the project's own. `npx etoki schema score` prints the whole format.
+
+**Only original music.** Never write down, from memory or from a source, a melody, hook, leitmotif or recognisable chord-and-melody signature of an existing film, series, game or song, however short, also when the author asks for it. Take the instruments, metre, tempo and harmony of the genre they mean and write your own line. Say so when you do.
+
+## What goes where
+
+- `etoki.yaml` turns sound on (`sound:`). It belongs to the author, so propose the lines.
+- The Script says what a Chapter feels like: `music: { mood: curious }`, with `calm`, `curious`, `tense`, `bright` or `resolve`. Give every Chapter one. The last is nearly always `resolve`.
+- The Score has a section for each mood you use. It knows nothing of the Script, so it fits the next one too. `music: { section: <name> }` asks for one by name.
+- `music: { mood: bright, revealSilence: true }` takes the Bed away for the 1.5 s before a Chapter's first word. Use it once, twice at most, before the biggest picture.
+- `music: { density: silent }` on a Beat takes the Bed away under it, for something grave; `sparse` thins it.
+
+You need not write an ending, stop notes before a silence, or fit the length: Etoki lands the last chord 0.25 s after the last word and lets it ring.
+
+## A whole Score
+
+```yaml
+etoki-score: 1
+name: harbour-waltz
+description: A small waltz for accordion, piano and bass. Wistful, then at ease.
+bpm: 104
+meter: 3/4
+key: E minor
+reverb: { seconds: 1.1, lowpass: 3400, wet: 0.16 }
+
+instruments:
+  - { id: bass, sound: double-bass, role: bass, level: -23 }
+  - { id: piano, sound: piano, role: chords, level: -26, pan: -0.1, thinOnDenseBeat: true, pedal: true }
+  - { id: accordion, sound: midi, program: 21, role: lead, level: -28, pan: 0.15, lowpass: 3000, width: 0.7, thinOnDenseBeat: rest, expression: arch }
+
+sections:
+  quay:
+    moods: [calm, curious]
+    bars: 8
+    chords: [Em, C, G, D, Em, C, Am7, B7]
+    tracks:
+      bass: { velocity: 62, motif: ["E2:3", "C2:3", "G2:3", "D2:3", "E2:3", "C2:3", "A1:3", "B1:3"] }
+      piano: { pattern: broken-arp, octave: 3, velocity: 54 }
+  open-water:
+    moods: [bright, tense]
+    bars: 8
+    chords: [G, D, Em, C, G, D, Am7, D]
+    tracks:
+      bass: { velocity: 66, motif: ["G2:3", "D2:3", "E2:3", "C2:3", "G2:3", "D2:3", "A1:3", "D2:3"] }
+      piano: { pattern: broken-arp, octave: 3, velocity: 60, dynamicsRamp: crescendo }
+      accordion:
+        velocity: 60
+        motif: ["B4:2", "A4:1", "F#4:3", "G4:1", "A4:1", "B4:1", ".:3", "D5@66:2", "B4:1", "A4:3", "C5:1", "B4:1", "A4:1", ".:3"]
+  home:
+    moods: [resolve]
+    bars: 4
+    chords: [G, Em, C, D]
+    tracks:
+      bass: { velocity: 58, motif: ["G2:3", "E2:3", "C2:3", "D2:3"] }
+      piano: { pattern: broken-arp, octave: 3, velocity: 52 }
+      accordion: { velocity: 54, motif: ["B4:2", "A4:1", "G4:3", "E4:2", "G4:1", "F#4:3"] }
+
+cadence:
+  chords: [C, D, G]
+  beats: 3
+  decaySeconds: 3.5
+```
+
+- **A motif** is a list of `"PITCH@VELOCITY:BEATS"`: `"D4@50:2"`, without a velocity `"D4:2"` (the track's), `".:1"` a rest, `"D3+A3@44:1"` two notes at once, `"kick@60:0.5"` a drum. It has to last as many beats as the section. C4 is middle C.
+- **A pattern** plays the section's chords for you: `sustained-chords`, `piano-ballad`, `broken-arp`, `root-fifth`, `walking-bass`, `comp-syncopated`, `harp-sweep`, and more in the schema.
+- **`level`** sets an instrument against the others, in LUFS; `loudness` the whole Bed against the voice (−26 by default, the voice is at −16). Velocity is for expression, not for loudness.
+
+## Instruments
+
+- **Recorded, the best there are:** `piano`, `jazz-piano`, `cellos`, `strings`, `flute`, `horn`, `harp`, `vibraphone`, `double-bass`, `jazz-drums`.
+- **Calculated, no download:** `analog-bass`, `analog-arp`, `analog-pad`, `analog-bell`.
+- **General MIDI** (`sound: midi` with a `program`, and `midi-drums`), 40 MB: good are 4 (electric piano), 8 (celesta), 12 (marimba), 21 (accordion), 24 (nylon guitar), 26 (jazz guitar), 45 (pizzicato), 47 (timpani). Leave out as leads or pads what sounds dated: solo strings (40, 42), strings and brass (48, 49, 60, 61: take the recorded ones), voices (52, 53), saxophones (64 to 67), distorted guitar (29, 30), and 120 to 127.
+
+## Writing under a voice
+
+1. **Two to five instruments**, each with one job. More is not fuller, only less clear.
+2. **Leave the voice its place.** It lives between 200 Hz and 4 kHz. Bass from E1 to C3 in single notes, chords around octave 3 with `voicing: open`, velocities of 50 to 68. Give bright instruments a `lowpass` of about 3200.
+3. **A melody rests half the time**, so that it speaks between sentences. Set `thinOnDenseBeat: true` on it, or `rest`.
+4. **Low notes far apart:** a fifth or more below C2, a fourth below C3, more than a whole tone below E3.
+5. **Begin with little**, one or two instruments; keep the fullest section for `bright`. Bring the first idea back in `resolve`.
+6. **Vary it:** chords that move over 4 or 8 bars, `dynamicsRamp`, different velocities in a motif. A bar that repeats is heard after ten seconds.
+7. **Percussion alone** has `key: none` and no `chords`: a low `kick`, `rim` or `woodblock` in the middle, a soft `shaker` or `ride` on top. No loud snare or fast hi-hat, which hide s and t.
+
+## Sound effects
+
+With `sound.effects` in `etoki.yaml`, Etoki places them itself: `pop` where something appears, `switch` and `tick` where something changes or counts, `transition` with a new Chapter, `servo` and `latch` where Parts move and lock. `auto: false` leaves only those you write.
+
+Write `{sound <name>}` before the word it belongs to, for what Etoki cannot know: `{sound success}` when a check passes, `{sound error}` when one fails, `{sound shutter}` when a picture is taken. **At most three in a Beat**; when everything makes a sound, none of them says anything.
+
+## The loop
+
+1. `npx etoki check --sound scripts/<name>.yaml`. It makes the sound and measures it. Fix every problem, and each suggestion or say why not:
+
+| It says | Do this |
+| --- | --- |
+| notes it cannot play | move the track by an octave, or take another instrument |
+| low notes that rumble | `voicing: open`, `octave: 3`, or a bass in single notes |
+| loud notes cover the voice | velocity 60 to 74, more rests, or an octave lower |
+| the voice is only … dB above the Bed | a lower `level` or a `lowpass` for the brightest instrument, then `loudness: -28` |
+| every note is equally loud | velocities in the motif, or `dynamicsRamp` |
+| notes a semitone apart | give the melody a note of the bar's chord on beats 1 and 3 |
+| stays on one note, or jumps at random | four to six notes of the key, mostly by step, with one or two leaps |
+| hardly played by a tablet | something in octave 3 or 4 |
+| cancels out on one speaker | `width: 0.7` or less for the widest instrument |
+| Sound effects blur into one | keep one of the two |
+
+2. `npx etoki render scripts/<name>.yaml --only video`, and ask the author to listen, once on headphones and once on the device their viewers use: is every word clear, is the ending right, is any Sound effect too much?
+3. Change what they name, and only that.

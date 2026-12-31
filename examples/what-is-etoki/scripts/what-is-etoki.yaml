@@ -138,6 +138,7 @@ stage:
 chapters:
   - id: opening
     title: Etoki
+    music: { mood: calm }
     beats:
       # The icon, still. The first focus shows it smaller than it could be, with room around it to open into.
       - id: closed
@@ -155,6 +156,7 @@ chapters:
 
   - id: what
     title: What it is
+    music: { mood: curious }
     beats:
       - id: anything
         say: >
@@ -173,6 +175,7 @@ chapters:
 
   - id: how
     title: How it is made
+    music: { mood: curious }
     beats:
       - id: director
         say: >
@@ -187,6 +190,7 @@ chapters:
 
   - id: three-d
     title: In 3D
+    music: { mood: bright, revealSilence: true }
     beats:
       - id: product
         say: >
@@ -205,6 +209,7 @@ chapters:
 
   - id: many-styles
     title: In many Styles
+    music: { mood: bright }
     beats:
       # The film's sweeps are timed in footage/make.mjs; the lines under it change with them.
       - id: styles
@@ -219,6 +224,7 @@ chapters:
 
   - id: why
     title: Why use it
+    music: { mood: curious }
     beats:
       - id: edit
         say: >
@@ -247,6 +253,7 @@ chapters:
 
   - id: when
     title: When to use it
+    music: { mood: calm }
     beats:
       - id: outputs-fan
         say: >
@@ -259,6 +266,7 @@ chapters:
 
   - id: end
     title: The end
+    music: { mood: resolve }
     beats:
       # The word comes back to the centre and closes at once, and rests as the icon it began as.
       - id: closes
