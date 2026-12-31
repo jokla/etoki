@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { loadProject } from '../src/project/load.ts';
 import { encodeWav } from '../src/sound/recording.ts';
-import { between } from '../src/sound/place-effects.ts';
 import { silence } from '../src/sound/dsp.ts';
 import { problemsOf, writeProject } from './support/project.ts';
 
@@ -108,22 +107,19 @@ describe('Sound effects', () => {
     expect(problemsOf(project('sound: { effects: { auto: true } }')).join()).toMatch(/auto/);
   });
 
-  it('are said to be too many when a Chapter has more than two', () => {
-    const advice = (text: string) => loadProject(project(EFFECTS, edit(['And {b appear} here is {c appear} the rest', text]))).advice.join();
-    expect(advice('And {b appear} here {sound error} is {c appear} the rest {sound success}')).not.toContain('Sound effects');
-    expect(advice('And {sound pop} {b appear} here {sound error} is {c appear} the rest {sound success}')).toMatch(/chapter "two": has 3 Sound effects/);
+  it('begin exactly on their Cue, also in the middle of a word, and as many as the Script likes', () => {
+    const { sound, timeline, advice } = loadProject(project(EFFECTS, edit(['And {b appear} here is', '{sound pop} And {b appear} {sound success} here {sound tick +0.05s} {sound tick +0.15s} is'])));
+    const cue = timeline.chapters[1]!.beats[0]!.cues.find((c) => c.target === 'b')!;
+    const [, success, first, second] = sound!.effects;
+    expect(sound!.effects.map((e) => e.effect)).toEqual(['pop', 'success', 'tick', 'tick']);
+    expect(success!.time).toBe(cue.time);
+    expect(second!.time - first!.time).toBeCloseTo(0.1, 3);
+    expect(advice.join()).not.toMatch(/sound/i);
   });
 
   it('play where the music is silent, for the Script asks', () => {
     const settings = `${VOICE}sound: { bed: { score: analog-synth-pulse }, effects: { engine: sfz } }`;
     expect(heard(project(settings, edit(['id: second,', 'id: second, music: { density: silent },'], ['And {b appear}', 'And {b appear} {sound latch}'])))).toEqual(['second latch']);
-  });
-
-  it('are said to be too close only when they are, in whatever order they are written', () => {
-    const advice = (text: string) => loadProject(project(EFFECTS, edit(['And {b appear} here', text]))).advice.join();
-    expect(advice('And {sound pop +1s} {b appear} here {sound tick}')).not.toContain('blur');
-    expect(advice('And {sound pop +0.1s} {b appear} {sound tick} here')).toMatch(/\d+ ms apart/);
-    expect(advice('And {sound pop +0.1s} {b appear} {sound tick} here')).not.toMatch(/-\d+ ms apart/);
   });
 
   it('are left out, with advice, where the calculated engine has none', () => {
@@ -137,16 +133,5 @@ describe('Sound effects', () => {
     const semitones = (bed: string) => loadProject(project(`sound: { bed: ${bed}, effects: {} }`, script)).sound!.effects[0]!.semitones;
     expect(semitones('{ score: minimal-piano }')).toBe(2);
     expect(semitones('{ score: minimal-piano, key: C major }')).toBe(0);
-  });
-
-  it('move into a gap between two words when one is near', () => {
-    const words = [{ start: 0, end: 1 }, { start: 1.2, end: 2 }, { start: 2.01, end: 3 }];
-    expect(between(words, 1.05)).toEqual({ time: 1.05, clear: true });
-    expect(between(words, 1.2)).toEqual({ time: 1.16, clear: true });
-    expect(between(words, 0.97)).toEqual({ time: 1, clear: true });
-    // Two words without a gap, and the middle of a word: it stays.
-    expect(between(words, 2.005)).toEqual({ time: 2.005, clear: false });
-    expect(between(words, 0.5)).toEqual({ time: 0.5, clear: false });
-    expect(between(words, 5)).toEqual({ time: 5, clear: true });
   });
 });

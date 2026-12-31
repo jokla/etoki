@@ -61,10 +61,7 @@ export async function checkSound(project: Project, voice: PreparedVoice | undefi
     measured.push(`Bed: centre of its spectrum ${centre.toFixed(0)} Hz, left and right alike by ${together.toFixed(2)}`);
     if (centre < DARK && source.score?.instruments.some((i) => i.role !== 'percussion') !== false) advice.push(`${shown}: most of the Bed is so low (centre at ${centre.toFixed(0)} Hz) that a tablet or laptop hardly plays it; add something higher, or raise a part by an octave`);
   }
-  if (effects.length > 0) {
-    const clear = effects.filter((e) => e.clear).length;
-    measured.push(`Sound effects: ${effects.length}, of which ${clear} begin between two words or where no one speaks; the others begin during a word, because words follow each other without a gap there`);
-  }
+  if (effects.length > 0) measured.push(`Sound effects: ${effects.length}`);
   return { problems, advice, measured };
 }
 

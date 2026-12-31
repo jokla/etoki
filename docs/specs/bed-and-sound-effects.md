@@ -113,7 +113,7 @@ Score → notes → stems (one per instrument) → each stem at its level → lo
 | `servo` | Parts move | no |
 
 - Every one is at −21 LUFS while it sounds, with a peak of at most −4.5 dBFS.
-- **Spotting:** a sound may move into a gap between two words, from 120 ms before to 40 ms after its Cue, to land 40 ms before the next word. If there is no gap it stays, and `etoki check --sound` says how many did. That is common: Kokoro's words follow each other without a gap (in `what-is-etoki` 17 of 254 have 40 ms), so it is one line and no advice.
+- **In sync:** a sound begins exactly on its Cue, together with what is seen, also under the voice. Etoki never moves it.
 - `tick` and `switch` vary by ±25 cents from one time to the next.
 - The engine `modal` calculates `pop`, `switch`, `tick`, `latch`, `success` and `error`. `transition`, `shutter` and `servo` are noise and motors, which it cannot do: it leaves them out, and `etoki check` says so where a Script asks for one.
 - **Only what the Script asks for** is played, with `{sound …}`. One is for an event that matters to the story, such as a check that passes; what moves, appears or opens is silent.
@@ -121,7 +121,8 @@ Score → notes → stems (one per instrument) → each stem at its level → lo
 **Decided here:**
 
 - **None is placed automatically.** The first version did, by what Cues do (`appear` → `pop`, an Assembly that opens → `servo`), at most three in a Beat. It gave `what-is-etoki` 32 in two minutes. The author listened: annoying, adding little, and wrong for a 3D Model that opens and closes. No Cue says whether its event matters, so no rule on Cues can choose; the author or the Director can.
-- More than two in a Chapter gets advice, for then none stands out. One that the Script writes in a Reveal silence or a `silent` Beat is played.
+- **Never moved.** The first version shifted a sound by up to 120 ms to find a gap between words. Viewers notice a sound that is about 45 ms early or 125 ms late ([ITU-R BT.1359](https://www.itu.int/rec/R-REC-BT.1359)), and the author preferred one under the voice to one away from its picture. Who wants a sound in a pause of the voice moves the picture there too: `{film appear +0.4s} {sound success +0.4s}`.
+- **No limit and no advice on how many.** Some like many. The Director uses few unless the author asks for more. One that the Script writes in a Reveal silence or a `silent` Beat is played.
 - In a minor key `success` and `error` move to the relative major (A minor: C). `success` is a major triad, which clashes with the minor third of its own key.
 
 ### The mix
@@ -162,7 +163,6 @@ All of it is plain samples at 48 kHz (`src/render/mix.ts`), in this order:
 | Semitones between two instruments on 30% of the strong beats | advice | always |
 | A melody on one note, or one that jumps about at random | advice | always |
 | A hand of the piano wider than 14 semitones, 4 times or more | advice | always |
-| More than 2 Sound effects in a Chapter, or two within 250 ms | advice | always |
 | True peak over −0.95 dBTP; the Bed heard in the last 0.3 s or in a Reveal silence | problem | `--sound` |
 | Voice less than 10 dB above the Bed at 1 to 4 kHz | advice | `--sound` |
 | Bed too dark for small speakers (centroid under 120 Hz) | advice | `--sound` |

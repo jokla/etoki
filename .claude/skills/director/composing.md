@@ -101,15 +101,17 @@ cadence:
 
 ## Sound effects
 
-**Most explainers need none, and a two-minute one at most two or three.** Etoki places none itself: with `sound.effects` in `etoki.yaml` you hear only what the Script asks for, with `{sound <name>}` before the word it belongs to.
+Etoki places none itself: with `sound.effects` in `etoki.yaml` you hear only what the Script asks for, with `{sound <name>}`. You decide which, and the author has the last word: when they like many, write many.
 
-Give one to an event only if all of this is true:
+Unless they say so, use few, on what the story turns on. Ask of each: would a viewer who is not looking miss something? Good places:
 
-- It is what the sentence is about: a check passes (`success`) or fails (`error`), a picture is taken (`shutter`).
-- Without the sound, a viewer could miss that something was decided or finished.
-- The Chapter has no other, or its counterpart, such as `error` and later `success`.
+- An outcome: a check passes, an answer arrives (`success`), something fails or breaks (`error`).
+- What makes that sound in life: a picture is taken (`shutter`), a button is pressed or a light goes on (`switch`).
+- A count or a row of steps that is the point of the sentence (`tick`), one for each step.
 
-Never for what only appears, moves, changes or opens, a 3D Model that comes apart or a new Chapter included. When in doubt, leave it out, and say in the outline which events you gave one and why.
+Not for everything that appears or moves, nor for a 3D Model that opens and closes.
+
+**Always together with its picture.** Write it next to the Cue that shows the event, with the same offset: `{film appear +0.4s} {sound success +0.4s}`. It then begins on that very moment, also under the voice, which is fine. If one should stand alone in a pause of the voice, move both there, never only the sound.
 
 ## The loop
 
@@ -126,7 +128,6 @@ Never for what only appears, moves, changes or opens, a 3D Model that comes apar
 | stays on one note, or jumps at random | four to six notes of the key, mostly by step, with one or two leaps |
 | hardly played by a tablet | something in octave 3 or 4 |
 | cancels out on one speaker | `width: 0.7` or less for the widest instrument |
-| Sound effects blur into one, or a Chapter has too many | keep the one that matters most |
 
-2. `npx etoki render scripts/<name>.yaml --only video`, and ask the author to listen, once on headphones and once on the device their viewers use: is every word clear, is the ending right, is any Sound effect too much?
+2. `npx etoki render scripts/<name>.yaml --only video`, and ask the author to listen, once on headphones and once on the device their viewers use: is every word clear, is the ending right, does each Sound effect fit what is seen?
 3. Change what they name, and only that.

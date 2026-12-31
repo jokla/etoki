@@ -118,10 +118,10 @@ export function fitBed(source: BedSource, script: Script, timeline: Timeline, { 
   return { bed: { ...source, plan, composition }, timeline: holdUntil(timeline, plan.end) };
 }
 
-export function fitEffects(settings: SoundSettings, bed: ProjectBed | undefined, timeline: Timeline, voiced: boolean): { sound: ProjectSound; advice: string[] } {
+export function fitEffects(settings: SoundSettings, bed: ProjectBed | undefined, timeline: Timeline): { sound: ProjectSound; advice: string[] } {
   const { effects: wanted } = settings;
   const engine = wanted?.engine === 'modal' ? 'modal' : 'sfz';
-  const { effects, advice } = wanted === undefined || wanted.engine === 'none' ? { effects: [], advice: [] } : placeEffects(timeline, { engine, key: bed?.key, voiced });
+  const { effects, advice } = wanted === undefined || wanted.engine === 'none' ? { effects: [], advice: [] } : placeEffects(timeline, { engine, key: bed?.key });
   return { sound: { ...(bed !== undefined ? { bed } : {}), effects, engine }, advice };
 }
 
