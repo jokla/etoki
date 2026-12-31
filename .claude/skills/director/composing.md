@@ -4,14 +4,14 @@ Read this before you choose or write a **Score** (`music/<name>.yaml`), the musi
 
 ## A starter Score, or one of its own
 
-Take a starter unless the author asks for something else. Propose one by who will watch, with its download, in one sentence:
+Take a starter unless the author asks for something else. An explainer wants music that is happy and light, and stays behind the voice: `acoustic-jazz` first. Propose one by who will watch, with its download, in one sentence:
 
 | Starter | Sounds like | Good for | Download, once |
 | --- | --- | --- | --- |
-| `minimal-piano` | a warm upright piano, alone, D major, 90 BPM | nearly everything; the safe choice | 73 MB |
-| `acoustic-jazz` | bass, brushes, piano and vibraphone, F major, 116 BPM, swung | products, light subjects | 175 MB |
-| `analog-synth-pulse` | 1980s synthesizers, A minor to C major, 108 BPM | software, night-time drama | none |
+| `acoustic-jazz` | bass, brushes, piano and vibraphone, F major, 116 BPM, swung | nearly everything; propose this one | 175 MB |
 | `cinematic-orchestral` | a calm orchestra with a little magic, G major, 84 BPM | big pictures, 3D reveals | 231 MB |
+| `minimal-piano` | a warm upright piano, alone, D major, 90 BPM | a quiet, personal story; more a soundtrack than an explainer's music | 73 MB |
+| `analog-synth-pulse` | 1980s synthesizers, A minor to C major, 108 BPM | night-time drama; more a soundtrack than an explainer's music | none |
 
 Write a Score when the author wants another genre, or a theme of the project's own. `npx etoki schema score` prints the whole format.
 
@@ -98,9 +98,15 @@ cadence:
 
 ## Sound effects
 
-With `sound.effects` in `etoki.yaml`, Etoki places them itself: `pop` where something appears, `switch` and `tick` where something changes or counts, `transition` with a new Chapter, `servo` and `latch` where Parts move and lock. `auto: false` leaves only those you write.
+**Most explainers need none, and a two-minute one at most two or three.** Etoki places none itself: with `sound.effects` in `etoki.yaml` you hear only what the Script asks for, with `{sound <name>}` before the word it belongs to.
 
-Write `{sound <name>}` before the word it belongs to, for what Etoki cannot know: `{sound success}` when a check passes, `{sound error}` when one fails, `{sound shutter}` when a picture is taken. **At most three in a Beat**; when everything makes a sound, none of them says anything.
+Give one to an event only if all of this is true:
+
+- It is what the sentence is about: a check passes (`success`) or fails (`error`), a picture is taken (`shutter`).
+- Without the sound, a viewer could miss that something was decided or finished.
+- The Chapter has no other, or its counterpart, such as `error` and later `success`.
+
+Never for what only appears, moves, changes or opens, a 3D Model that comes apart or a new Chapter included. When in doubt, leave it out, and say in the outline which events you gave one and why.
 
 ## The loop
 
@@ -117,7 +123,7 @@ Write `{sound <name>}` before the word it belongs to, for what Etoki cannot know
 | stays on one note, or jumps at random | four to six notes of the key, mostly by step, with one or two leaps |
 | hardly played by a tablet | something in octave 3 or 4 |
 | cancels out on one speaker | `width: 0.7` or less for the widest instrument |
-| Sound effects blur into one | keep one of the two |
+| Sound effects blur into one, or a Chapter has too many | keep the one that matters most |
 
 2. `npx etoki render scripts/<name>.yaml --only video`, and ask the author to listen, once on headphones and once on the device their viewers use: is every word clear, is the ending right, is any Sound effect too much?
 3. Change what they name, and only that.

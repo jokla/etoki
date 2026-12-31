@@ -135,7 +135,6 @@ export const latencyBar = defineComponent<LatencyBarParams>({
     latencyBarData(params, model);
     return [{ id: 'bar', actions: LATENCY_BAR_ACTIONS.bar }];
   },
-  effect: ({ action }) => (action === 'reveal' ? 'tick' : undefined),
   draw(context) {
     const { params, model, area, theme, cues, time } = context;
     const kit = kitOf(context);

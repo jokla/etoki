@@ -2,7 +2,6 @@ import type { z } from 'zod';
 import type { Box, DisplayNode } from '../display/list.ts';
 import type { MediaInfo } from '../frame/scene.ts';
 import type { SoundRun } from '../frame/sound.ts';
-import type { SoundEffectName } from '../sound/names.ts';
 import type { Theme } from '../project/settings.ts';
 import type { Style } from '../styles/style.ts';
 import type { ElementState, ResolvedCue } from '../stage/state.ts';
@@ -189,11 +188,6 @@ export interface Component<P = unknown, D = unknown> {
    * the Cues aimed at the instance itself. The engine silences it while the instance is hidden.
    */
   sound?(input: { params: P; media: Media; cues: readonly ResolvedCue[] }): SoundRun[];
-  /**
-   * The Sound effect of a Cue aimed at the instance (`element` undefined) or one of its elements, in a project that
-   * places them by itself: one now or some seconds `after` the Cue, `none`, or undefined for what the action has anyway.
-   */
-  effect?(cue: { element: string | undefined; action: string; args: readonly string[]; params: P; model: unknown }): SoundEffectName | 'none' | { name: SoundEffectName; after: number } | undefined;
   /**
    * What makes the instance slow to draw in software, if anything does, to follow "because": `"device" has
    * refracting lenses`, and what to do about it. `etoki render` says so when it took longer than the video lasts.

@@ -91,10 +91,8 @@ export const BedSchema = z
 
 export const EffectsSchema = z
   .object({
-    /** `sfz` plays recordings, `modal` calculates most of them, `none` plays no Sound effects. */
+    /** `sfz` plays recordings, `modal` calculates most of them, `none` plays no Sound effects. Only `{sound …}` in the Script asks for one. */
     engine: z.enum(['sfz', 'modal', 'none'], { error: 'must be "sfz" (recorded), "modal" (calculated) or "none"' }).default('sfz'),
-    /** Also place Sound effects on Cues by what they do; otherwise only `{sound …}` in the Script plays any. */
-    auto: z.boolean().default(true),
   })
   .strict();
 

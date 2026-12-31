@@ -176,7 +176,7 @@ describe('a Presentation with sound', () => {
     await page.close();
   });
 
-  it.each([['nothing in it', 'sound: {}'], ['Sound effects that nothing asks for', 'sound:\n  effects: { engine: modal, auto: false }']])('opens as ever with %s', async (_, sound) => {
+  it.each([['nothing in it', 'sound: {}'], ['Sound effects that nothing asks for', 'sound:\n  effects: { engine: modal }']])('opens as ever with %s', async (_, sound) => {
     const name = sound === 'sound: {}' ? 'empty' : 'unused';
     render(name, `${OUTPUT}\n${sound}`, false);
     const page = await open(join(work, name, 'test.html'));

@@ -100,30 +100,23 @@ describe('a Bed', () => {
 });
 
 describe('Sound effects', () => {
-  it('follow what Cues do, and a new Chapter', () => {
-    expect(heard(project(EFFECTS))).toEqual(['first pop', 'second transition', 'second pop', 'second pop']);
-    expect(heard(project('sound: { effects: { engine: none } }'))).toEqual([]);
-    expect(heard(project('sound: { effects: { engine: sfz, auto: false } }', edit(['And {b appear}', 'And {b appear} {sound success}'])))).toEqual(['second success']);
+  it('are only those the Script asks for', () => {
+    expect(heard(project(EFFECTS))).toEqual([]);
+    const asked = edit(['And {b appear}', 'And {b appear} {sound success}']);
+    expect(heard(project(EFFECTS, asked))).toEqual(['second success']);
+    expect(heard(project('sound: { effects: { engine: none } }', asked))).toEqual([]);
+    expect(problemsOf(project('sound: { effects: { auto: true } }')).join()).toMatch(/auto/);
   });
 
-  it('are at most three in a Beat, and what the author wrote comes first', () => {
-    const { effects } = loadProject(project(EFFECTS, edit(['And {b appear}', 'And {sound latch} {b appear}']))).sound!;
-    const second = effects.filter((e) => e.beatId === 'second');
-    expect(second.length).toBeLessThanOrEqual(3);
-    expect(second.filter((e) => e.written).map((e) => e.effect)).toEqual(['latch']);
-    for (const [i, e] of second.slice(1).entries()) expect(e.time - second[i]!.time).toBeGreaterThanOrEqual(0.25);
+  it('are said to be too many when a Chapter has more than two', () => {
+    const advice = (text: string) => loadProject(project(EFFECTS, edit(['And {b appear} here is {c appear} the rest', text]))).advice.join();
+    expect(advice('And {b appear} here {sound error} is {c appear} the rest {sound success}')).not.toContain('Sound effects');
+    expect(advice('And {sound pop} {b appear} here {sound error} is {c appear} the rest {sound success}')).toMatch(/chapter "two": has 3 Sound effects/);
   });
 
-  it('do not break the silence before a reveal by themselves', () => {
-    const reveal = edit(['  - id: two\n', '  - id: two\n    music: { revealSilence: true }\n']);
-    expect(heard(project(`${VOICE}sound: { bed: { score: analog-synth-pulse }, effects: { engine: sfz } }`, reveal))).not.toContain('second transition');
-    expect(heard(project(EFFECTS, reveal))).toContain('second transition');
-  });
-
-  it('do not play by themselves in a Beat whose music is silent, but do when written', () => {
+  it('play where the music is silent, for the Script asks', () => {
     const settings = `${VOICE}sound: { bed: { score: analog-synth-pulse }, effects: { engine: sfz } }`;
-    expect(heard(project(settings, edit(['id: second,', 'id: second, music: { density: silent },'])))).toEqual(['first pop']);
-    expect(heard(project(settings, edit(['id: second,', 'id: second, music: { density: silent },'], ['And {b appear}', 'And {b appear} {sound latch}'])))).toEqual(['first pop', 'second latch']);
+    expect(heard(project(settings, edit(['id: second,', 'id: second, music: { density: silent },'], ['And {b appear}', 'And {b appear} {sound latch}'])))).toEqual(['second latch']);
   });
 
   it('are said to be too close only when they are, in whatever order they are written', () => {
@@ -141,7 +134,7 @@ describe('Sound effects', () => {
 
   it('follow the key of the Bed when they have one', () => {
     const script = edit(['And {b appear}', 'And {sound success} {b appear}']);
-    const semitones = (bed: string) => loadProject(project(`sound: { bed: ${bed}, effects: { auto: false } }`, script)).sound!.effects[0]!.semitones;
+    const semitones = (bed: string) => loadProject(project(`sound: { bed: ${bed}, effects: {} }`, script)).sound!.effects[0]!.semitones;
     expect(semitones('{ score: minimal-piano }')).toBe(2);
     expect(semitones('{ score: minimal-piano, key: C major }')).toBe(0);
   });

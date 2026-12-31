@@ -260,26 +260,25 @@ Narration text never leaves your machine. The only download is the model itself.
 
 ## Music and Sound effects
 
-Off by default. Add `sound` to `etoki.yaml` for a **Bed**, quiet music that makes room for the voice, and **Sound effects** on what happens in the picture:
+Off by default. Add `sound` to `etoki.yaml` for a **Bed**, quiet music that makes room for the voice, and **Sound effects**, short sounds for the few events that matter:
 
 ```yaml
 sound:
   bed:
-    score: minimal-piano    # or acoustic-jazz, analog-synth-pulse, cinematic-orchestral, or a file: music/launch.yaml
-    key: E major            # optional: another key of the same mode
+    score: acoustic-jazz    # or cinematic-orchestral, minimal-piano, analog-synth-pulse, or a file: music/launch.yaml
+    key: G major            # optional: another key of the same mode
   effects:
     engine: sfz             # recorded (default); modal: calculated, no recordings; none
-    auto: true              # false: only those the Script asks for
 ```
 
 | Score | Sounds like | Download, once |
 | --- | --- | --- |
-| `minimal-piano` | a warm upright piano, D major | 73 MB |
-| `acoustic-jazz` | bass, brushes, piano and vibraphone, F major | 175 MB |
-| `analog-synth-pulse` | 1980s synthesizers, A minor to C major | none |
+| `acoustic-jazz` | bass, brushes, piano and vibraphone, F major; the one to start with | 175 MB |
 | `cinematic-orchestral` | a calm orchestra with a little magic, G major | 231 MB |
+| `minimal-piano` | a warm upright piano, D major; more like a soundtrack | 73 MB |
+| `analog-synth-pulse` | 1980s synthesizers, A minor to C major; more like a soundtrack | none |
 
-- **In the Script,** `music: { mood: curious }` on a Chapter says how it feels (`calm`, `curious`, `tense`, `bright` or `resolve`), and `revealSilence: true` takes the Bed away just before its first word. `{sound success}` plays a Sound effect on a word: `pop`, `switch`, `success`, `error`, `tick`, `transition`, `shutter`, `latch` or `servo`.
+- **In the Script,** `music: { mood: curious }` on a Chapter says how it feels (`calm`, `curious`, `tense`, `bright` or `resolve`), and `revealSilence: true` takes the Bed away just before its first word. `{sound success}` plays a Sound effect on a word, and nothing else does: `pop`, `switch`, `success`, `error`, `tick`, `transition`, `shutter`, `latch` or `servo`.
 - **The mix:** the voice is at −16 LUFS; the Bed goes down under it, comes up in pauses, and ends on a chord after the last word. The last Beat is held until that has died away, so the explainer gets a few seconds longer.
 - **Your own music:** the Director can write a **Score** ([composing.md](.claude/skills/director/composing.md)), or name a finished WAV with `bed: { file: assets/music.wav }`.
 - **In the Presentation** up to 32 s of the Bed go round for as long as you talk. Press B to turn it and the Sound effects off.

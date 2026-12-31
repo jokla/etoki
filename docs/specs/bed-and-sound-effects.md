@@ -19,11 +19,10 @@ Without `sound` in `etoki.yaml` nothing changes: no frame, no duration, no byte 
 ```yaml
 sound:
   bed:
-    score: minimal-piano     # a starter Score, or a file of the project such as music/launch.yaml
-    key: E major             # optional: play the Score in another key of the same mode (default auto: as written)
+    score: acoustic-jazz     # a starter Score, or a file of the project such as music/launch.yaml
+    key: G major             # optional: play the Score in another key of the same mode (default auto: as written)
   effects:
     engine: sfz              # sfz (default): recorded | modal: calculated, no audio files | none
-    auto: true               # also place Sound effects on Cues by what they do
 ```
 
 `bed.file: assets/music.wav` takes the place of `score` for finished music. `sound: {}` only sets the voice to its loudness.
@@ -114,16 +113,15 @@ Score → notes → stems (one per instrument) → each stem at its level → lo
 | `servo` | Parts move | no |
 
 - Every one is at −21 LUFS while it sounds, with a peak of at most −4.5 dBFS.
-- **Spotting:** a sound may move into a gap between two words, from 120 ms before to 40 ms after its Cue, to land 40 ms before the next word. If there is no gap it stays, and `etoki check --sound` says how many did. That is most of them: Kokoro's words follow each other without a gap (in `what-is-etoki` 17 of 254 have 40 ms), so it is one line and no advice.
+- **Spotting:** a sound may move into a gap between two words, from 120 ms before to 40 ms after its Cue, to land 40 ms before the next word. If there is no gap it stays, and `etoki check --sound` says how many did. That is common: Kokoro's words follow each other without a gap (in `what-is-etoki` 17 of 254 have 40 ms), so it is one line and no advice.
 - `tick` and `switch` vary by ±25 cents from one time to the next.
 - The engine `modal` calculates `pop`, `switch`, `tick`, `latch`, `success` and `error`. `transition`, `shutter` and `servo` are noise and motors, which it cannot do: it leaves them out, and `etoki check` says so where a Script asks for one.
-- **On their own** (`auto`): `appear` → `pop`, `show` → `switch`, `{all hide}` and a new Chapter → `transition`. A Component can say what its own actions sound like (`Component.effect`): the 3D Plugin gives `servo` for a Movement and for taking an Assembly apart, `latch` for putting it together; counters give `tick`. What is on the stage already does not `pop` again.
+- **Only what the Script asks for** is played, with `{sound …}`. One is for an event that matters to the story, such as a check that passes; what moves, appears or opens is silent.
 
 **Decided here:**
 
-- At most three automatic sounds in a Beat and none within 250 ms of another, the more telling one first. An explainer brings in dozens of things; a pop on each would be noise. Sounds the author wrote are never left out.
-- `success`, `error` and `shutter` are never automatic. No Cue in Etoki means pass or fail, and `snapshot` on a Beat is about export, not about anything seen.
-- No automatic Sound effect in a Reveal silence or a `silent` Beat, and no `transition` just as one ends: it would break it. One that the Script writes there is played.
+- **None is placed automatically.** The first version did, by what Cues do (`appear` → `pop`, an Assembly that opens → `servo`), at most three in a Beat. It gave `what-is-etoki` 32 in two minutes. The author listened: annoying, adding little, and wrong for a 3D Model that opens and closes. No Cue says whether its event matters, so no rule on Cues can choose; the author or the Director can.
+- More than two in a Chapter gets advice, for then none stands out. One that the Script writes in a Reveal silence or a `silent` Beat is played.
 - In a minor key `success` and `error` move to the relative major (A minor: C). `success` is a major triad, which clashes with the minor third of its own key.
 
 ### The mix
@@ -164,7 +162,7 @@ All of it is plain samples at 48 kHz (`src/render/mix.ts`), in this order:
 | Semitones between two instruments on 30% of the strong beats | advice | always |
 | A melody on one note, or one that jumps about at random | advice | always |
 | A hand of the piano wider than 14 semitones, 4 times or more | advice | always |
-| More than 3 written Sound effects in a Beat, or two within 250 ms | advice | always |
+| More than 2 Sound effects in a Chapter, or two within 250 ms | advice | always |
 | True peak over −0.95 dBTP; the Bed heard in the last 0.3 s or in a Reveal silence | problem | `--sound` |
 | Voice less than 10 dB above the Bed at 1 to 4 kHz | advice | `--sound` |
 | Bed too dark for small speakers (centroid under 120 Hz) | advice | `--sound` |
@@ -184,10 +182,12 @@ All of it is plain samples at 48 kHz (`src/render/mix.ts`), in this order:
 
 | Name | Character | Instruments |
 | --- | --- | --- |
-| `minimal-piano` | sunlit solo piano, D major, 90 BPM | sampler |
 | `acoustic-jazz` | quartet with brushes, F major, 116 BPM, swung | sampler, General MIDI |
-| `analog-synth-pulse` | 1980s synthesizers, A minor to C major, 108 BPM | analog voices |
 | `cinematic-orchestral` | calm orchestra, G major, 84 BPM, −27.5 LUFS | sampler, General MIDI |
+| `minimal-piano` | sunlit solo piano, D major, 90 BPM | sampler |
+| `analog-synth-pulse` | 1980s synthesizers, A minor to C major, 108 BPM | analog voices |
+
+The author listened to all four in `what-is-etoki`: `acoustic-jazz` fits an explainer best and `cinematic-orchestral` is fine. `minimal-piano` and `analog-synth-pulse` sound more like the soundtrack of other media; they stay, but the docs and the Director do not propose them first.
 
 `acoustic-jazz` existed only as a Python generator and its MIDI file. It is written anew as a Score with the same chords, walking bass, comping, vibraphone lines, drums and ending.
 
