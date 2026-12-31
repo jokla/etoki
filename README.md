@@ -524,7 +524,7 @@ With `{ id: line, component: flow/line, model: line, visible: true }` on the sta
 
 ### The fun Plugin
 
-[plugins/fun](plugins/fun) has Sound effects for a light explainer: `{sound fun/applause}`, `fun/applause-long`, `fun/cheer`, `fun/wow`, `fun/oooh`, `fun/joke-drum`, `fun/boing` and `fun/sad-horn`. `{sound fun/applause 3s}` plays a part of one. All are in the public domain, so your videos need no credit; [where they are from](plugins/fun/THIRD-PARTY-NOTICES.md) is listed. `etoki init --fun` adds the Plugin and turns Sound effects on; in a project you have, `npm install ./vendor/etoki-plugin-fun-0.0.0.tgz`, list `etoki-plugin-fun` in `etoki.yaml` and add `sound: { effects: {} }`.
+[plugins/fun](plugins/fun) has Sound effects for a light explainer: `{sound fun/applause}`, `fun/applause-long`, `fun/cheer`, `fun/wow`, `fun/oooh`, `fun/drum-roll`, `fun/joke-drum`, `fun/boing` and `fun/sad-horn`. `{sound fun/applause 3s}` plays a part of one. All are free to use and to share, and your videos need no credit; [where they are from](plugins/fun/THIRD-PARTY-NOTICES.md) is listed. `etoki init --fun` adds the Plugin and turns Sound effects on; in a project you have, `npm install ./vendor/etoki-plugin-fun-0.0.0.tgz`, list `etoki-plugin-fun` in `etoki.yaml` and add `sound: { effects: {} }`.
 
 ## Further reading
 

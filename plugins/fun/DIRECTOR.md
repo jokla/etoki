@@ -9,6 +9,7 @@ Sound effects for a light explainer: a talk with friends, a team's celebration, 
 | `{sound fun/cheer}` | 6 s | a big success |
 | `{sound fun/wow}` | 0.7 s | one surprising number or picture |
 | `{sound fun/oooh}` | 3 s | a crowd is impressed |
+| `{sound fun/drum-roll}` | 5.5 s | before something is revealed: the roll lasts 2.6 s and ends on a cymbal, so show it 2.65 s after this Cue |
 | `{sound fun/joke-drum}` | 3 s | right after a joke |
 | `{sound fun/boing}` | 2 s | something bounces, or goes wrong in a funny way |
 | `{sound fun/sad-horn}` | 5 s | a failure that nobody minds |
