@@ -1,0 +1,100 @@
+/** How a Bed is set around a voice, in a video and by a Presentation's page, and finished music as a Bed. */
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import { bedAt, closeLoop, passed } from '../src/presentation/sound.ts';
+import { ProjectError } from '../src/project/problems.ts';
+import { layBed } from '../src/render/mix.ts';
+import { repeatMusic } from '../src/sound/bed.ts';
+import { levelIn } from '../src/sound/check.ts';
+import { RATE, silence, type Stereo } from '../src/sound/dsp.ts';
+import { loopOf } from '../src/sound/loop.ts';
+import { rawBed } from '../src/sound/make.ts';
+import type { BedPlan } from '../src/sound/plan.ts';
+import type { ProjectBed } from '../src/sound/project.ts';
+import { decodeRecording, encodeWav } from '../src/sound/recording.ts';
+
+const work = mkdtempSync(join(tmpdir(), 'etoki-sound-mix-'));
+afterAll(() => rmSync(work, { recursive: true, force: true }));
+
+const tone = (seconds: number, frequency = 2200): Stereo => [0, 1].map(() => Float32Array.from({ length: seconds * RATE }, (_, i) => 0.1 * Math.sin((2 * Math.PI * frequency * i) / RATE))) as unknown as Stereo;
+const plan: BedPlan = {
+  speech: [{ start: 0, end: 4 }, { start: 8, end: 12 }, { start: 16, end: 18 }], pauses: [{ start: 4, end: 8 }, { start: 12, end: 16 }], silences: [{ start: 14.5, end: 16 }],
+  chapters: [{ id: 'a', start: 0, end: 18, mood: 'calm' }], dense: [], lastWord: 18, cadence: 18.25, fadeStart: 20.25, silent: 21.75, end: 22.15,
+};
+
+describe('a Bed in a video', () => {
+  it('is up in a pause, down under the voice, and gone in a silence and at the end', () => {
+    const bed = tone(23);
+    layBed(bed, plan, -26, { voiced: true });
+    // 2 dB louder in a pause, and without the 3.5 dB that the voice gets at 2.2 kHz.
+    expect(levelIn(bed, 5.5, 7) - levelIn(bed, 1, 3)).toBeCloseTo(5.5, 0);
+    expect(levelIn(bed, 15.2, 15.8)).toBeLessThan(-100);
+    expect(levelIn(bed, 21.8, 23)).toBeLessThan(-100);
+  });
+
+  it('makes no room for a voice that is not there', () => {
+    const bed = tone(23);
+    layBed(bed, plan, -26, { voiced: false });
+    expect(levelIn(bed, 5.5, 7)).toBeCloseTo(levelIn(bed, 1, 3), 1);
+    expect(levelIn(bed, 15.2, 15.8)).toBeLessThan(-100);
+  });
+});
+
+describe('finished music', () => {
+  const named = (name: string, bytes: Uint8Array): ProjectBed => {
+    writeFileSync(join(work, name), bytes);
+    return { music: join(work, name), shown: name, transpose: 0, key: undefined, plan };
+  };
+  const library = { read: () => expect.fail('no recording') } as never;
+
+  it('goes on for as long as it is wanted, without a hole where it begins again', () => {
+    const bed = repeatMusic(tone(5), 12);
+    expect(bed[0]).toHaveLength(12 * RATE);
+    for (let at = 0; at < 12; at += 0.5) expect(levelIn(bed, at, at + 0.5), `${at} s`).toBeGreaterThan(-30);
+  });
+
+  it('that cannot be read is named, in a video and in a Presentation', async () => {
+    const empty = encodeWav(silence(0));
+    expect(() => decodeRecording(empty)).toThrow(/no sound in it/);
+    for (const [name, bytes] of [['empty.wav', empty], ['odd.wav', new Uint8Array([1, 2, 3, 4])]] as const) {
+      const bed = named(name, bytes);
+      await expect(rawBed(bed, 3, library)).rejects.toThrow(ProjectError);
+      await expect(loopOf(bed, library)).rejects.toThrow(new RegExp(`"${name}" cannot be read.*ffmpeg`));
+    }
+  });
+});
+
+describe('a Bed in a Presentation', () => {
+  const bed = { from: 0, to: 1, duck: { down: 0.35, up: 1.2, lift: 1.26, under: { frequency: 2200, q: 0.9, gain: -3.5 }, footage: 0.5 }, speech: [{ start: 1, end: 3 }], silences: [{ start: 5, end: 6.5 }], footage: [{ start: 8, end: 9 }], ends: 20, fade: 1.5 };
+  const level = (time: number, more: object = {}, on = true, hidden = false) => bedAt(bed, { time, running: true, voice: true, begun: true, over: false, ...more }, on, hidden);
+
+  it('does what it does in the video, as long as the clock runs', () => {
+    expect(level(2)).toMatchObject({ level: 1, away: 1 });
+    expect(level(0.8)).toMatchObject({ level: 1, away: 1 });
+    expect(level(4)).toMatchObject({ level: 1.26, away: 0 });
+    expect(level(5.5).level).toBe(0);
+    expect(level(8.5).level).toBeCloseTo(0.63);
+    expect(level(20).level).toBe(0);
+  });
+
+  it('is up in a Pause and without the voice, and silent when off, hidden, or not begun', () => {
+    expect(level(2, { running: false })).toMatchObject({ level: 1.26, away: 0 });
+    expect(level(5.5, { running: false }).level).toBe(1.26);
+    expect(level(2, { voice: false }).away).toBe(0);
+    for (const silent of [level(2, {}, false), level(2, {}, true, true), level(2, { begun: false }), level(2, { over: true })]) expect(silent.level).toBe(0);
+  });
+
+  it('plays every Sound effect that the clock passes, once', () => {
+    const effects = [{ at: 0 }, { at: 0.5 }, { at: 1 }];
+    expect([[0, 0.5], [0.5, 1], [1, 1.5]].flatMap(([from, to]) => passed(effects, from!, to!))).toEqual(effects);
+  });
+
+  it('goes round without a jump, however its two ends were coded', () => {
+    const side = Float32Array.from({ length: 48000 }, (_, i) => Math.sin(i / 50) + (i > 40000 ? 0.1 : 0));
+    const [from, to] = [6000, 6000 + 34558];
+    closeLoop([side], from, to);
+    expect(Math.abs(side[to - 1]! - side[from - 1]!)).toBeLessThan(1e-4);
+  });
+});

@@ -87,9 +87,9 @@ export function fadeAt({ silences, fadeStart, silent }: Pick<BedPlan, 'silences'
 
 /**
  * Set a Bed under the voice, in place: its loudness, up in pauses, softer where the voice needs room, silent where the plan
- * wants it. `footage` is where videos play their own sound.
+ * wants it. Without a voice (`voiced`) nothing needs room, and it is up throughout. `footage` is where videos play their own sound.
  */
-export function layBed(bed: Stereo, plan: BedPlan, loudness: number, { bloom = 0, footage = [] }: { bloom?: number; footage?: readonly Span[] } = {}): void {
+export function layBed(bed: Stereo, plan: BedPlan, loudness: number, { voiced, bloom = 0, footage = [] }: { voiced: boolean; bloom?: number; footage?: readonly Span[] }): void {
   // The ending may be louder, so it is left out of the measure.
   setLoudness(bed, loudness, 0, Math.min(bed[0].length, Math.round(Math.max(4, plan.cadence - 3) * RATE)));
   const under = bed.map((side) => filter(side.slice(), [peaking(GIVE_WAY.frequency, GIVE_WAY.q, GIVE_WAY.gain)]));
@@ -97,7 +97,7 @@ export function layBed(bed: Stereo, plan: BedPlan, loudness: number, { bloom = 0
   const from = plan.cadence - 0.2;
   for (let i = 0; i < bed[0].length; i++) {
     const time = i / RATE;
-    const pause = pauseAt(plan, time);
+    const pause = voiced ? pauseAt(plan, time) : 1;
     let gain = fadeAt(plan, time) * fromDb(lift * pause);
     if (more > 0) gain *= 1 + more * rise((time - from) / 0.5);
     for (const { start, end } of footage) if (time > start - 0.3 && time < end + 0.5) gain *= 1 - less * Math.min(rise((time - start + 0.3) / 0.3), 1 - rise((time - end) / 0.5));
@@ -112,7 +112,7 @@ export function layVoice(speech: Float32Array): Stereo {
   return voice;
 }
 
-/** Fade a cut-out piece of a Bed to nothing at its end, for a Chapter's clip that is not the last. */
+/** Fade a sound to nothing at its end: one that is cut out of a longer one, or cut off. */
 export function fadeOut(sound: Stereo, seconds: number): void {
   const count = Math.min(sound[0].length, Math.round(seconds * RATE));
   for (const side of sound) for (let i = 0; i < count; i++) side[side.length - 1 - i]! *= rise(i / count);

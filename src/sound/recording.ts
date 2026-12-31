@@ -16,6 +16,7 @@ export function decodeRecording(bytes: Uint8Array): Stereo {
   const read = kind === 'RIFF' ? decodeWav : kind === 'fLaC' ? decodeFlac : undefined;
   if (read === undefined) throw new RecordingError('it is not a WAV file');
   const { rate, channels } = read(bytes);
+  if (channels[0]!.length === 0) throw new RecordingError('there is no sound in it');
   const length = Math.round((channels[0]!.length * RATE) / rate);
   const [left, right] = channels.slice(0, 2).map((channel) => (rate === RATE ? channel : resample(channel, rate, RATE, length)));
   return [left!, right ?? left!.slice()];

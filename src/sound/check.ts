@@ -1,5 +1,6 @@
 /** Checks a project's finished sound by measuring it: `etoki check --sound`. Its limits come from the same tracks as those in `lint.ts`. */
 import type { Project } from '../project/load.ts';
+import { VOICE_LOUDNESS } from '../render/mix.ts';
 import type { PreparedVoice } from '../voice/prepare.ts';
 import { butterworth, filter, fourier, highest, limit, loudness, mixInto, RATE, samplesIn, silence, toDb, truePeaks, type Stereo } from './dsp.ts';
 import { rawBed, bedLibrary, makeSound } from './make.ts';
@@ -32,7 +33,7 @@ export async function checkSound(project: Project, voice: PreparedVoice | undefi
   const peak = toDb(highest(truePeaks(mix)));
   measured.push(`Loudness of the whole: ${whole?.toFixed(1) ?? '-'} LUFS, true peak ${peak.toFixed(1)} dBTP`);
   if (peak > -0.95) problems.push(`the sound's true peak is ${peak.toFixed(2)} dBTP, over -1; this is a mistake in Etoki, please report it`);
-  if (made.voice !== undefined && whole !== undefined && Math.abs(whole + 16) > 1) advice.push(`the whole is at ${whole.toFixed(1)} LUFS instead of -16 ± 1; the Bed or the Sound effects take too large a part in it`);
+  if (made.voice !== undefined && whole !== undefined && Math.abs(whole - VOICE_LOUDNESS) > 1) advice.push(`the whole is at ${whole.toFixed(1)} LUFS instead of ${VOICE_LOUDNESS} ± 1; the Bed or the Sound effects take too large a part in it`);
 
   const { bed: source, effects } = project.sound!;
   if (source !== undefined && made.bed !== undefined) {

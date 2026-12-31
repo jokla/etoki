@@ -6,7 +6,7 @@ import { random } from './dsp.ts';
 import { EFFECTS, hasEffect, type EffectEngine } from './effects.ts';
 import type { SoundEffectName } from './names.ts';
 import { semitonesTo, type Key } from './notation.ts';
-import { tidy } from './plan.ts';
+import { tidy, type Span } from './plan.ts';
 
 export interface PlacedEffect {
   effect: SoundEffectName;
@@ -37,12 +37,16 @@ export interface EffectOptions {
   auto: boolean;
   /** The key of the Bed, if it has one. */
   key: Key | undefined;
-  /** Chapters that begin in a Reveal silence, by id: nothing breaks that by itself. */
-  revealed: ReadonlySet<string>;
+  /** Where the Bed is silent on purpose: nothing breaks that by itself. */
+  silences: readonly Span[];
+  /** Without a voice there are no words to keep out of the way of. */
+  voiced: boolean;
 }
 
-export function placeEffects(timeline: Timeline, stage: Stage, { engine, auto, key, revealed }: EffectOptions): { effects: PlacedEffect[]; advice: string[] } {
-  const words = timeline.chapters.flatMap((c) => c.beats).flatMap((b) => b.words);
+export function placeEffects(timeline: Timeline, stage: Stage, { engine, auto, key, silences, voiced }: EffectOptions): { effects: PlacedEffect[]; advice: string[] } {
+  const words = voiced ? timeline.chapters.flatMap((c) => c.beats).flatMap((b) => b.words) : [];
+  // What ends a silence is the first word and what it shows, so a new Chapter is not heard there either.
+  const broken = ({ effect, cue }: PlacedEffect) => silences.some((s) => cue >= s.start && (cue < s.end || (effect === 'transition' && cue === s.end)));
   const advice: string[] = [];
   const effects: PlacedEffect[] = [];
   const place = (effect: SoundEffectName, beatId: string, cue: number, written: boolean): PlacedEffect => ({ effect, beatId, cue, written, semitones: 0, ...between(words, cue) });
@@ -56,7 +60,7 @@ export function placeEffects(timeline: Timeline, stage: Stage, { engine, auto, k
       });
       const kept = [...written];
       if (auto) {
-        const wanted = [...(c > 0 && b === 0 && !revealed.has(chapter.id) ? [{ effect: 'transition' as const, time: chapter.start }] : []), ...automatic(beat, stage)].filter(({ effect }) => hasEffect(engine, effect)).map(({ effect, time }) => place(effect, beat.id, time, false));
+        const wanted = [...(c > 0 && b === 0 ? [{ effect: 'transition' as const, time: chapter.start }] : []), ...automatic(beat, stage)].filter(({ effect }) => hasEffect(engine, effect)).map(({ effect, time }) => place(effect, beat.id, time, false)).filter((one) => !broken(one));
         wanted.sort((x, y) => TELLS.indexOf(x.effect) - TELLS.indexOf(y.effect) || x.time - y.time);
         for (const one of wanted) {
           const near = [...effects.slice(-MOST_IN_A_BEAT), ...kept].some((other) => Math.abs(other.time - one.time) < APART);
@@ -64,6 +68,7 @@ export function placeEffects(timeline: Timeline, stage: Stage, { engine, auto, k
         }
       }
       kept.sort((x, y) => x.time - y.time);
+      written.sort((x, y) => x.time - y.time);
       if (written.length > MOST_IN_A_BEAT) advice.push(`${where}: has ${written.length} Sound effects; with more than ${MOST_IN_A_BEAT} in a Beat none of them says anything`);
       written.slice(1).forEach((one, i) => {
         if (one.time - written[i]!.time < APART) advice.push(`${where}: {sound ${written[i]!.effect}} and {sound ${one.effect}} are ${Math.round((one.time - written[i]!.time) * 1000)} ms apart and blur into one; keep one, or move one by ${APART * 1000} ms or more`);

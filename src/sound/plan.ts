@@ -35,7 +35,7 @@ const WITHIN_SPEECH = 0.65;
 const PAUSE = 1.2;
 const DENSE = 0.72;
 const REVEAL_SILENCE = 1.5;
-const LAST_FADE = 1.5;
+export const LAST_FADE = 1.5;
 
 /** The gap between words that a Sound effect or the Bed can use; words closer than 0.65 s are one span. */
 export function speechSpans(timeline: Timeline): Span[] {
@@ -54,10 +54,10 @@ function defaultMood(index: number, count: number): Mood {
   return index === 0 ? 'calm' : index % 2 === 1 ? 'curious' : 'bright';
 }
 
-/** `decaySeconds` is how long the last chord rings. The timeline is the one without that ending. */
-export function planBed(script: Script, timeline: Timeline, decaySeconds: number): { plan: BedPlan; advice: string[] } {
+/** `voiced`: without a voice the words are only read, so nothing makes room for them. `decaySeconds` is how long the last chord rings. The timeline is the one without that ending. */
+export function planBed(script: Script, timeline: Timeline, decaySeconds: number, voiced: boolean): { plan: BedPlan; advice: string[] } {
   const advice: string[] = [];
-  const speech = speechSpans(timeline);
+  const speech = voiced ? speechSpans(timeline) : [];
   const lastWord = speech.at(-1)?.end ?? timeline.duration;
   const cadence = tidy(lastWord + 0.25);
   const silent = tidy(cadence + decaySeconds);

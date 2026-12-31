@@ -34,8 +34,10 @@ const edit = (...pairs: [string, string][]) => pairs.reduce((text, [a, b]) => {
   return text.replace(a, b);
 }, SCRIPT);
 const heard = (script: string) => loadProject(script).sound!.effects.map((e) => `${e.beatId} ${e.effect}`);
-const BED = 'sound: { bed: { score: analog-synth-pulse } }';
-const EFFECTS = 'sound: { effects: { engine: sfz } }';
+/** With a voice, whose timing is only guessed here: nothing in this file needs the voice model. */
+const VOICE = 'voice: { name: af_heart }\n';
+const BED = `${VOICE}sound: { bed: { score: analog-synth-pulse } }`;
+const EFFECTS = `${VOICE}sound: { effects: { engine: sfz } }`;
 
 describe('without sound in etoki.yaml', () => {
   it('hints and sound Cues change nothing', () => {
@@ -68,6 +70,13 @@ describe('a Bed', () => {
     expect(timeline.duration).toBeGreaterThan(plain.duration);
     expect(timeline.chapters.at(-1)!.beats.at(-1)!.end).toBe(timeline.duration);
     expect(timeline.chapters[0]).toEqual(plain.chapters[0]);
+  });
+
+  it('lands after the last Beat when there is no voice, for the words are only read', () => {
+    const plain = loadProject(project('')).timeline;
+    const { plan } = loadProject(project(BED.replace(VOICE, ''))).sound!.bed!;
+    expect(plan.speech).toEqual([]);
+    expect(plan.cadence).toBeCloseTo(plain.duration + 0.25, 3);
   });
 
   it('is silent where the Script asks for it', () => {
@@ -107,8 +116,21 @@ describe('Sound effects', () => {
 
   it('do not break the silence before a reveal by themselves', () => {
     const reveal = edit(['  - id: two\n', '  - id: two\n    music: { revealSilence: true }\n']);
-    expect(heard(project('sound: { bed: { score: analog-synth-pulse }, effects: { engine: sfz } }', reveal))).not.toContain('second transition');
+    expect(heard(project(`${VOICE}sound: { bed: { score: analog-synth-pulse }, effects: { engine: sfz } }`, reveal))).not.toContain('second transition');
     expect(heard(project(EFFECTS, reveal))).toContain('second transition');
+  });
+
+  it('do not play by themselves in a Beat whose music is silent, but do when written', () => {
+    const settings = `${VOICE}sound: { bed: { score: analog-synth-pulse }, effects: { engine: sfz } }`;
+    expect(heard(project(settings, edit(['id: second,', 'id: second, music: { density: silent },'])))).toEqual(['first pop']);
+    expect(heard(project(settings, edit(['id: second,', 'id: second, music: { density: silent },'], ['And {b appear}', 'And {b appear} {sound latch}'])))).toEqual(['first pop', 'second latch']);
+  });
+
+  it('are said to be too close only when they are, in whatever order they are written', () => {
+    const advice = (text: string) => loadProject(project(EFFECTS, edit(['And {b appear} here', text]))).advice.join();
+    expect(advice('And {sound pop +1s} {b appear} here {sound tick}')).not.toContain('blur');
+    expect(advice('And {sound pop +0.1s} {b appear} {sound tick} here')).toMatch(/\d+ ms apart/);
+    expect(advice('And {sound pop +0.1s} {b appear} {sound tick} here')).not.toMatch(/-\d+ ms apart/);
   });
 
   it('are left out, with advice, where the calculated engine has none', () => {

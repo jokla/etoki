@@ -76,6 +76,9 @@ const PLAY = {
 export type Pattern = keyof typeof PLAY;
 export const PATTERNS = Object.keys(PLAY) as [Pattern, ...Pattern[]];
 
+/** Those that a section without chords can have. */
+export const WITHOUT_CHORDS: ReadonlySet<string> = new Set<Pattern>(['perc-groove', 'perc-tense', 'perc-sparse', 'marimba-ostinato', 'downbeat-pulse', 'ostinato-8th']);
+
 export function playPattern(pattern: Pattern, bar: Bar): Hit[] {
   const notes = bar.chord === undefined ? [] : voice(bar.chord, bar.octave, bar.voicing);
   const play: Play = PLAY[pattern];

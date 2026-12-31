@@ -186,14 +186,19 @@ async function addMix(source: AudioSampleSource, sounds: SoundRun[], voice: Voic
   await encodeStereo(source, tracks);
 }
 
+/** What the CLI serves: the left side, then the right. */
+async function projectSound(): Promise<Stereo> {
+  const response = await fetch(SOUND_PATH);
+  if (!response.ok) throw new Error(`could not read the project's sound (${response.status})`);
+  const samples = new Float32Array(await response.arrayBuffer());
+  return [samples.subarray(0, samples.length / 2), samples.subarray(samples.length / 2)];
+}
+
 /**
  * Encode the project's own sound for [from, from + seconds): Footage is added to it, and then the limiter holds its peaks.
  */
 async function addSound(source: AudioSampleSource, sounds: SoundRun[], { spoken }: { spoken: boolean }, from: number, seconds: number): Promise<void> {
-  const response = await fetch(SOUND_PATH);
-  if (!response.ok) throw new Error(`could not read the project's sound (${response.status})`);
-  const samples = new Float32Array(await response.arrayBuffer());
-  const tracks: Stereo = [samples.subarray(0, samples.length / 2), samples.subarray(samples.length / 2)];
+  const tracks = await projectSound();
   await addFootage(tracks, sounds, from, seconds, spoken, (track, sound, at, gain) => {
     for (let i = 0; i < sound.length && at + i < track.length; i++) track[at + i]! += sound[i]! * gain;
   });
@@ -203,15 +208,12 @@ async function addSound(source: AudioSampleSource, sounds: SoundRun[], { spoken 
 
 /** The project's own sound, as SOUND_PATH has it, as AAC in an .m4a: the Bed that goes round in a Presentation. */
 async function encodeSound(): Promise<string> {
-  const response = await fetch(SOUND_PATH);
-  if (!response.ok) throw new Error(`could not read the project's sound (${response.status})`);
-  const samples = new Float32Array(await response.arrayBuffer());
   const output = new Output({ format: new Mp4OutputFormat(), target: new BufferTarget() });
   const source = new AudioSampleSource({ codec: 'aac', bitrate: LOOP_BITRATE });
   output.addAudioTrack(source);
   output.setMetadataTags({ creationTime: CREATION_TIME });
   await output.start();
-  await encodeStereo(source, [samples.subarray(0, samples.length / 2), samples.subarray(samples.length / 2)]);
+  await encodeStereo(source, await projectSound());
   await output.finalize();
   return toBase64(new Uint8Array(output.target.buffer!));
 }

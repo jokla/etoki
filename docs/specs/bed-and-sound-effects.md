@@ -81,7 +81,7 @@ A YAML file, `music/<name>.yaml`, checked with Zod. Tempo, meter, swing, key, ro
 
 ### The plan
 
-`src/sound/plan.ts` turns the timeline into an `AudioPlan`, before any sound is made:
+`src/sound/plan.ts` turns the timeline into a `BedPlan`, before any sound is made:
 
 - **Speech spans:** words less than 0.65 s apart are one span. **A pause** is a gap of 1.2 s or more.
 - **Density of a Beat:** `min(1, wordsPerSecond/4.2 × 0.65 + cuesPerSecond/2.5 × 0.35)`; from 0.72 on it is dense.
@@ -123,7 +123,7 @@ Score → notes → stems (one per instrument) → each stem at its level → lo
 
 - At most three automatic sounds in a Beat and none within 250 ms of another, the more telling one first. An explainer brings in dozens of things; a pop on each would be noise. Sounds the author wrote are never left out.
 - `success`, `error` and `shutter` are never automatic. No Cue in Etoki means pass or fail, and `snapshot` on a Beat is about export, not about anything seen.
-- No `transition` at a Chapter that begins with a Reveal silence, for it would break that silence.
+- No automatic Sound effect in a Reveal silence or a `silent` Beat, and no `transition` just as one ends: it would break it. One that the Script writes there is played.
 - In a minor key `success` and `error` move to the relative major (A minor: C). `success` is a major triad, which clashes with the minor third of its own key.
 
 ### The mix
@@ -131,7 +131,7 @@ Score → notes → stems (one per instrument) → each stem at its level → lo
 All of it is plain samples at 48 kHz (`src/render/mix.ts`), in this order:
 
 1. The voice at −16 LUFS (ITU-R BS.1770-4, gated).
-2. The Bed at its Score's loudness under the voice and 2 dB higher in a pause: down over 0.35 s before the voice returns, up over 1.2 s after it stops. Only under the voice, 3.5 dB less at 2.2 kHz (Q 0.9).
+2. The Bed at its Score's loudness under the voice and 2 dB higher in a pause: down over 0.35 s before the voice returns, up over 1.2 s after it stops. Only under the voice, 3.5 dB less at 2.2 kHz (Q 0.9). Where no voice is heard (a Script without one, or `--no-voice`) nothing makes room, and the Bed is up throughout.
 3. Silences and the last fade. Another 6 dB less while Footage plays its own sound.
 4. Sound effects, unchanged.
 5. Footage, as before.
@@ -165,7 +165,7 @@ All of it is plain samples at 48 kHz (`src/render/mix.ts`), in this order:
 | A melody on one note, or one that jumps about at random | advice | always |
 | A hand of the piano wider than 14 semitones, 4 times or more | advice | always |
 | More than 3 written Sound effects in a Beat, or two within 250 ms | advice | always |
-| True peak over −0.95 dBTP; sound in the last 0.3 s or in a Reveal silence | problem | `--sound` |
+| True peak over −0.95 dBTP; the Bed heard in the last 0.3 s or in a Reveal silence | problem | `--sound` |
 | Voice less than 10 dB above the Bed at 1 to 4 kHz | advice | `--sound` |
 | Bed too dark for small speakers (centroid under 120 Hz) | advice | `--sound` |
 | Bed that a single speaker cancels (correlation under 0.3) | advice | `--sound` |

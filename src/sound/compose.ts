@@ -33,7 +33,7 @@ export interface Composition {
 const within = (spans: readonly Span[], time: number): boolean => spans.some((s) => time >= s.start && time < s.end);
 /** The most of a note's velocity where the voice is, between these pitches, while someone speaks. */
 const VOICE_PITCHES: readonly [number, number] = [62, 82];
-const UNDER_VOICE = 80;
+const LOUD_FOR_VOICE = 80;
 
 /** Semitones to play a Score higher for a project's key; the key must have been checked (`keyProblem`). */
 export function transposition(score: Score, key: string | undefined): number {
@@ -151,7 +151,7 @@ class Composer {
     const ramp = track.dynamicsRamp === 'flat' ? 0 : Math.round((track.dynamicsRamp === 'crescendo' ? 1 : -1) * (bar.progress - 0.5) * 14);
     const accent = at === 0 ? 4 : at % 1 > 0.1 ? -4 : 0;
     let velocity = Math.max(18, Math.min(115, wanted + accent + ramp + Math.round((next() - 0.5) * 10)));
-    if (instrument.role !== 'percussion' && velocity > UNDER_VOICE && pitch >= VOICE_PITCHES[0] && pitch <= VOICE_PITCHES[1] && within(this.#plan.speech, start)) velocity = 74 + Math.round((next() - 0.5) * 8);
+    if (instrument.role !== 'percussion' && velocity > LOUD_FOR_VOICE && pitch >= VOICE_PITCHES[0] && pitch <= VOICE_PITCHES[1] && within(this.#plan.speech, start)) velocity = 74 + Math.round((next() - 0.5) * 8);
     this.#add(instrument, pitch, velocity, start, end);
   }
 

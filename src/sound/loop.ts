@@ -1,13 +1,12 @@
 /** The Bed of a Presentation: a piece of up to 32 s that goes round without a seam, for nobody knows how long a presenter talks. */
+import { readMusic } from './make.ts';
 import type { ProjectBed } from './project.ts';
 import { compose, sectionFor } from './compose.ts';
 import { rise, samplesIn, setLoudness, silence, type Stereo } from './dsp.ts';
 import { playBed } from './bed.ts';
 import type { Library } from './library.ts';
-import { readFileSync } from 'node:fs';
-import { decodeRecording } from './recording.ts';
 import type { BedPlan } from './plan.ts';
-import { beatsPerBar, roomOf, type Score } from './score.ts';
+import { BED_LOUDNESS, beatsPerBar, roomOf, type Score } from './score.ts';
 
 /** Seconds. All of it is in a tablet's memory, 12 MB decoded. */
 const LONGEST = 32;
@@ -15,8 +14,8 @@ const LONGEST = 32;
 const TAIL = 5;
 
 export async function loopOf(bed: ProjectBed, library: Library): Promise<Stereo> {
-  const loop = bed.score !== undefined ? await loopOfScore(bed.score, bed.plan, bed.transpose, library) : loopOfMusic(readFileSync(bed.music!));
-  setLoudness(loop, bed.score?.loudness ?? -26);
+  const loop = bed.score !== undefined ? await loopOfScore(bed.score, bed.plan, bed.transpose, library) : loopOfMusic(readMusic(bed));
+  setLoudness(loop, bed.score?.loudness ?? BED_LOUDNESS);
   return loop;
 }
 
@@ -50,8 +49,7 @@ function round(sound: Stereo, length: number): Stereo {
 }
 
 /** Finished music has no bars that Etoki knows of, so its end fades into its beginning. */
-function loopOfMusic(bytes: Uint8Array): Stereo {
-  const music = decodeRecording(bytes);
+function loopOfMusic(music: Stereo): Stereo {
   const cross = Math.min(samplesIn(2), Math.floor(music[0].length / 4));
   const length = Math.min(samplesIn(LONGEST), music[0].length - cross);
   const loop = silence(length);

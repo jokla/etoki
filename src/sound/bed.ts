@@ -73,8 +73,7 @@ function inRoom(sound: Stereo, room: Room): Stereo {
 }
 
 /** Finished music as a Bed: `seconds` of it, from its beginning again when it is shorter, one end fading into the other. */
-export function repeatMusic(bytes: Uint8Array, seconds: number): Stereo {
-  const music = decodeRecording(bytes);
+export function repeatMusic(music: Stereo, seconds: number): Stereo {
   const length = samplesIn(seconds);
   const out = silence(length);
   const cross = Math.min(samplesIn(2), Math.floor(music[0].length / 4));

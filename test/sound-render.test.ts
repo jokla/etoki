@@ -176,6 +176,16 @@ describe('a Presentation with sound', () => {
     await page.close();
   });
 
+  it.each([['nothing in it', 'sound: {}'], ['Sound effects that nothing asks for', 'sound:\n  effects: { engine: modal, auto: false }']])('opens as ever with %s', async (_, sound) => {
+    const name = sound === 'sound: {}' ? 'empty' : 'unused';
+    render(name, `${OUTPUT}\n${sound}`, false);
+    const page = await open(join(work, name, 'test.html'));
+    expect(await page.locator('#sound').count()).toBe(0);
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => page.evaluate(() => document.querySelector('.beat.current, [data-etoki-beat].current, [data-etoki-beat][aria-current]') !== null || document.body.dataset.etokiState !== undefined)).toBe(true);
+    await page.close();
+  }, 60_000);
+
   it('has no button for it in a project without sound', async () => {
     const page = await open(join(work, 'plain/test.html'));
     expect(await page.locator('#sound').count()).toBe(0);

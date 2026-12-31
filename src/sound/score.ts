@@ -6,7 +6,10 @@ import { z } from 'zod';
 import { INSTRUMENTS, setsOf, type RecordingSet } from './instruments.ts';
 import { MOODS } from './names.ts';
 import { parseChord, parseKey, parseNotes } from './notation.ts';
-import { PATTERNS } from './patterns.ts';
+import { PATTERNS, WITHOUT_CHORDS } from './patterns.ts';
+
+/** How loud a Bed is under the voice, in LUFS, unless its Score says otherwise. */
+export const BED_LOUDNESS = -26;
 
 /** Text that `read` understands; what it throws is the problem. */
 const written = (read: (text: string) => unknown) =>
@@ -122,7 +125,7 @@ export const ScoreSchema = z
     key: written(parseKey),
     reverb: ReverbSchema.default('studio-warm'),
     /** How loud the Bed is under the voice, in LUFS. The voice is at -16. */
-    loudness: z.number().min(-36).max(-20).default(-26),
+    loudness: z.number().min(-36).max(-20).default(BED_LOUDNESS),
     instruments: z.array(InstrumentSchema).min(1).max(15),
     sections: z.record(Name, SectionSchema),
     cadence: CadenceSchema.default(CadenceSchema.parse({})),
@@ -149,9 +152,6 @@ export const ScoreSchema = z
     for (const id of Object.keys(score.cadence.tracks)) known(id, ['cadence', 'tracks', id]);
     if (score.cadence.flourish !== undefined) known(score.cadence.flourish.instrument, ['cadence', 'flourish', 'instrument']);
   });
-
-/** Patterns that need no chords. */
-const WITHOUT_CHORDS: ReadonlySet<string> = new Set(['perc-groove', 'perc-tense', 'perc-sparse', 'marimba-ostinato', 'downbeat-pulse', 'ostinato-8th']);
 
 /** Print it with `etoki schema score`. */
 export const scoreJsonSchema = (): unknown => z.toJSONSchema(ScoreSchema, { io: 'input' });

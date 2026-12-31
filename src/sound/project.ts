@@ -8,6 +8,7 @@ import { SETTINGS_FILE } from '../project/settings.ts';
 import type { Script } from '../script/schema.ts';
 import type { Stage } from '../stage/stage.ts';
 import type { Timeline } from '../timing/compile.ts';
+import type { EffectEngine } from './effects.ts';
 import { compose, keyHeard, transposition, type Composition } from './compose.ts';
 import type { RecordingSet } from './instruments.ts';
 import { lintBed } from './lint.ts';
@@ -37,11 +38,13 @@ export interface ProjectBed extends BedSource {
 export interface ProjectSound {
   bed?: ProjectBed;
   effects: PlacedEffect[];
-  engine: 'sfz' | 'modal';
+  engine: EffectEngine;
 }
 
 /** How long finished music rings after the last word, in seconds. */
 const MUSIC_DECAY = 3.5;
+
+export const TO_WAV = 'convert it with: ffmpeg -i <file> -ar 48000 -c:a pcm_s16le <file>.wav';
 
 /** Read what the settings' `bed` names; undefined when there is a problem. */
 export function readBed(root: string, bed: BedSettings, problems: string[]): BedSource | undefined {
@@ -57,7 +60,7 @@ export function readBed(root: string, bed: BedSettings, problems: string[]): Bed
   }
   if (bed.file !== undefined) {
     const music = resolve(root, bed.file);
-    if (!/\.wav$/i.test(music)) problems.push(`${where}.file: "${bed.file}" is not a WAV file; convert it with: ffmpeg -i <file> -ar 48000 -c:a pcm_s16le <file>.wav`);
+    if (!/\.wav$/i.test(music)) problems.push(`${where}.file: "${bed.file}" is not a WAV file; ${TO_WAV}`);
     else if (!existsSync(music)) problems.push(`${where}.file: "${bed.file}" not found (looked for ${relative(root, music)} in the project folder)`);
     else return { music, shown: bed.file, transpose: 0, key };
     return undefined;
@@ -97,9 +100,9 @@ export function readScore(text: string, shown: string, problems: string[]): Scor
 }
 
 /** Plan a Bed for a timeline, and give the timeline that has room for its ending. */
-export function fitBed(source: BedSource, script: Script, timeline: Timeline, scriptShown: string, found: { problems: string[]; advice: string[] }): { bed: ProjectBed; timeline: Timeline } {
+export function fitBed(source: BedSource, script: Script, timeline: Timeline, { scriptShown, voiced }: { scriptShown: string; voiced: boolean }, found: { problems: string[]; advice: string[] }): { bed: ProjectBed; timeline: Timeline } {
   const { score, shown } = source;
-  const { plan, advice } = planBed(script, timeline, score?.cadence.decaySeconds ?? MUSIC_DECAY);
+  const { plan, advice } = planBed(script, timeline, score?.cadence.decaySeconds ?? MUSIC_DECAY, voiced);
   found.advice.push(...advice.map((a) => `${scriptShown}: ${a}`));
   if (score === undefined) return { bed: { ...source, plan }, timeline: holdUntil(timeline, plan.end) };
   const sections = Object.keys(score.sections);
@@ -116,10 +119,10 @@ export function fitBed(source: BedSource, script: Script, timeline: Timeline, sc
   return { bed: { ...source, plan, composition }, timeline: holdUntil(timeline, plan.end) };
 }
 
-export function fitEffects(settings: SoundSettings, bed: ProjectBed | undefined, script: Script, timeline: Timeline, stage: Stage): { sound: ProjectSound; advice: string[] } {
+export function fitEffects(settings: SoundSettings, bed: ProjectBed | undefined, timeline: Timeline, stage: Stage, voiced: boolean): { sound: ProjectSound; advice: string[] } {
   const { effects: wanted } = settings;
   const engine = wanted?.engine === 'modal' ? 'modal' : 'sfz';
-  const { effects, advice } = wanted === undefined || wanted.engine === 'none' ? { effects: [], advice: [] } : placeEffects(timeline, stage, { engine, auto: wanted.auto, key: bed?.key, revealed: new Set(bed === undefined ? [] : script.chapters.filter((c) => c.music?.revealSilence).map((c) => c.id)) });
+  const { effects, advice } = wanted === undefined || wanted.engine === 'none' ? { effects: [], advice: [] } : placeEffects(timeline, stage, { engine, auto: wanted.auto, key: bed?.key, voiced, silences: bed?.plan.silences ?? [] });
   return { sound: { ...(bed !== undefined ? { bed } : {}), effects, engine }, advice };
 }
 

@@ -82,11 +82,16 @@ class Player {
   readonly #sounds = new Map<string, AudioBuffer>();
   #nodes: Nodes | undefined;
   #aim = '';
+  #last: Moment | undefined;
   #before: { beatId: string; elapsed: number; running: boolean } | undefined;
 
   constructor(data: EmbeddedSound, decode: (base64: string) => Uint8Array<ArrayBuffer>, failed: () => void) {
     this.#data = data;
     awaitPresenter();
+    // A hidden page draws no frames, so nothing else would tell the Bed.
+    document.addEventListener('visibilitychange', () => {
+      if (this.#nodes !== undefined && this.#last !== undefined) this.#turn(this.#nodes, this.#last);
+    });
     // One that only decodes needs no leave from the presenter, so everything is ready before it is asked for.
     const reader = new OfflineAudioContext(2, 1, 48000);
     const read = (base64: string) => reader.decodeAudioData(decode(base64).buffer);
@@ -100,6 +105,7 @@ class Player {
   /** Call for every frame. */
   follow(moment: Moment): void {
     const { beatId, elapsed, running } = moment;
+    this.#last = moment;
     const before = this.#before;
     this.#before = { beatId, elapsed, running };
     const nodes = this.#open();

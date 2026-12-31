@@ -214,7 +214,7 @@ export function finishProject(read: ReadProject, options: LoadOptions = {}, prep
   const advice: string[] = [];
   let bed: ProjectSound['bed'];
   if (read.bed !== undefined && script !== undefined && timeline !== undefined && problems.length === 0) {
-    ({ bed, timeline } = fitBed(read.bed, script, timeline, show(absScript), { problems, advice }));
+    ({ bed, timeline } = fitBed(read.bed, script, timeline, { scriptShown: show(absScript), voiced: settings?.voice !== undefined }, { problems, advice }));
   }
   let sound: ProjectSound | undefined;
 
@@ -250,7 +250,7 @@ export function finishProject(read: ReadProject, options: LoadOptions = {}, prep
     };
     const stage = resolveStage(scene, components, new Set(script.stage.filter((i) => i.model !== undefined && !Object.hasOwn(models, i.model)).map((i) => i.id)));
     if (stage.ok && settings.sound !== undefined) {
-      const fitted = fitEffects(settings.sound, bed, script, timeline, stage.stage);
+      const fitted = fitEffects(settings.sound, bed, timeline, stage.stage, settings.voice !== undefined);
       sound = fitted.sound;
       advice.push(...fitted.advice.map((a) => `${show(absScript)}: ${a}`));
     }

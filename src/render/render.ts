@@ -162,11 +162,11 @@ export async function renderProject(project: Project, options: RenderOptions = {
     }
     if (wanted.has('vtt')) write(`${project.scriptName}.vtt`, toVtt(project.timeline));
     if (wanted.has('presentation')) {
-      const pageScript = readFileSync(new URL(project.sound === undefined ? './presentation.js' : './presentation-sound.js', import.meta.url), 'utf8');
       const voice = session !== undefined && spoken !== undefined ? await presentationVoice(session, project, spoken) : undefined;
       const stills = session !== undefined && stillPictures.length > 0 ? await presentationStills(session, project, stillPictures) : undefined;
       const beside = project.settings.presentation.footage === 'files';
       const sound = session !== undefined && project.sound !== undefined ? await presentationSound(session, project, options.log) : undefined;
+      const pageScript = readFileSync(new URL(sound === undefined ? './presentation.js' : './presentation-sound.js', import.meta.url), 'utf8');
       const shown = presentationFiles(project, beside);
       if (beside) {
         for (const name of onSurfaces(project)) {
@@ -275,16 +275,16 @@ async function presentationStills(session: RenderSession, project: Project, inst
   return { images, beats: Object.fromEntries(beats.map(({ id }, i) => [id, shown[i]!])) };
 }
 
-/** A Bed that goes on after a Chapter's clip fades out at the clip's end, in this many seconds. */
+/** A Bed or Sound effect that goes on after a Chapter's clip fades out at the clip's end, in this many seconds. */
 const CLIP_FADE = 0.25;
 
 /** `seconds` of the project's sound from `from` on. `last` when nothing comes after it. */
 function mixedSound(made: MadeSound, from: number, seconds: number, last: boolean): Stereo {
-  const [start, length] = [samplesIn(from), Math.round(seconds * 48000)];
+  const [start, length] = [samplesIn(from), samplesIn(seconds)];
   const mix = silence(length);
   for (const [name, sound] of Object.entries(made) as [keyof MadeSound, Stereo][]) {
     const piece: Stereo = [sound[0].slice(start, start + length), sound[1].slice(start, start + length)];
-    if (name === 'bed' && !last) fadeOut(piece, CLIP_FADE);
+    if (name !== 'voice' && !last) fadeOut(piece, CLIP_FADE);
     mixInto(mix, piece);
   }
   return mix;
@@ -301,10 +301,6 @@ function voiceTrack(timeline: Timeline, voice: PreparedVoice): VoiceTrackRequest
   return { sampleRate: VOICE_SAMPLE_RATE, beats };
 }
 
-/**
- * The Presentation's voice: each narrated Beat's speech encoded as Opus in WebM in the render
- * browser, by Beat id, for `buildPresentation`. Silent Beats have none.
- */
 /** The Bed, encoded, and Sound effects for the page to play; undefined for a project that asks for none. */
 export async function presentationSound(session: RenderSession, project: Project, log?: (line: string) => void): Promise<PresentationInput['sound']> {
   const made = await makePresentationSound(project, log);
@@ -312,6 +308,10 @@ export async function presentationSound(session: RenderSession, project: Project
   return { data: made.data, sounds: made.sounds, ...(made.loop !== undefined ? { loop: await session.soundFile(made.loop) } : {}) };
 }
 
+/**
+ * The Presentation's voice: each narrated Beat's speech encoded as Opus in WebM in the render
+ * browser, by Beat id, for `buildPresentation`. Silent Beats have none.
+ */
 export async function presentationVoice(session: RenderSession, { timeline, sound }: Pick<Project, 'timeline' | 'sound'>, voice: PreparedVoice): Promise<Map<string, Uint8Array>> {
   const ids = timeline.chapters.flatMap((c) => c.beats).filter((b) => voice.beats.has(b.id)).map((b) => b.id);
   const clips = await session.voiceClips(voiceTrack(timeline, sound === undefined ? voice : voiceAtLoudness(voice, VOICE_SAMPLE_RATE, ids)));
