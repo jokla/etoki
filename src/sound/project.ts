@@ -9,6 +9,7 @@ import { SETTINGS_FILE } from '../project/settings.ts';
 import type { Script } from '../script/schema.ts';
 import type { Stage } from '../stage/stage.ts';
 import type { Timeline } from '../timing/compile.ts';
+import { RATE } from './dsp.ts';
 import { EffectSounds, type EffectEngine } from './effects.ts';
 import { compose, keyHeard, transposition, type Composition } from './compose.ts';
 import type { RecordingSet } from './instruments.ts';
@@ -16,7 +17,7 @@ import { lintBed } from './lint.ts';
 import { parseKey, type Key } from './notation.ts';
 import { placeEffects, type PlacedEffect } from './place-effects.ts';
 import { findPluginMusic, isPluginName, type OwnFile, type SoundBook, type SoundPlugin } from './own.ts';
-import { holdUntil, planBed, type BedPlan } from './plan.ts';
+import { holdUntil, planBed, tidy, type BedPlan } from './plan.ts';
 import { decodeRecording, RecordingError } from './recording.ts';
 import { recordingsFor, ScoreSchema, starterScoreFile, starterScores, type Score } from './score.ts';
 
@@ -138,15 +139,29 @@ export function fitEffects(settings: SoundSettings, bed: ProjectBed | undefined,
   const { effects, advice } = wanted === undefined || wanted.engine === 'none' ? { effects: [], advice: [] } : placeEffects(timeline, stage, { engine, key: bed?.key, files: book.files });
   const files = new Map([...new Set(effects.map((e) => e.effect))].sort().flatMap((name) => (book.files.has(name) ? [[name, book.files.get(name)!] as const] : [])));
   const sounds = new EffectSounds(engine, decodeRecording, files);
+  const unplayable = new Set<string>();
   for (const [name, { shown }] of files) {
     try {
       sounds.get(name);
     } catch (error) {
       if (!(error instanceof RecordingError)) throw error;
+      unplayable.add(name);
       problems.push(`${shown} cannot be played: ${error.message}`);
     }
   }
+  for (const { effect, beatId, seconds } of effects) {
+    if (seconds === undefined || unplayable.has(effect)) continue;
+    const lasts = sounds.get(effect)[0].length / RATE;
+    if (seconds > lasts + 0.05) problems.push(`beat "${beatId}": {sound ${effect} ${seconds}s}: this sound lasts only ${Math.floor(lasts * 10) / 10} s; write less, or leave the length out`);
+  }
   return { sound: { ...(bed !== undefined ? { bed } : {}), effects, engine, files }, advice };
+}
+
+/** The timeline, whose last Beat is held until every Sound effect with a length has been heard for that long. */
+export function holdForEffects(settings: SoundSettings, timeline: Timeline): Timeline {
+  if (settings.effects === undefined || settings.effects.engine === 'none') return timeline;
+  const ends = timeline.chapters.flatMap((c) => c.beats).flatMap((b) => b.sounds ?? []).map(({ time, seconds }) => time + (seconds ?? 0));
+  return holdUntil(timeline, tidy(Math.max(0, ...ends)));
 }
 
 /** The recorded instruments that settings ask for, for `etoki setup`: none for a Score that has problems, which `etoki check` reports. */

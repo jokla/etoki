@@ -126,6 +126,16 @@ Score → notes → stems (one per instrument) → each stem at its level → lo
 - **No limit and no advice on how many.** Some like many. The Director uses few unless the author asks for more. One that the Script writes in a Reveal silence or a `silent` Beat is played.
 - In a minor key `success` and `error` move to the relative major (A minor: C). `success` is a major triad, which clashes with the minor third of its own key.
 
+### How long one is heard
+
+`{sound rain 4s}` plays the first 4 s of it; an offset may follow, `{sound rain 4s +0.2s}`. This works for Etoki's own, a project's and a Plugin's.
+
+- **It dies away** in the last quarter of that time, over a second at most, so that nothing is cut off.
+- **Never longer than its recording.** `etoki check` says how long that lasts. Repeating it would let a seam be heard, and an applause that begins twice.
+- **At the end of the explainer** the last Beat is held until a sound with a length has been heard for that long. Without a length nothing waits: what would go on dies away before the end. The Bed ends with the last words in both cases.
+- **In the Presentation** it goes on from one Beat to the next, as in the video. It goes out within 0.25 s when the presenter pauses, goes back or skips ahead. Continued after a Pause, it does not start again: one whose moment has passed is not played late.
+- With the sound off, a length changes nothing, not even how long the explainer takes.
+
 ### Sounds of a project and of Plugins
 
 | Where the file is | In a Script or `etoki.yaml` |
@@ -137,7 +147,7 @@ Score → notes → stems (one per instrument) → each stem at its level → lo
 
 - **In the place of Etoki's:** `effects.replace` takes any of the nine names and gives it a sound of the project or a Plugin. A project's `sounds/success.wav` does the same without a setting; if there are both, the setting counts.
 - **How it is played:** at −21 LUFS while it sounds, with a peak of at most −4.5 dBFS, like Etoki's own. Silence at its start is left out, so that it is heard on its Cue. Otherwise it stays as it is: not in the Bed's key, not varied, not filtered. The engine `modal` plays it too, for that only says how Etoki's own are made.
-- **Long ones** play to their end, over the next Beat too. The explainer does not wait for one: what still sounds when it ends is cut there, as before.
+- **Long ones** play to their end, over the next Beat too, unless the Cue says [how long](#how-long-one-is-heard).
 - **Names** are lowercase letters, digits and dashes. A project's sound cannot have the name of a Cue action, such as `pulse`. A file that cannot be used is not a problem until a Script asks for it; then `etoki check` says why, also for an MP3 with the command that converts it.
 - `etoki notes` lists the sounds and Scores of the project and its Plugins.
 - With sound off, their names are checked and the files are not read.
@@ -226,4 +236,4 @@ What was missing is music that stays in the background and is happy or inspiring
 
 ## Not in this work
 
-Neural music, stems, reading `.sfz` files, a different Bed for each language or Style, a length for a Sound effect (`{sound typing 2s}`), and more sounds in the core or in an official Plugin.
+Neural music, stems, reading `.sfz` files, a different Bed for each language or Style, and more sounds in the core or in an official Plugin.

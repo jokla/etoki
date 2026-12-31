@@ -20,6 +20,8 @@ export interface Moment {
   /** Whether the Beat's clock runs, and whether its voice is on. */
   running: boolean;
   voice: boolean;
+  /** Whether the presenter holds the Beat in the middle. */
+  paused: boolean;
   /** Whether the presenter has started, and whether the Script is over. */
   begun: boolean;
   over: boolean;
@@ -33,7 +35,7 @@ const [GONE, BACK] = [0.4, 0.15];
 const within = (spans: readonly { start: number; end: number }[], time: number) => spans.some((s) => time >= s.start && time < s.end);
 
 /** How loud the Bed is, how much it gives way (0 to 1), and how fast it goes there. */
-export function bedAt(bed: NonNullable<PresentationSound['bed']>, { time, running, voice, begun, over }: Omit<Moment, 'beatId' | 'elapsed'>, on: boolean, hidden: boolean): { level: number; away: number; seconds: number } {
+export function bedAt(bed: NonNullable<PresentationSound['bed']>, { time, running, voice, begun, over }: Omit<Moment, 'beatId' | 'elapsed' | 'paused'>, on: boolean, hidden: boolean): { level: number; away: number; seconds: number } {
   const { duck, speech, silences, footage, ends, fade } = bed;
   if (!begun || !on || hidden) return { level: 0, away: 0, seconds: OFF };
   if (over || time >= ends) return { level: 0, away: 0, seconds: fade };
@@ -49,6 +51,12 @@ export function bedAt(bed: NonNullable<PresentationSound['bed']>, { time, runnin
 export function passed<T extends { at: number }>(effects: readonly T[], from: number, to: number): T[] {
   return effects.filter(({ at }) => at >= from && at < to);
 }
+
+/** Seconds that a Sound effect takes to be silent when what it belongs to is left. */
+const LEFT = 0.25;
+
+/** Whether the presenter has left what was being played: held it, gone back, or skipped some of it. From one Beat's end to the next one's start is going on. */
+export const leaves = (before: number, { time, paused }: Pick<Moment, 'time' | 'paused'>): boolean => paused || time < before - 0.05 || time > before + 0.5;
 
 /** Samples over which the end of the loop turns into what comes before its beginning. */
 const SEAM = 2400;
@@ -83,6 +91,8 @@ class Player {
   #nodes: Nodes | undefined;
   #aim = '';
   #last: Moment | undefined;
+  /** The Sound effects that are heard now. */
+  readonly #heard = new Map<AudioBufferSourceNode, GainNode>();
   #before: { beatId: string; elapsed: number; running: boolean } | undefined;
 
   constructor(data: EmbeddedSound, decode: (base64: string) => Uint8Array<ArrayBuffer>, failed: () => void) {
@@ -105,6 +115,7 @@ class Player {
   /** Call for every frame. */
   follow(moment: Moment): void {
     const { beatId, elapsed, running } = moment;
+    if (this.#last !== undefined && leaves(this.#last.time, moment)) this.#hush();
     this.#last = moment;
     const before = this.#before;
     this.#before = { beatId, elapsed, running };
@@ -120,9 +131,25 @@ class Player {
       const source = nodes.context.createBufferSource();
       source.buffer = buffer;
       source.playbackRate.value = rate;
-      source.connect(nodes.effects);
+      const gain = nodes.context.createGain();
+      source.connect(gain).connect(nodes.effects);
+      this.#heard.set(source, gain);
+      source.addEventListener('ended', () => {
+        this.#heard.delete(source);
+        gain.disconnect();
+      });
       source.start();
     }
+  }
+
+  /** The Sound effects that are heard now go out. */
+  #hush(): void {
+    for (const [source, gain] of this.#heard) {
+      const now = gain.context.currentTime;
+      gain.gain.setTargetAtTime(0, now, LEFT / 5);
+      source.stop(now + LEFT);
+    }
+    this.#heard.clear();
   }
 
   toggle(): void {

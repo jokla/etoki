@@ -201,6 +201,26 @@ describe('a Presentation with sound', () => {
     await page.close();
   });
 
+  it('lets a long Sound effect go on between Beats, and takes it away in a Pause', async () => {
+    const rain = silence(8 * 48000);
+    for (const side of rain) for (let i = 0; i < side.length; i++) side[i] = 0.1 * Math.sin((2 * Math.PI * 440 * i) / 48000);
+    const path = writeProject(join(work, 'rain-project'), { script: script(false).replace('the first of', 'the first {sound rain 7s} of'), settings: `${OUTPUT}\nsound: { effects: {} }`, files: { 'sounds/rain.wav': encodeWav(rain) } });
+    expect(etoki('render', path, '--only', 'presentation', '--out', join(work, 'rain')).status).toBe(0);
+    const page = await open(join(work, 'rain/test.html'));
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => level(page)).toBeGreaterThan(-45);
+    // The first Beat is over after some 4 s, and the sound is not.
+    await page.waitForFunction(() => document.body.dataset.etokiPhase === 'settled');
+    expect(await level(page)).toBeGreaterThan(-45);
+    await page.keyboard.press('Home');
+    await expect.poll(() => level(page), { timeout: 1500 }).toBeLessThan(-80);
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => level(page)).toBeGreaterThan(-45);
+    await page.keyboard.press(' ');
+    await expect.poll(() => level(page), { timeout: 1500 }).toBeLessThan(-80);
+    await page.close();
+  }, 60_000);
+
   it.each([['nothing in it', 'sound: {}'], ['Sound effects that nothing asks for', 'sound:\n  effects: { engine: modal }']])('opens as ever with %s', async (_, sound) => {
     const name = sound === 'sound: {}' ? 'empty' : 'unused';
     render(name, `${OUTPUT}\n${sound}`, false);

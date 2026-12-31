@@ -2,7 +2,7 @@ import { CueSyntaxError, parseNarration, type ParsedCue } from '../script/cues.t
 import { ScriptError } from '../script/load.ts';
 import { parseDuration, type Script } from '../script/schema.ts';
 import { SOUND_EFFECTS, SOUND_TARGET } from '../sound/names.ts';
-import { transitionLength } from '../stage/state.ts';
+import { isDuration, transitionLength } from '../stage/state.ts';
 import { readingSpeedTimer, round, type TimingSource, type WordTimer, type WordTiming } from './word-timer.ts';
 
 /** A Cue placed on the video's clock. */
@@ -20,9 +20,14 @@ export interface SoundCue {
   /** As the Cue names it. */
   effect: string;
   time: number;
+  /** How long it is heard, when the Cue says so; to its end otherwise. */
+  seconds?: number;
   /** The target of the Cue it is written beside, for the same moment: what is seen together with it. */
   beside?: string;
 }
+
+/** Shorter than this is a click, in seconds. */
+const SHORTEST_SOUND = 0.1;
 
 export interface TimedBeat {
   id: string;
@@ -136,8 +141,10 @@ export function compileTimelineLoose(script: Script, timer?: WordTimer, soundNam
           continue;
         }
         if (isSound(cue)) {
-          if (cue.args.length > 0) problems.push(`${where}: Cue ${cue.raw}: a Sound effect takes nothing but an offset, such as {sound ${cue.action} +0.2s}`);
-          sounds.push({ effect: cue.action, time, ...(beside !== undefined ? { beside: beside.target } : {}) });
+          const [length, ...more] = cue.args;
+          const seconds = length !== undefined && isDuration(length) ? parseDuration(length) : undefined;
+          if (more.length > 0 || (length !== undefined && !(seconds! >= SHORTEST_SOUND))) problems.push(`${where}: Cue ${cue.raw}: a Sound effect takes only how long it is heard, ${SHORTEST_SOUND}s or more, and an offset, such as {sound ${cue.action} 2s +0.2s}`);
+          sounds.push({ effect: cue.action, time, ...(seconds !== undefined ? { seconds } : {}), ...(beside !== undefined ? { beside: beside.target } : {}) });
           continue;
         }
         cues.push({ target: cue.target, action: cue.action, args: cue.args, time, beatId: beat.id });

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { bedAt, closeLoop, passed } from '../src/presentation/sound.ts';
+import { bedAt, closeLoop, leaves, passed } from '../src/presentation/sound.ts';
 import { ProjectError } from '../src/project/problems.ts';
 import { layBed } from '../src/render/mix.ts';
 import { repeatMusic } from '../src/sound/bed.ts';
@@ -96,5 +96,13 @@ describe('a Bed in a Presentation', () => {
     const [from, to] = [6000, 6000 + 34558];
     closeLoop([side], from, to);
     expect(Math.abs(side[to - 1]! - side[from - 1]!)).toBeLessThan(1e-4);
+  });
+});
+
+describe('a Sound effect that is heard in a Presentation', () => {
+  it('goes on from one Beat to the next, and goes out when the presenter holds, skips or goes back', () => {
+    const at = (time: number, paused = false) => leaves(10, { time, paused });
+    expect([at(10), at(10.016), at(10.25)]).toEqual([false, false, false]);
+    expect([at(10, true), at(9), at(12)]).toEqual([true, true, true]);
   });
 });

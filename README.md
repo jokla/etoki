@@ -283,7 +283,7 @@ sound:
 | `minimal-piano` | a warm upright piano, D major; more like a soundtrack | 73 MB |
 | `analog-synth-pulse` | 1980s synthesizers, A minor to C major; more like a soundtrack | none |
 
-- **In the Script,** `music: { mood: curious }` on a Chapter says how it feels (`calm`, `curious`, `tense`, `bright` or `resolve`), and `revealSilence: true` takes the Bed away just before its first word. `{sound success}` plays a Sound effect on a word, and nothing else does: `pop`, `switch`, `success`, `error`, `tick`, `transition`, `shutter`, `latch` or `servo`, or [one of your own](#your-own-sounds). It begins exactly with the Cue beside it.
+- **In the Script,** `music: { mood: curious }` on a Chapter says how it feels (`calm`, `curious`, `tense`, `bright` or `resolve`), and `revealSilence: true` takes the Bed away just before its first word. `{sound success}` plays a Sound effect on a word, and nothing else does: `pop`, `switch`, `success`, `error`, `tick`, `transition`, `shutter`, `latch` or `servo`, or [one of your own](#your-own-sounds). It begins exactly with the Cue beside it. `{sound rain 4s}` plays only the first 4 s of a long one and lets it die away.
 - **The mix:** the voice is at −16 LUFS; the Bed goes down under it, comes up in pauses, and ends on a chord after the last word. The last Beat is held until that has died away, so the explainer gets a few seconds longer.
 - **Your own music:** the Director can write a **Score** ([composing.md](.claude/skills/director/composing.md)), or name a finished WAV with `bed: { file: assets/music.wav }`.
 - **In the Presentation** up to 32 s of the Bed go round for as long as you talk. Press B to turn it and the Sound effects off.
@@ -309,7 +309,7 @@ sound:
     replace: { success: acme/chime }
 ```
 
-Your sounds are played as loud as Etoki's, and silence at their start is left out, so that they are heard on their Cue. Nothing else about them is changed, their pitch included: with a Score in another key, set `bed.key` to one that fits them. One that still sounds when the video ends is cut there.
+Your sounds are played as loud as Etoki's, and silence at their start is left out, so that they are heard on their Cue. Nothing else about them is changed, their pitch included: with a Score in another key, set `bed.key` to one that fits them. One that would go on after the video ends dies away before that; with a length, as in `{sound rain 4s}`, the last picture stays until it has been heard.
 
 **Use only sounds you may pass on.** They are inside every video and Presentation that you share.
 

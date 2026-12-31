@@ -100,7 +100,7 @@ function soundNotes(root: string, plugins: readonly LoadedPlugin[]): string[] {
     '',
     settings === undefined ? 'Off: `etoki.yaml` has no `sound`, so none of this is heard.' : 'On: `etoki.yaml` has `sound`. Read the guide to composing before you change anything about it.',
     '',
-    `Sound effects of Etoki, as in \`{sound success}\`: ${SOUND_EFFECTS.join(', ')}.`,
+    `Sound effects of Etoki, as in \`{sound success}\`: ${SOUND_EFFECTS.join(', ')}. A length, as in \`{sound rain 4s}\`, plays only so much of a long one.`,
     ...(own.length > 0 ? [`Of this project and its Plugins, as in \`{sound ${own[0]}}\`: ${own.join(', ')}.`] : []),
     ...(replaced.length > 0 ? [`Another sound is heard here for: ${replaced.join(', ')}. Write the Cue as usual.`] : []),
     `Scores of Etoki, for \`sound.bed.score\`: ${starterScores().join(', ')}.`,
@@ -152,7 +152,7 @@ const CORE_DETAILS: Record<string, () => string[]> = {
   footage: () => [
     'Shows a finished video, such as a recording or a cinematic render, fitted whole into its area. The file is an MP4 with H.264 video, its path relative to the Script. It stands at `start` until a Cue plays it.',
     'Name the moments the narration needs in `marks`, e.g. `marks: { lid-off: 4.2s }`. Cue `{<instance> play lid-off}` plays the video at normal speed from where it stands up to that Mark and freezes there; `{<instance> play}` plays to the end. It must freeze before the Beat ends (give the Beat a longer `hold` if `etoki check` says so), and it never goes back to an earlier Mark. `{<instance> dim}` fades the video itself, and `{<instance> appear}` brings it back.',
-    'It is silent unless `sound: true`, which plays the video\'s own sound while the video plays, quietly under the voice. Leave it out unless the sound tells something, such as a click or a motor starting: you cannot hear it, so ask the author.',
+    'It is silent unless `sound: true`, which plays the video\'s own sound while the video plays, quietly under the voice. You cannot hear it: when the file has sound, ask the author once whether it stays silent (the default, right for most screen recordings), is heard with the voice, or is heard without the Bed.',
     'To put a callout or another Component over the video, list it after the video in the stage; their areas may overlap.',
     '',
   ],

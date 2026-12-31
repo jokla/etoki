@@ -117,6 +117,16 @@ When the author gives you a sound file, copy it into `sounds/` with a name for w
 
 **Always together with its picture.** Write it next to the Cue that shows the event, with the same offset: `{film appear +0.4s} {sound success +0.4s}`. It then begins on that very moment, also under the voice, which is fine. If one should stand alone in a pause of the voice, move both there, never only the sound.
 
+**How long.** A long sound, such as rain or an applause, plays to its end, also over the next Beat. Say how much of it you want, `{sound rain 4s}`, and it dies away by then: usually as long as what is seen, or 2 to 4 s. It cannot be longer than its recording.
+
+## Footage that has sound
+
+A video is silent unless its instance has `sound: true`. When one that you show has sound, ask the author once which they want:
+
+- **Silent:** the default, and right for most screen recordings.
+- **Together with the voice and the Bed:** `sound: true`. Good for a click, a motor or a room. It is quiet under the voice, and the Bed goes down by itself while it plays.
+- **Alone, without the Bed:** for a video in which somebody speaks or music plays, since two kinds of music at once clash. Give it `sound: true` and a Beat of its own with little or no narration, and write `music: { density: silent }` on that Beat: the Bed fades out before and comes back after. In an explainer with a voice the video stays quiet there too, about 10 dB below its own level: tell the author.
+
 ## The loop
 
 1. `npx etoki check --sound scripts/<name>.yaml`. It makes the sound and measures it. Fix every problem, and each suggestion or say why not:

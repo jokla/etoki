@@ -2,13 +2,13 @@
 import { readFileSync } from 'node:fs';
 import { soundRuns } from '../frame/sound.ts';
 import type { Project } from '../project/load.ts';
-import { fadeOut, layBed, layVoice, resample } from '../render/mix.ts';
+import { layBed, layVoice, resample } from '../render/mix.ts';
 import { VOICE_SAMPLE_RATE } from '../voice/engine.ts';
 import type { PreparedVoice } from '../voice/prepare.ts';
 import { layVoiceTrack } from '../voice/track.ts';
 import { playBed, repeatMusic } from './bed.ts';
 import { mixInto, RATE, samplesIn, silence, type Stereo } from './dsp.ts';
-import { EffectSounds } from './effects.ts';
+import { cutTo, EffectSounds } from './effects.ts';
 import { ensureLibrary, type Library } from './library.ts';
 import { RecordingError, decodeRecording } from './recording.ts';
 import { ProjectError } from '../project/problems.ts';
@@ -45,8 +45,6 @@ export function readMusic(bed: ProjectBed): Stereo {
   }
 }
 
-const LAST_RING = 0.05;
-
 /** Undefined for a project whose settings ask for no sound, or that has nothing to hear. */
 export async function makeSound(project: Project, { voice, log }: MakeOptions = {}): Promise<MadeSound | undefined> {
   const { sound, timeline, scene, components } = project;
@@ -70,9 +68,11 @@ export async function makeSound(project: Project, { voice, log }: MakeOptions = 
   if (sound.effects.length > 0) {
     made.effects = silence(length);
     const sounds = new EffectSounds(sound.engine, decodeRecording, sound.files);
-    for (const { effect, time, semitones } of sound.effects) mixInto(made.effects, sounds.get(effect, semitones), samplesIn(time));
-    // One that still rings when the explainer ends is not cut with a click.
-    fadeOut(made.effects, LAST_RING);
+    for (const { effect, time, seconds, semitones } of sound.effects) {
+      const at = samplesIn(time);
+      // One that would go on when the explainer ends dies away before that.
+      mixInto(made.effects, cutTo(sounds.get(effect, semitones, seconds), length - at), at);
+    }
   }
   return Object.keys(made).length > 0 ? made : undefined;
 }

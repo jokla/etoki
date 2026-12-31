@@ -15,7 +15,7 @@ export function soundFiles({ bed, effects, engine, files: own }: ProjectSound): 
   if (effects.length > 0) {
     // One note for each, from middle C up in the order of SOUND_EFFECTS, then those of others by name.
     const order: string[] = [...SOUND_EFFECTS, ...[...own.keys()].filter((name) => !(SOUND_EFFECTS as readonly string[]).includes(name))];
-    const notes = effects.map(({ effect, time }) => ({ instrument: 'effects', pitch: Math.min(127, 60 + order.indexOf(effect)), velocity: 80, start: time, end: time + 0.1 }));
+    const notes = effects.map(({ effect, time, seconds = 0.1 }) => ({ instrument: 'effects', pitch: Math.min(127, 60 + order.indexOf(effect)), velocity: 80, start: time, end: time + seconds }));
     files.set('sound/effects.mid', writeMidi(120, 4, [{ id: 'effects', channel: 0, program: 0 }], { notes, controls: [] }));
   }
   return files;

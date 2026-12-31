@@ -12,7 +12,7 @@ import type { PreparedModel } from '../plugins/prepare.ts';
 import { loadScript, ScriptError } from '../script/load.ts';
 import type { Area, Script } from '../script/schema.ts';
 import { soundBook, type SoundBook } from '../sound/own.ts';
-import { fitBed, fitEffects, readBed, type BedSource, type ProjectSound } from '../sound/project.ts';
+import { fitBed, fitEffects, holdForEffects, readBed, type BedSource, type ProjectSound } from '../sound/project.ts';
 import { resolveStage, type ResolvedInstance, type Stage } from '../stage/stage.ts';
 import { CORE_ACTIONS } from '../stage/state.ts';
 import { compileTimelineLoose, type Timeline } from '../timing/compile.ts';
@@ -220,6 +220,7 @@ export function finishProject(read: ReadProject, options: LoadOptions = {}, prep
   if (read.bed !== undefined && script !== undefined && timeline !== undefined && problems.length === 0) {
     ({ bed, timeline } = fitBed(read.bed, script, timeline, { scriptShown: show(absScript), voiced: settings?.voice !== undefined }, { problems, advice }));
   }
+  if (settings?.sound !== undefined && timeline !== undefined) timeline = holdForEffects(settings.sound, timeline);
   let sound: ProjectSound | undefined;
 
   const components = componentRegistry(plugins.map((p) => p.definition));

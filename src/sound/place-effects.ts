@@ -13,6 +13,8 @@ export interface PlacedEffect {
   beatId: string;
   /** When it begins: exactly with the Cue it is written beside, whoever is speaking, for a sound and its picture belong together. */
   time: number;
+  /** How long it is heard, when the Cue says so; to its end otherwise. */
+  seconds?: number;
   /** How much higher it is played than it was recorded. */
   semitones: number;
 }
@@ -30,8 +32,8 @@ export function placeEffects(timeline: Timeline, stage: Stage, { engine, key, fi
   const advice: string[] = [];
   const effects: PlacedEffect[] = [];
   for (const beat of timeline.chapters.flatMap((c) => c.beats)) {
-    for (const { effect, time, beside } of beat.sounds ?? []) {
-      if (files.has(effect) || hasEffect(engine, effect as SoundEffectName)) effects.push({ effect, beatId: beat.id, time: beside === undefined ? time : seenAt(stage, beside, time), semitones: 0 });
+    for (const { effect, time, seconds, beside } of beat.sounds ?? []) {
+      if (files.has(effect) || hasEffect(engine, effect as SoundEffectName)) effects.push({ effect, beatId: beat.id, time: beside === undefined ? time : seenAt(stage, beside, time), ...(seconds !== undefined ? { seconds } : {}), semitones: 0 });
       else advice.push(`beat "${beat.id}": {sound ${effect}} is not heard, for the engine "${engine}" has no such sound; set sound.effects.engine to "sfz"`);
     }
   }

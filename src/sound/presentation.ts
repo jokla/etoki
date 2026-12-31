@@ -47,12 +47,13 @@ export async function makePresentationSound(project: Project, log?: (line: strin
   const made: MadePresentationSound = { data: { effects: {} }, sounds: new Map() };
   const sounds = new EffectSounds(sound.engine, decodeRecording, sound.files);
   const beats = new Map(timeline.chapters.flatMap((c) => c.beats).map((b) => [b.id, b]));
-  for (const { effect, beatId, time, semitones } of sound.effects) {
+  for (const { effect, beatId, time, seconds, semitones } of sound.effects) {
     // What follows the key is embedded in that key, for one that is calculated stays as long. The others are played a little faster or slower.
     const inKey = traitsOf(effect, sound.files).key !== undefined;
-    if (!made.sounds.has(effect)) made.sounds.set(effect, encodeWav(sounds.get(effect, inKey ? semitones : 0)));
+    const name = seconds === undefined ? effect : `${effect} ${seconds}s`;
+    if (!made.sounds.has(name)) made.sounds.set(name, encodeWav(sounds.get(effect, inKey ? semitones : 0, seconds)));
     const { start, end } = beats.get(beatId)!;
-    (made.data.effects[beatId] ??= []).push({ sound: effect, at: Math.max(0, Math.min(time, end - AT_THE_LATEST) - start), rate: inKey ? 1 : 2 ** (semitones / 12) });
+    (made.data.effects[beatId] ??= []).push({ sound: name, at: Math.max(0, Math.min(time, end - AT_THE_LATEST) - start), rate: inKey ? 1 : 2 ** (semitones / 12) });
   }
   const { bed } = sound;
   if (bed === undefined) return made;

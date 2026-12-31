@@ -92,6 +92,47 @@ describe('a sound of the project', () => {
   });
 });
 
+describe('a Sound effect with a length', () => {
+  const rain = Float32Array.from({ length: samplesIn(8) }, (_, i) => 0.1 * Math.sin(i / 17));
+  const long = { 'sounds/rain.wav': encodeWav([rain, rain]) };
+
+  it('is heard for that long and dies away', () => {
+    const file = join(work, 'rain.wav');
+    writeFileSync(file, long['sounds/rain.wav']);
+    const [left] = new EffectSounds('sfz', decodeRecording, new Map([['rain', { file, shown: 'rain.wav' }]])).get('rain', 0, 2);
+    const loudest = (from: number, to: number) => Math.max(...left.subarray(samplesIn(from), samplesIn(to)).map(Math.abs));
+    expect(left.length).toBe(samplesIn(2));
+    expect(loudest(1.4, 1.5)).toBeCloseTo(loudest(0.1, 0.2), 2);
+    expect(loudest(1.7, 1.8)).toBeLessThan(loudest(0.1, 0.2) * 0.75);
+    expect(loudest(1.99, 2)).toBeLessThan(loudest(0.1, 0.2) * 0.01);
+  });
+
+  it('holds the last picture until it is over, in what everything is made from, and only where it is heard', () => {
+    const plain = loadProject(project('', '')).timeline;
+    const path = (settings: string, cue: string) => loadProject(project(settings, cue, long));
+    const { sound, timeline, scene } = path(ON, '{sound rain 6s}');
+    const { time, seconds } = sound!.effects[0]!;
+    expect(seconds).toBe(6);
+    expect(timeline.duration).toBeCloseTo(time + 6, 3);
+    expect(timeline.duration).toBeGreaterThan(plain.duration);
+    expect(scene.timeline.duration).toBe(timeline.duration);
+    expect(path(ON, '{sound rain}').timeline.duration).toBe(plain.duration);
+    expect(path('', '{sound rain 6s}').timeline.duration).toBe(plain.duration);
+    expect(path('sound: { effects: { engine: none } }', '{sound rain 6s}').timeline.duration).toBe(plain.duration);
+    // The Bed still ends with the last words.
+    const bed = 'sound: { bed: { score: analog-synth-pulse }, effects: {} }';
+    expect(path(bed, '{sound rain 8s}').sound!.bed!.plan.silent).toBe(path(bed, '').sound!.bed!.plan.silent);
+  });
+
+  it('cannot be longer than its recording, or be written otherwise', () => {
+    const wrong = (cue: string) => problemsOf(project(ON, cue, long)).join();
+    expect(wrong('{sound rain 9s}')).toMatch(/lasts only 8 s; write less/);
+    expect(wrong('{sound pop 2s}')).toMatch(/lasts only 0\.\d s/);
+    for (const cue of ['{sound rain loud}', '{sound rain 0s}', '{sound rain 2s 3s}']) expect(wrong(cue), cue).toMatch(/takes only how long it is heard.*\{sound rain 2s \+0\.2s\}/);
+    expect(wrong('{sound rain 2s +0.2s}')).toBe('');
+  });
+});
+
 describe('a sound of a Plugin', () => {
   it('has the name of the Plugin before its own', () => {
     const acme = plugin('acme', { 'sounds/chime.wav': tone(), 'sounds/pulse.wav': tone() });

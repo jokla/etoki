@@ -493,7 +493,7 @@ function frameLoop(now: number): void {
     const beat = beats[position.beat]!;
     // Between Beats the clock stands at one's start or end, and the Bed goes on.
     const time = position.phase === 'settled' ? beat.end : beat.start + position.elapsed;
-    followSound({ beatId: beat.id, time, elapsed: position.elapsed, running: running(position), voice: voiceOn, begun: asked, over: progress(timeline, position).step === 'end' });
+    followSound({ beatId: beat.id, time, elapsed: position.elapsed, running: running(position), voice: voiceOn, paused: position.phase === 'playing' && position.paused === true, begun: asked, over: progress(timeline, position).step === 'end' });
   }
   // Also where autoplay starts a Beat that was ready: what was turned meanwhile would else stand astray until its end.
   if (position.beat !== before.beat || (position.phase === 'playing' && before.phase === 'ready')) letGo();

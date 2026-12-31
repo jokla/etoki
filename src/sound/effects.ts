@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { butterworth, filter, fromDb, loudness, random, RATE, rise, samplesIn, scale, shiftPitch, silence, type Biquad, type Stereo } from './dsp.ts';
+import { fadeOut } from '../render/mix.ts';
 import type { SoundEffectName } from './names.ts';
 import type { OwnFile } from './own.ts';
 import { RecordingError } from './recording.ts';
@@ -64,8 +65,16 @@ export class EffectSounds {
     this.#files = files;
   }
 
-  /** `semitones` higher; must be one that the engine has, or one of `files`. Throws RecordingError for a file that cannot be played. */
-  get(name: string, semitones = 0): Stereo {
+  /**
+   * `semitones` higher, and for so many `seconds` if they are given. Must be one that the engine has, or one of `files`.
+   * Throws RecordingError for a file that cannot be played.
+   */
+  get(name: string, semitones = 0, seconds?: number): Stereo {
+    const whole = this.#whole(name, semitones);
+    return seconds === undefined ? whole : cutTo(whole, samplesIn(seconds));
+  }
+
+  #whole(name: string, semitones: number): Stereo {
     const own = this.#files.get(name);
     if (own === undefined) return this.#etokis(name as SoundEffectName, semitones);
     let sound = this.#made.get(name);
@@ -86,6 +95,14 @@ export class EffectSounds {
     }
     return sound;
   }
+}
+
+/** The first `count` samples of a sound, the last quarter of them (a second at most) dying away. */
+export function cutTo(sound: Stereo, count: number): Stereo {
+  if (sound[0].length <= count) return sound;
+  const part: Stereo = [sound[0].slice(0, count), sound[1].slice(0, count)];
+  fadeOut(part, Math.min(1, count / RATE / 4));
+  return part;
 }
 
 const peakOf = (sound: Stereo): number => sound.reduce((most, side) => side.reduce((m, x) => Math.max(m, Math.abs(x)), most), 0);
