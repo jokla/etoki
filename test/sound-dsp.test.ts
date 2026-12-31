@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { closeLoop } from '../src/presentation/sound.ts';
 import { butterworth, convolve, filter, highest, limit, loudness, mixInto, narrow, random, RATE, setLoudness, shiftPitch, silence, toDb, truePeaks, type Stereo } from '../src/sound/dsp.ts';
-import { decodeRecording, encodeWav } from '../src/sound/recording.ts';
+import { decodeRecording, encodeWav, RecordingError } from '../src/sound/recording.ts';
 
 const tone = (hertz: number, level: number, seconds = 4): Float32Array => Float32Array.from({ length: seconds * RATE }, (_, i) => level * Math.sin((2 * Math.PI * hertz * i) / RATE));
 const both = (side: Float32Array): Stereo => [side, side.slice()];
@@ -116,6 +116,8 @@ describe('recordings', () => {
   });
 
   it('that are something else are refused', () => {
+    // A FLAC file without the block that says how many channels it has.
+    expect(() => decodeRecording(Buffer.from('fLaC\x81\0\0\x01\0', 'latin1'))).toThrow(RecordingError);
     expect(() => decodeRecording(new Uint8Array(100))).toThrow();
   });
 });

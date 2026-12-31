@@ -221,6 +221,31 @@ describe('a Presentation with sound', () => {
     await page.close();
   }, 60_000);
 
+  it('plays what the first Beat opens with, also where the browser takes a moment to let sound begin', async () => {
+    const page = await browser.newPage();
+    await page.addInitScript(() => {
+      // As Safari does after the first tap.
+      const state = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'state')!;
+      let asked = Infinity;
+      addEventListener('keydown', () => (asked = Math.min(asked, performance.now())), true);
+      Object.defineProperty(AudioContext.prototype, 'state', { get(this: AudioContext) { return performance.now() < asked + 120 ? 'suspended' : state.get!.call(this); } });
+      const start = AudioBufferSourceNode.prototype.start;
+      const played: number[] = [];
+      AudioBufferSourceNode.prototype.start = function (...more) {
+        played.push(this.buffer!.duration);
+        start.apply(this, more);
+      };
+      Object.assign(window, { played });
+    });
+    const path = writeProject(join(work, 'opening-project'), { script: script(false).replace('Here is {a appear}', '{sound typing 2s} Here is {a appear}'), settings: `${OUTPUT}\nsound: { effects: {} }` });
+    expect(etoki('render', path, '--only', 'presentation', '--out', join(work, 'opening')).status).toBe(0);
+    await page.goto(pathToFileURL(join(work, 'opening/test.html')).href);
+    await page.waitForTimeout(300);
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => page.evaluate(() => (window as unknown as { played: number[] }).played), { timeout: 3000 }).toEqual([2]);
+    await page.close();
+  }, 60_000);
+
   it.each([['nothing in it', 'sound: {}'], ['Sound effects that nothing asks for', 'sound:\n  effects: { engine: modal }']])('opens as ever with %s', async (_, sound) => {
     const name = sound === 'sound: {}' ? 'empty' : 'unused';
     render(name, `${OUTPUT}\n${sound}`, false);

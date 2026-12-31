@@ -12,7 +12,7 @@ import { SOUND_EFFECTS } from '../src/sound/names.ts';
 import type { BedPlan } from '../src/sound/plan.ts';
 import { readScore } from '../src/sound/project.ts';
 import { recordingsFor, starterScores } from '../src/sound/score.ts';
-import { playMidi } from '../src/sound/soundfont.ts';
+import { playMidi, readBank } from '../src/sound/soundfont.ts';
 import { condition, namedNote } from '../src/sound/sampler.ts';
 import { DOWNLOADED, SHIPPED } from '../src/sound/sources.ts';
 
@@ -70,7 +70,7 @@ describe("the Director's guide to composing", () => {
 describe('the General MIDI synthesizer', () => {
   it('begins at the start of the file and plays the same samples each time', async () => {
     // The synthesizer's own small bank: the real one is a download.
-    const bank = new Uint8Array(BasicSoundBank.getSampleSoundBankFile());
+    const bank = readBank(new Uint8Array(BasicSoundBank.getSampleSoundBankFile()));
     const instruments = [{ id: 'a', sound: 'midi', program: 0, pan: 0 }];
     const midi = writeMidi(120, 4, midiTracks(instruments), { notes: [{ instrument: 'a', pitch: 69, velocity: 90, start: 0.5, end: 1 }], controls: [] } as never);
     const [first, second] = [await playMidi(midi, bank, 72000), await playMidi(midi, bank, 72000)];

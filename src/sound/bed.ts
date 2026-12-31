@@ -1,4 +1,5 @@
 /** Makes a Bed's sound: every instrument by itself, brought to its level, then all of them in one room. */
+import type { BasicSoundBank } from 'spessasynth_core';
 import { analogVoiceOf, isKit, isMidi, sampled } from './instruments.ts';
 import { playAnalog } from './analog.ts';
 import type { Composition } from './compose.ts';
@@ -33,10 +34,15 @@ export async function playBed(score: Score, composition: Composition, library: L
   return inRoom(sum, roomOf(score));
 }
 
+/** The General MIDI bank of each library, read once for all the instruments and Beds that play from it. */
+const banks = new WeakMap<Library, BasicSoundBank>();
+
 async function playMidiTrack(midi: Uint8Array, library: Library, length: number): Promise<Stereo> {
   // Loaded only for a Score that needs it.
-  const { playMidi } = await import('./soundfont.ts');
-  return playMidi(midi, library.read(recordingFiles('midi')[0]!), length);
+  const { playMidi, readBank } = await import('./soundfont.ts');
+  const bank = banks.get(library) ?? readBank(library.read(recordingFiles('midi')[0]!));
+  banks.set(library, bank);
+  return playMidi(midi, bank, length);
 }
 
 /** A room as noise that dies away: dense, without colour, and the same every time. */
@@ -77,10 +83,11 @@ export function repeatMusic(music: Stereo, seconds: number): Stereo {
   const length = samplesIn(seconds);
   const out = silence(length);
   const cross = Math.min(samplesIn(2), Math.floor(music[0].length / 4));
+  const share = (samples: number) => (cross === 0 ? 1 : samples / cross);
   for (let at = 0; at < length; at += music[0].length - cross) {
     music.forEach((side, s) => {
       for (let i = 0; i < side.length && at + i < length; i++) {
-        const [before, after] = [at === 0 ? 1 : i / cross, (side.length - i) / cross];
+        const [before, after] = [at === 0 ? 1 : share(i), share(side.length - i)];
         out[s]![at + i]! += side[i]! * Math.sin((Math.min(1, before, after) * Math.PI) / 2);
       }
     });

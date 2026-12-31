@@ -222,7 +222,6 @@ export function finishProject(read: ReadProject, options: LoadOptions = {}, prep
   if (read.bed !== undefined && script !== undefined && timeline !== undefined && problems.length === 0) {
     ({ bed, timeline } = fitBed(read.bed, script, timeline, { scriptShown: show(absScript), voiced: settings?.voice !== undefined }, { problems, advice }));
   }
-  if (settings?.sound !== undefined && timeline !== undefined) timeline = holdForEffects(settings.sound, timeline);
   let sound: ProjectSound | undefined;
 
   const components = componentRegistry(plugins.map((p) => p.definition));
@@ -255,11 +254,18 @@ export function finishProject(read: ReadProject, options: LoadOptions = {}, prep
       ...(Object.keys(preparedFiles).length > 0 ? { prepared: preparedFiles } : {}),
       plugins: plugins.map((p) => (p.painters !== undefined && showsPicture(p) ? { ...p.bundle, painters: p.painters } : p.bundle)),
     };
-    const stage = resolveStage(scene, components, new Set(script.stage.filter((i) => i.model !== undefined && !Object.hasOwn(models, i.model)).map((i) => i.id)), read.sounds?.missing);
+    const unloaded = new Set(script.stage.filter((i) => i.model !== undefined && !Object.hasOwn(models, i.model)).map((i) => i.id));
+    let stage = resolveStage(scene, components, unloaded, read.sounds?.missing);
     if (stage.ok && settings.sound !== undefined) {
       const fitted = fitEffects(settings.sound, bed, timeline, stage.stage, read.sounds!, problems);
       sound = fitted.sound;
       advice.push(...fitted.advice.map((a) => `${show(absScript)}: ${a}`));
+      const held = holdForEffects(sound.effects, timeline);
+      if (held !== timeline) {
+        timeline = held;
+        scene = { ...scene, timeline };
+        stage = resolveStage(scene, components, unloaded, read.sounds?.missing);
+      }
     }
     if (stage.ok && settings.voice !== undefined) problems.push(...spokenOver(scene, components).map((p) => `${show(absScript)}: ${p}`));
     const wrongIcons = stage.ok && root !== undefined ? readIcons(scene, stage.stage, root) : [];

@@ -121,13 +121,14 @@ export function compileTimelineLoose(script: Script, timer?: WordTimer, soundNam
       const words = relative.map((w) => ({ text: w.text, start: round(start + w.start), end: round(start + w.end) }));
       const cues: TimedCue[] = [];
       const sounds: SoundCue[] = [];
+      const isSound = (cue: ParsedCue) => cue.target === SOUND_TARGET && soundNames.has(cue.action);
       const timeOf = (cue: ParsedCue): number => {
         const anchor = cue.wordIndex < words.length ? words[cue.wordIndex]!.start : round(start + spoken);
         // What the Script opens with: a voice says its first word a moment into the video, and the picture would jump there.
-        const opening = start === 0 && cue.wordIndex === 0 && cue.offset === 0 && transitionLength(cue.args) === 0;
+        // The time that a sound's Cue names is how long it is heard, not a transition.
+        const opening = start === 0 && cue.wordIndex === 0 && cue.offset === 0 && (isSound(cue) || transitionLength(cue.args) === 0);
         return opening ? start : round(anchor + cue.offset);
       };
-      const isSound = (cue: ParsedCue) => cue.target === SOUND_TARGET && soundNames.has(cue.action);
       // The nearest Cue before a sound that is written for the same moment, or else after it.
       const besideOf = (sound: ParsedCue, i: number): ParsedCue | undefined => {
         const same = (cue: ParsedCue) => !isSound(cue) && cue.wordIndex === sound.wordIndex && cue.offset === sound.offset;

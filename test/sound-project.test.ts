@@ -99,6 +99,19 @@ describe('a Bed', () => {
   });
 });
 
+describe('finished music', () => {
+  it('that cannot be played is a problem before anything is made', () => {
+    const with_ = (bytes: Uint8Array) => problemsOf(project('sound: { bed: { file: music.wav } }', SCRIPT, { 'music.wav': bytes })).join();
+    const good = encodeWav(silence(48000));
+    const eight = Buffer.from(good);
+    eight.writeUInt16LE(8, 34);
+    expect(with_(good)).toBe('');
+    expect(with_(eight)).toMatch(/sound\.bed\.file: "music\.wav" cannot be read: it is not plain PCM.*8 bits.*ffmpeg/);
+    expect(with_(good.slice(0, 44))).toMatch(/no sound in it/);
+    expect(with_(new Uint8Array([1, 2, 3, 4]))).toMatch(/not a WAV file/);
+  });
+});
+
 describe('Sound effects', () => {
   it('are only those the Script asks for', () => {
     expect(heard(project(EFFECTS))).toEqual([]);
@@ -125,6 +138,8 @@ describe('Sound effects', () => {
     const opening = loadProject(project(EFFECTS, edit(['Here is {a appear}', '{a appear 0s} {sound pop} Here is'])), { timer });
     expect(opening.timeline.chapters[0]!.beats[0]!.words[0]!.start).toBe(0.4);
     expect(opening.sound!.effects[0]!.time).toBe(0);
+    // By itself it opens the video too, with a length or without.
+    for (const cue of ['{sound typing}', '{sound typing 2s}']) expect(loadProject(project(EFFECTS, edit(['Here is {a appear}', `${cue} Here is {a appear}`])), { timer }).sound!.effects[0]!.time, cue).toBe(0);
     // It waits until the picture before it is gone.
     const cleared = loadProject(project(EFFECTS, edit(['And {b appear}', 'And {all hide 0.5s} {b appear} {sound pop}'])));
     const cue = cleared.timeline.chapters[1]!.beats[0]!.cues.find((c) => c.target === 'b')!;

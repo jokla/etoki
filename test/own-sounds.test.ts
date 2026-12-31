@@ -71,6 +71,20 @@ describe('a sound of the project', () => {
     expect(Math.abs(turns - 220)).toBeLessThanOrEqual(2);
   });
 
+  it('is as loud as the others when its two sides are opposite, and cannot be used when it is only a click of a few samples', () => {
+    const wave = decodeRecording(tone(0, 440, 0.3))[0];
+    const play = (left: Float32Array, right: Float32Array): Stereo => {
+      const file = join(work, `sides-${++count}.wav`);
+      writeFileSync(file, encodeWav([left, right]));
+      return new EffectSounds('sfz', decodeRecording, new Map([['x', { file, shown: 'x' }]])).get('x');
+    };
+    const loud = (sound: Stereo) => loudnessWhileHeard(sound, Math.max(...sound[0].map(Math.abs)));
+    const [same, opposite] = [play(wave, wave), play(wave, wave.map((x) => -x))];
+    expect(opposite.every((side) => side.every(Number.isFinite))).toBe(true);
+    expect(loud(opposite)).toBeCloseTo(loud(same), 1);
+    expect(() => play(new Float32Array([0.5, 0.5]), new Float32Array([0.5, 0.5]))).toThrow(/nothing to hear/);
+  });
+
   it('takes the place of the one of Etoki with its name, and does not follow the key of the Bed', () => {
     const bed = 'sound: { bed: { score: cinematic-orchestral }, effects: {} }';
     expect(loadProject(project(bed, '{sound success}')).sound!.effects[0]!.semitones).not.toBe(0);
@@ -119,9 +133,20 @@ describe('a Sound effect with a length', () => {
     expect(path(ON, '{sound rain}').timeline.duration).toBe(plain.duration);
     expect(path('', '{sound rain 6s}').timeline.duration).toBe(plain.duration);
     expect(path('sound: { effects: { engine: none } }', '{sound rain 6s}').timeline.duration).toBe(plain.duration);
+    expect(path('sound: { effects: { engine: modal } }', '{sound typing 5s}').timeline.duration).toBe(plain.duration);
     // The Bed still ends with the last words.
     const bed = 'sound: { bed: { score: analog-synth-pulse }, effects: {} }';
     expect(path(bed, '{sound rain 8s}').sound!.bed!.plan.silent).toBe(path(bed, '').sound!.bed!.plan.silent);
+  });
+
+  it('is heard for all of it when its Cue waits until the stage is clear', () => {
+    const cleared = script('').replace('Here is {a appear}', '{a appear} Here is').replace('of our notes.', 'of our {all hide 0.5s} {b appear} {sound rain 6s} notes.').replace('chapters:', '  - { id: b, component: callout, params: { text: Second } }\nchapters:');
+    const { sound, timeline, scene } = loadProject(writeProject(join(work, String(++count)), { script: cleared, settings: ON, files: long }));
+    const { time, seconds } = sound!.effects[0]!;
+    const cue = timeline.chapters[0]!.beats[0]!.cues.find((c) => c.target === 'b')!;
+    expect(time).toBeCloseTo(cue.time + 0.5, 3);
+    expect(timeline.duration).toBeCloseTo(time + seconds!, 3);
+    expect(scene.timeline).toBe(timeline);
   });
 
   it('cannot be longer than its recording, or be written otherwise', () => {

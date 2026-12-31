@@ -3,7 +3,7 @@ import type { Project } from '../project/load.ts';
 import { VOICE_LOUDNESS } from '../render/mix.ts';
 import type { PreparedVoice } from '../voice/prepare.ts';
 import { butterworth, filter, fourier, highest, limit, loudness, mixInto, RATE, samplesIn, silence, toDb, truePeaks, type Stereo } from './dsp.ts';
-import { rawBed, bedLibrary, makeSound } from './make.ts';
+import { makeSound } from './make.ts';
 import type { Findings } from './lint.ts';
 import type { Span } from './plan.ts';
 
@@ -23,7 +23,13 @@ export async function checkSound(project: Project, voice: PreparedVoice | undefi
   const problems: string[] = [];
   const advice: string[] = [];
   const measured: string[] = [];
-  const made = await makeSound(project, { voice, log });
+  // The Bed by itself, for what the mix does to it is not the Score's. A minute says enough.
+  let alone = { together: 1, centre: 0 };
+  const bedAlone = ([left, right]: Stereo) => {
+    const minute: Stereo = [left.subarray(0, samplesIn(60)), right.subarray(0, samplesIn(60))];
+    alone = { together: correlation(minute), centre: centroid(minute) };
+  };
+  const made = await makeSound(project, { voice, log, bedAlone });
   if (made === undefined) return { problems, advice, measured: [project.sound === undefined ? 'etoki.yaml asks for no sound' : 'there is nothing to hear'] };
   const mix = silence(samplesIn(project.timeline.duration));
   for (const sound of Object.values(made) as Stereo[]) mixInto(mix, sound);
@@ -53,11 +59,8 @@ export async function checkSound(project: Project, voice: PreparedVoice | undefi
         if (above < CLEAR) advice.push(`${shown}: the voice is only ${above.toFixed(1)} dB above the Bed between 1 and 4 kHz, and ${CLEAR} dB keep the words clear; lower "loudness" or the level of the bright instruments, or give them a "lowpass"`);
       }
     }
-    // The Bed by itself, for what the mix does to it is not the Score's.
-    const alone = await rawBed(source, Math.min(60, project.timeline.duration), await bedLibrary(source, log));
-    const together = correlation(alone);
+    const { together, centre } = alone;
     if (together < 0.3) advice.push(`${shown}: much of the Bed cancels out on a device with one speaker (correlation ${together.toFixed(2)}, wanted 0.3 or more); give the widest instrument a "width" of 0.7 or less`);
-    const centre = centroid(alone);
     measured.push(`Bed: centre of its spectrum ${centre.toFixed(0)} Hz, left and right alike by ${together.toFixed(2)}`);
     if (centre < DARK && source.score?.instruments.some((i) => i.role !== 'percussion') !== false) advice.push(`${shown}: most of the Bed is so low (centre at ${centre.toFixed(0)} Hz) that a tablet or laptop hardly plays it; add something higher, or raise a part by an octave`);
   }

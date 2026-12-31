@@ -102,13 +102,52 @@ function readChecked(file: RecordingFile, path: string): Uint8Array {
 
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 
+/** Seconds without a single byte after which a download is given up, however long the whole takes on a slow connection. */
+const STALLED = 30;
+/** Seconds to wait before a second and a third try. */
+const AGAIN = [1, 4];
+/** Answers of a server that may be different a moment later: too slow, too many requests, or trouble of its own. */
+const passing = (status: number): boolean => status === 408 || status === 429 || status >= 500;
+
+/** An answer that asking again will not change. */
+class Refused extends Error {}
+
+async function fetchBytes(url: string): Promise<Uint8Array> {
+  const stop = new AbortController();
+  const stalled = () => stop.abort(new Error(`nothing came for ${STALLED} s`));
+  let timer = setTimeout(stalled, STALLED * 1000);
+  try {
+    const response = await fetch(url, { signal: stop.signal });
+    if (!response.ok) throw new (passing(response.status) ? Error : Refused)(`HTTP ${response.status}`);
+    const parts: Uint8Array[] = [];
+    for await (const part of response.body ?? []) {
+      parts.push(part);
+      clearTimeout(timer);
+      timer = setTimeout(stalled, STALLED * 1000);
+    }
+    return Buffer.concat(parts);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchPatiently(url: string): Promise<Uint8Array> {
+  for (const wait of AGAIN) {
+    try {
+      return await fetchBytes(url);
+    } catch (error) {
+      if (error instanceof Refused) throw error;
+      await new Promise((resolve) => setTimeout(resolve, wait * 1000));
+    }
+  }
+  return fetchBytes(url);
+}
+
 async function download(file: RecordingFile, dir: string): Promise<void> {
   const target = join(dir, file.name);
   const partial = `${target}.${process.pid}.part`;
   try {
-    const response = await fetch(file.url);
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const bytes = new Uint8Array(await response.arrayBuffer());
+    const bytes = await fetchPatiently(file.url);
     if (sha256(bytes) !== file.sha256) throw new Error('it is not the file that Etoki expects');
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(partial, bytes);

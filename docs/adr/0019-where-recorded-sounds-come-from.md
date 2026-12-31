@@ -1,11 +1,11 @@
 # Recorded instruments are downloaded from their sources, Sound effects ship in the package
 
-Six of the seven starter Scores play recordings: up to 190 MB of files from four collections, and a 38 MB General MIDI bank. The Sound effects are 0.7 MB. [ADR 0008](0008-voice-engine-shipped-in-the-package.md) ships what every install needs and downloads the rest once per user.
+Six of the seven starter Scores play recordings: up to 190 MB of files from four collections, and a 38 MB General MIDI bank. The Sound effects are 3 MB. [ADR 0008](0008-voice-engine-shipped-in-the-package.md) ships what every install needs and downloads the rest once per user.
 
 ## Decisions
 
-- **Instruments are downloaded from the collections' own repositories,** each file from a pinned revision and checked against a SHA-256 in Etoki's code. Only the files that an instrument can really play are listed, and only those that the project's Score needs are fetched.
-- **The Sound effects ship in the package,** eight ready to play and one calculated. They are small, and a project that only wants those needs no download.
+- **Instruments are downloaded from the collections' own repositories,** each file from a pinned revision and checked against a SHA-256 in Etoki's code. A server that is busy is asked again, three times in all, and a download that stands still for 30 s is given up. Only the files that an instrument can really play are listed, and only those that the project's Score needs are fetched.
+- **The Sound effects ship in the package,** eleven ready to play and one calculated. They are small, and a project that only wants those needs no download.
 - **Only CC0, MIT and Apache-2.0,** with nothing that asks for a credit in the user's video. Never GeneralUser GS (nobody can say where its samples are from), Salamander, YDP (CC BY 3.0), DrumGizmo (CC BY 4.0), FreePats' General MIDI set (GPL), or anything CC BY-NC.
 - **The notices cover what Etoki downloads as well as what it carries,** and the build stops when a source has no licence text.
 

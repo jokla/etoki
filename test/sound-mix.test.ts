@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { bedAt, closeLoop, leaves, passed } from '../src/presentation/sound.ts';
+import { bedAt, closeLoop, leaves, passed, playsFrom } from '../src/presentation/sound.ts';
 import { ProjectError } from '../src/project/problems.ts';
 import { layBed } from '../src/render/mix.ts';
 import { repeatMusic } from '../src/sound/bed.ts';
@@ -55,6 +55,13 @@ describe('finished music', () => {
     for (let at = 0; at < 12; at += 0.5) expect(levelIn(bed, at, at + 0.5), `${at} s`).toBeGreaterThan(-30);
   });
 
+  it('of a few samples is silence or itself, never something that is no number', () => {
+    for (const count of [1, 2, 3, 5]) {
+      const [left] = repeatMusic([new Float32Array(count).fill(0.5), new Float32Array(count).fill(0.5)], 0.001);
+      expect(left.every(Number.isFinite), `${count} samples`).toBe(true);
+    }
+  });
+
   it('that cannot be read is named, in a video and in a Presentation', async () => {
     const empty = encodeWav(silence(0));
     expect(() => decodeRecording(empty)).toThrow(/no sound in it/);
@@ -95,6 +102,19 @@ describe('a Bed in a Presentation', () => {
   it('plays every Sound effect that the clock passes, once', () => {
     const effects = [{ at: 0 }, { at: 0.5 }, { at: 1 }];
     expect([[0, 0.5], [0.5, 1], [1, 1.5]].flatMap(([from, to]) => passed(effects, from!, to!))).toEqual(effects);
+  });
+
+  it('begins a Beat with what is at its very start, also when its first frame is slow or the browser lets sound begin late', () => {
+    const at = (elapsed: number, beatId = 'b') => ({ beatId, elapsed });
+    // The next frame, one after a Pause, a new Beat, and the same Beat over again.
+    expect(playsFrom(at(1), at(1.016), false)).toBe(1);
+    expect(playsFrom(at(1), at(1), false)).toBe(1);
+    expect(playsFrom(at(3, 'a'), at(0.6), false)).toBe(0);
+    expect(playsFrom(at(4), at(0.02), false)).toBe(0);
+    // Sound was not allowed until now: what is a moment late is played, what is long past is not.
+    expect(playsFrom(at(0), at(0.1), true)).toBe(0);
+    expect(playsFrom(undefined, at(0.1), true)).toBe(0);
+    expect(playsFrom(at(0), at(3), true)).toBe(2.75);
   });
 
   it('goes round without a jump, however its two ends were coded', () => {

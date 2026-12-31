@@ -241,7 +241,7 @@ voiceButton.addEventListener('click', () => {
 });
 if (voiced) toggles.append(voiceButton);
 
-SOUND: startSound(data.sound!, decodeBase64, toggles);
+SOUND: if (data.sound !== undefined) startSound(data.sound, decodeBase64, toggles);
 
 const chapterHeads: HTMLButtonElement[] = [];
 const rows: Row[] = [];

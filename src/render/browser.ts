@@ -100,8 +100,13 @@ export async function openRenderSession(fontFaceCss: string, files: ReadonlyMap<
       async video(scene, { sound, ...range }) {
         served = sound?.mix;
         const request: VideoRequest = { scene, ...range, fontFaceCss, renderer, ...(sound !== undefined ? { sound: { spoken: sound.spoken } } : {}) };
-        const result: VideoResult = await page.evaluate((r) => window.etoki.renderVideo(r), request);
-        return { bytes: Buffer.from(result.base64, 'base64'), frames: result.frames, renderMs: result.renderMs };
+        try {
+          const result: VideoResult = await page.evaluate((r) => window.etoki.renderVideo(r), request);
+          return { bytes: Buffer.from(result.base64, 'base64'), frames: result.frames, renderMs: result.renderMs };
+        } finally {
+          // A long video's sound takes more than 100 MB.
+          served = undefined;
+        }
       },
       async stills(scene, times, options = {}) {
         const request: StillsRequest = { scene, times, captions: options.captions ?? false, fontFaceCss };
@@ -115,7 +120,11 @@ export async function openRenderSession(fontFaceCss: string, files: ReadonlyMap<
       },
       async soundFile(sound) {
         served = sound;
-        return Buffer.from(await page.evaluate(() => window.etoki.encodeSound()), 'base64');
+        try {
+          return Buffer.from(await page.evaluate(() => window.etoki.encodeSound()), 'base64');
+        } finally {
+          served = undefined;
+        }
       },
       async voiceClips(voice) {
         const result: VoiceClipsResult = await page.evaluate((r) => window.etoki.encodeVoiceClips(r), voice);

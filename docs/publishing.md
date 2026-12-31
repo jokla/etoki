@@ -6,10 +6,10 @@ The repo has been public since 30 December 2026. The packages are not on npm yet
 
 ## Publishing on npm
 
-`"private": true` in all three `package.json` files makes `npm publish` refuse. When the day comes:
+`"private": true` in all four `package.json` files makes `npm publish` refuse. When the day comes:
 
 1. **Names.** `etoki` and `etoki-plugin-3d` were free on npm on 22 December 2026. Check again, and check `etoki-plugin-flow` and `etoki-plugin-fun`.
-2. **Versions.** Give all three packages the same one, above 0.0.0. `init` asks for exactly these.
+2. **Versions.** Give all four packages the same one, above 0.0.0. `init` asks for exactly these.
 3. **Remove `"private": true`** from `package.json`, `plugins/3d/package.json`, `plugins/flow/package.json` and `plugins/fun/package.json`, and add `repository`. This also makes `init` install from npm when `--packages` is not given.
 4. **Test:** `npm run verify`, and `npm run test:install` with its five parts. Try macOS and Windows, or keep the README's word that they are not tested.
 5. **Publish** from `out/packages/`, the Plugins first: `npm publish <file>`. A package's first version has to be published by hand; after that, npm's [trusted publishing](https://docs.npmjs.com/trusted-publishers) can do it from GitHub Actions without a token.

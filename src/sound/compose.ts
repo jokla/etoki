@@ -6,7 +6,7 @@ import { bassNote, DRUMS, parseChord, parseKey, parseNotes, semitonesTo, voice, 
 import { playPattern, type Hit } from './patterns.ts';
 import type { Mood } from './names.ts';
 import { tidy, type BedPlan, type Span } from './plan.ts';
-import { beatsPerBar, parseFlourish, type Score, type ScoreInstrument, type ScoreTrack } from './score.ts';
+import { beatsPerBar, parseFlourish, SHORTEST_FLOURISH, type Score, type ScoreInstrument, type ScoreTrack } from './score.ts';
 
 export interface Note {
   /** The Score's instrument that plays it. */
@@ -85,8 +85,16 @@ class Composer {
   }
 
   #add(instrument: ScoreInstrument, pitch: number, velocity: number, start: number, end: number): void {
-    const heard = isKit(instrument.sound) ? pitch : pitch + this.#transpose;
-    this.#notes.push({ instrument: instrument.id, pitch: heard, velocity: Math.max(1, Math.min(127, Math.round(velocity))), start: tidy(start), end: tidy(end) });
+    // In a very short explainer an ending can begin before the explainer does: what is left of it is played.
+    this.#notes.push({ instrument: instrument.id, pitch: this.#heard(instrument, pitch), velocity: Math.max(1, Math.min(127, Math.round(velocity))), start: tidy(Math.max(0, start)), end: tidy(end) });
+  }
+
+  /** A written pitch in the key that the project asks for. MIDI ends at 0 and 127, so what goes past that is played in the nearest octave that has it. */
+  #heard(instrument: ScoreInstrument, pitch: number): number {
+    let heard = isKit(instrument.sound) ? pitch : pitch + this.#transpose;
+    while (heard > 127) heard -= 12;
+    while (heard < 0) heard += 12;
+    return heard;
   }
 
   #control(instrument: ScoreInstrument, control: Control['control'], value: number, time: number): void {
@@ -150,8 +158,12 @@ class Composer {
     if (start >= this.#turn - 0.02 || end <= start + 0.03) return;
     const ramp = track.dynamicsRamp === 'flat' ? 0 : Math.round((track.dynamicsRamp === 'crescendo' ? 1 : -1) * (bar.progress - 0.5) * 14);
     const accent = at === 0 ? 4 : at % 1 > 0.1 ? -4 : 0;
-    let velocity = Math.max(18, Math.min(115, wanted + accent + ramp + Math.round((next() - 0.5) * 10)));
-    if (instrument.role !== 'percussion' && velocity > LOUD_FOR_VOICE && pitch >= VOICE_PITCHES[0] && pitch <= VOICE_PITCHES[1] && within(this.#plan.speech, start)) velocity = 74 + Math.round((next() - 0.5) * 8);
+    const force = next();
+    let velocity = Math.max(18, Math.min(115, wanted + accent + ramp + Math.round((force - 0.5) * 10)));
+    const covers = (at: number) => instrument.role !== 'percussion' && velocity > LOUD_FOR_VOICE && at >= VOICE_PITCHES[0] && at <= VOICE_PITCHES[1] && within(this.#plan.speech, start);
+    // What is written decides whether chance is asked again, so that in another key everything else stays as it is.
+    const softer = covers(pitch) ? next() : force;
+    if (covers(this.#heard(instrument, pitch))) velocity = 74 + Math.round((softer - 0.5) * 8);
     this.#add(instrument, pitch, velocity, start, end);
   }
 
@@ -181,7 +193,7 @@ class Composer {
     if (cadence.flourish !== undefined) {
       const instrument = instruments.find((i) => i.id === cadence.flourish!.instrument)!;
       for (const { notes, after } of cadence.flourish.notes.map(parseFlourish)) {
-        for (const note of notes) this.#add(instrument, note.pitch, note.velocity ?? cadence.velocity, lands + after, silent - 1);
+        for (const note of notes) this.#add(instrument, note.pitch, note.velocity ?? cadence.velocity, lands + after, Math.max(silent - 1, lands + after + SHORTEST_FLOURISH));
       }
     }
   }

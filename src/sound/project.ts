@@ -18,7 +18,7 @@ import { parseKey, type Key } from './notation.ts';
 import { placeEffects, type PlacedEffect } from './place-effects.ts';
 import { findPluginMusic, isPluginName, type OwnFile, type SoundBook, type SoundPlugin } from './own.ts';
 import { holdUntil, planBed, tidy, type BedPlan } from './plan.ts';
-import { decodeRecording, RecordingError } from './recording.ts';
+import { checkRecording, decodeRecording, RecordingError } from './recording.ts';
 import { recordingsFor, ScoreSchema, starterScoreFile, starterScores, type Score } from './score.ts';
 
 /** A Bed as its files have it. */
@@ -50,7 +50,22 @@ export interface ProjectSound {
 /** How long finished music rings after the last word, in seconds. */
 const MUSIC_DECAY = 3.5;
 
-export const TO_WAV = 'convert it with: ffmpeg -i <file> -ar 48000 -c:a pcm_s16le <file>.wav';
+const TO_WAV = 'convert it with: ffmpeg -i <file> -ar 48000 -c:a pcm_s16le <file>.wav';
+
+/** What is wrong with finished music that cannot be read. */
+export const unreadable = (shown: string, error: RecordingError): string => `${SETTINGS_FILE}: sound.bed.file: "${shown}" cannot be read: ${error.message}; ${TO_WAV}`;
+
+/** Finished music as a Bed, once it is known that it can be played. */
+function musicBed(music: string, shown: string, key: Key | undefined, problems: string[]): BedSource | undefined {
+  try {
+    checkRecording(readFileSync(music));
+  } catch (error) {
+    if (!(error instanceof RecordingError)) throw error;
+    problems.push(unreadable(shown, error));
+    return undefined;
+  }
+  return { music, shown, transpose: 0, key };
+}
 
 /** Read what the settings' `bed` names; undefined when there is a problem. */
 export function readBed(root: string, bed: BedSettings, plugins: readonly SoundPlugin[], problems: string[]): BedSource | undefined {
@@ -71,11 +86,11 @@ export function readBed(root: string, bed: BedSettings, plugins: readonly SoundP
     return undefined;
   }
   if (bed.file !== undefined) {
-    if (fromPlugin !== undefined) return { music: fromPlugin.file, shown: fromPlugin.shown, transpose: 0, key };
+    if (fromPlugin !== undefined) return musicBed(fromPlugin.file, fromPlugin.shown, key, problems);
     const music = resolve(root, bed.file);
     if (!/\.wav$/i.test(music)) problems.push(`${where}.file: "${bed.file}" is not a WAV file; ${TO_WAV}`);
     else if (!existsSync(music)) problems.push(`${where}.file: "${bed.file}" not found (looked for ${relative(root, music)} in the project folder)`);
-    else return { music, shown: bed.file, transpose: 0, key };
+    else return musicBed(music, bed.file, key, problems);
     return undefined;
   }
   const name = bed.score!;
@@ -157,12 +172,9 @@ export function fitEffects(settings: SoundSettings, bed: ProjectBed | undefined,
   return { sound: { ...(bed !== undefined ? { bed } : {}), effects, engine, files }, advice };
 }
 
-/** The timeline, whose last Beat is held until every Sound effect with a length has been heard for that long. */
-export function holdForEffects(settings: SoundSettings, timeline: Timeline): Timeline {
-  if (settings.effects === undefined || settings.effects.engine === 'none') return timeline;
-  const ends = timeline.chapters.flatMap((c) => c.beats).flatMap((b) => b.sounds ?? []).map(({ time, seconds }) => time + (seconds ?? 0));
-  return holdUntil(timeline, tidy(Math.max(0, ...ends)));
-}
+/** The timeline, whose last Beat is held until every Sound effect with a length has been heard for that long. They are placed by then, for only the stage knows when a Cue really fires. */
+export const holdForEffects = (effects: readonly PlacedEffect[], timeline: Timeline): Timeline =>
+  holdUntil(timeline, tidy(Math.max(0, ...effects.map(({ time, seconds }) => (seconds === undefined ? 0 : time + seconds)))));
 
 /** The recorded instruments that settings ask for, for `etoki setup`: none for a Score that has problems, which `etoki check` reports. */
 export function recordingsWanted(root: string, { sound, plugins }: ProjectSettings): RecordingSet[] {

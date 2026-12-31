@@ -72,6 +72,7 @@ describe('a Score', () => {
     expect(wrong('sound: piano', 'sound: kazoo')).toMatch(/instruments\.0\.sound: .*kazoo/);
     expect(wrong('".:1", ', '')).toMatch(/motif/);
     expect(wrong('chords: [C]', 'chords: [Cwrong]')).toMatch(/Cwrong/);
+    expect(wrong('"G4@50:1"', '"H4@50:1"')).toMatch(/^music\/test\.yaml: sections\.only\.tracks\.piano\.motif\.2: cannot read the note "H4"[^\n]*$/);
     expect(wrong('      piano: {', '      cello: {')).toMatch(/cello/);
     expect(wrong('bpm: 120', 'bpm: 900')).toMatch(/bpm/);
     expect(wrong('name: small', 'name: small\ntempo: 3')).toMatch(/tempo/);
@@ -88,6 +89,50 @@ describe('a Score', () => {
     const jazz = starter('acoustic-jazz');
     const drums = (t: number) => compose(jazz, plan, t).notes.filter((n) => n.instrument === 'drums').map((n) => n.pitch);
     expect(drums(3)).toEqual(drums(0));
+  });
+});
+
+describe('a Score at its limits', () => {
+  const spoken: BedPlan = { ...plan, silences: [], pauses: [], dense: [], speech: [{ start: 0, end: 38 }] };
+  /** Loud notes, a fifth apart: one below the voice's pitches, one among them. */
+  const loud = read(SMALL.replace('"C4+E4:2", ".:1", "G4@50:1"', '"A3@110:2", "E4@110:2"')).score!;
+  const bars = (score: Score, transpose: number, by = spoken) => compose(score, by, transpose).notes.filter((n) => n.start < by.cadence - 2);
+
+  it('makes room for the voice where its notes are heard, not where they are written', () => {
+    for (const transpose of [0, 6, -5]) {
+      for (const { pitch, velocity } of bars(loud, transpose)) expect(velocity > 80, `${pitch} at ${velocity}`).toBe(pitch < 62 || pitch > 82);
+    }
+    const when = (transpose: number) => bars(loud, transpose).map((n) => n.start);
+    expect(when(6)).toEqual(when(0));
+  });
+
+  it('stays within what MIDI can write in every key', () => {
+    const high = read(SMALL.replace('sound: piano, role: lead', 'sound: midi, program: 98, role: lead').replace('"C4+E4:2"', '"G9+C-1:2"')).score!;
+    for (const transpose of [-5, 0, 6]) {
+      const notes = bars(high, transpose);
+      expect(notes.every((n) => n.pitch >= 0 && n.pitch <= 127)).toBe(true);
+      expect(new Set(notes.map((n) => n.pitch % 12))).toEqual(new Set([7, 0, 7].map((c) => (c + transpose + 12) % 12)));
+    }
+  });
+
+  it('plays what is left of an ending that would begin before the explainer', () => {
+    const short: BedPlan = { ...spoken, speech: [{ start: 0, end: 1 }], chapters: [{ id: 'a', start: 0, end: 1.5, mood: 'calm' }], lastWord: 1, cadence: 1.25, fadeStart: 3.25, silent: 4.75, end: 5.15 };
+    const long = read(SMALL.replace('chords: [G7, C]', 'chords: [G7, C]\n  tracks: { piano: ["C4:2", "D4:2", "E4:2", "F4"] }')).score!;
+    const notes = compose(long, short).notes;
+    expect(notes.every((n) => n.start >= 0 && n.end > n.start)).toBe(true);
+    // The first is over before the explainer begins, the second sounds already, and the last lands where it should.
+    expect(notes.map((n) => n.pitch)).toEqual([62, 64, 65]);
+    expect(notes.map((n) => n.start)).toEqual([0, 0.25, 1.25]);
+  });
+
+  it('lets a flourish be heard, or says that it comes too late', () => {
+    const flourish = (note: string) => read(SMALL.replace('chords: [G7, C]', `chords: [G7, C]\n  decaySeconds: 1.5\n  flourish: { instrument: piano, notes: ["${note}"] }`));
+    const { score } = flourish('C7+1s');
+    const last = compose(score!, { ...spoken, silent: spoken.cadence + 1.5 }).notes.find((n) => n.pitch === 96)!;
+    expect(last.start).toBe(39.25);
+    expect(last.end - last.start).toBeGreaterThan(0.3);
+    expect(flourish('C7+1.2s').problems.join()).toMatch(/flourish\.notes\.0: "C7\+1\.2s" comes too late.*1 s after that chord at the latest, or raise "decaySeconds"/);
+    expect(flourish('H7').problems.join()).toMatch(/flourish\.notes\.0: /);
   });
 });
 

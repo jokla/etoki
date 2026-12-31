@@ -46,6 +46,49 @@ describe('recorded instruments', () => {
     await expect(ensureLibrary([])).resolves.toBeDefined();
   });
 
+  describe('whose download has trouble', () => {
+    /** Answers one after the other, the last one again and again; how often it was asked, and what came of it. */
+    const ask = async (...answers: ((stop: AbortSignal) => Response | Promise<Response>)[]) => {
+      vi.useFakeTimers();
+      try {
+        let asked = 0;
+        vi.stubEnv('XDG_CACHE_HOME', join(work, 'none'));
+        vi.stubGlobal('fetch', async (_: string, { signal }: { signal: AbortSignal }) => answers[Math.min(asked++, answers.length - 1)]!(signal));
+        const result = ensureLibrary(['midi']).then(() => 'ready', (error: Error) => error.message);
+        await vi.advanceTimersByTimeAsync(200_000);
+        return { asked, message: await result };
+      } finally {
+        vi.useRealTimers();
+      }
+    };
+    const wrong = () => new Response('something else');
+
+    it('are asked for again when that may help, three times at most', async () => {
+      const busy = () => new Response('', { status: 503 });
+      const lost = () => Promise.reject(new TypeError('fetch failed'));
+      expect(await ask(busy)).toMatchObject({ asked: 3, message: expect.stringMatching(/HTTP 503.*etoki setup/s) });
+      // The third answer is taken: it is only not the right file.
+      expect(await ask(lost, busy, wrong)).toMatchObject({ asked: 3, message: expect.stringContaining('not the file that Etoki expects') });
+      expect((await ask(() => new Response('', { status: 404 }))).asked).toBe(1);
+      expect((await ask(wrong)).asked).toBe(1);
+    });
+
+    it('are given up when nothing comes any more, not when they are slow', async () => {
+      const never = (stop: AbortSignal) => new Promise<Response>((_, reject) => stop.addEventListener('abort', () => reject(stop.reason as Error)));
+      expect(await ask(never)).toMatchObject({ asked: 3, message: expect.stringContaining('nothing came for 30 s') });
+      const slow = () => new Response(new ReadableStream<Uint8Array>({
+        async start(controller) {
+          for (let i = 0; i < 5; i++) {
+            await new Promise((resolve) => setTimeout(resolve, 20_000));
+            controller.enqueue(new Uint8Array(10));
+          }
+          controller.close();
+        },
+      }));
+      expect(await ask(slow)).toMatchObject({ asked: 1, message: expect.stringContaining('not the file that Etoki expects') });
+    });
+  });
+
   it('are refused when they are not the file that was checked', async () => {
     vi.stubEnv('XDG_CACHE_HOME', work);
     vi.stubGlobal('fetch', async () => new Response('something else'));

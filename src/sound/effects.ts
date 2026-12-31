@@ -119,7 +119,10 @@ function asLoudAsOthers(sound: Stereo): Stereo {
   if (peak < 1e-4) throw new RecordingError('there is nothing to hear in it');
   const begins = sound[0].findIndex((left, i) => Math.max(Math.abs(left), Math.abs(sound[1][i]!)) >= peak * NOT_YET);
   const from = Math.max(0, begins - samplesIn(EDGES.first));
-  return level(cleanEdges([sound[0].slice(from), sound[1].slice(from)]));
+  const clean = cleanEdges([sound[0].slice(from), sound[1].slice(from)]);
+  // A few samples long, it is nothing but edges.
+  if (peakOf(clean) < 1e-4) throw new RecordingError('there is nothing to hear in it');
+  return level(clean);
 }
 
 /** What a short sound has to be like: nothing below 80 Hz, clean edges, and its loudness. */
@@ -144,9 +147,19 @@ function level(sound: Stereo): Stereo {
   return sound;
 }
 
-/** Loudness of the parts above a twentieth of the peak, repeated for as long as measuring takes: these sounds are shorter than what BS.1770 averages over. */
+/**
+ * Loudness of the parts above a twentieth of the peak, repeated for as long as measuring takes: these sounds are shorter than what
+ * BS.1770 averages over. What both sides have in common says which parts those are, or the louder side where they cancel out.
+ */
 export function loudnessWhileHeard([left, right]: Stereo, peak: number): number {
-  const heard = [...left.keys()].filter((i) => Math.abs(left[i]! + right[i]!) / 2 > peak / 20);
+  const above = (levelAt: (i: number) => number): number[] => {
+    const found: number[] = [];
+    for (let i = 0; i < left.length; i++) if (levelAt(i) > peak / 20) found.push(i);
+    return found;
+  };
+  let heard = above((i) => Math.abs(left[i]! + right[i]!) / 2);
+  if (heard.length === 0) heard = above((i) => Math.max(Math.abs(left[i]!), Math.abs(right[i]!)));
+  if (heard.length === 0) return -70;
   const again = silence(RATE);
   for (let i = 0; i < RATE; i++) {
     again[0][i] = left[heard[i % heard.length]!]!;

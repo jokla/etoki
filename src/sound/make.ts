@@ -13,7 +13,7 @@ import { ensureLibrary, type Library } from './library.ts';
 import { RecordingError, decodeRecording } from './recording.ts';
 import { ProjectError } from '../project/problems.ts';
 import { BED_LOUDNESS, recordingsFor } from './score.ts';
-import { TO_WAV, type ProjectBed } from './project.ts';
+import { unreadable, type ProjectBed } from './project.ts';
 
 /** Each as long as the timeline; undefined when the project has none. */
 export interface MadeSound {
@@ -26,6 +26,8 @@ export interface MakeOptions {
   voice?: PreparedVoice | undefined;
   /** Told about downloads. */
   log?: ((line: string) => void) | undefined;
+  /** Given the Bed by itself, before it is set under the voice in place: what is wanted of it has to be taken then. */
+  bedAlone?: ((bed: Stereo) => void) | undefined;
 }
 
 export const bedLibrary = (bed: ProjectBed | undefined, log?: (line: string) => void): Promise<Library> => ensureLibrary(bed?.score === undefined ? [] : recordingsFor(bed.score), log);
@@ -41,12 +43,12 @@ export function readMusic(bed: ProjectBed): Stereo {
     return decodeRecording(readFileSync(bed.music!));
   } catch (error) {
     if (!(error instanceof RecordingError)) throw error;
-    throw new ProjectError([`etoki.yaml: sound.bed.file: "${bed.shown}" cannot be read: ${error.message}; ${TO_WAV}`]);
+    throw new ProjectError([unreadable(bed.shown, error)]);
   }
 }
 
 /** Undefined for a project whose settings ask for no sound, or that has nothing to hear. */
-export async function makeSound(project: Project, { voice, log }: MakeOptions = {}): Promise<MadeSound | undefined> {
+export async function makeSound(project: Project, { voice, log, bedAlone }: MakeOptions = {}): Promise<MadeSound | undefined> {
   const { sound, timeline } = project;
   if (sound === undefined) return undefined;
   const length = samplesIn(timeline.duration);
@@ -62,6 +64,7 @@ export async function makeSound(project: Project, { voice, log }: MakeOptions = 
   if (sound.bed !== undefined) {
     const library = await bedLibrary(sound.bed, log);
     made.bed = await rawBed(sound.bed, timeline.duration, library);
+    bedAlone?.(made.bed);
     layBed(made.bed, sound.bed.plan, sound.bed.score?.loudness ?? BED_LOUDNESS, { voiced: voice !== undefined, bloom: sound.bed.score?.cadence.bloom ?? 0, ...footageSpans(project, sound.bed.plan) });
   }
   if (sound.effects.length > 0) {

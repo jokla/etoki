@@ -22,7 +22,27 @@ export function decodeRecording(bytes: Uint8Array): Stereo {
   return [left!, right ?? left!.slice()];
 }
 
+/** Throws the RecordingError that decodeRecording would, without reading every sample of a long WAV. */
+export function checkRecording(bytes: Uint8Array): void {
+  if (Buffer.from(bytes.buffer, bytes.byteOffset, Math.min(4, bytes.length)).toString('latin1') !== 'RIFF') return void decodeRecording(bytes);
+  if (pcmOf(bytes).length === 0) throw new RecordingError('there is no sound in it');
+}
+
 function decodeWav(bytes: Uint8Array): Decoded {
+  const { rate, channels, length, read } = pcmOf(bytes);
+  return { rate, channels: Array.from({ length: channels }, (_, c) => Float32Array.from({ length }, (_, i) => read(i, c))) };
+}
+
+interface Pcm {
+  rate: number;
+  channels: number;
+  /** Samples in each channel. */
+  length: number;
+  read: (sample: number, channel: number) => number;
+}
+
+/** Where the samples of a WAV are, and how they are written. */
+function pcmOf(bytes: Uint8Array): Pcm {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let format: { kind: number; channels: number; rate: number; bits: number } | undefined;
   for (let at = 12; at + 8 <= bytes.length; ) {
@@ -40,13 +60,13 @@ function decodeWav(bytes: Uint8Array): Decoded {
         bits: view.getUint16(start + 14, true),
       };
     }
-    if (id === 'data' && format !== undefined) return { rate: format.rate, channels: readPcm(view, start, size, format) };
+    if (id === 'data' && format !== undefined) return pcmAt(view, start, size, format);
     at = start + size + (size % 2);
   }
   throw new RecordingError('it has no sound in it');
 }
 
-function readPcm(view: DataView, start: number, size: number, { kind, channels, rate, bits }: { kind: number; channels: number; rate: number; bits: number }): Float32Array[] {
+function pcmAt(view: DataView, start: number, size: number, { kind, channels, rate, bits }: { kind: number; channels: number; rate: number; bits: number }): Pcm {
   const readers: Record<string, (at: number) => number> = {
     '1:16': (at) => view.getInt16(at, true) / 2 ** 15,
     '1:24': (at) => (view.getUint8(at) | (view.getInt16(at + 1, true) << 8)) / 2 ** 23,
@@ -56,8 +76,7 @@ function readPcm(view: DataView, start: number, size: number, { kind, channels, 
   const read = readers[`${kind}:${bits}`];
   if (read === undefined || channels === 0 || rate < 8000 || rate > 192000) throw new RecordingError(`it is not plain PCM of 16, 24 or 32 bits (format ${kind}, ${bits} bits, ${rate} Hz)`);
   const wide = (bits / 8) * channels;
-  const length = Math.floor(size / wide);
-  return Array.from({ length: channels }, (_, c) => Float32Array.from({ length }, (_, i) => read(start + i * wide + (c * bits) / 8)));
+  return { rate, channels, length: Math.floor(size / wide), read: (sample, channel) => read(start + sample * wide + (channel * bits) / 8) };
 }
 
 /** FLAC (RFC 9639), as far as recordings of 16 or 24 bits need it. */
@@ -100,6 +119,7 @@ function decodeFlac(bytes: Uint8Array): Decoded {
     }
     position = end;
   }
+  if (channelCount === 0 || rate === 0) throw new RecordingError('it does not say what its sound is like, as a FLAC file has to');
   const channels = Array.from({ length: channelCount }, () => new Float32Array(total));
 
   const residual = (out: Float64Array, order: number): void => {

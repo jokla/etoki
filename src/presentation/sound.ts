@@ -54,6 +54,18 @@ export function passed<T extends { at: number }>(effects: readonly T[], from: nu
   return effects.filter(({ at }) => at >= from && at < to);
 }
 
+/** So many seconds late, a Sound effect is still played when the browser let the page play sound only after its Cue. */
+const LATE = 0.25;
+
+/**
+ * From where in its Beat a frame plays Sound effects, up to `elapsed`: from where they had got to `before`, or from the start of a
+ * Beat that has just begun or goes back there. `waited`: the browser allowed no sound until now, so what is long past is left out.
+ */
+export function playsFrom(before: { beatId: string; elapsed: number } | undefined, { beatId, elapsed }: Pick<Moment, 'beatId' | 'elapsed'>, waited: boolean): number {
+  const from = before !== undefined && before.beatId === beatId && before.elapsed <= elapsed ? before.elapsed : 0;
+  return waited ? Math.max(from, elapsed - LATE) : from;
+}
+
 /** Seconds that a Sound effect takes to be silent when what it belongs to is left. */
 const LEFT = 0.25;
 
@@ -95,7 +107,9 @@ class Player {
   #last: Moment | undefined;
   /** The Sound effects that are heard now. */
   readonly #heard = new Map<AudioBufferSourceNode, GainNode>();
-  #before: { beatId: string; elapsed: number; running: boolean } | undefined;
+  /** How far Sound effects have got, and whether the Beat has run on since without the browser allowing any. */
+  #before: { beatId: string; elapsed: number } | undefined;
+  #waited = false;
 
   constructor(data: EmbeddedSound, decode: (base64: string) => Uint8Array<ArrayBuffer>, failed: () => void) {
     this.#data = data;
@@ -119,14 +133,17 @@ class Player {
     const { beatId, elapsed, running } = moment;
     if (this.#last !== undefined && leaves(this.#last.time, moment)) this.#hush();
     this.#last = moment;
-    const before = this.#before;
-    this.#before = { beatId, elapsed, running };
     const nodes = this.#open();
-    if (nodes === undefined) return;
+    if (nodes === undefined) {
+      // Safari takes a few frames to begin after the presenter's first tap, and the first Beat runs already.
+      this.#waited ||= running;
+      return;
+    }
+    const from = playsFrom(this.#before, moment, this.#waited);
+    this.#before = { beatId, elapsed };
+    this.#waited = false;
     this.#turn(nodes, moment);
     if (!running || !this.on) return;
-    // A Beat that has just begun, or goes back to its start, begins with what is at its very start.
-    const from = before !== undefined && before.beatId === beatId && before.running && before.elapsed <= elapsed ? before.elapsed : elapsed > 0.25 ? elapsed : 0;
     for (const { sound, rate } of passed(this.#data.effects[beatId] ?? [], from, elapsed)) {
       const buffer = this.#sounds.get(sound);
       if (buffer === undefined) continue;

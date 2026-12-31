@@ -21,6 +21,18 @@ const written = (read: (text: string) => unknown) =>
     }
   });
 
+/** How long a note of a flourish is heard at least, in seconds. */
+export const SHORTEST_FLOURISH = 0.5;
+
+/** What `read` makes of a text, or undefined where `written` has already told what is wrong with it. */
+function readable<T>(read: (text: string) => T, text: string): T | undefined {
+  try {
+    return read(text);
+  } catch {
+    return undefined;
+  }
+}
+
 const Notes = z.array(written(parseNotes)).min(1);
 const Velocity = z.number().int().min(15).max(120);
 const Name = z.string().regex(/^[a-z][a-z0-9_-]*$/, 'use lowercase letters, digits, dashes and underscores, starting with a letter');
@@ -143,14 +155,20 @@ export const ScoreSchema = z
         const path = ['sections', name, 'tracks', id];
         known(id, path);
         if (track.motif !== undefined) {
-          const length = track.motif.reduce((sum, token) => sum + parseNotes(token).beats, 0);
+          const length = track.motif.reduce((sum, token) => sum + (readable(parseNotes, token)?.beats ?? NaN), 0);
           if (Math.abs(length - section.bars * beats) > 0.01) wrong([...path, 'motif'], `it lasts ${Number(length.toFixed(2))} beats, but the section ${section.bars * beats} (${section.bars} bars of ${beats}); add rests (".:1") or take notes away`);
         }
         if (track.pattern !== undefined && section.chords === undefined && !WITHOUT_CHORDS.has(track.pattern)) wrong([...path, 'pattern'], `"${track.pattern}" plays the section's chords, and it has none; give the section "chords"`);
       }
     }
     for (const id of Object.keys(score.cadence.tracks)) known(id, ['cadence', 'tracks', id]);
-    if (score.cadence.flourish !== undefined) known(score.cadence.flourish.instrument, ['cadence', 'flourish', 'instrument']);
+    const { flourish, decaySeconds } = score.cadence;
+    if (flourish === undefined) return;
+    known(flourish.instrument, ['cadence', 'flourish', 'instrument']);
+    const latest = decaySeconds - SHORTEST_FLOURISH;
+    flourish.notes.forEach((text, i) => {
+      if ((readable(parseFlourish, text)?.after ?? 0) > latest + 1e-6) wrong(['cadence', 'flourish', 'notes', i], `"${text}" comes too late to be heard, for the Bed is silent ${decaySeconds} s after the last chord; strike it ${Number(latest.toFixed(2))} s after that chord at the latest, or raise "decaySeconds"`);
+    });
   });
 
 /** Print it with `etoki schema score`. */

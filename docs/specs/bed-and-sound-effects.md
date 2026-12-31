@@ -214,7 +214,7 @@ Footage has `sound: false` (the default), `true` (about 10 dB down, under the vo
 
 ## Files and licences
 
-- In the package: eight recorded Sound effects (0.7 MB; the ninth, `error`, is calculated) and the starter Scores.
+- In the package: eleven recorded Sound effects (3 MB; the twelfth, `error`, is calculated) and the starter Scores.
 - Downloaded once per user into `~/.cache/etoki/sound`, by `etoki setup` or the first render, and only for the instruments the Score uses. Each file comes from a pinned revision and is checked against its SHA-256. `ETOKI_SOUND_FILES` names a folder for machines that are offline.
 - `analog-synth-pulse` needs no download.
 - Every source is listed in `dist/THIRD-PARTY-NOTICES.md` with its licence, and the build stops if a licence text or a source is missing. Only CC0, MIT and Apache-2.0. A test keeps the forbidden collections out by name.
