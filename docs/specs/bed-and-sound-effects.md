@@ -1,0 +1,198 @@
+# Bed music and Sound effects
+
+Spec for [issue 36](https://github.com/jokla/etoki/issues/36). Terms are in [GLOSSARY.md](../../GLOSSARY.md); the reasons that are hard to take back are in [ADR 0018](../adr/0018-a-bed-is-composed-from-a-score.md) and [ADR 0019](../adr/0019-where-recorded-sounds-come-from.md).
+
+The sounds, levels and four Scores were chosen by ear before this spec was written, in research that is kept outside this repo. This spec takes them as given. **Decided here** marks what the research left open or what was changed on the way, with the reason.
+
+## What it is for
+
+An explainer with a voice alone sounds bare; one with music that fights the voice is worse than none. A project can ask for a **Bed**, quiet music that makes room for the voice, and for **Sound effects**, short sounds on Cues. Both are off until `etoki.yaml` asks for them, both are made on the user's computer, and the same project always gives the same bytes.
+
+## The rule that comes first
+
+Without `sound` in `etoki.yaml` nothing changes: no frame, no duration, no byte of any output. Hints for the Bed in a Script and sound Cues are read, checked and otherwise ignored.
+
+## Writing it
+
+### `etoki.yaml`
+
+```yaml
+sound:
+  bed:
+    score: minimal-piano     # a starter Score, or a file of the project such as music/launch.yaml
+    key: E major             # optional: play the Score in another key of the same mode (default auto: as written)
+  effects:
+    engine: sfz              # sfz (default): recorded | modal: calculated, no audio files | none
+    auto: true               # also place Sound effects on Cues by what they do
+```
+
+`bed.file: assets/music.wav` takes the place of `score` for finished music. `sound: {}` only sets the voice to its loudness.
+
+**Decided here:**
+
+- `sfz` stands for recorded instruments with a table that says which recording plays which note. The tables are Etoki's own code; no `.sfz` file is read.
+- There is no engine `procedural`. It and `modal` had the same purpose, an export without audio files, and the set it would name is the paused draft in PR 67, which this work must not build on.
+- `bed.file` reads WAV only. Node has no decoder for AAC, and Footage already tells the author how to convert a file.
+
+### In a Script
+
+```yaml
+chapters:
+  - id: reveal
+    music: { mood: bright, revealSilence: true }
+    beats:
+      - id: product
+        music: { density: sparse }
+        say: "Here it {rig appear} {sound latch} is."
+```
+
+- `music.mood`: `calm`, `curious`, `tense`, `bright` or `resolve`. The Score plays its first section that has this mood. `music.section` names a section of the Score instead.
+- Without a hint the first Chapter is `calm`, the last `resolve`, and those between take turns between `curious` and `bright`.
+- `music.revealSilence`: the Bed falls silent for the 1.5 s before the Chapter's first word.
+- `density` of a Beat: `auto` (default), `sparse` (thin the Bed as for dense narration), `full` (never thin it) or `silent` (no Bed under this Beat).
+- `{sound success}` plays a Sound effect on a word. A stage instance or element may still be called `sound`: the Cue means a Sound effect only when its action is the name of one.
+
+**Decided here:** the prototype Scores listed the Chapters of one explainer. Chapter ids belong to a Script and a Score has to fit any, so the hints are in the Script and a Score only knows moods.
+
+### A Score
+
+A YAML file, `music/<name>.yaml`, checked with Zod. Tempo, meter, swing, key, room, instruments, sections and a cadence. The full format is in the Director's [guide to composing](../../.claude/skills/director/composing.md) and in `etoki schema score`. Besides what the prototypes had, a Score says what had only been in their Python mixers:
+
+| Field | Meaning |
+| --- | --- |
+| `loudness` | How loud the Bed is under the voice, in LUFS (default −26) |
+| `instruments[].level` | Loudness of an instrument against the others, in LUFS |
+| `instruments[].lowpass`, `width` | Takes the brightness, or part of the stereo width, away |
+| `reverb` | `dry`, `studio-warm`, `hall-subtle`, or `{ seconds, lowpass, wet }` |
+| `cadence.beats` | Beats each chord before the last is held for (default 2) |
+| `cadence.flourish` | Notes after the last chord lands, `"G4@74+0.14s"` |
+| `cadence.bloom` | Lift of the ending, in dB |
+| `"C4+E4+G4@60:2"` | Several notes at once in a motif |
+
+`gainDb` is gone: the prototypes ignored it and set levels by loudness.
+
+## What is heard
+
+### The plan
+
+`src/sound/plan.ts` turns the timeline into an `AudioPlan`, before any sound is made:
+
+- **Speech spans:** words less than 0.65 s apart are one span. **A pause** is a gap of 1.2 s or more.
+- **Density of a Beat:** `min(1, wordsPerSecond/4.2 × 0.65 + cuesPerSecond/2.5 × 0.35)`; from 0.72 on it is dense.
+- **Auto-Cadence:** the last chord lands 0.25 s after the last word (after the end of the last Beat in a Script without a voice). The Bed is silent `decaySeconds` later, after a raised-cosine fade of 1.5 s.
+- **End hold:** the last Beat is held until 0.4 s after the Bed is silent, if it does not last that long anyway. The timeline itself is made longer, so that the video, the last Chapter's clip, the Presentation and `timeline.json` agree.
+- **Sound effects** and where they go.
+
+`etoki render` writes `sound/audio-plan.json`, `sound/bed.mid` and `sound/effects.mid` beside `timeline.json`, for the Director and for anyone who wants the notes.
+
+### The Bed
+
+Score → notes → stems (one per instrument) → each stem at its level → low-pass and width → sum → room. Instruments are played by one of three engines, all TypeScript and all in Node:
+
+- **Sampler** (`sampler.ts`): recordings of an upright piano, strings, harp, flute, horn, double bass, vibraphone and jazz drums. The nearest recorded note is shifted to pitch. Two repairs are always made: a recording whose channels are in opposite phase has one flipped (16 of the piano's are), and every recording is brought to one peak, so that loud and soft layers join.
+- **Analog voices** (`analog.ts`): four calculated synthesizers.
+- **General MIDI** (`soundfont.ts`): `spessasynth_core` with `MuseScore_General.sf3`.
+
+### Sound effects
+
+| Name | For | Transposed with the Bed |
+| --- | --- | --- |
+| `pop` | something appears | no |
+| `switch` | a switch or a Version changes | no |
+| `success` | a check passes | yes |
+| `error` | a check fails | yes |
+| `tick` | a counter or a step | no |
+| `transition` | the picture or the Chapter changes | no |
+| `shutter` | a picture is taken | no |
+| `latch` | Parts lock in place | no |
+| `servo` | Parts move | no |
+
+- Every one is at −21 LUFS while it sounds, with a peak of at most −4.5 dBFS.
+- **Spotting:** a sound may move into a gap between two words, from 120 ms before to 40 ms after its Cue, to land 40 ms before the next word. If there is no gap it stays, and `etoki check` says so.
+- `tick` and `switch` vary by ±25 cents from one time to the next.
+- **On their own** (`auto`): `appear` → `pop`, `show` → `switch`, `{all hide}` and a new Chapter → `transition`. A Component can say what its own actions sound like (`Component.effect`): the 3D Plugin gives `servo` for a Movement and for taking an Assembly apart, `latch` for putting it together; counters give `tick`.
+
+**Decided here:**
+
+- At most three automatic sounds in a Beat and none within 250 ms of another, the more telling one first. An explainer brings in dozens of things; a pop on each would be noise. Sounds the author wrote are never left out.
+- `success`, `error` and `shutter` are never automatic. No Cue in Etoki means pass or fail, and `snapshot` on a Beat is about export, not about anything seen.
+- In a minor key `success` and `error` move to the relative major (A minor: C). `success` is a major triad, which clashes with the minor third of its own key.
+
+### The mix
+
+All of it is plain samples at 48 kHz (`src/render/mix.ts`), in this order:
+
+1. The voice at −16 LUFS (ITU-R BS.1770-4, gated).
+2. The Bed at its Score's loudness under the voice and 2 dB higher in a pause: down over 0.35 s before the voice returns, up over 1.2 s after it stops. Only under the voice, 3.5 dB less at 2.2 kHz (Q 0.9).
+3. Silences and the last fade. Another 6 dB less while Footage plays its own sound.
+4. Sound effects, unchanged.
+5. Footage, as before.
+6. A limiter that holds the true peak (measured at four times the rate) under −1 dBTP.
+
+**A Chapter's clip** is cut from the same mix. Any but the last fades the Bed out over its last 250 ms. **Decided here:** a small cadence for every clip would have to change the notes, and the clip would no longer be a piece of the video.
+
+**Where it runs. Decided here:** Node makes everything but Footage's sound, which only the browser can decode, and hands the page the samples. The page adds Footage, limits and encodes.
+
+### In a Presentation
+
+- The Bed is a loop of up to 32 s: whole bars of the Score with the tail of the last bar laid over the first, so there is no seam. 128 kbit/s AAC in an `.m4a`, about 12 MB in memory.
+- It starts when the presenter starts the first Beat, plays on through a Pause and between Beats, and goes down under the voice with the same levels and the same cut at 2.2 kHz, through a `GainNode` and a `BiquadFilterNode`.
+- Sound effects play when the Beat's clock passes them, through the same `AudioContext`.
+- `B` turns Bed and Sound effects off and on.
+- **Decided here:** there is one source, not a Bed with a crossfade to a Pause loop. The whole Bed does not fit in a tablet's memory, so the loop is all there is, and it need not change when a Beat ends.
+
+## Checking
+
+`etoki check` reads the Score and the notes; `etoki check --sound` also makes the sound and measures it. Problems stop, advice does not ([ADR 0013](../adr/0013-settled-frame-readability-checks.md)).
+
+| Rule | Kind | When |
+| --- | --- | --- |
+| Score, section, Sound effect or key unknown; `score` and `file` together | problem | always |
+| Note below or above what the instrument can play | problem | always |
+| Note or pedal in a Reveal silence or after the end | problem | always |
+| 4 or more pairs of low notes too close together for 0.3 s or longer | advice | always |
+| Loud notes (velocity 95 or more) in the voice's range for 30% of the speech | advice | always |
+| An instrument that plays 24 notes or more, all equally loud | advice | always |
+| Semitone clashes on 30% of the strong beats | advice | always |
+| A melody on one note, or one that jumps about at random | advice | always |
+| A hand of the piano wider than 14 semitones, 4 times or more | advice | always |
+| More than 3 Sound effects in a Beat, two within 250 ms, one that found no gap | advice | always |
+| True peak over −0.95 dBTP; sound in the last 0.3 s or in a Reveal silence | problem | `--sound` |
+| Voice less than 18 dB above the Bed at 1 to 4 kHz | advice | `--sound` |
+| Bed too dark for small speakers (centroid under 200 Hz) | advice | `--sound` |
+| Bed that a single speaker cancels (correlation under 0.3) | advice | `--sound` |
+| Loudness of the whole not −16 ± 1 LUFS | advice | `--sound` |
+
+**Decided here:** the lower limit of the centroid is 200 Hz and there is no upper one. The report's 250 to 650 Hz would warn about the approved piano (215 Hz). Nothing is left out for a note that is never closed: the compiler writes both ends of every note.
+
+## Files and licences
+
+- In the package: eight recorded Sound effects (0.7 MB; the ninth, `error`, is calculated) and the four Scores.
+- Downloaded once per user into `~/.cache/etoki/sound`, by `etoki setup` or the first render, and only for the instruments the Score uses. Each file comes from a pinned revision and is checked against its SHA-256. `ETOKI_SOUND_FILES` names a folder for machines that are offline.
+- `analog-synth-pulse` needs no download.
+- Every source is listed in `dist/THIRD-PARTY-NOTICES.md` with its licence, and the build stops if a licence text or a source is missing. Only CC0, MIT and Apache-2.0. A test keeps the forbidden collections out by name.
+
+## Starter Scores
+
+| Name | Character | Instruments |
+| --- | --- | --- |
+| `minimal-piano` | sunlit solo piano, D major, 90 BPM | sampler |
+| `acoustic-jazz` | quartet with brushes, F major, 116 BPM, swung | sampler, General MIDI |
+| `analog-synth-pulse` | 1980s synthesizers, A minor to C major, 108 BPM | analog voices |
+| `cinematic-orchestral` | calm orchestra, G major, 84 BPM, −27.5 LUFS | sampler, General MIDI |
+
+`acoustic-jazz` existed only as a Python generator and its MIDI file. It is written anew as a Score with the same chords, walking bass, comping, vibraphone lines, drums and ending.
+
+## Done when
+
+1. All tests from before pass unchanged, and a render without `sound` is byte for byte what it was.
+2. Two renders with sound have the same SHA-256, for the video and for every clip.
+3. True peak at most −1 dBTP, voice at −16 LUFS, and digital silence at the end.
+4. `what-is-etoki` renders with all four Scores and `etoki check --sound` finds no problem.
+5. A Score written by the Director for another genre passes the check.
+6. The build writes all notices.
+7. The author has listened: whether it sounds good is not something a check can say.
+
+## Not in this work
+
+Neural music, other people's Beds as Plugins, stems, reading `.sfz` files, and a different Bed for each language or Style.

@@ -100,6 +100,28 @@ _Avoid_: image, symbol, glyph
 A separately owned package that adds Model types, Components or behaviour to Etoki, which its author can keep private or share.
 _Avoid_: extension, add-on, module
 
+### Sound
+
+**Bed**:
+Quiet music under an explainer that makes room for the voice, lifts a little in long pauses and comes to an end just after the last word.
+_Avoid_: soundtrack, background music, song
+
+**Score**:
+What a Bed is composed from: tempo, key, instruments and sections by mood, written once and laid over any Script.
+_Avoid_: track, song, music config
+
+**Sound effect**:
+One short sound on a Cue, named by what it means, such as success or switch.
+_Avoid_: SFX, sample, jingle, earcon
+
+**Reveal silence**:
+The moment without a Bed right before the first word of a Chapter that shows something new.
+_Avoid_: Pause (a stop made by the presenter), drop, mute
+
+**Auto-Cadence**:
+The ending of a Bed, whose last chord lands just after the last word however long the narration is.
+_Avoid_: outro, fade-out
+
 ### Outputs
 
 **Snapshot**:
@@ -117,7 +139,7 @@ _Avoid_: freeze, hold (a Beat's hold is its time after the narration), stop
 ### Tools
 
 **Director**:
-The AI skill that reads source material (code, Markdown, docs), drafts and revises the Script, and reviews the result with the user.
+The AI skill that reads source material (code, Markdown, docs), drafts and revises the Script and, when a Bed is wanted, its Score, and reviews the result with the user.
 _Avoid_: generator, agent, bot
 
 **Editor**:
