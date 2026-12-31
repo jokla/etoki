@@ -250,7 +250,7 @@ export function finishProject(read: ReadProject, options: LoadOptions = {}, prep
     };
     const stage = resolveStage(scene, components, new Set(script.stage.filter((i) => i.model !== undefined && !Object.hasOwn(models, i.model)).map((i) => i.id)));
     if (stage.ok && settings.sound !== undefined) {
-      const fitted = fitEffects(settings.sound, bed, timeline);
+      const fitted = fitEffects(settings.sound, bed, timeline, stage.stage);
       sound = fitted.sound;
       advice.push(...fitted.advice.map((a) => `${show(absScript)}: ${a}`));
     }

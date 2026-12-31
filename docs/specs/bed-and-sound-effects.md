@@ -113,7 +113,7 @@ Score → notes → stems (one per instrument) → each stem at its level → lo
 | `servo` | Parts move | no |
 
 - Every one is at −21 LUFS while it sounds, with a peak of at most −4.5 dBFS.
-- **In sync:** a sound begins exactly on its Cue, together with what is seen, also under the voice. Etoki never moves it.
+- **In sync:** a sound begins exactly on its Cue, together with what is seen, also under the voice. When it is written beside another Cue for the same moment, it begins as that one really fires: from the first frame for what opens the video with `0s`, and after `{all hide}` once the old picture is gone.
 - `tick` and `switch` vary by ±25 cents from one time to the next.
 - The engine `modal` calculates `pop`, `switch`, `tick`, `latch`, `success` and `error`. `transition`, `shutter` and `servo` are noise and motors, which it cannot do: it leaves them out, and `etoki check` says so where a Script asks for one.
 - **Only what the Script asks for** is played, with `{sound …}`. One is for an event that matters to the story, such as a check that passes; what moves, appears or opens is silent.

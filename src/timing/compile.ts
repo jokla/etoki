@@ -1,4 +1,4 @@
-import { CueSyntaxError, parseNarration } from '../script/cues.ts';
+import { CueSyntaxError, parseNarration, type ParsedCue } from '../script/cues.ts';
 import { ScriptError } from '../script/load.ts';
 import { parseDuration, type Script } from '../script/schema.ts';
 import { isSoundEffect, SOUND_TARGET, type SoundEffectName } from '../sound/names.ts';
@@ -19,6 +19,8 @@ export interface TimedCue {
 export interface SoundCue {
   effect: SoundEffectName;
   time: number;
+  /** The target of the Cue it is written beside, for the same moment: what is seen together with it. */
+  beside?: string;
 }
 
 export interface TimedBeat {
@@ -112,18 +114,28 @@ export function compileTimelineLoose(script: Script, timer?: WordTimer): { timel
       const words = relative.map((w) => ({ text: w.text, start: round(start + w.start), end: round(start + w.end) }));
       const cues: TimedCue[] = [];
       const sounds: SoundCue[] = [];
-      for (const cue of narration.cues) {
+      const timeOf = (cue: ParsedCue): number => {
         const anchor = cue.wordIndex < words.length ? words[cue.wordIndex]!.start : round(start + spoken);
         // What the Script opens with: a voice says its first word a moment into the video, and the picture would jump there.
         const opening = start === 0 && cue.wordIndex === 0 && cue.offset === 0 && transitionLength(cue.args) === 0;
-        const time = opening ? start : round(anchor + cue.offset);
+        return opening ? start : round(anchor + cue.offset);
+      };
+      const isSound = (cue: ParsedCue) => cue.target === SOUND_TARGET && isSoundEffect(cue.action);
+      // The nearest Cue before a sound that is written for the same moment, or else after it.
+      const besideOf = (sound: ParsedCue, i: number): ParsedCue | undefined => {
+        const same = (cue: ParsedCue) => !isSound(cue) && cue.wordIndex === sound.wordIndex && cue.offset === sound.offset;
+        return narration.cues.slice(0, i).findLast(same) ?? narration.cues.slice(i).find(same);
+      };
+      for (const [i, cue] of narration.cues.entries()) {
+        const beside = isSound(cue) ? besideOf(cue, i) : undefined;
+        const time = timeOf(beside ?? cue);
         if (time < start || time > end) {
           problems.push(`${where}: Cue ${cue.raw} would fire at ${(time - start).toFixed(2)}s, outside the Beat (0–${length.toFixed(2)}s); reduce its offset`);
           continue;
         }
         if (cue.target === SOUND_TARGET && isSoundEffect(cue.action)) {
           if (cue.args.length > 0) problems.push(`${where}: Cue ${cue.raw}: a Sound effect takes nothing but an offset, such as {sound ${cue.action} +0.2s}`);
-          sounds.push({ effect: cue.action, time });
+          sounds.push({ effect: cue.action, time, ...(beside !== undefined ? { beside: beside.target } : {}) });
           continue;
         }
         cues.push({ target: cue.target, action: cue.action, args: cue.args, time, beatId: beat.id });

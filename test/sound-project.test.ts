@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { loadProject } from '../src/project/load.ts';
 import { encodeWav } from '../src/sound/recording.ts';
+import { readingSpeedTimer, type WordTimer } from '../src/timing/word-timer.ts';
 import { silence } from '../src/sound/dsp.ts';
 import { problemsOf, writeProject } from './support/project.ts';
 
@@ -115,6 +116,19 @@ describe('Sound effects', () => {
     expect(success!.time).toBe(cue.time);
     expect(second!.time - first!.time).toBeCloseTo(0.1, 3);
     expect(advice.join()).not.toMatch(/sound/i);
+  });
+
+  it('begin with what they are written beside, also where that comes at another time than its word', () => {
+    // Without a transition it is there from the first frame, before the first word.
+    const read = readingSpeedTimer({ wordsPerMinute: 150 });
+    const timer: WordTimer = { time: (words) => read.time(words).map((w) => ({ ...w, start: w.start + 0.4, end: w.end + 0.4 })) };
+    const opening = loadProject(project(EFFECTS, edit(['Here is {a appear}', '{a appear 0s} {sound pop} Here is'])), { timer });
+    expect(opening.timeline.chapters[0]!.beats[0]!.words[0]!.start).toBe(0.4);
+    expect(opening.sound!.effects[0]!.time).toBe(0);
+    // It waits until the picture before it is gone.
+    const cleared = loadProject(project(EFFECTS, edit(['And {b appear}', 'And {all hide 0.5s} {b appear} {sound pop}'])));
+    const cue = cleared.timeline.chapters[1]!.beats[0]!.cues.find((c) => c.target === 'b')!;
+    expect(cleared.sound!.effects[0]!.time).toBeCloseTo(cue.time + 0.5, 3);
   });
 
   it('play where the music is silent, for the Script asks', () => {
