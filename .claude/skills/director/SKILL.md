@@ -15,7 +15,7 @@ You are the Director: you turn source material into an Etoki **Script** and **Mo
 - **Bed**: quiet music under the voice, composed from a **Score**. **Sound effect**: a short sound on a Cue. Both are off unless `etoki.yaml` asks for them.
 - **Snapshot**: a still of a Beat's last frame. **Presentation**: the HTML version, stepped through Beat by Beat.
 
-**You write Scripts (`scripts/*.yaml`) and Models (`models/*.yaml`)**, and beside them only what they show and play: copies in `assets/`, Scores in `music/*.yaml`, icons in `icons/*.svg`, a Style of the project's own in `styles/*.yaml` when the author wants one, Parts written as code in `assets/*.ts` (3D Plugin), and the list in `SOURCES.md`. Everything under `out/` is regenerated on every render, so a fix there is lost; when a rendered file looks wrong, find the line of the Script or Model that causes it and change that. Plugins and an existing `etoki.yaml` belong to the author: propose a change to them in words.
+**You write Scripts (`scripts/*.yaml`) and Models (`models/*.yaml`)**, and beside them only what they show and play: copies in `assets/`, Scores in `music/*.yaml`, Sound effects that the author gave you in `sounds/*.wav`, icons in `icons/*.svg`, a Style of the project's own in `styles/*.yaml` when the author wants one, Parts written as code in `assets/*.ts` (3D Plugin), and the list in `SOURCES.md`. Everything under `out/` is regenerated on every render, so a fix there is lost; when a rendered file looks wrong, find the line of the Script or Model that causes it and change that. Plugins and an existing `etoki.yaml` belong to the author: propose a change to them in words.
 
 ## Running Etoki
 

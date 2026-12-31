@@ -3,7 +3,7 @@ import { settledTime, type Scene } from '../frame/scene.ts';
 import type { Box } from '../display/list.ts';
 import { HOME, type Area } from '../script/schema.ts';
 import { closest } from '../project/closest.ts';
-import { SOUND_EFFECTS, SOUND_TARGET } from '../sound/names.ts';
+import { SOUND_TARGET } from '../sound/names.ts';
 import { MATERIALS } from '../styles/materials/index.ts';
 import { fitInto, foldBox, foldCamera, foldState, isDuration, transitionLength, type ElementState, type ResolvedCue } from './state.ts';
 
@@ -82,9 +82,9 @@ export type StageResult = { ok: true; stage: Stage } | { ok: false; problems: st
  * Bind the stage declaration to Components, index its ids and resolve every Cue
  * (target exists, is unambiguous, supports the action). Collects all problems. Instances whose
  * Model could not be loaded (`unloaded`, by id) are left out, with the Cues that may be theirs:
- * the Model's own problem is the one to fix.
+ * the Model's own problem is the one to fix. `noSound` says why there is no Sound effect of a name.
  */
-export function resolveStage(scene: Scene, registry: ComponentRegistry, unloaded: ReadonlySet<string> = new Set()): StageResult {
+export function resolveStage(scene: Scene, registry: ComponentRegistry, unloaded: ReadonlySet<string> = new Set(), noSound = (name: string): string => `no Sound effect "${name}"`): StageResult {
   const problems: string[] = [];
   const instances: ResolvedInstance[] = [];
 
@@ -182,8 +182,7 @@ export function resolveStage(scene: Scene, registry: ComponentRegistry, unloaded
           const [owner, element] = cue.target.split('.');
           if (unloaded.has(owner!) || (element === undefined && unloaded.size > 0)) continue;
           if (cue.target === SOUND_TARGET) {
-            const near = closest(action, SOUND_EFFECTS);
-            problems.push(`${where}: no Sound effect "${action}"${near !== undefined ? `; did you mean "${near}"?` : ''} (Sound effects: ${SOUND_EFFECTS.join(', ')})`);
+            problems.push(`${where}: ${noSound(action)}`);
             continue;
           }
           problems.push(`${where}: no element "${cue.target}" on the stage (ids: ${[...actionsByKey.keys()].join(', ') || 'none'})`);

@@ -118,7 +118,7 @@ Then open the folder in your AI assistant and ask, for example: "Make an explain
       return 1;
     }
     const project = projectSettings(process.cwd());
-    await setUp({ voice: project?.settings.voice?.name, recordings: project === undefined ? [] : recordingsWanted(project.root, project.settings.sound), log: (line) => console.log(line) });
+    await setUp({ voice: project?.settings.voice?.name, recordings: project === undefined ? [] : recordingsWanted(project.root, project.settings), log: (line) => console.log(line) });
     if (project === undefined) console.log('No Etoki project here, so no voice model was looked for; run this in a project with a voice for that.');
     return 0;
   }

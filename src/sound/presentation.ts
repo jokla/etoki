@@ -4,7 +4,7 @@ import type { Project } from '../project/load.ts';
 import { DUCK, GIVE_WAY, PAUSE_LIFT, VOICE_LOUDNESS, UNDER_FOOTAGE } from '../render/mix.ts';
 import type { PreparedVoice } from '../voice/prepare.ts';
 import { fromDb, limit, loudness, mixInto, RATE, silence, type Stereo } from './dsp.ts';
-import { EFFECTS, EffectSounds } from './effects.ts';
+import { EffectSounds, traitsOf } from './effects.ts';
 import { bedLibrary } from './make.ts';
 import { loopOf } from './loop.ts';
 import { LAST_FADE, type Span } from './plan.ts';
@@ -45,11 +45,11 @@ export async function makePresentationSound(project: Project, log?: (line: strin
   const { sound, scene, components, timeline } = project;
   if (sound === undefined) return undefined;
   const made: MadePresentationSound = { data: { effects: {} }, sounds: new Map() };
-  const sounds = new EffectSounds(sound.engine, decodeRecording);
+  const sounds = new EffectSounds(sound.engine, decodeRecording, sound.files);
   const beats = new Map(timeline.chapters.flatMap((c) => c.beats).map((b) => [b.id, b]));
   for (const { effect, beatId, time, semitones } of sound.effects) {
     // What follows the key is embedded in that key, for one that is calculated stays as long. The others are played a little faster or slower.
-    const inKey = EFFECTS[effect].key !== undefined;
+    const inKey = traitsOf(effect, sound.files).key !== undefined;
     if (!made.sounds.has(effect)) made.sounds.set(effect, encodeWav(sounds.get(effect, inKey ? semitones : 0)));
     const { start, end } = beats.get(beatId)!;
     (made.data.effects[beatId] ??= []).push({ sound: effect, at: Math.max(0, Math.min(time, end - AT_THE_LATEST) - start), rate: inKey ? 1 : 2 ** (semitones / 12) });

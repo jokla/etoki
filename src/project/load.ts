@@ -11,6 +11,7 @@ import { componentRegistry, type ModelType } from '../plugins/plugin.ts';
 import type { PreparedModel } from '../plugins/prepare.ts';
 import { loadScript, ScriptError } from '../script/load.ts';
 import type { Area, Script } from '../script/schema.ts';
+import { soundBook, type SoundBook } from '../sound/own.ts';
 import { fitBed, fitEffects, readBed, type BedSource, type ProjectSound } from '../sound/project.ts';
 import { resolveStage, type ResolvedInstance, type Stage } from '../stage/stage.ts';
 import { CORE_ACTIONS } from '../stage/state.ts';
@@ -91,6 +92,8 @@ export interface ReadProject {
   models: ReadonlyMap<string, ReadModel>;
   /** What the settings' `sound.bed` names, when they have one. */
   bed: BedSource | undefined;
+  /** The Sound effects that its Cues can name. */
+  sounds: SoundBook | undefined;
   problems: string[];
 }
 
@@ -171,8 +174,9 @@ export function readProject(scriptPath: string, styleName?: string): ReadProject
       if (model !== undefined) models.set(name, { file, shown: show(file), data: model.data, ...(preparedBy !== undefined ? { preparedBy } : {}) });
     }
   }
-  const bed = root !== undefined && settings?.sound?.bed !== undefined ? readBed(root, settings.sound.bed, problems) : undefined;
-  return { scriptPath: absScript, root, settings, script, fontFile, style, givenTheme: given, plugins, models, bed, problems };
+  const bed = root !== undefined && settings?.sound?.bed !== undefined ? readBed(root, settings.sound.bed, plugins, problems) : undefined;
+  const sounds = root !== undefined ? soundBook(root, plugins, settings?.sound, problems) : undefined;
+  return { scriptPath: absScript, root, settings, script, fontFile, style, givenTheme: given, plugins, models, bed, sounds, problems };
 }
 
 const shownFrom = (root: string | undefined, absScript: string) => (file: string) => relative(root ?? dirname(absScript), file) || basename(file);
@@ -205,7 +209,7 @@ export function finishProject(read: ReadProject, options: LoadOptions = {}, prep
   // Timing problems and Cue/layout problems are independent: collect both in one run.
   let timeline: Timeline | undefined;
   if (script !== undefined) {
-    const compiled = compileTimelineLoose(script, options.timer);
+    const compiled = compileTimelineLoose(script, options.timer, read.sounds?.names);
     timeline = compiled.timeline;
     problems.push(...compiled.problems.map((p) => `${show(absScript)}: ${p}`));
   }
@@ -248,9 +252,9 @@ export function finishProject(read: ReadProject, options: LoadOptions = {}, prep
       ...(Object.keys(preparedFiles).length > 0 ? { prepared: preparedFiles } : {}),
       plugins: plugins.map((p) => (p.painters !== undefined && showsPicture(p) ? { ...p.bundle, painters: p.painters } : p.bundle)),
     };
-    const stage = resolveStage(scene, components, new Set(script.stage.filter((i) => i.model !== undefined && !Object.hasOwn(models, i.model)).map((i) => i.id)));
+    const stage = resolveStage(scene, components, new Set(script.stage.filter((i) => i.model !== undefined && !Object.hasOwn(models, i.model)).map((i) => i.id)), read.sounds?.missing);
     if (stage.ok && settings.sound !== undefined) {
-      const fitted = fitEffects(settings.sound, bed, timeline, stage.stage);
+      const fitted = fitEffects(settings.sound, bed, timeline, stage.stage, read.sounds!, problems);
       sound = fitted.sound;
       advice.push(...fitted.advice.map((a) => `${show(absScript)}: ${a}`));
     }

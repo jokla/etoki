@@ -7,7 +7,8 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { highest, loudness, toDb, truePeaks, type Stereo } from '../src/sound/dsp.ts';
+import { highest, loudness, silence, toDb, truePeaks, type Stereo } from '../src/sound/dsp.ts';
+import { encodeWav } from '../src/sound/recording.ts';
 import { levelIn } from '../src/sound/check.ts';
 import { writeProject } from './support/project.ts';
 
@@ -120,6 +121,30 @@ describe('a render with sound', () => {
     expect(result.status).toBe(0);
     expect(result.stdout).toMatch(/Sound:\n {2}Loudness of the whole/);
   });
+});
+
+describe('a render with sounds of a project and a Plugin', () => {
+  const bell = silence(3 * 48000);
+  // It begins 0.3 s into its file.
+  for (const side of bell) for (let i = 14400; i < side.length; i++) side[i] = 0.1 * Math.sin((2 * Math.PI * 440 * i) / 48000);
+  const settings = `${OUTPUT}\nplugins: [${JSON.stringify(join(import.meta.dirname, '../examples/brand-plugin'))}]\nsound: { effects: { replace: { success: acme/chime } } }`;
+  const own = (cue: string) => {
+    const path = writeProject(join(work, `own-${cue.length}`), { script: script(false).replace('the first of', `the first ${cue} of`), settings, files: { 'sounds/bell.wav': encodeWav(bell) } });
+    const out = join(work, `own-${cue.length}-out`);
+    expect(etoki('render', path, '--out', out).status).toBe(0);
+    return (file: string) => join(out, file);
+  };
+
+  it.each(['{sound bell}', '{sound success}', '{sound acme/signature}'])('%s is heard in the video on its Cue', async (cue) => {
+    const file = own(cue);
+    const { effects } = JSON.parse(readFileSync(file('sound/audio-plan.json'), 'utf8')) as { effects: { placed: { time: number }[] } };
+    const [left] = (await listen(file('test.mp4')))!;
+    const most = left.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
+    const heard = left.findIndex((x) => Math.abs(x) > most / 10) / 48000;
+    // Sooner than anybody notices (docs/specs/bed-and-sound-effects.md).
+    expect(Math.abs(heard - effects.placed[0]!.time)).toBeLessThan(0.02);
+    expect(readFileSync(file('test.html'), 'utf8')).toContain(`"sound":"${cue.slice(7, -1)}"`);
+  }, 120_000);
 });
 
 describe('a render without sound', () => {

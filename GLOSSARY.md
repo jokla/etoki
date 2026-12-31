@@ -97,7 +97,7 @@ A small line drawing named by its meaning, such as `camera`, drawn by every Styl
 _Avoid_: image, symbol, glyph
 
 **Plugin**:
-A separately owned package that adds Model types, Components or behaviour to Etoki, which its author can keep private or share.
+A separately owned package that adds Model types, Components, sounds or behaviour to Etoki, which its author can keep private or share.
 _Avoid_: extension, add-on, module
 
 ### Sound
@@ -111,7 +111,7 @@ What a Bed is composed from: tempo, key, instruments and sections by mood, writt
 _Avoid_: track, song, music config
 
 **Sound effect**:
-One short sound on a Cue, named by what it means, such as success or switch.
+One short sound on a Cue, named by what it means, such as success or switch. It is Etoki's, the project's or a Plugin's.
 _Avoid_: SFX, sample, jingle, earcon
 
 **Reveal silence**:

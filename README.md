@@ -76,6 +76,8 @@ scripts/*.yaml    # one explainer each
 models/*.yaml     # data about the subject, reused by many Scripts
 styles/*.yaml     # a Style of your own, if you make one
 icons/*.svg       # icons of your own
+sounds/*.wav      # Sound effects of your own
+music/*.yaml      # Scores of your own
 assets/           # videos, CAD files and fonts that Scripts show
 SOURCES.md        # what the explainers were made from
 package.json      # Etoki at a fixed version, and Plugins
@@ -281,7 +283,7 @@ sound:
 | `minimal-piano` | a warm upright piano, D major; more like a soundtrack | 73 MB |
 | `analog-synth-pulse` | 1980s synthesizers, A minor to C major; more like a soundtrack | none |
 
-- **In the Script,** `music: { mood: curious }` on a Chapter says how it feels (`calm`, `curious`, `tense`, `bright` or `resolve`), and `revealSilence: true` takes the Bed away just before its first word. `{sound success}` plays a Sound effect on a word, and nothing else does: `pop`, `switch`, `success`, `error`, `tick`, `transition`, `shutter`, `latch` or `servo`.
+- **In the Script,** `music: { mood: curious }` on a Chapter says how it feels (`calm`, `curious`, `tense`, `bright` or `resolve`), and `revealSilence: true` takes the Bed away just before its first word. `{sound success}` plays a Sound effect on a word, and nothing else does: `pop`, `switch`, `success`, `error`, `tick`, `transition`, `shutter`, `latch` or `servo`, or [one of your own](#your-own-sounds). It begins exactly with the Cue beside it.
 - **The mix:** the voice is at −16 LUFS; the Bed goes down under it, comes up in pauses, and ends on a chord after the last word. The last Beat is held until that has died away, so the explainer gets a few seconds longer.
 - **Your own music:** the Director can write a **Score** ([composing.md](.claude/skills/director/composing.md)), or name a finished WAV with `bed: { file: assets/music.wav }`.
 - **In the Presentation** up to 32 s of the Bed go round for as long as you talk. Press B to turn it and the Sound effects off.
@@ -289,6 +291,27 @@ sound:
 - **The notes:** `out/<script>/sound/` has the Bed and the Sound effects as MIDI files, and the plan of what is heard when.
 
 The same project always gives the same sound, to the byte.
+
+### Your own sounds
+
+**In a project,** put a WAV file into `sounds/`: `sounds/door-bell.wav` is `{sound door-bell}`. Names are lowercase letters, digits and dashes. For an MP3 or another format, `etoki check` prints the command that converts it.
+
+**For all projects of a company,** put them into a [Plugin](#plugins), with nothing to list: `sounds/chime.wav` in the Plugin `acme` is `{sound acme/chime}`, `music/morning.yaml` is the Score `acme/morning`, and `music/theme.wav` is finished music. Keep the Plugin in a private git repository or npm registry, and it stays yours. [examples/brand-plugin](examples/brand-plugin) is one to copy.
+
+**In the place of Etoki's,** so that every `{sound success}` in every Script is your brand's:
+
+```yaml
+plugins:
+  - etoki-plugin-acme
+sound:
+  bed: { score: acme/morning }    # or finished music: { file: acme/theme }
+  effects:
+    replace: { success: acme/chime }
+```
+
+Your sounds are played as loud as Etoki's, and silence at their start is left out, so that they are heard on their Cue. Nothing else about them is changed, their pitch included: with a Score in another key, set `bed.key` to one that fits them. One that still sounds when the video ends is cut there.
+
+**Use only sounds you may pass on.** They are inside every video and Presentation that you share.
 
 ## Presentation keys
 
@@ -416,7 +439,7 @@ plugins:
   - ../pipeline-plugin
 ```
 
-A Plugin is a folder with a `package.json` whose `etoki` field names its entry file and its Director notes. See [examples/pipeline-plugin](examples/pipeline-plugin) for one with a Model, four Components and a scheduler simulator, and [examples/what-is-etoki](examples/what-is-etoki) for one that draws scenes with its own icons. In a Style, a filled box is drawn the Style's way and loses its `stroke`: draw an outline that must stay as a second box with `fill: 'none'`.
+A Plugin is a folder with a `package.json` whose `etoki` field names its entry file and its Director notes. It can also bring [sounds and Scores](#your-own-sounds), as files in `sounds/` and `music/`. See [examples/pipeline-plugin](examples/pipeline-plugin) for one with a Model, four Components and a scheduler simulator, and [examples/what-is-etoki](examples/what-is-etoki) for one that draws scenes with its own icons. In a Style, a filled box is drawn the Style's way and loses its `stroke`: draw an outline that must stay as a second box with `fill: 'none'`.
 
 A Component that draws with the core `graph`, as the pipeline Plugin's does, hands its own graph to `graph.elements` and `graph.draw`. For a graph with Versions, hand the hooks `checkCue`, `cueLength`, `brings` and `check` on in the same way; `show` then works and is checked as on the core diagram.
 

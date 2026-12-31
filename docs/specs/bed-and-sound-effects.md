@@ -1,6 +1,6 @@
 # Bed music and Sound effects
 
-Spec for [issue 36](https://github.com/jokla/etoki/issues/36). Terms are in [GLOSSARY.md](../../GLOSSARY.md); the reasons that are hard to take back are in [ADR 0018](../adr/0018-a-bed-is-composed-from-a-score.md) and [ADR 0019](../adr/0019-where-recorded-sounds-come-from.md).
+Spec for [issue 36](https://github.com/jokla/etoki/issues/36). Terms are in [GLOSSARY.md](../../GLOSSARY.md); the reasons that are hard to take back are in [ADR 0018](../adr/0018-a-bed-is-composed-from-a-score.md), [ADR 0019](../adr/0019-where-recorded-sounds-come-from.md) and [ADR 0020](../adr/0020-sounds-found-by-name-in-a-project-or-plugin.md).
 
 The sounds, levels and the first four Scores were chosen by ear before this spec was written, in research that is kept outside this repo. This spec takes them as given. **Decided here** marks what the research left open or what was changed on the way, with the reason.
 
@@ -19,13 +19,14 @@ Without `sound` in `etoki.yaml` nothing changes: no frame, no duration, no byte 
 ```yaml
 sound:
   bed:
-    score: acoustic-jazz     # a starter Score, or a file of the project such as music/launch.yaml
+    score: acoustic-jazz     # a starter Score, a file of the project such as music/launch.yaml, or a Plugin's: acme/morning
     key: G major             # optional: play the Score in another key of the same mode (default auto: as written)
   effects:
     engine: sfz              # sfz (default): recorded | modal: calculated, no audio files | none
+    replace: { success: acme/chime }   # optional: another sound in the place of one of Etoki's
 ```
 
-`bed.file: assets/music.wav` takes the place of `score` for finished music. `sound: {}` only sets the voice to its loudness.
+`bed.file: assets/music.wav` takes the place of `score` for finished music, or `bed.file: acme/theme` for a Plugin's. `sound: {}` only sets the voice to its loudness.
 
 **Decided here:**
 
@@ -125,6 +126,22 @@ Score → notes → stems (one per instrument) → each stem at its level → lo
 - **No limit and no advice on how many.** Some like many. The Director uses few unless the author asks for more. One that the Script writes in a Reveal silence or a `silent` Beat is played.
 - In a minor key `success` and `error` move to the relative major (A minor: C). `success` is a major triad, which clashes with the minor third of its own key.
 
+### Sounds of a project and of Plugins
+
+| Where the file is | In a Script or `etoki.yaml` |
+| --- | --- |
+| `sounds/door-bell.wav` in the project | `{sound door-bell}` |
+| `sounds/chime.wav` in the Plugin `acme` | `{sound acme/chime}` |
+| `music/morning.yaml` in the Plugin `acme`, a Score | `bed: { score: acme/morning }` |
+| `music/theme.wav` in the Plugin `acme`, finished music | `bed: { file: acme/theme }` |
+
+- **In the place of Etoki's:** `effects.replace` takes any of the nine names and gives it a sound of the project or a Plugin. A project's `sounds/success.wav` does the same without a setting; if there are both, the setting counts.
+- **How it is played:** at −21 LUFS while it sounds, with a peak of at most −4.5 dBFS, like Etoki's own. Silence at its start is left out, so that it is heard on its Cue. Otherwise it stays as it is: not in the Bed's key, not varied, not filtered. The engine `modal` plays it too, for that only says how Etoki's own are made.
+- **Long ones** play to their end, over the next Beat too. The explainer does not wait for one: what still sounds when it ends is cut there, as before.
+- **Names** are lowercase letters, digits and dashes. A project's sound cannot have the name of a Cue action, such as `pulse`. A file that cannot be used is not a problem until a Script asks for it; then `etoki check` says why, also for an MP3 with the command that converts it.
+- `etoki notes` lists the sounds and Scores of the project and its Plugins.
+- With sound off, their names are checked and the files are not read.
+
 ### The mix
 
 All of it is plain samples at 48 kHz (`src/render/mix.ts`), in this order:
@@ -156,6 +173,7 @@ All of it is plain samples at 48 kHz (`src/render/mix.ts`), in this order:
 | Rule | Kind | When |
 | --- | --- | --- |
 | Score, section, Sound effect or key unknown; `score` and `file` together | problem | always |
+| A sound of a project or a Plugin that is asked for and cannot be read, or is silent | problem | when sound is on |
 | Note below or above what the instrument can play | problem | always |
 | 4 or more pairs of low notes too close together for 0.3 s or longer | advice | always |
 | Loud notes (velocity 95 or more) in the voice's range for 30% of the speech | advice | always |
@@ -208,4 +226,4 @@ What was missing is music that stays in the background and is happy or inspiring
 
 ## Not in this work
 
-Neural music, other people's Beds as Plugins, stems, reading `.sfz` files, and a different Bed for each language or Style.
+Neural music, stems, reading `.sfz` files, a different Bed for each language or Style, a length for a Sound effect (`{sound typing 2s}`), and more sounds in the core or in an official Plugin.

@@ -11,12 +11,16 @@ import { CODE_ACTIONS } from '../components/code.ts';
 import { GRAPH_ACTIONS, GraphDataSchema } from '../components/graph.ts';
 import { LATENCY_BAR_ACTIONS, LatencyBarDataSchema } from '../components/latency-bar.ts';
 import { TIMELINE_ACTIONS, TimelineDataSchema } from '../components/timeline.ts';
+import type { LoadedPlugin } from '../plugins/load.ts';
 import { componentRegistry, pluginComponents } from '../plugins/plugin.ts';
 import { CORE_ACTIONS } from '../stage/state.ts';
 import { ICONS_DIR, ownIcons } from '../styles/find-icon.ts';
 import { INFOGRAPHIC_ACTIONS } from '../components/infographic.ts';
 import { ICON_NAMES } from '../styles/icon-names.ts';
 import { loadProjectPlugins, projectSettings } from './load.ts';
+import { SOUND_EFFECTS } from '../sound/names.ts';
+import { pluginMusic, soundBook } from '../sound/own.ts';
+import { starterScores } from '../sound/score.ts';
 import { stylesList } from './styles.ts';
 
 /** Markdown reference for the project holding `path` (a Script or a folder in the project). Throws ProjectError. */
@@ -37,6 +41,7 @@ export function directorNotes(path: string): string {
 
   out.push(...VOICE_NOTES);
   out.push(...styleNotes(root));
+  out.push(...soundNotes(root, plugins));
 
   out.push('## Components', '');
   for (const c of components) out.push(...component(c, owner.get(c.type)));
@@ -80,6 +85,30 @@ const VOICE_NOTES = [
   '- You cannot hear the voice. Before you call a voiced explainer done, ask the author to listen to the narrated video. Ask them to name every word said wrongly and every Cue that lands early or late, then fix those in `etoki.yaml` or the Script.',
   '',
 ];
+
+/** What Cues and `etoki.yaml` can name for the project's sound: nothing for a project that has none and brings none. */
+function soundNotes(root: string, plugins: readonly LoadedPlugin[]): string[] {
+  const settings = projectSettings(root)?.settings.sound;
+  const { files, names } = soundBook(root, plugins, settings, []);
+  const own = [...names].filter((name) => !(SOUND_EFFECTS as readonly string[]).includes(name));
+  const music = (ending: 'yaml' | 'wav') => plugins.flatMap((p) => pluginMusic(p, ending).map((name) => `${p.name}/${name}`));
+  const [scores, finished] = [music('yaml'), music('wav')];
+  if (settings === undefined && own.length + scores.length + finished.length === 0) return [];
+  const replaced = SOUND_EFFECTS.filter((name) => files.has(name)).map((name) => `\`${name}\` (${files.get(name)!.shown})`);
+  return [
+    '## Sound',
+    '',
+    settings === undefined ? 'Off: `etoki.yaml` has no `sound`, so none of this is heard.' : 'On: `etoki.yaml` has `sound`. Read the guide to composing before you change anything about it.',
+    '',
+    `Sound effects of Etoki, as in \`{sound success}\`: ${SOUND_EFFECTS.join(', ')}.`,
+    ...(own.length > 0 ? [`Of this project and its Plugins, as in \`{sound ${own[0]}}\`: ${own.join(', ')}.`] : []),
+    ...(replaced.length > 0 ? [`Another sound is heard here for: ${replaced.join(', ')}. Write the Cue as usual.`] : []),
+    `Scores of Etoki, for \`sound.bed.score\`: ${starterScores().join(', ')}.`,
+    ...(scores.length > 0 ? [`Scores of Plugins, for \`sound.bed.score\`: ${scores.join(', ')}.`] : []),
+    ...(finished.length > 0 ? [`Finished music of Plugins, for \`sound.bed.file\`: ${finished.join(', ')}.`] : []),
+    '',
+  ];
+}
 
 /** The project's Style, and the names of its icons. */
 function styleNotes(root: string): string[] {

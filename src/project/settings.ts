@@ -79,9 +79,9 @@ export const VoiceSchema = z
 /** Quiet music under the explainer. */
 export const BedSchema = z
   .object({
-    /** A Score that Etoki ships, by name, or a Score file relative to the project folder. */
+    /** A Score that Etoki ships, by name, a Plugin's (`acme/morning`), or a Score file relative to the project folder. */
     score: z.string().min(1).optional(),
-    /** Finished music instead of a Score: a WAV file relative to the project folder. */
+    /** Finished music instead of a Score: a WAV file relative to the project folder, or a Plugin's (`acme/theme`). */
     file: z.string().min(1).optional(),
     /** Play the Score in this key, such as "E major"; as it is written by default. With `file`, the key it is in, for the Sound effects. */
     key: z.string().min(1).default('auto'),
@@ -93,6 +93,8 @@ export const EffectsSchema = z
   .object({
     /** `sfz` plays recordings, `modal` calculates most of them, `none` plays no Sound effects. Only `{sound …}` in the Script asks for one. */
     engine: z.enum(['sfz', 'modal', 'none'], { error: 'must be "sfz" (recorded), "modal" (calculated) or "none"' }).default('sfz'),
+    /** Another sound in the place of one of Etoki's, in every Script: one of the project (`sounds/<name>.wav`) or of a Plugin (`acme/chime`). */
+    replace: z.record(z.string(), z.string().min(1)).optional(),
   })
   .strict();
 

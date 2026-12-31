@@ -1,3 +1,4 @@
+import { SOUND_TARGET } from '../sound/names.ts';
 import { parseDuration } from './schema.ts';
 
 /**
@@ -33,6 +34,8 @@ export class CueSyntaxError extends Error {
 /** An id, or `instance.element` to qualify an element of one stage instance. */
 const TARGET = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)?$/;
 const ACTION = /^[a-z][a-z0-9-]*$/;
+/** `{sound acme/chime}`: a Plugin's sound has the Plugin's name before its own. */
+const PLUGIN_SOUND = /^[a-z0-9][a-z0-9-]*\/[a-z][a-z0-9-]*$/;
 const OFFSET = /^[+-]\d+(\.\d+)?(ms|s)$/;
 
 export function parseNarration(text: string): ParsedNarration {
@@ -88,7 +91,7 @@ function parseCueBody(raw: string): Omit<ParsedCue, 'wordIndex' | 'raw'> {
   if (!TARGET.test(target)) {
     throw new CueSyntaxError(`Cue ${raw}: target "${target}" must be a readable id (lowercase letters, digits, dashes), optionally qualified as instance.element`);
   }
-  if (!ACTION.test(action)) {
+  if (!ACTION.test(action) && !(target === SOUND_TARGET && PLUGIN_SOUND.test(action))) {
     throw new CueSyntaxError(`Cue ${raw}: action "${action}" must be a lowercase word such as "highlight" or "pulse"`);
   }
   let offset = 0;

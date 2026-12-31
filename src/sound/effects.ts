@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { butterworth, filter, fromDb, loudness, random, RATE, rise, samplesIn, scale, shiftPitch, silence, type Biquad, type Stereo } from './dsp.ts';
 import type { SoundEffectName } from './names.ts';
+import type { OwnFile } from './own.ts';
+import { RecordingError } from './recording.ts';
 
 export type EffectEngine = 'sfz' | 'modal';
 
@@ -39,6 +41,9 @@ export const EFFECTS: Readonly<Record<SoundEffectName, Effect>> = {
 /** Whether an engine has this Sound effect: three of them exist as recordings only. */
 export const hasEffect = (engine: EffectEngine, name: SoundEffectName): boolean => engine === 'sfz' || EFFECTS[name].calculated !== undefined;
 
+/** How one is played. A project's or a Plugin's is always played as it is. */
+export const traitsOf = (name: string, files: ReadonlyMap<string, OwnFile>): Pick<Effect, 'key' | 'varies'> => (files.has(name) ? {} : EFFECTS[name as SoundEffectName]);
+
 function effectFile(name: SoundEffectName): string {
   const found = ['./effects', '../../dist/effects'].map((path) => fileURLToPath(new URL(path, import.meta.url))).find(existsSync);
   if (found === undefined) throw new Error('Etoki has no Sound effects next to it; install it again, or build it with "npm run build"');
@@ -49,15 +54,26 @@ function effectFile(name: SoundEffectName): string {
 export class EffectSounds {
   readonly #engine: EffectEngine;
   readonly #decode: (bytes: Uint8Array) => Stereo;
+  readonly #files: ReadonlyMap<string, OwnFile>;
   readonly #made = new Map<string, Stereo>();
 
-  constructor(engine: EffectEngine, decode: (bytes: Uint8Array) => Stereo) {
+  /** `files`: those of the project and its Plugins, by the name that a Cue gives them. */
+  constructor(engine: EffectEngine, decode: (bytes: Uint8Array) => Stereo, files: ReadonlyMap<string, OwnFile> = new Map()) {
     this.#engine = engine;
     this.#decode = decode;
+    this.#files = files;
   }
 
-  /** `semitones` higher; must be one that the engine has. */
-  get(name: SoundEffectName, semitones = 0): Stereo {
+  /** `semitones` higher; must be one that the engine has, or one of `files`. Throws RecordingError for a file that cannot be played. */
+  get(name: string, semitones = 0): Stereo {
+    const own = this.#files.get(name);
+    if (own === undefined) return this.#etokis(name as SoundEffectName, semitones);
+    let sound = this.#made.get(name);
+    if (sound === undefined) this.#made.set(name, (sound = asLoudAsOthers(this.#decode(readFileSync(own.file)))));
+    return sound;
+  }
+
+  #etokis(name: SoundEffectName, semitones: number): Stereo {
     const key = `${name} ${semitones}`;
     let sound = this.#made.get(key);
     if (sound === undefined) {
@@ -72,15 +88,38 @@ export class EffectSounds {
   }
 }
 
+const peakOf = (sound: Stereo): number => sound.reduce((most, side) => side.reduce((m, x) => Math.max(m, Math.abs(x)), most), 0);
+
+/** Quieter than its peak by so much, a sound has not begun: 40 dB. */
+const NOT_YET = 0.01;
+
+/** Somebody's own sound: from where it begins, for its Cue is the moment it is heard, and otherwise only louder or quieter. */
+function asLoudAsOthers(sound: Stereo): Stereo {
+  const peak = peakOf(sound);
+  if (peak < 1e-4) throw new RecordingError('there is nothing to hear in it');
+  const begins = sound[0].findIndex((left, i) => Math.max(Math.abs(left), Math.abs(sound[1][i]!)) >= peak * NOT_YET);
+  const from = Math.max(0, begins - samplesIn(EDGES.first));
+  return level(cleanEdges([sound[0].slice(from), sound[1].slice(from)]));
+}
+
 /** What a short sound has to be like: nothing below 80 Hz, clean edges, and its loudness. */
 function settle(sound: Stereo): Stereo {
-  const [first, last] = [samplesIn(0.002), samplesIn(0.015)];
+  for (const side of sound) filter(side, butterworth('high', 2, 80));
+  return level(cleanEdges(sound));
+}
+
+/** Seconds that a sound takes to come and to go, so that it does not click. */
+const EDGES = { first: 0.002, last: 0.015 };
+
+function cleanEdges(sound: Stereo): Stereo {
+  const [first, last] = [samplesIn(EDGES.first), samplesIn(EDGES.last)];
   const count = sound[0].length;
-  for (const side of sound) {
-    filter(side, butterworth('high', 2, 80));
-    for (let i = 0; i < count; i++) side[i]! *= Math.min(rise(i / first), rise((count - 1 - i) / last));
-  }
-  const peak = sound.reduce((most, side) => side.reduce((m, x) => Math.max(m, Math.abs(x)), most), 0);
+  for (const side of sound) for (let i = 0; i < count; i++) side[i]! *= Math.min(rise(i / first), rise((count - 1 - i) / last));
+  return sound;
+}
+
+function level(sound: Stereo): Stereo {
+  const peak = peakOf(sound);
   scale(sound, Math.min(fromDb(LOUDNESS - loudnessWhileHeard(sound, peak)), fromDb(HIGHEST) / peak));
   return sound;
 }

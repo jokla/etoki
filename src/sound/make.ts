@@ -69,7 +69,7 @@ export async function makeSound(project: Project, { voice, log }: MakeOptions = 
   }
   if (sound.effects.length > 0) {
     made.effects = silence(length);
-    const sounds = new EffectSounds(sound.engine, decodeRecording);
+    const sounds = new EffectSounds(sound.engine, decodeRecording, sound.files);
     for (const { effect, time, semitones } of sound.effects) mixInto(made.effects, sounds.get(effect, semitones), samplesIn(time));
     // One that still rings when the explainer ends is not cut with a click.
     fadeOut(made.effects, LAST_RING);

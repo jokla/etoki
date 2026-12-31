@@ -1,0 +1,102 @@
+etoki-score: 1
+name: morning
+description: An easy start to the day. Marimba, electric piano, a round bass and light drums; the melody has the notes of the signature.
+bpm: 100
+swing: 0.56
+key: D major
+reverb: { seconds: 1.0, lowpass: 3600, wet: 0.15 }
+
+instruments:
+  - { id: bass, sound: midi, program: 32, role: bass, level: -20, lowpass: 2400 }
+  - { id: keys, sound: midi, program: 4, role: chords, level: -24, pan: -0.12, lowpass: 3400, thinOnDenseBeat: true }
+  - { id: marimba, sound: midi, program: 12, role: lead, level: -26, pan: 0.16, thinOnDenseBeat: rest }
+  - { id: drums, sound: midi-drums, role: percussion, level: -29, width: 0.7 }
+
+sections:
+  dawn:
+    moods: [calm]
+    bars: 8
+    chords: [Dmaj9, Bm9, Gmaj9, A9sus4, Dmaj9, F#m7, Em9, A9sus4]
+    tracks:
+      bass: &bass
+        velocity: 66
+        motif: [
+          "D2@72:1.5", ".:0.5", "A1@62:1", "D2@56:1", "B1@72:1.5", ".:0.5", "F#2@62:1", "B1@56:1",
+          "G1@72:1.5", ".:0.5", "D2@62:1", "G1@56:1", "A1@72:1.5", ".:0.5", "E2@62:1", "A1@56:1",
+          "D2@72:1.5", ".:0.5", "A1@62:1", "D2@56:1", "F#1@72:1.5", ".:0.5", "C#2@62:1", "F#1@56:1",
+          "E1@72:1.5", ".:0.5", "B1@62:1", "E2@56:1", "A1@72:1.5", ".:0.5", "E2@62:1", "C#2@56:1",
+        ]
+      keys: { pattern: sustained-chords, octave: 3, velocity: 48 }
+      marimba:
+        velocity: 50
+        motif: [
+          ".:1.5", "A4@48:0.5", "E5@52:0.5", "D5@50:0.5", "F#5@54:1", ".:12",
+          ".:1.5", "A4@48:0.5", "E5@52:0.5", "D5@50:0.5", "F#5@54:1", ".:12",
+        ]
+
+  street:
+    moods: [curious, tense]
+    bars: 8
+    chords: [Dmaj9, Bm9, Gmaj9, A9sus4, Dmaj9, F#m7, Em9, A9sus4]
+    tracks:
+      bass: *bass
+      keys: { pattern: comp-syncopated, octave: 3, velocity: 50 }
+      marimba:
+        velocity: 54
+        motif: [
+          ".:1.5", "A4@50:0.5", "E5@54:0.5", "D5@52:0.5", "F#5@58:1",
+          ".:1", "D5@50:0.5", "C#5@52:0.5", "B4@54:1", ".:1",
+          ".:1.5", "B4@50:0.5", "D5@54:0.5", "F#5@56:0.5", "E5@54:1",
+          ".:4",
+          ".:1.5", "A4@50:0.5", "E5@54:0.5", "D5@52:0.5", "A5@60:1",
+          ".:1", "F#5@54:0.5", "E5@52:0.5", "C#5@54:1", ".:1",
+          ".:1.5", "G5@56:0.5", "F#5@54:0.5", "D5@52:0.5", "E5@56:1",
+          ".:4",
+        ]
+      drums: &drums
+        velocity: 42
+        motif: [
+          "kick@54+shaker@26:0.5", "shaker@20:0.5", "rim@38+shaker@28:0.5", "shaker@20:0.5", "shaker@26:0.5", "kick@44+shaker@20:0.5", "rim@40+shaker@28:0.5", "shaker@22:0.5",
+          "kick@54+shaker@26:0.5", "shaker@20:0.5", "rim@38+shaker@28:0.5", "kick@40+shaker@20:0.5", "shaker@26:0.5", "kick@44+shaker@20:0.5", "rim@40+shaker@28:0.5", "shaker@24:0.5",
+          "kick@54+shaker@26:0.5", "shaker@20:0.5", "rim@38+shaker@28:0.5", "shaker@20:0.5", "shaker@26:0.5", "kick@44+shaker@20:0.5", "rim@40+shaker@28:0.5", "shaker@22:0.5",
+          "kick@54+shaker@26:0.5", "shaker@20:0.5", "rim@38+shaker@28:0.5", "kick@40+shaker@20:0.5", "shaker@26:0.5", "kick@44+shaker@20:0.5", "rim@40+shaker@28:0.5", "rim@30+shaker@24:0.5",
+          "kick@54+shaker@26:0.5", "shaker@20:0.5", "rim@38+shaker@28:0.5", "shaker@20:0.5", "shaker@26:0.5", "kick@44+shaker@20:0.5", "rim@40+shaker@28:0.5", "shaker@22:0.5",
+          "kick@54+shaker@26:0.5", "shaker@20:0.5", "rim@38+shaker@28:0.5", "kick@40+shaker@20:0.5", "shaker@26:0.5", "kick@44+shaker@20:0.5", "rim@40+shaker@28:0.5", "shaker@24:0.5",
+          "kick@54+shaker@26:0.5", "shaker@20:0.5", "rim@38+shaker@28:0.5", "shaker@20:0.5", "shaker@26:0.5", "kick@44+shaker@20:0.5", "rim@40+shaker@28:0.5", "shaker@22:0.5",
+          "kick@54+shaker@26:0.5", "shaker@20:0.5", "rim@38+shaker@28:0.5", "kick@40+shaker@20:0.5", "shaker@26:0.5", "kick@44+shaker@20:0.5", "rim@40+shaker@28:0.5", "rim@30+shaker@24:0.5",
+        ]
+
+  open-window:
+    moods: [bright, resolve]
+    bars: 8
+    chords: [Gmaj9, A13, F#m7, Bm9, Em9, A13, Dmaj9, Dmaj9]
+    tracks:
+      bass:
+        velocity: 68
+        motif: [
+          "G1@74:1.5", ".:0.5", "D2@64:1", "G1@58:1", "A1@74:1.5", ".:0.5", "E2@64:1", "A1@58:1",
+          "F#1@74:1.5", ".:0.5", "C#2@64:1", "F#1@58:1", "B1@74:1.5", ".:0.5", "F#2@64:1", "B1@58:1",
+          "E1@74:1.5", ".:0.5", "B1@64:1", "E2@58:1", "A1@74:1.5", ".:0.5", "E2@64:1", "C#2@58:1",
+          "D2@74:1.5", ".:0.5", "A1@64:1", "D2@58:1", "D2@72:1.5", ".:0.5", "A1@62:1", "F#1@56:1",
+        ]
+      keys: { pattern: comp-syncopated, octave: 3, velocity: 54 }
+      marimba:
+        velocity: 56
+        motif: [
+          ".:0.5", "D5@54:0.5", "F#5@58:1", ".:0.5", "B5@60:0.5", "A5@56:1",
+          "F#5@56:1", "E5@52:0.5", ".:2.5",
+          ".:0.5", "C#5@54:0.5", "E5@58:1", ".:0.5", "A5@60:0.5", "F#5@56:1",
+          "D5@56:1.5", ".:2.5",
+          ".:0.5", "B4@52:0.5", "D5@56:1", ".:0.5", "G5@58:0.5", "F#5@56:1",
+          "E5@56:1", "C#5@52:0.5", ".:2.5",
+          ".:1.5", "A4@52:0.5", "E5@56:0.5", "D5@54:0.5", "F#5@60:1",
+          ".:4",
+        ]
+      drums: *drums
+
+cadence:
+  chords: [Em9, A13, Dmaj9]
+  beats: 2
+  decaySeconds: 3.6
+  velocity: 62
+  flourish: { instrument: marimba, notes: ["A4@54+0.16s", "E5@56+0.32s", "D5@54+0.48s", "F#5@58+0.7s"] }

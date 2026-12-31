@@ -1,0 +1,172 @@
+/** Sounds and Scores that a project or its Plugins bring: found by name, played as they are, and in the place of Etoki's when asked. */
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import { loadProject } from '../src/project/load.ts';
+import { directorNotes } from '../src/project/notes.ts';
+import { samplesIn, silence, type Stereo } from '../src/sound/dsp.ts';
+import { EffectSounds, loudnessWhileHeard } from '../src/sound/effects.ts';
+import { soundFiles } from '../src/sound/files.ts';
+import { recordingsWanted } from '../src/sound/project.ts';
+import { decodeRecording, encodeWav } from '../src/sound/recording.ts';
+import { problemsOf, writeProject } from './support/project.ts';
+
+const work = mkdtempSync(join(tmpdir(), 'etoki-own-sounds-'));
+afterAll(() => rmSync(work, { recursive: true, force: true }));
+
+/** A tone that begins after `wait` seconds of silence. */
+function tone(wait = 0, hertz = 440, level = 0.05): Uint8Array {
+  const sound = silence(samplesIn(wait + 0.5));
+  for (const side of sound) for (let i = samplesIn(wait); i < side.length; i++) side[i] = level * Math.cos((2 * Math.PI * hertz * i) / 48000);
+  return encodeWav(sound);
+}
+
+const script = (cue: string, text = 'component: callout, params: { text: First }', id = 'a') => `
+etoki: 1
+title: Own sounds
+stage:
+  - { id: ${id}, area: { height: 0.5 }, ${text} }
+chapters:
+  - id: one
+    beats:
+      - { id: first, say: "Here is {${id} appear} ${cue} the first of all of our notes." }
+`;
+let count = 0;
+type Files = Record<string, string | Uint8Array>;
+const project = (settings: string, cue: string, files: Files = {}) => writeProject(join(work, String(++count)), { script: script(cue), settings, files });
+const ON = 'sound: { effects: {} }';
+
+function plugin(name: string, files: Files): string {
+  const folder = join(work, `plugin-${++count}`);
+  const all: Files = { 'package.json': JSON.stringify({ name: `etoki-plugin-${name}`, etoki: {} }), 'plugin.ts': `import { definePlugin } from 'etoki';\nexport default definePlugin({ name: '${name}' });\n`, 'DIRECTOR.md': `# ${name}\n`, ...files };
+  for (const [file, text] of Object.entries(all)) {
+    mkdirSync(dirname(join(folder, file)), { recursive: true });
+    writeFileSync(join(folder, file), text);
+  }
+  return folder;
+}
+const placed = (path: string) => loadProject(path).sound!.effects.map((e) => e.effect);
+const shown = (path: string) => Object.fromEntries([...loadProject(path).sound!.files].map(([name, f]) => [name, f.shown]));
+const SCORE = 'etoki-score: 1\nname: dawn\ndescription: One pad.\nbpm: 100\nkey: D major\ninstruments:\n  - { id: pad, sound: analog-pad, role: pad }\nsections:\n  all: { moods: [calm, curious, tense, bright, resolve], bars: 2, chords: [D, G], tracks: { pad: { pattern: sustained-chords, octave: 3 } } }\ncadence: { chords: [G, D], decaySeconds: 3 }\n';
+
+describe('a sound of the project', () => {
+  it('is named by its file, and begins on its Cue', () => {
+    const { sound, timeline } = loadProject(project(ON, '{sound door-bell}', { 'sounds/door-bell.wav': tone() }));
+    const cue = timeline.chapters[0]!.beats[0]!.cues[0]!;
+    expect(sound!.effects).toEqual([{ effect: 'door-bell', beatId: 'first', time: cue.time, semitones: 0 }]);
+    const plan = JSON.parse(soundFiles(sound!).get('sound/audio-plan.json') as string);
+    expect(plan.effects.files).toEqual({ 'door-bell': 'sounds/door-bell.wav' });
+  });
+
+  it('is heard at once and as loud as the others, whatever the file has at its start, and its pitch stays', () => {
+    const file = join(work, 'late.wav');
+    writeFileSync(file, tone(0.4));
+    const played: Stereo = new EffectSounds('modal', decodeRecording, new Map([['late', { file, shown: 'late.wav' }]])).get('late');
+    const most = Math.max(...played[0].map(Math.abs));
+    expect(played[0].findIndex((x) => Math.abs(x) > most / 4)).toBeLessThan(samplesIn(0.005));
+    expect(played[0].length).toBeCloseTo(samplesIn(0.502), -1);
+    expect(loudnessWhileHeard(played, most)).toBeCloseTo(-21, 0);
+    const turns = played[0].reduce((n, x, i, all) => n + (i > 0 && all[i - 1]! < 0 && x >= 0 ? 1 : 0), 0);
+    expect(Math.abs(turns - 220)).toBeLessThanOrEqual(2);
+  });
+
+  it('takes the place of the one of Etoki with its name, and does not follow the key of the Bed', () => {
+    const bed = 'sound: { bed: { score: cinematic-orchestral }, effects: {} }';
+    expect(loadProject(project(bed, '{sound success}')).sound!.effects[0]!.semitones).not.toBe(0);
+    const own = project(bed, '{sound success}', { 'sounds/success.wav': tone() });
+    expect(loadProject(own).sound!.effects[0]!.semitones).toBe(0);
+    expect(shown(own)).toEqual({ success: 'sounds/success.wav' });
+  });
+
+  it('that cannot be used says why, once a Cue asks for it', () => {
+    const files = { 'sounds/ring.mp3': 'x', 'sounds/Door Bell.wav': tone(), 'sounds/pulse.wav': tone(), 'sounds/empty.wav': encodeWav(silence(4800)), 'sounds/broken.wav': 'RIFF', 'sounds/bell.wav': tone() };
+    const why = (cue: string) => problemsOf(project(ON, cue, files)).join('\n');
+    expect(why('{sound bell}')).toBe('');
+    expect(why('{sound ring}')).toMatch(/sounds\/ring\.mp3 is not a WAV file; convert it with: ffmpeg -i "sounds\/ring\.mp3" .* "sounds\/ring\.wav"/);
+    expect(why('{sound door-bell}')).toMatch(/sounds\/Door Bell\.wav needs a name of lowercase.*"door-bell\.wav"/);
+    expect(why('{sound pulse}')).toMatch(/sounds\/pulse\.wav has the name of a Cue action/);
+    expect(why('{sound empty}')).toMatch(/sounds\/empty\.wav cannot be played: there is nothing to hear in it/);
+    expect(why('{sound broken}')).toMatch(/sounds\/broken\.wav cannot be played/);
+    expect(why('{sound bel}')).toMatch(/no Sound effect "bel"; did you mean "bell"\?.*sounds\/<name>\.wav/);
+  });
+});
+
+describe('a sound of a Plugin', () => {
+  it('has the name of the Plugin before its own', () => {
+    const acme = plugin('acme', { 'sounds/chime.wav': tone(), 'sounds/pulse.wav': tone() });
+    const settings = `plugins: [${JSON.stringify(acme)}]\n${ON}`;
+    const path = project(settings, '{sound acme/chime} {sound acme/pulse +0.1s}');
+    expect(placed(path)).toEqual(['acme/chime', 'acme/pulse']);
+    expect(shown(path)).toEqual({ 'acme/chime': 'Plugin "acme": sounds/chime.wav', 'acme/pulse': 'Plugin "acme": sounds/pulse.wav' });
+    expect(problemsOf(project(settings, '{sound acme/chine}')).join()).toMatch(/did you mean "acme\/chime"/);
+    expect(problemsOf(project(settings, '{sound other/chime}')).join()).toMatch(/no Plugin "other" in this project \(Plugins: acme\)/);
+    expect(problemsOf(project(ON, '{a acme/chime}')).join()).toMatch(/must be a lowercase word/);
+  });
+
+  it('replaces one of Etoki only where etoki.yaml says so', () => {
+    const acme = plugin('acme', { 'sounds/chime.wav': tone(), 'sounds/success.wav': tone() });
+    const settings = (replace: string) => `plugins: [${JSON.stringify(acme)}]\nsound: { effects: { ${replace} } }`;
+    const bell = { 'sounds/success.wav': tone() };
+    expect(shown(project(settings(''), '{sound success}'))).toEqual({});
+    expect(shown(project(settings('replace: { success: acme/chime }'), '{sound success}', bell))).toEqual({ success: 'Plugin "acme": sounds/chime.wav' });
+    const wrong = (replace: string) => problemsOf(project(settings(replace), '{sound pop}')).join();
+    expect(wrong('replace: { success: acme/gong }')).toMatch(/sound\.effects\.replace\.success: no Sound effect "acme\/gong"/);
+    expect(wrong('replace: { success: pop }')).toMatch(/"pop" is one of Etoki's/);
+    expect(wrong('replace: { hooray: acme/chime }')).toMatch(/pop, switch, success/);
+  });
+});
+
+describe('music of a Plugin', () => {
+  it('is a Score or finished music, by name', () => {
+    const acme = plugin('acme', { 'music/dawn.yaml': SCORE, 'music/theme.wav': tone() });
+    const settings = (bed: string) => `plugins: [${JSON.stringify(acme)}]\nsound: { bed: { ${bed} } }`;
+    const { sound } = loadProject(project(settings('score: acme/dawn'), ''));
+    expect(sound!.bed!.score!.name).toBe('dawn');
+    expect(loadProject(project(settings('file: acme/theme'), '')).sound!.bed!.shown).toBe('Plugin "acme": music/theme.wav');
+    expect(problemsOf(project(settings('score: acme/down'), '')).join()).toMatch(/has no music\/down\.yaml; did you mean "acme\/dawn"\?/);
+    expect(problemsOf(project('sound: { bed: { score: acme/dawn } }', '')).join()).toMatch(/no Plugin "acme".*list it under "plugins"/);
+  });
+});
+
+describe('without sound in etoki.yaml', () => {
+  it('files in sounds/ change nothing and are not read', () => {
+    const plain = loadProject(project('', ''));
+    const { sound, timeline } = loadProject(project('', '{sound broken}', { 'sounds/broken.wav': 'RIFF' }));
+    expect(sound).toBeUndefined();
+    expect({ ...timeline, chapters: timeline.chapters.map((c) => ({ ...c, beats: c.beats.map(({ sounds: _, ...beat }) => beat) })) }).toEqual(plain.timeline);
+  });
+
+  it('nor do they take the Cues of an element that is called sound', () => {
+    const path = writeProject(join(work, String(++count)), { script: script('{sound hide} {sound appear +0.3s}', undefined, 'sound'), files: { 'sounds/hide.wav': tone(), 'sounds/appear.wav': tone() } });
+    const [beat] = loadProject(path).timeline.chapters[0]!.beats;
+    expect(beat!.cues.map((c) => c.action)).toEqual(['appear', 'hide', 'appear']);
+    expect(beat!.sounds).toBeUndefined();
+  });
+});
+
+describe('etoki notes', () => {
+  it('lists what the project can name, and stays silent about sound where there is none', () => {
+    const acme = plugin('acme', { 'sounds/chime.wav': tone(), 'music/dawn.yaml': SCORE });
+    const notes = directorNotes(project(`plugins: [${JSON.stringify(acme)}]\nsound: { effects: { replace: { success: acme/chime } } }`, '', { 'sounds/door-bell.wav': tone() }));
+    expect(notes).toMatch(/`\{sound door-bell\}`: door-bell, acme\/chime\./);
+    expect(notes).toMatch(/Another sound is heard here for: `success` \(Plugin "acme": sounds\/chime\.wav\)/);
+    expect(notes).toMatch(/Scores of Plugins.*acme\/dawn/);
+    expect(directorNotes(project('', ''))).not.toMatch(/## Sound/);
+  });
+});
+
+describe('the example of a brand', () => {
+  const settings = `plugins: [${JSON.stringify(join(import.meta.dirname, '../examples/brand-plugin'))}]\nsound: { bed: { score: acme/morning }, effects: { replace: { success: acme/chime, error: acme/low-chime } } }`;
+
+  it('has a Score without anything to improve, and three sounds', () => {
+    const { sound, advice } = loadProject(project(settings, '{sound acme/signature} {sound success +0.1s} {sound error +0.2s}'));
+    expect([...sound!.files.keys()]).toEqual(['acme/signature', 'error', 'success']);
+    expect(advice.filter((a) => !/outside the project folder/.test(a))).toEqual([]);
+  });
+
+  it('etoki setup finds the recordings that its Score needs', () => {
+    const { root, settings: read } = loadProject(project(settings, ''));
+    expect(recordingsWanted(root, read)).toEqual(['midi']);
+  });
+});

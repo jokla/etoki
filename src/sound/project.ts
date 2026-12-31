@@ -2,19 +2,22 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { parse as parseYaml, YAMLParseError } from 'yaml';
+import { loadPlugins } from '../plugins/load.ts';
 import { closest } from '../project/closest.ts';
-import type { BedSettings, SoundSettings } from '../project/settings.ts';
+import type { BedSettings, ProjectSettings, SoundSettings } from '../project/settings.ts';
 import { SETTINGS_FILE } from '../project/settings.ts';
 import type { Script } from '../script/schema.ts';
 import type { Stage } from '../stage/stage.ts';
 import type { Timeline } from '../timing/compile.ts';
-import type { EffectEngine } from './effects.ts';
+import { EffectSounds, type EffectEngine } from './effects.ts';
 import { compose, keyHeard, transposition, type Composition } from './compose.ts';
 import type { RecordingSet } from './instruments.ts';
 import { lintBed } from './lint.ts';
 import { parseKey, type Key } from './notation.ts';
 import { placeEffects, type PlacedEffect } from './place-effects.ts';
+import { findPluginMusic, isPluginName, type OwnFile, type SoundBook, type SoundPlugin } from './own.ts';
 import { holdUntil, planBed, type BedPlan } from './plan.ts';
+import { decodeRecording, RecordingError } from './recording.ts';
 import { recordingsFor, ScoreSchema, starterScoreFile, starterScores, type Score } from './score.ts';
 
 /** A Bed as its files have it. */
@@ -39,6 +42,8 @@ export interface ProjectSound {
   bed?: ProjectBed;
   effects: PlacedEffect[];
   engine: EffectEngine;
+  /** Those of `effects` that are the project's or a Plugin's, by the name that a Cue gives them. */
+  files: ReadonlyMap<string, OwnFile>;
 }
 
 /** How long finished music rings after the last word, in seconds. */
@@ -47,7 +52,7 @@ const MUSIC_DECAY = 3.5;
 export const TO_WAV = 'convert it with: ffmpeg -i <file> -ar 48000 -c:a pcm_s16le <file>.wav';
 
 /** Read what the settings' `bed` names; undefined when there is a problem. */
-export function readBed(root: string, bed: BedSettings, problems: string[]): BedSource | undefined {
+export function readBed(root: string, bed: BedSettings, plugins: readonly SoundPlugin[], problems: string[]): BedSource | undefined {
   const where = `${SETTINGS_FILE}: sound.bed`;
   let key: Key | undefined;
   if (bed.key !== 'auto') {
@@ -58,7 +63,14 @@ export function readBed(root: string, bed: BedSettings, problems: string[]): Bed
       return undefined;
     }
   }
+  const named = bed.score ?? bed.file!;
+  const fromPlugin = isPluginName(named) ? findPluginMusic(named, bed.score !== undefined ? 'yaml' : 'wav', plugins) : undefined;
+  if (fromPlugin !== undefined && 'wrong' in fromPlugin) {
+    problems.push(`${where}.${bed.score !== undefined ? 'score' : 'file'}: "${named}": ${fromPlugin.wrong}`);
+    return undefined;
+  }
   if (bed.file !== undefined) {
+    if (fromPlugin !== undefined) return { music: fromPlugin.file, shown: fromPlugin.shown, transpose: 0, key };
     const music = resolve(root, bed.file);
     if (!/\.wav$/i.test(music)) problems.push(`${where}.file: "${bed.file}" is not a WAV file; ${TO_WAV}`);
     else if (!existsSync(music)) problems.push(`${where}.file: "${bed.file}" not found (looked for ${relative(root, music)} in the project folder)`);
@@ -67,14 +79,14 @@ export function readBed(root: string, bed: BedSettings, problems: string[]): Bed
   }
   const name = bed.score!;
   const own = /\.ya?ml$/i.test(name);
-  const file = own ? resolve(root, name) : starterScoreFile(name);
+  const file = fromPlugin?.file ?? (own ? resolve(root, name) : starterScoreFile(name));
   if (!existsSync(file)) {
     const starters = starterScores();
     const near = closest(name, starters);
     problems.push(own ? `${where}.score: Score file "${name}" not found (looked for ${relative(root, file)} in the project folder)` : `${where}.score: no Score "${name}"${near !== undefined ? `; did you mean "${near}"?` : ''} (Etoki's own: ${starters.join(', ')}; for one of the project, name its file, e.g. "music/${name}.yaml")`);
     return undefined;
   }
-  const shown = own ? relative(root, file) : `Score "${name}"`;
+  const shown = fromPlugin?.shown ?? (own ? relative(root, file) : `Score "${name}"`);
   const score = readScore(readFileSync(file, 'utf8'), shown, problems);
   if (score === undefined) return undefined;
   const written = parseKey(score.key);
@@ -119,15 +131,27 @@ export function fitBed(source: BedSource, script: Script, timeline: Timeline, { 
   return { bed: { ...source, plan, composition }, timeline: holdUntil(timeline, plan.end) };
 }
 
-export function fitEffects(settings: SoundSettings, bed: ProjectBed | undefined, timeline: Timeline, stage: Stage): { sound: ProjectSound; advice: string[] } {
+/** Places the Sound effects, and reads the files of those that are the project's or a Plugin's, for one that cannot be played is a problem. */
+export function fitEffects(settings: SoundSettings, bed: ProjectBed | undefined, timeline: Timeline, stage: Stage, book: SoundBook, problems: string[]): { sound: ProjectSound; advice: string[] } {
   const { effects: wanted } = settings;
   const engine = wanted?.engine === 'modal' ? 'modal' : 'sfz';
-  const { effects, advice } = wanted === undefined || wanted.engine === 'none' ? { effects: [], advice: [] } : placeEffects(timeline, stage, { engine, key: bed?.key });
-  return { sound: { ...(bed !== undefined ? { bed } : {}), effects, engine }, advice };
+  const { effects, advice } = wanted === undefined || wanted.engine === 'none' ? { effects: [], advice: [] } : placeEffects(timeline, stage, { engine, key: bed?.key, files: book.files });
+  const files = new Map([...new Set(effects.map((e) => e.effect))].sort().flatMap((name) => (book.files.has(name) ? [[name, book.files.get(name)!] as const] : [])));
+  const sounds = new EffectSounds(engine, decodeRecording, files);
+  for (const [name, { shown }] of files) {
+    try {
+      sounds.get(name);
+    } catch (error) {
+      if (!(error instanceof RecordingError)) throw error;
+      problems.push(`${shown} cannot be played: ${error.message}`);
+    }
+  }
+  return { sound: { ...(bed !== undefined ? { bed } : {}), effects, engine, files }, advice };
 }
 
 /** The recorded instruments that settings ask for, for `etoki setup`: none for a Score that has problems, which `etoki check` reports. */
-export function recordingsWanted(root: string, settings: SoundSettings | undefined): RecordingSet[] {
-  const source = settings?.bed === undefined ? undefined : readBed(root, settings.bed, []);
+export function recordingsWanted(root: string, { sound, plugins }: ProjectSettings): RecordingSet[] {
+  if (sound?.bed === undefined) return [];
+  const source = readBed(root, sound.bed, isPluginName(sound.bed.score ?? '') ? loadPlugins(root, plugins, SETTINGS_FILE, []) : [], []);
   return source?.score === undefined ? [] : recordingsFor(source.score);
 }

@@ -4,7 +4,7 @@ Read this before you choose or write a **Score** (`music/<name>.yaml`), the musi
 
 ## A starter Score, or one of its own
 
-Take a starter unless the author asks for something else. An explainer wants music that is happy and light, and stays behind the voice: `acoustic-jazz` first, or one of the three after it in this table. Propose one by who will watch, with its download, in one sentence:
+When a Plugin of the project brings a Score (`npx etoki notes .` lists it), such as `acme/morning`, propose that one first: it is the company's. Otherwise take a starter, unless the author asks for something else. An explainer wants music that is happy and light, and stays behind the voice: `acoustic-jazz` first, or one of the three after it in this table. Propose one by who will watch, with its download, in one sentence:
 
 | Starter | Sounds like | Good for | Download, once |
 | --- | --- | --- | --- |
@@ -110,6 +110,10 @@ Unless they say so, use few, on what the story turns on. Ask of each: would a vi
 - A count or a row of steps that is the point of the sentence (`tick`), one for each step.
 
 Not for everything that appears or moves, nor for a 3D Model that opens and closes.
+
+**Whose sounds.** `npx etoki notes .` lists what this project can name: Etoki's nine, the project's own (`sounds/<name>.wav`, `{sound <name>}`) and those of its Plugins (`{sound acme/chime}`). Take a brand's sound where its notes say so. When `etoki.yaml` has `effects.replace`, go on writing `{sound success}`: it is heard as the project's.
+
+When the author gives you a sound file, copy it into `sounds/` with a name for what it means, and add a row to `SOURCES.md`. Ask whether they may share it, because it will be inside every video. Never take a sound from the internet or from a film, show or game on your own. If something is missing, such as applause, say so and ask for a file.
 
 **Always together with its picture.** Write it next to the Cue that shows the event, with the same offset: `{film appear +0.4s} {sound success +0.4s}`. It then begins on that very moment, also under the voice, which is fine. If one should stand alone in a pause of the voice, move both there, never only the sound.
 

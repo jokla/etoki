@@ -1,7 +1,7 @@
 import { CueSyntaxError, parseNarration, type ParsedCue } from '../script/cues.ts';
 import { ScriptError } from '../script/load.ts';
 import { parseDuration, type Script } from '../script/schema.ts';
-import { isSoundEffect, SOUND_TARGET, type SoundEffectName } from '../sound/names.ts';
+import { SOUND_EFFECTS, SOUND_TARGET } from '../sound/names.ts';
 import { transitionLength } from '../stage/state.ts';
 import { readingSpeedTimer, round, type TimingSource, type WordTimer, type WordTiming } from './word-timer.ts';
 
@@ -17,7 +17,8 @@ export interface TimedCue {
 
 /** A `{sound …}` Cue: which Sound effect the author wants, and when. */
 export interface SoundCue {
-  effect: SoundEffectName;
+  /** As the Cue names it. */
+  effect: string;
   time: number;
   /** The target of the Cue it is written beside, for the same moment: what is seen together with it. */
   beside?: string;
@@ -72,8 +73,9 @@ export function compileTimeline(script: Script, timer?: WordTimer, source = 'Scr
  * Like compileTimeline, but reports the problems instead of throwing, with a timeline
  * that leaves out what could not be placed (a Cue outside its Beat, a Beat whose
  * narration does not parse), so later checks can still run and report theirs too.
+ * `soundNames` are the Sound effects of this project.
  */
-export function compileTimelineLoose(script: Script, timer?: WordTimer): { timeline: Timeline; problems: string[] } {
+export function compileTimelineLoose(script: Script, timer?: WordTimer, soundNames: ReadonlySet<string> = new Set(SOUND_EFFECTS)): { timeline: Timeline; problems: string[] } {
   const wordTimer = timer ?? readingSpeedTimer({ wordsPerMinute: script.timing.wordsPerMinute });
   const defaultHold = parseDuration(script.timing.hold);
   const problems: string[] = [];
@@ -120,7 +122,7 @@ export function compileTimelineLoose(script: Script, timer?: WordTimer): { timel
         const opening = start === 0 && cue.wordIndex === 0 && cue.offset === 0 && transitionLength(cue.args) === 0;
         return opening ? start : round(anchor + cue.offset);
       };
-      const isSound = (cue: ParsedCue) => cue.target === SOUND_TARGET && isSoundEffect(cue.action);
+      const isSound = (cue: ParsedCue) => cue.target === SOUND_TARGET && soundNames.has(cue.action);
       // The nearest Cue before a sound that is written for the same moment, or else after it.
       const besideOf = (sound: ParsedCue, i: number): ParsedCue | undefined => {
         const same = (cue: ParsedCue) => !isSound(cue) && cue.wordIndex === sound.wordIndex && cue.offset === sound.offset;
@@ -133,7 +135,7 @@ export function compileTimelineLoose(script: Script, timer?: WordTimer): { timel
           problems.push(`${where}: Cue ${cue.raw} would fire at ${(time - start).toFixed(2)}s, outside the Beat (0–${length.toFixed(2)}s); reduce its offset`);
           continue;
         }
-        if (cue.target === SOUND_TARGET && isSoundEffect(cue.action)) {
+        if (isSound(cue)) {
           if (cue.args.length > 0) problems.push(`${where}: Cue ${cue.raw}: a Sound effect takes nothing but an offset, such as {sound ${cue.action} +0.2s}`);
           sounds.push({ effect: cue.action, time, ...(beside !== undefined ? { beside: beside.target } : {}) });
           continue;
