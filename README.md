@@ -187,6 +187,8 @@ stage:
 
 `{teardown play lid-off}` plays from where the video stands up to that Mark, then freezes while the narration carries on. `{teardown play}` plays to the end. Components listed after the video in `stage` can lie over it. Add `sound: true` to hear the video's own sound while it plays. It is silent by default and once the video freezes. In a voiced project it plays quietly under the narration.
 
+For a video in which somebody speaks or music plays, write `sound: alone`. The [Bed](#music-and-sound-effects) fades out before it, the video plays at its full level, and the Bed comes back after it. Put its play Cue after the last word of a Beat, with a `hold` as long as it plays; `etoki check` says so where the narration would speak over it.
+
 The Presentation keeps the sound of all such videos in memory while it is open, about 23 MB per minute of video, whatever the size of the file. A few minutes in all are fine; ten or more may be too much for a phone.
 
 Snapshots hold the video's frame as an image: in the SVG and, under the editable shapes, in the `.excalidraw` file.

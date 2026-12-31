@@ -1,6 +1,5 @@
 /** Makes a project's sound: voice, Bed and Sound effects as samples on the timeline's clock. */
 import { readFileSync } from 'node:fs';
-import { soundRuns } from '../frame/sound.ts';
 import type { Project } from '../project/load.ts';
 import { layBed, layVoice, resample } from '../render/mix.ts';
 import { VOICE_SAMPLE_RATE } from '../voice/engine.ts';
@@ -9,6 +8,7 @@ import { layVoiceTrack } from '../voice/track.ts';
 import { playBed, repeatMusic } from './bed.ts';
 import { mixInto, RATE, samplesIn, silence, type Stereo } from './dsp.ts';
 import { cutTo, EffectSounds } from './effects.ts';
+import { footageSpans } from './footage.ts';
 import { ensureLibrary, type Library } from './library.ts';
 import { RecordingError, decodeRecording } from './recording.ts';
 import { ProjectError } from '../project/problems.ts';
@@ -47,7 +47,7 @@ export function readMusic(bed: ProjectBed): Stereo {
 
 /** Undefined for a project whose settings ask for no sound, or that has nothing to hear. */
 export async function makeSound(project: Project, { voice, log }: MakeOptions = {}): Promise<MadeSound | undefined> {
-  const { sound, timeline, scene, components } = project;
+  const { sound, timeline } = project;
   if (sound === undefined) return undefined;
   const length = samplesIn(timeline.duration);
   const made: MadeSound = {};
@@ -62,8 +62,7 @@ export async function makeSound(project: Project, { voice, log }: MakeOptions = 
   if (sound.bed !== undefined) {
     const library = await bedLibrary(sound.bed, log);
     made.bed = await rawBed(sound.bed, timeline.duration, library);
-    const footage = soundRuns(scene, components).map((run) => ({ start: run.time, end: run.time + run.duration }));
-    layBed(made.bed, sound.bed.plan, sound.bed.score?.loudness ?? BED_LOUDNESS, { voiced: voice !== undefined, bloom: sound.bed.score?.cadence.bloom ?? 0, footage });
+    layBed(made.bed, sound.bed.plan, sound.bed.score?.loudness ?? BED_LOUDNESS, { voiced: voice !== undefined, bloom: sound.bed.score?.cadence.bloom ?? 0, ...footageSpans(project, sound.bed.plan) });
   }
   if (sound.effects.length > 0) {
     made.effects = silence(length);

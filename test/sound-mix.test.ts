@@ -67,8 +67,8 @@ describe('finished music', () => {
 });
 
 describe('a Bed in a Presentation', () => {
-  const bed = { from: 0, to: 1, duck: { down: 0.35, up: 1.2, lift: 1.26, under: { frequency: 2200, q: 0.9, gain: -3.5 }, footage: 0.5 }, speech: [{ start: 1, end: 3 }], silences: [{ start: 5, end: 6.5 }], footage: [{ start: 8, end: 9 }], ends: 20, fade: 1.5 };
-  const level = (time: number, more: object = {}, on = true, hidden = false) => bedAt(bed, { time, running: true, voice: true, begun: true, over: false, ...more }, on, hidden);
+  const bed = { from: 0, to: 1, duck: { down: 0.35, up: 1.2, lift: 1.26, under: { frequency: 2200, q: 0.9, gain: -3.5 }, footage: 0.5 }, speech: [{ start: 1, end: 3 }], silences: [{ start: 5, end: 6.5 }], footage: [{ start: 8, end: 9 }], alone: [{ start: 11, end: 14 }], aloneFades: { gone: 1, back: 1.5 }, ends: 20, fade: 1.5 };
+  const level = (time: number, more: object = {}, on = true, hidden = false) => bedAt(bed, { time, running: true, voice: true, paused: false, begun: true, over: false, ...more }, on, hidden);
 
   it('does what it does in the video, as long as the clock runs', () => {
     expect(level(2)).toMatchObject({ level: 1, away: 1 });
@@ -84,6 +84,12 @@ describe('a Bed in a Presentation', () => {
     expect(level(5.5, { running: false }).level).toBe(1.26);
     expect(level(2, { voice: false }).away).toBe(0);
     for (const silent of [level(2, {}, false), level(2, {}, true, true), level(2, { begun: false }), level(2, { over: true })]) expect(silent.level).toBe(0);
+  });
+
+  it('is gone before Footage that plays alone, also in a Pause, and comes back after it', () => {
+    expect([level(9.9).level, level(10.1).level, level(13.9).level, level(14).level]).toEqual([1.26, 0, 0, 1.26]);
+    expect(level(12, { running: false, paused: true }).level).toBe(0);
+    expect(level(12, { running: false }).level).toBe(1.26);
   });
 
   it('plays every Sound effect that the clock passes, once', () => {

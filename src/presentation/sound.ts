@@ -35,11 +35,13 @@ const [GONE, BACK] = [0.4, 0.15];
 const within = (spans: readonly { start: number; end: number }[], time: number) => spans.some((s) => time >= s.start && time < s.end);
 
 /** How loud the Bed is, how much it gives way (0 to 1), and how fast it goes there. */
-export function bedAt(bed: NonNullable<PresentationSound['bed']>, { time, running, voice, begun, over }: Omit<Moment, 'beatId' | 'elapsed' | 'paused'>, on: boolean, hidden: boolean): { level: number; away: number; seconds: number } {
-  const { duck, speech, silences, footage, ends, fade } = bed;
+export function bedAt(bed: NonNullable<PresentationSound['bed']>, { time, running, voice, paused, begun, over }: Omit<Moment, 'beatId' | 'elapsed'>, on: boolean, hidden: boolean): { level: number; away: number; seconds: number } {
+  const { duck, speech, silences, footage, alone, aloneFades, ends, fade } = bed;
   if (!begun || !on || hidden) return { level: 0, away: 0, seconds: OFF };
   if (over || time >= ends) return { level: 0, away: 0, seconds: fade };
   if (running && within(silences, time)) return { level: 0, away: 0, seconds: GONE };
+  // Held in the middle, such a video goes on without music too.
+  if ((running || paused) && alone.some((s) => time >= s.start - aloneFades.gone && time < s.end)) return { level: 0, away: 0, seconds: aloneFades.gone };
   // It goes down a little before the voice comes, as in the video.
   const spoken = running && voice && speech.some((s) => time >= s.start - duck.down && time < s.end);
   const back = running && silences.some((s) => time >= s.end && time < s.end + 2 * BACK);

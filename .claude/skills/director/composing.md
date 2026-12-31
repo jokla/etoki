@@ -121,11 +121,11 @@ When the author gives you a sound file, copy it into `sounds/` with a name for w
 
 ## Footage that has sound
 
-A video is silent unless its instance has `sound: true`. When one that you show has sound, ask the author once which they want:
+A video is silent unless its instance asks for its sound. When one that you show has sound, ask the author once which they want:
 
 - **Silent:** the default, and right for most screen recordings.
 - **Together with the voice and the Bed:** `sound: true`. Good for a click, a motor or a room. It is quiet under the voice, and the Bed goes down by itself while it plays.
-- **Alone, without the Bed:** for a video in which somebody speaks or music plays, since two kinds of music at once clash. Give it `sound: true` and a Beat of its own with little or no narration, and write `music: { density: silent }` on that Beat: the Bed fades out before and comes back after. In an explainer with a voice the video stays quiet there too, about 10 dB below its own level: tell the author.
+- **Alone:** `sound: alone`, for a video in which somebody speaks or music plays, since two kinds of music at once clash. The Bed fades out before it and comes back after, and the video has its full level. Nobody may speak meanwhile: write its play Cue after the last word of a Beat, with a `hold` as long as it plays, `say: "Listen to this. {clip play}", hold: 6s`.
 
 ## The loop
 

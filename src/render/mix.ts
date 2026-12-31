@@ -65,6 +65,8 @@ export const DUCK = { down: 0.35, up: 1.2, last: 0.8 };
 export const GIVE_WAY = { frequency: 2200, q: 0.9, gain: -3.5 };
 /** Under Footage that plays its own sound, in dB. */
 export const UNDER_FOOTAGE = -6;
+/** Seconds in which the Bed is gone before Footage that plays alone, and back after it. */
+export const ALONE = { gone: 1, back: 1.5 };
 
 /** How much of a pause it is at `time`, from 0 (someone speaks) to 1. */
 export function pauseAt({ pauses, lastWord }: Pick<BedPlan, 'pauses' | 'lastWord'>, time: number): number {
@@ -87,9 +89,9 @@ export function fadeAt({ silences, fadeStart, silent }: Pick<BedPlan, 'silences'
 
 /**
  * Set a Bed under the voice, in place: its loudness, up in pauses, softer where the voice needs room, silent where the plan
- * wants it. Without a voice (`voiced`) nothing needs room, and it is up throughout. `footage` is where videos play their own sound.
+ * wants it. Without a voice (`voiced`) nothing needs room, and it is up throughout. `footage` is where videos play their own sound, and `alone` where they do so without the Bed.
  */
-export function layBed(bed: Stereo, plan: BedPlan, loudness: number, { voiced, bloom = 0, footage = [] }: { voiced: boolean; bloom?: number; footage?: readonly Span[] }): void {
+export function layBed(bed: Stereo, plan: BedPlan, loudness: number, { voiced, bloom = 0, footage = [], alone = [] }: { voiced: boolean; bloom?: number; footage?: readonly Span[]; alone?: readonly Span[] }): void {
   // The ending may be louder, so it is left out of the measure.
   setLoudness(bed, loudness, 0, Math.min(bed[0].length, Math.round(Math.max(4, plan.cadence - 3) * RATE)));
   const under = bed.map((side) => filter(side.slice(), [peaking(GIVE_WAY.frequency, GIVE_WAY.q, GIVE_WAY.gain)]));
@@ -101,6 +103,7 @@ export function layBed(bed: Stereo, plan: BedPlan, loudness: number, { voiced, b
     let gain = fadeAt(plan, time) * fromDb(lift * pause);
     if (more > 0) gain *= 1 + more * rise((time - from) / 0.5);
     for (const { start, end } of footage) if (time > start - 0.3 && time < end + 0.5) gain *= 1 - less * Math.min(rise((time - start + 0.3) / 0.3), 1 - rise((time - end) / 0.5));
+    for (const { start, end } of alone) if (time > start - ALONE.gone && time < end + ALONE.back) gain *= time < end ? 1 - rise((time - start + ALONE.gone) / ALONE.gone) : rise((time - end) / ALONE.back);
     bed.forEach((side, s) => (side[i] = (under[s]![i]! * (1 - pause) + side[i]! * pause) * gain));
   }
 }

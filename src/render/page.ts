@@ -218,7 +218,7 @@ async function encodeSound(): Promise<string> {
   return toBase64(new Uint8Array(output.target.buffer!));
 }
 
-/** Add what the videos sound like in [from, from + seconds), quieter where a voice speaks over them. */
+/** Add what the videos sound like in [from, from + seconds), quieter where a voice speaks over them, unless they play alone. */
 async function addFootage(tracks: Stereo, sounds: SoundRun[], from: number, seconds: number, spoken: boolean, add: (track: Float32Array, sound: Float32Array, at: number, gain: number) => void): Promise<void> {
   for (const run of sounds) {
     const start = Math.max(run.time, from);
@@ -228,7 +228,7 @@ async function addFootage(tracks: Stereo, sounds: SoundRun[], from: number, seco
     heard.forEach((sound, side) => {
       // Where a clip cuts through a run, the next clip carries on: no fade there.
       fade(sound, SOUND_FADE * MIX_RATE, { start: run.time >= from, end: run.time + run.duration <= from + seconds });
-      add(tracks[side]!, sound, Math.round((start - from) * MIX_RATE), spoken ? UNDER_VOICE : 1);
+      add(tracks[side]!, sound, Math.round((start - from) * MIX_RATE), spoken && run.alone !== true ? UNDER_VOICE : 1);
     });
   }
 }

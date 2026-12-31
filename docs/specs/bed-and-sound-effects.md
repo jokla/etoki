@@ -158,12 +158,22 @@ All of it is plain samples at 48 kHz (`src/render/mix.ts`), in this order:
 
 1. The voice at −16 LUFS (ITU-R BS.1770-4, gated).
 2. The Bed at its Score's loudness under the voice and 2 dB higher in a pause: down over 0.35 s before the voice returns, up over 1.2 s after it stops. Only under the voice, 3.5 dB less at 2.2 kHz (Q 0.9). Where no voice is heard (a Script without one, or `--no-voice`) nothing makes room, and the Bed is up throughout.
-3. Silences and the last fade. Another 6 dB less while Footage plays its own sound.
+3. Silences and the last fade. Another 6 dB less while Footage plays its own sound. Where that plays [alone](#footage-that-plays-alone), nothing of the Bed.
 4. Sound effects, unchanged.
 5. Footage, as before.
 6. A limiter that holds the true peak (measured at four times the rate) under −1 dBTP: it looks 5 ms ahead and lets go over 60 ms.
 
 **A Chapter's clip** is cut from the same mix. Any but the last fades the Bed out over its last 250 ms. **Decided here:** a small cadence for every clip would have to change the notes, and the clip would no longer be a piece of the video.
+
+### Footage that plays alone
+
+Footage has `sound: false` (the default), `true` (about 10 dB down, under the voice) or `alone`, for a video that speaks or has music of its own.
+
+- The Bed goes over 1 s before it and comes back over 1.5 s after it. Between two such videos less than 3 s apart it stays away. It does not come back after its last chord should have landed: with no words left, it has nothing to be under.
+- The video has its own level, 0 dB, also in a voiced project. Sound effects are played as always.
+- **Nobody speaks over it:** both would be at their full level, so in a voiced project `etoki check` reports it as a problem, with the `hold` that the Beat needs. Lowering the video under the words would be `sound: true`.
+- In the Presentation it is the same. In a Pause in the middle of such a video the Bed stays away; once the Beat is over it is back.
+- It works without a Bed too, for the level.
 
 **Where it runs. Decided here:** Node makes everything but Footage's sound, which only the browser can decode, and hands the page the samples. The page adds Footage, limits and encodes.
 

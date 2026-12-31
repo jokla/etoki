@@ -12,7 +12,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { soundRuns, UNDER_VOICE } from '../src/frame/sound.ts';
 import { loadProject } from '../src/project/load.ts';
 import { openRenderSession } from '../src/render/browser.ts';
-import { resample } from '../src/render/mix.ts';
+import { layBed, resample } from '../src/render/mix.ts';
+import { levelIn } from '../src/sound/check.ts';
+import { samplesIn, type Stereo } from '../src/sound/dsp.ts';
+import { footageSpans } from '../src/sound/footage.ts';
 import { LISTEN, tonesIn } from './support/sound.ts';
 
 const fixture = join(import.meta.dirname, 'fixtures/footage');
@@ -85,6 +88,58 @@ describe('what is heard', () => {
   });
 });
 
+describe('Footage that is heard alone', () => {
+  const ALONE: [string, string] = [' sound: true,', ' sound: alone,'];
+  const LAST: [string, string] = ['Now {clip play half} it sounds, then it stops.", hold: 1.5s', 'Now it sounds. {clip play half}", hold: 2s'];
+  const BED = 'sound: { bed: { score: analog-synth-pulse } }\n';
+  /** The fixture with its video alone, and settings after its own. */
+  function alone(name: string, settings: string, ...pairs: [string, string][]): string {
+    const script = edited(name, ALONE, ...pairs);
+    const file = join(work, name, 'etoki.yaml');
+    writeFileSync(file, readFileSync(file, 'utf8') + settings);
+    return script;
+  }
+
+  it('is named as such, and changes nothing else about what plays when', () => {
+    const { scene } = loadProject(alone('alone', ''));
+    expect(soundRuns(scene)).toEqual(soundRuns(project.scene).map((run) => ({ ...run, alone: true })));
+  });
+
+  it('is a problem while the narration speaks, and only with a voice', () => {
+    const load = (name: string, settings: string, ...pairs: [string, string][]) => () => loadProject(alone(name, settings, ...pairs));
+    const voice = 'voice: { name: af_heart }\n';
+    expect(load('over', voice)).toThrow(/beat "low": the narration speaks while "\.\.\/assets\/frame-tones\.mp4" plays with sound: alone; put its play Cue after the last word and give the Beat a "hold" of 1s, or write sound: true/);
+    expect(load('after', voice, LAST, ['And {clip play} it sounds again.', 'And it sounds again. {clip play}'])).not.toThrow();
+    expect(load('unvoiced', '')).not.toThrow();
+  });
+
+  it('has the Bed go before it and come back after it', () => {
+    const { scene, components, sound: heard, timeline } = loadProject(alone('bed', BED, LAST));
+    const { plan } = heard!.bed!;
+    const spans = footageSpans({ scene, components }, plan);
+    expect(spans.footage).toEqual([]);
+    // Both plays are near each other, so the Bed stays away between them.
+    const [first, second] = soundRuns(scene);
+    expect(spans.alone).toEqual([{ start: first!.time, end: second!.time + second!.duration }]);
+    const bed = (options: object) => {
+      const flat: Stereo = [0, 1].map(() => Float32Array.from({ length: samplesIn(timeline.duration) }, (_, i) => 0.1 * Math.sin(i / 20))) as unknown as Stereo;
+      layBed(flat, plan, -26, { voiced: false, ...options });
+      return (at: number) => levelIn(flat, at, at + 0.1);
+    };
+    const [without, laid] = [bed({}), bed({ alone: [{ start: 3, end: 4 }] })];
+    expect([laid(1.8), laid(5.6)]).toEqual([without(1.8), without(5.6)]);
+    expect(laid(2.5)).toBeLessThan(without(2.5) - 3);
+    expect(Math.max(laid(3), laid(3.5), laid(3.9))).toBeLessThan(-100);
+    expect(laid(4.5)).toBeLessThan(without(4.5) - 3);
+  });
+
+  it('does not bring the Bed back for its last chord', () => {
+    const { scene, components, timeline } = loadProject(alone('ending', ''));
+    const [first, second] = soundRuns(scene);
+    expect(footageSpans({ scene, components }, { cadence: second!.time }).alone).toEqual([{ start: first!.time, end: timeline.duration }]);
+  });
+});
+
 describe('resampling', () => {
   const tone = (hz: number, rate: number, seconds: number) => Float32Array.from({ length: rate * seconds }, (_, i) => Math.sin((2 * Math.PI * hz * i) / rate));
   it.each([[24000, 48000], [44100, 48000], [96000, 48000]])('keeps a tone the same from %i to %i Hz', (from, to) => {
@@ -127,18 +182,18 @@ describe('rendering Footage with sound', () => {
     expect((await input.getTracks()).map((t) => t.type)).toEqual(['video']);
   }, 60_000);
 
-  it('plays under a voice, which stays at its own level', async () => {
+  it.each([['plays under a voice, which stays at its own level', project.scene, UNDER_VOICE], ['keeps its own level beside a voice when it plays alone', loadProject(edited('alone-video', [' sound: true,', ' sound: alone,'])).scene, 1]])('%s', async (_, scene, share) => {
     // The voice is a 300 Hz tone over the whole of the "low" Beat.
     const rate = 24000;
     const beat = beats[1]!;
     const pcm = Int16Array.from({ length: Math.round((beat.end - beat.start) * rate) }, (_, i) => Math.round(8192 * Math.sin((2 * Math.PI * 300 * i) / rate)));
     const session = await openRenderSession('', project.files, readFileSync(join(dist, 'page.js'), 'utf8'));
     try {
-      const { bytes } = await session.video(project.scene, { from: 0, to: project.timeline.duration, captions: false, voice: { sampleRate: rate, beats: [{ start: beat.start, end: beat.end, pcm: Buffer.from(pcm.buffer).toString('base64') }] } });
+      const { bytes } = await session.video(scene, { from: 0, to: project.timeline.duration, captions: false, voice: { sampleRate: rate, beats: [{ start: beat.start, end: beat.end, pcm: Buffer.from(pcm.buffer).toString('base64') }] } });
       const file = join(work, 'voiced.mp4');
       writeFileSync(file, bytes);
       const { levels } = await tonesIn(file, [500, 1000, 300]);
-      expect(expectTones(levels, 0, 0.5 * UNDER_VOICE).heard).toBeGreaterThan(25);
+      expect(expectTones(levels, 0, 0.5 * share).heard).toBeGreaterThan(25);
       const spoken = levels.filter((_, i) => i * LISTEN > beat.start + 0.1 && (i + 1) * LISTEN < beat.end - 0.1).map((l) => l[2]!);
       for (const level of spoken) expect(Math.abs(level - 0.25)).toBeLessThan(0.025);
     } finally {
@@ -270,6 +325,17 @@ describe('Footage sound in the Presentation', () => {
         await expect.poll(async () => (await heard.levels())[0], { interval: 30, timeout: 5000 }).toSatisfy(playing(0.5 * UNDER_VOICE));
       }, { ...(key !== undefined ? { key } : {}) });
     }
+  }, 60_000);
+
+  it('keeps its own level beside a voice when it plays alone', async () => {
+    const { buildPresentation } = await import('../src/presentation/html.ts');
+    const { presentationFiles } = await import('../src/render/render.ts');
+    const lone = loadProject(edited('alone-page', [' sound: true,', ' sound: alone,']));
+    const file = join(work, 'alone.html');
+    writeFileSync(file, buildPresentation({ scene: lone.scene, pageScript: readFileSync(join(dist, 'presentation.js'), 'utf8'), fontFaceCss: '', files: presentationFiles(lone), voice: new Map([['low', new Uint8Array(4)]]) }));
+    await present(file, async (_, heard) => {
+      await expect.poll(async () => (await heard.levels())[0], { interval: 30, timeout: 5000 }).toSatisfy(playing(0.5));
+    });
   }, 60_000);
 
   it('comes from the video itself where the page may not read the file', async () => {

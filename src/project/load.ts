@@ -5,6 +5,7 @@ import type { z } from 'zod';
 import type { CheckedBeat, ComponentRegistry, NeededSourceLines } from '../components/component.ts';
 import { drawContext, elementBoxes } from '../frame/frame.ts';
 import type { Box } from '../display/list.ts';
+import { soundRuns } from '../frame/sound.ts';
 import { areaBox, captionBand, preparedName, settledTime, stageArea, type MediaInfo, type Scene } from '../frame/scene.ts';
 import { loadPlugins, type LoadedPlugin } from '../plugins/load.ts';
 import { componentRegistry, type ModelType } from '../plugins/plugin.ts';
@@ -12,6 +13,7 @@ import type { PreparedModel } from '../plugins/prepare.ts';
 import { loadScript, ScriptError } from '../script/load.ts';
 import type { Area, Script } from '../script/schema.ts';
 import { soundBook, type SoundBook } from '../sound/own.ts';
+import { speechSpans } from '../sound/plan.ts';
 import { fitBed, fitEffects, holdForEffects, readBed, type BedSource, type ProjectSound } from '../sound/project.ts';
 import { resolveStage, type ResolvedInstance, type Stage } from '../stage/stage.ts';
 import { CORE_ACTIONS } from '../stage/state.ts';
@@ -259,6 +261,7 @@ export function finishProject(read: ReadProject, options: LoadOptions = {}, prep
       sound = fitted.sound;
       advice.push(...fitted.advice.map((a) => `${show(absScript)}: ${a}`));
     }
+    if (stage.ok && settings.voice !== undefined) problems.push(...spokenOver(scene, components).map((p) => `${show(absScript)}: ${p}`));
     const wrongIcons = stage.ok && root !== undefined ? readIcons(scene, stage.stage, root) : [];
     const band = stage.ok && modelsLoaded ? bandProblems(scene, stage.stage) : { problems: [], reported: new Set<string>() };
     const areas = stage.ok ? areaProblems(scene, stage.stage) : { problems: [], reported: new Set<string>() };
@@ -420,6 +423,19 @@ function readIcons(scene: Scene, stage: Stage, root: string): string[] {
 }
 
 /** What the Components themselves find wrong with an instance and its Cues (`Component.check`). */
+/** Where the narration speaks while Footage is to be heard alone: both would be at their full level. */
+function spokenOver(scene: Scene, components: ComponentRegistry): string[] {
+  if (!scene.stage.some((i) => i.params?.sound === 'alone')) return [];
+  const speech = speechSpans(scene.timeline);
+  const beats = scene.timeline.chapters.flatMap((c) => c.beats);
+  return soundRuns(scene, components).flatMap(({ file, time, duration, alone }) => {
+    if (alone !== true) return [];
+    const spoken = speech.some((s) => Math.min(s.end, time + duration) - Math.max(s.start, time) > 0.05);
+    const beat = beats.findLast((b) => b.start <= time + 1e-6)!;
+    return spoken ? [`beat "${beat.id}": the narration speaks while "${file}" plays with sound: alone; put its play Cue after the last word and give the Beat a "hold" of ${Math.ceil(duration * 10 - 1e-3) / 10}s, or write sound: true to hear it under the voice`] : [];
+  });
+}
+
 function componentProblems(scene: Scene, stage: Stage, advise: (advice: string) => void): string[] {
   const timed = scene.timeline.chapters.flatMap((c) => c.beats);
   // By where they are written, not by when they fire: a Beat's last Cue may fire at the moment the next Beat starts.

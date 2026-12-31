@@ -25,14 +25,15 @@ const mayItselfSound = () => location.protocol === 'file:' || !('audioSession' i
  * stands on the exact frame otherwise. Unlike the decoder the renderer uses, it works in every
  * browser, and on a file next to a page opened from disk, which scripts may show but not read.
  *
- * Its sound, if the Script wants it, is heard at `volume`, but not from the element, which is muted:
+ * Its sound, if the Script wants it, is heard at `underVoice` (or in full where it plays `alone`), but not from the element, which is muted:
  * on an iPad or iPhone a video that sounds pauses the voice, and stops again and again itself. The
  * element only sounds where it may (`mayItselfSound`), until its sound has been read, or if that fails.
  * Elsewhere `soundless` is called then.
  */
 export const liveFootage =
-  (urlOf: (file: string) => string, volume: number, soundless: () => void): OpenPainter<FootageFrame> =>
-  async ({ file, fit, sound, soundBegins = 0 }) => {
+  (urlOf: (file: string) => string, underVoice: number, soundless: () => void): OpenPainter<FootageFrame> =>
+  async ({ file, fit, sound, alone, soundBegins = 0 }) => {
+    const volume = alone === true ? 1 : underVoice;
     const video = document.createElement('video');
     const itself = sound && mayItselfSound();
     video.muted = !itself;

@@ -1,10 +1,10 @@
 /** What a Presentation's page needs to make a project's sound itself, at the presenter's pace. */
-import { soundRuns } from '../frame/sound.ts';
 import type { Project } from '../project/load.ts';
-import { DUCK, GIVE_WAY, PAUSE_LIFT, VOICE_LOUDNESS, UNDER_FOOTAGE } from '../render/mix.ts';
+import { ALONE, DUCK, GIVE_WAY, PAUSE_LIFT, VOICE_LOUDNESS, UNDER_FOOTAGE } from '../render/mix.ts';
 import type { PreparedVoice } from '../voice/prepare.ts';
 import { fromDb, limit, loudness, mixInto, RATE, silence, type Stereo } from './dsp.ts';
 import { EffectSounds, traitsOf } from './effects.ts';
+import { footageSpans } from './footage.ts';
 import { bedLibrary } from './make.ts';
 import { loopOf } from './loop.ts';
 import { LAST_FADE, type Span } from './plan.ts';
@@ -21,6 +21,9 @@ export interface PresentationSound {
     speech: Span[];
     silences: Span[];
     footage: Span[];
+    /** Where Footage plays without the Bed, and the seconds that the Bed takes to go and to come back. */
+    alone: Span[];
+    aloneFades: { gone: number; back: number };
     /** From here on it fades, over `fade` seconds. */
     ends: number;
     fade: number;
@@ -42,7 +45,7 @@ const MARGIN = 0.25;
 const AT_THE_LATEST = 0.1;
 
 export async function makePresentationSound(project: Project, log?: (line: string) => void): Promise<MadePresentationSound | undefined> {
-  const { sound, scene, components, timeline } = project;
+  const { sound, timeline } = project;
   if (sound === undefined) return undefined;
   const made: MadePresentationSound = { data: { effects: {} }, sounds: new Map() };
   const sounds = new EffectSounds(sound.engine, decodeRecording, sound.files);
@@ -67,7 +70,8 @@ export async function makePresentationSound(project: Project, log?: (line: strin
     duck: { down: DUCK.down, up: DUCK.up, lift: fromDb(PAUSE_LIFT), under: GIVE_WAY, footage: fromDb(UNDER_FOOTAGE) },
     speech: bed.plan.speech,
     silences: bed.plan.silences,
-    footage: soundRuns(scene, components).map((run) => ({ start: run.time, end: run.time + run.duration })),
+    ...footageSpans(project, bed.plan),
+    aloneFades: ALONE,
     ends: bed.plan.cadence,
     fade: LAST_FADE,
   };

@@ -144,7 +144,7 @@ function fileUrl(name: string): string {
 /** The sound of a video could not be read, and this browser cannot play it with the video. */
 let soundless = false;
 // From the start, for Footage may only be opened once its Beat plays, when the tap or key for that has already been.
-if (scene.stage.some(({ component, params }) => component === footage.type && params['sound'] === true)) awaitPresenter();
+if (scene.stage.some(({ component, params }) => component === footage.type && (params['sound'] ?? false) !== false)) awaitPresenter();
 const painters = new Map<string, OpenPainter>([[footage.type, liveFootage(fileUrl, data.voice === undefined ? 1 : UNDER_VOICE, () => (soundless = true))], ...pluginPainters(scene.plugins)]);
 const stills = new Map<number, Promise<ImageBitmap>>();
 /** One of the stills the file carries, decoded when it is first needed. */
