@@ -11,7 +11,7 @@ import { midiTracks, writeMidi } from '../src/sound/midi.ts';
 import { SOUND_EFFECTS } from '../src/sound/names.ts';
 import type { BedPlan } from '../src/sound/plan.ts';
 import { readScore } from '../src/sound/project.ts';
-import { recordingsFor } from '../src/sound/score.ts';
+import { recordingsFor, starterScores } from '../src/sound/score.ts';
 import { playMidi } from '../src/sound/soundfont.ts';
 import { condition, namedNote } from '../src/sound/sampler.ts';
 import { DOWNLOADED, SHIPPED } from '../src/sound/sources.ts';
@@ -58,7 +58,7 @@ describe("the Director's guide to composing", () => {
 
   it('says what each starter downloads', () => {
     const rows = [...guide.matchAll(/^\| `([a-z-]+)` \|.*\| (none|\d+ MB) \|$/gm)];
-    expect(rows).toHaveLength(4);
+    expect(rows).toHaveLength(starterScores().length);
     for (const [, name, said] of rows) {
       const starter = readScore(readFileSync(join(root, `src/sound/scores/${name}.yaml`), 'utf8'), name!, [])!;
       const bytes = recordingsFor(starter).flatMap(recordingFiles).reduce((sum, f) => sum + f.bytes, 0);

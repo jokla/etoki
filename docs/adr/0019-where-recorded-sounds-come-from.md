@@ -1,6 +1,6 @@
 # Recorded instruments are downloaded from their sources, Sound effects ship in the package
 
-Three of the four starter Scores play recordings: 70 to 190 MB of files from four collections, and a 38 MB General MIDI bank. The Sound effects are 0.7 MB. [ADR 0008](0008-voice-engine-shipped-in-the-package.md) ships what every install needs and downloads the rest once per user.
+Six of the seven starter Scores play recordings: up to 190 MB of files from four collections, and a 38 MB General MIDI bank. The Sound effects are 0.7 MB. [ADR 0008](0008-voice-engine-shipped-in-the-package.md) ships what every install needs and downloads the rest once per user.
 
 ## Decisions
 
@@ -17,4 +17,4 @@ Three of the four starter Scores play recordings: 70 to 190 MB of files from fou
 
 ## Consequences
 
-`cinematic-orchestral` downloads about 230 MB the first time, `acoustic-jazz` about 175 MB, `minimal-piano` 73 MB and `analog-synth-pulse` nothing. If a collection disappears from GitHub, new users cannot download it; the check on each file means that nobody ever gets another one unnoticed.
+`cinematic-orchestral` downloads about 230 MB the first time, `acoustic-jazz` and `sunny-trio` about 175 MB (the same files), `tiny-planets` 142 MB, `minimal-piano` 73 MB, `warm-groove` 40 MB and `analog-synth-pulse` nothing. If a collection disappears from GitHub, new users cannot download it; the check on each file means that nobody ever gets another one unnoticed.

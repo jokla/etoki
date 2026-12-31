@@ -265,7 +265,7 @@ Off by default. Add `sound` to `etoki.yaml` for a **Bed**, quiet music that make
 ```yaml
 sound:
   bed:
-    score: acoustic-jazz    # or cinematic-orchestral, minimal-piano, analog-synth-pulse, or a file: music/launch.yaml
+    score: acoustic-jazz    # or another from the table below, or a file: music/launch.yaml
     key: G major            # optional: another key of the same mode
   effects:
     engine: sfz             # recorded (default); modal: calculated, no recordings; none
@@ -274,6 +274,9 @@ sound:
 | Score | Sounds like | Download, once |
 | --- | --- | --- |
 | `acoustic-jazz` | bass, brushes, piano and vibraphone, F major; the one to start with | 175 MB |
+| `sunny-trio` | a light bossa for piano, bass and brushes, G major | 175 MB |
+| `warm-groove` | electric piano, bass, soft drums and guitar, relaxed, E♭ major | 40 MB |
+| `tiny-planets` | playful wonder: marimba, plucked strings, soft synthesizers, C major | 142 MB |
 | `cinematic-orchestral` | a calm orchestra with a little magic, G major | 231 MB |
 | `minimal-piano` | a warm upright piano, D major; more like a soundtrack | 73 MB |
 | `analog-synth-pulse` | 1980s synthesizers, A minor to C major; more like a soundtrack | none |
@@ -282,7 +285,7 @@ sound:
 - **The mix:** the voice is at −16 LUFS; the Bed goes down under it, comes up in pauses, and ends on a chord after the last word. The last Beat is held until that has died away, so the explainer gets a few seconds longer.
 - **Your own music:** the Director can write a **Score** ([composing.md](.claude/skills/director/composing.md)), or name a finished WAV with `bed: { file: assets/music.wav }`.
 - **In the Presentation** up to 32 s of the Bed go round for as long as you talk. Press B to turn it and the Sound effects off.
-- **Instruments** are downloaded once into `~/.cache/etoki/sound/`, each file checked. On an offline machine, copy that folder and set `ETOKI_SOUND_FILES=<folder>`. They are CC0 or MIT, so your videos need no credit.
+- **Instruments** are downloaded once into `~/.cache/etoki/sound/`, each file checked; Scores share what they have in common. On an offline machine, copy that folder and set `ETOKI_SOUND_FILES=<folder>`. They are CC0 or MIT, so your videos need no credit.
 - **The notes:** `out/<script>/sound/` has the Bed and the Sound effects as MIDI files, and the plan of what is heard when.
 
 The same project always gives the same sound, to the byte.

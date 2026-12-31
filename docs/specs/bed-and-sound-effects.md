@@ -2,7 +2,7 @@
 
 Spec for [issue 36](https://github.com/jokla/etoki/issues/36). Terms are in [GLOSSARY.md](../../GLOSSARY.md); the reasons that are hard to take back are in [ADR 0018](../adr/0018-a-bed-is-composed-from-a-score.md) and [ADR 0019](../adr/0019-where-recorded-sounds-come-from.md).
 
-The sounds, levels and four Scores were chosen by ear before this spec was written, in research that is kept outside this repo. This spec takes them as given. **Decided here** marks what the research left open or what was changed on the way, with the reason.
+The sounds, levels and the first four Scores were chosen by ear before this spec was written, in research that is kept outside this repo. This spec takes them as given. **Decided here** marks what the research left open or what was changed on the way, with the reason.
 
 ## What it is for
 
@@ -169,11 +169,11 @@ All of it is plain samples at 48 kHz (`src/render/mix.ts`), in this order:
 | Bed that a single speaker cancels (correlation under 0.3) | advice | `--sound` |
 | Loudness of the whole not −16 ± 1 LUFS | advice | `--sound` |
 
-**Decided here:** the limits leave the four approved Scores alone, for the ear decided first. Measured the same way, their approved mixes have the voice 11 to 21 dB above the Bed, not 18, and centroids from 139 Hz, not 250; so the limits are 10 dB and 120 Hz, with no upper one for the centroid. A semitone within one instrument's chord is colour (the approved Am9 has one), and the approved horn melody goes up to Bb5, where a player stops at F5. With these limits all five good tracks of the research's corpus pass, and all seven broken ones are found, but for the held pedal, which cannot happen here: the compiler ends every note and lifts the pedal before a silence, and `--sound` measures that it is one.
+**Decided here:** the limits leave the first four Scores alone, for the ear decided first. Measured the same way, their approved mixes have the voice 11 to 21 dB above the Bed, not 18, and centroids from 139 Hz, not 250; so the limits are 10 dB and 120 Hz, with no upper one for the centroid. A semitone within one instrument's chord is colour (the approved Am9 has one), and the approved horn melody goes up to Bb5, where a player stops at F5. With these limits all five good tracks of the research's corpus pass, and all seven broken ones are found, but for the held pedal, which cannot happen here: the compiler ends every note and lifts the pedal before a silence, and `--sound` measures that it is one.
 
 ## Files and licences
 
-- In the package: eight recorded Sound effects (0.7 MB; the ninth, `error`, is calculated) and the four Scores.
+- In the package: eight recorded Sound effects (0.7 MB; the ninth, `error`, is calculated) and the starter Scores.
 - Downloaded once per user into `~/.cache/etoki/sound`, by `etoki setup` or the first render, and only for the instruments the Score uses. Each file comes from a pinned revision and is checked against its SHA-256. `ETOKI_SOUND_FILES` names a folder for machines that are offline.
 - `analog-synth-pulse` needs no download.
 - Every source is listed in `dist/THIRD-PARTY-NOTICES.md` with its licence, and the build stops if a licence text or a source is missing. Only CC0, MIT and Apache-2.0. A test keeps the forbidden collections out by name.
@@ -183,11 +183,16 @@ All of it is plain samples at 48 kHz (`src/render/mix.ts`), in this order:
 | Name | Character | Instruments |
 | --- | --- | --- |
 | `acoustic-jazz` | quartet with brushes, F major, 116 BPM, swung | sampler, General MIDI |
+| `sunny-trio` | light bossa, G major, 104 BPM | sampler, General MIDI |
+| `warm-groove` | relaxed backbeat, E♭ major, 92 BPM | General MIDI, analog voices |
+| `tiny-planets` | playful wonder, C major, 112 BPM | General MIDI, sampler, analog voices |
 | `cinematic-orchestral` | calm orchestra, G major, 84 BPM, −27.5 LUFS | sampler, General MIDI |
 | `minimal-piano` | sunlit solo piano, D major, 90 BPM | sampler |
 | `analog-synth-pulse` | 1980s synthesizers, A minor to C major, 108 BPM | analog voices |
 
-The author listened to all four in `what-is-etoki`: `acoustic-jazz` fits an explainer best and `cinematic-orchestral` is fine. `minimal-piano` and `analog-synth-pulse` sound more like the soundtrack of other media; they stay, but the docs and the Director do not propose them first.
+The author listened to the first four in `what-is-etoki`: `acoustic-jazz` fits an explainer best and `cinematic-orchestral` is fine. `minimal-piano` and `analog-synth-pulse` sound more like the soundtrack of other media; they stay, but the docs and the Director do not propose them first.
+
+What was missing is music that stays in the background and is happy or inspiring. Five more Scores were written for that, after looking at what similar projects use, and the author kept `sunny-trio`, `warm-groove` and `tiny-planets`. All their melodies are original. They keep clear of what people are tired of in explainers: ukulele, whistling, claps.
 
 `acoustic-jazz` existed only as a Python generator and its MIDI file. It is written anew as a Score with the same chords, walking bass, comping, vibraphone lines, drums and ending.
 
@@ -196,7 +201,7 @@ The author listened to all four in `what-is-etoki`: `acoustic-jazz` fits an expl
 1. All tests from before pass unchanged, and a render without `sound` is byte for byte what it was.
 2. Two renders with sound have the same SHA-256, for the video and for every clip.
 3. True peak at most −1 dBTP, voice at −16 LUFS, and digital silence at the end.
-4. `what-is-etoki` renders with all four Scores and `etoki check --sound` finds no problem.
+4. `what-is-etoki` renders with every starter Score and `etoki check --sound` finds no problem.
 5. A Score written by the Director for another genre passes the check.
 6. The build writes all notices.
 7. The author has listened: whether it sounds good is not something a check can say.

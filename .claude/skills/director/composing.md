@@ -4,11 +4,14 @@ Read this before you choose or write a **Score** (`music/<name>.yaml`), the musi
 
 ## A starter Score, or one of its own
 
-Take a starter unless the author asks for something else. An explainer wants music that is happy and light, and stays behind the voice: `acoustic-jazz` first. Propose one by who will watch, with its download, in one sentence:
+Take a starter unless the author asks for something else. An explainer wants music that is happy and light, and stays behind the voice: `acoustic-jazz` first, or one of the three after it in this table. Propose one by who will watch, with its download, in one sentence:
 
 | Starter | Sounds like | Good for | Download, once |
 | --- | --- | --- | --- |
 | `acoustic-jazz` | bass, brushes, piano and vibraphone, F major, 116 BPM, swung | nearly everything; propose this one | 175 MB |
+| `sunny-trio` | a light bossa: piano, bass, brushes, a little vibraphone and nylon guitar, G major, 104 BPM | how-to, friendly introductions | 175 MB |
+| `warm-groove` | electric piano, bass, soft drums and a clean guitar, Eb major, 92 BPM | software, longer explanations; the smallest download with real instruments | 40 MB |
+| `tiny-planets` | playful wonder: marimba, plucked strings, soft synthesizer bass and bells, C major, 112 BPM | science, how something works, 3D | 142 MB |
 | `cinematic-orchestral` | a calm orchestra with a little magic, G major, 84 BPM | big pictures, 3D reveals | 231 MB |
 | `minimal-piano` | a warm upright piano, alone, D major, 90 BPM | a quiet, personal story; more a soundtrack than an explainer's music | 73 MB |
 | `analog-synth-pulse` | 1980s synthesizers, A minor to C major, 108 BPM | night-time drama; more a soundtrack than an explainer's music | none |

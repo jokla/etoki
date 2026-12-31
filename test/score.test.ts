@@ -92,9 +92,10 @@ describe('a Score', () => {
 });
 
 describe('the starter Scores', () => {
-  it('are the four', () => expect(starterScores()).toEqual(['acoustic-jazz', 'analog-synth-pulse', 'cinematic-orchestral', 'minimal-piano']));
+  const STARTERS = ['acoustic-jazz', 'analog-synth-pulse', 'cinematic-orchestral', 'minimal-piano', 'sunny-trio', 'tiny-planets', 'warm-groove'];
+  it('are these', () => expect(starterScores()).toEqual(STARTERS));
 
-  it.each(['acoustic-jazz', 'analog-synth-pulse', 'cinematic-orchestral', 'minimal-piano'])('%s gives the same notes each time, none in a silence, and nothing to complain about', (name) => {
+  it.each(STARTERS)('%s gives the same notes each time, none in a silence, and nothing to complain about', (name) => {
     const score = starter(name);
     const composition = compose(score, plan);
     expect(compose(score, plan)).toEqual(composition);
