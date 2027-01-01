@@ -26,7 +26,7 @@ Write a Score when the author wants another genre, or a theme of the project's o
 - The Script says what a Chapter feels like: `music: { mood: curious }`, with `calm`, `curious`, `tense`, `bright` or `resolve`. Give every Chapter one. The last is nearly always `resolve`.
 - The Score has a section for each mood you use. It knows nothing of the Script, so it fits the next one too. `music: { section: <name> }` asks for one by name.
 - `music: { mood: bright, revealSilence: true }` takes the Bed away for the 1.5 s before a Chapter's first word. Use it once, twice at most, before the biggest picture.
-- `music: { density: silent }` on a Beat takes the Bed away under it, for something grave; `sparse` thins it.
+- `music: { density: silent }` on a Beat takes the Bed away under it, for something grave, or for a logo with a sound of its own. On the first Beat, the Bed begins with its first bar after it; `sparse` thins it.
 
 You need not write an ending, stop notes before a silence, or fit the length: Etoki lands the last chord 0.25 s after the last word and lets it ring.
 

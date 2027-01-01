@@ -64,6 +64,14 @@ describe('a Score', () => {
     expect(notes.every((n) => n.end <= plan.silent && n.end > n.start)).toBe(true);
   });
 
+  it('begins with its first bar after a silence that opens the explainer', () => {
+    const score = read(SMALL).score!;
+    const at = (silences: BedPlan['silences']) => compose(score, { ...plan, silences }).notes.filter((n) => n.start < 1.9 + (silences[0]?.end ?? 0));
+    const [late, now] = [at([{ start: 0, end: 3.3 }]), at([])];
+    expect(late.map((n) => n.pitch)).toEqual(now.map((n) => n.pitch));
+    late.forEach((n, i) => expect(Math.abs(n.start - 3.3 - now[i]!.start)).toBeLessThan(0.02));
+  });
+
   it('is told what is wrong with it, and where', () => {
     const wrong = (from: string, to: string) => {
       expect(SMALL).toContain(from);

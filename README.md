@@ -293,13 +293,13 @@ sound:
 - **Instruments** are downloaded once into `~/.cache/etoki/sound/`, each file checked; Scores share what they have in common. On an offline machine, copy that folder and set `ETOKI_SOUND_FILES=<folder>`. They are CC0 or MIT, so your videos need no credit.
 - **The notes:** `out/<script>/sound/` has the Bed and the Sound effects as MIDI files, and the plan of what is heard when.
 
-The same project always gives the same sound, to the byte.
+The same project always gives the same sound, to the byte. [examples/sound-tour](examples/sound-tour) lets you hear nearly all of this in one explainer.
 
 ### Your own sounds
 
 **In a project,** put a WAV file into `sounds/`: `sounds/door-bell.wav` is `{sound door-bell}`. Names are lowercase letters, digits and dashes. For an MP3 or another format, `etoki check` prints the command that converts it.
 
-**For all projects of a company,** put them into a [Plugin](#plugins), with nothing to list: `sounds/chime.wav` in the Plugin `acme` is `{sound acme/chime}`, `music/morning.yaml` is the Score `acme/morning`, and `music/theme.wav` is finished music. Keep the Plugin in a private git repository or npm registry, and it stays yours. [examples/brand-plugin](examples/brand-plugin) is one to copy.
+**For all projects of a company,** put them into a [Plugin](#plugins), with nothing to list: `sounds/chime.wav` in the Plugin `acme` is `{sound acme/chime}`, `music/morning.yaml` is the Score `acme/morning`, and `music/theme.wav` is finished music. Keep the Plugin in a private git repository or npm registry, and it stays yours. [examples/brand-plugin](examples/brand-plugin) is one to copy, and [examples/acme-parcel](examples/acme-parcel) uses it: its logo plays first, and the music begins after it.
 
 **In the place of Etoki's,** so that every `{sound success}` in every Script is your brand's:
 

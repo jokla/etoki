@@ -1,0 +1,14 @@
+# Everything Etoki can do with music and Sound effects, in one explainer. Far more of it than an explainer should have.
+etoki: 1
+plugins:
+  - ../../plugins/fun
+  - ../brand-plugin
+theme:
+  style: papercut
+voice:
+  name: af_heart
+  pronounce:
+    Etoki: /ˈɛtoʊki/
+sound:
+  bed: { score: acoustic-jazz }
+  effects: {}

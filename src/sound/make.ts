@@ -13,6 +13,7 @@ import { ensureLibrary, type Library } from './library.ts';
 import { RecordingError, decodeRecording } from './recording.ts';
 import { ProjectError } from '../project/problems.ts';
 import { BED_LOUDNESS, recordingsFor } from './score.ts';
+import { beginsAt } from './plan.ts';
 import { unreadable, type ProjectBed } from './project.ts';
 
 /** Each as long as the timeline; undefined when the project has none. */
@@ -34,7 +35,13 @@ export const bedLibrary = (bed: ProjectBed | undefined, log?: (line: string) => 
 
 /** The Bed for `seconds`, before it is set under the voice. */
 export async function rawBed(bed: ProjectBed, seconds: number, library: Library): Promise<Stereo> {
-  return bed.score !== undefined ? playBed(bed.score, bed.composition!, library, seconds) : repeatMusic(readMusic(bed), seconds);
+  if (bed.score !== undefined) return playBed(bed.score, bed.composition!, library, seconds);
+  const from = beginsAt(bed.plan);
+  const music = repeatMusic(readMusic(bed), Math.max(0, seconds - from));
+  if (from === 0) return music;
+  const late = silence(samplesIn(seconds));
+  mixInto(late, music, samplesIn(from));
+  return late;
 }
 
 /** The finished music that a Bed names. */

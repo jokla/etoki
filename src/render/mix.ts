@@ -1,6 +1,6 @@
 /** Mixing sound as plain samples, so the result does not depend on a browser's audio engine. */
 import { filter, fromDb, peaking, RATE, rise, setLoudness, type Stereo } from '../sound/dsp.ts';
-import type { BedPlan, Span } from '../sound/plan.ts';
+import { beginsAt, type BedPlan, type Span } from '../sound/plan.ts';
 
 /** Zero crossings of the filter on each side of a sample: enough that nothing audible folds over. */
 const REACH = 16;
@@ -76,10 +76,14 @@ export function pauseAt({ pauses, lastWord }: Pick<BedPlan, 'pauses' | 'lastWord
   return Math.min(rise((time - pause.start) / DUCK.up), 1 - rise((time - (pause.end - DUCK.down)) / DUCK.down));
 }
 
-/** What is left of the Bed at `time` for its silences and its end: a second to die away, back just before the first word, and nothing after the plan's end. */
+/** What is left of the Bed at `time` for its silences and its end: a second to die away, back just before the first word, and nothing after the plan's end or before it begins. */
 export function fadeAt({ silences, fadeStart, silent }: Pick<BedPlan, 'silences' | 'fadeStart' | 'silent'>, time: number): number {
   let gain = 1 - rise((time - fadeStart) / (silent - fadeStart));
+  const from = beginsAt({ silences });
+  // Nothing of it is heard before its first note, which is struck as the silence ends.
+  if (time < from - 0.02) return 0;
   for (const { start, end } of silences) {
+    if (end <= from) continue;
     const gone = 1 - rise((time - (start - 0.4)) / 1);
     const back = rise((time - (end - 0.15)) / 0.3);
     gain *= time < end - 0.15 ? gone : Math.max(back, end - start < 0.75 ? gone : 0);

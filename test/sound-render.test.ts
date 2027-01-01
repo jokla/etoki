@@ -201,6 +201,19 @@ describe('a Presentation with sound', () => {
     await page.close();
   });
 
+  it('begins the Bed only after a first Beat that wants none', async () => {
+    const path = writeProject(join(work, 'late-project'), { script: script(false).replace('of our notes."', 'of our notes.", music: { density: silent }'), settings: SOUND });
+    expect(etoki('render', path, '--only', 'presentation', '--out', join(work, 'late')).status).toBe(0);
+    const page = await open(join(work, 'late/test.html'));
+    const began = () => page.evaluate(() => [document.body.dataset.etokiPhase, document.body.dataset.etokiBed]);
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(began).toEqual(['playing', 'silent']);
+    expect(await level(page)).toBeLessThan(-80);
+    await expect.poll(began, { timeout: 10_000 }).toEqual(['settled', 'up']);
+    await expect.poll(() => level(page)).toBeGreaterThan(-45);
+    await page.close();
+  }, 60_000);
+
   it('lets a long Sound effect go on between Beats, and takes it away in a Pause', async () => {
     const rain = silence(8 * 48000);
     for (const side of rain) for (let i = 0; i < side.length; i++) side[i] = 0.1 * Math.sin((2 * Math.PI * 440 * i) / 48000);

@@ -49,7 +49,7 @@ chapters:
 - `music.mood`: `calm`, `curious`, `tense`, `bright` or `resolve`. The Score plays its first section that has this mood. `music.section` names a section of the Score instead.
 - Without a hint the first Chapter is `calm`, the last `resolve`, and those between take turns between `curious` and `bright`.
 - `music.revealSilence`: the Bed falls silent for the 1.5 s before the Chapter's first word.
-- `density` of a Beat: `auto` (default), `sparse` (thin the Bed as for dense narration), `full` (never thin it) or `silent` (no Bed under this Beat).
+- `density` of a Beat: `auto` (default), `sparse` (thin the Bed as for dense narration), `full` (never thin it) or `silent` (no Bed under this Beat). Where the explainer opens with a silent Beat, the Bed begins after it, with its first bar, in the Presentation too.
 - `{sound success}` plays a Sound effect on a word. A stage instance or element may still be called `sound`: the Cue means a Sound effect only when its action is the name of one.
 
 **Decided here:** the prototype Scores listed the Chapters of one explainer. Chapter ids belong to a Script and a Score has to fit any, so the hints are in the Script and a Score only knows moods.

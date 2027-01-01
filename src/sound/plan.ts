@@ -37,6 +37,9 @@ const DENSE = 0.72;
 const REVEAL_SILENCE = 1.5;
 export const LAST_FADE = 1.5;
 
+/** When the Bed begins: at once, or after a silence that the explainer starts with. Its first bar is played then. */
+export const beginsAt = ({ silences }: Pick<BedPlan, 'silences'>): number => silences.find((s) => s.start <= 0)?.end ?? 0;
+
 /** The gap between words that a Sound effect or the Bed can use; words closer than 0.65 s are one span. */
 export function speechSpans(timeline: Timeline): Span[] {
   const spans: Span[] = [];

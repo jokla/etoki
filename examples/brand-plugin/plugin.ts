@@ -1,4 +1,5 @@
 import { definePlugin } from 'etoki';
+import { logo } from './logo.ts';
 
-// Everything it brings is in `sounds/` and `music/`, which Etoki finds by itself.
-export default definePlugin({ name: 'acme' });
+// The Sound effects in `sounds/` and the Score in `music/` Etoki finds by itself.
+export default definePlugin({ name: 'acme', components: [logo] });

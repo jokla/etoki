@@ -1,0 +1,5 @@
+# The videos inside the explainer are made with Etoki too: make.mjs.
+etoki: 1
+theme: { style: blueprint }
+sound:
+  effects: {}

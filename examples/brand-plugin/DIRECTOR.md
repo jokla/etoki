@@ -4,11 +4,20 @@ The Sound effects and the music of a made-up company, so that all its explainers
 
 | Name | For |
 | --- | --- |
-| `{sound acme/signature}` | the logo, once in an explainer, at its start or its end |
+| `{sound acme/signature}` | the logo, once in an explainer, at its start: it is made for the Component `acme/logo` |
 | `{sound acme/chime}` | something succeeds; takes the place of `success` |
 | `{sound acme/low-chime}` | something fails; takes the place of `error` |
 
-The Score `acme/morning` has the notes of the signature in its melody, and the same key, D major. Projects of the company have this in `etoki.yaml`:
+`acme/logo` is the logo: three parcels that stack up, and the name, each on a note of the signature. Begin an explainer with it, in a Beat of its own without music. The Bed then begins with its first bar after that Beat:
+
+```yaml
+- id: signature
+  say: "{logo appear 0s} {sound acme/signature}"
+  duration: 3.2s
+  music: { density: silent }
+```
+
+Show the logo again at the end, without the signature: the last notes of the Score `acme/morning` are its notes. Both are in D major. Projects of the company have this in `etoki.yaml`:
 
 ```yaml
 plugins:

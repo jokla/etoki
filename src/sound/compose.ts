@@ -5,7 +5,7 @@ import { isKit } from './instruments.ts';
 import { bassNote, DRUMS, parseChord, parseKey, parseNotes, semitonesTo, voice, type Key } from './notation.ts';
 import { playPattern, type Hit } from './patterns.ts';
 import type { Mood } from './names.ts';
-import { tidy, type BedPlan, type Span } from './plan.ts';
+import { beginsAt, tidy, type BedPlan, type Span } from './plan.ts';
 import { beatsPerBar, parseFlourish, SHORTEST_FLOURISH, type Score, type ScoreInstrument, type ScoreTrack } from './score.ts';
 
 export interface Note {
@@ -113,8 +113,9 @@ class Composer {
     const length = beats * this.#beat;
     let playing = '';
     let count = 0;
-    for (let bar = 0; bar * length < this.#turn; bar++) {
-      const start = bar * length;
+    const from = beginsAt(this.#plan);
+    for (let bar = 0; from + bar * length < this.#turn; bar++) {
+      const start = from + bar * length;
       const name = this.#sectionAt(start + 0.05);
       count = name === playing ? count + 1 : 0;
       playing = name;

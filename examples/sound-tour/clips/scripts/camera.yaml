@@ -1,0 +1,19 @@
+# A camera at work, which is heard more than seen.
+etoki: 1
+title: A camera at work
+stage:
+  - id: camera
+    component: infographic
+    visible: true
+    params:
+      layout: steps
+      items:
+        - { id: turn, label: Turn, icon: "tabler:rotate-clockwise", tone: 1 }
+        - { id: lock, label: Lock, icon: "tabler:lock", tone: 3 }
+        - { id: shoot, label: Shoot, icon: camera, tone: 4 }
+chapters:
+  - id: at-work
+    beats:
+      - id: works
+        say: "{camera.turn highlight +0.2s} {sound servo +0.2s} {camera.lock highlight +1.5s} {sound latch +1.5s} {camera.shoot highlight +2.4s} {sound shutter +2.4s} {camera.shoot pulse +3.1s} {sound shutter +3.1s}"
+        duration: 4.2s

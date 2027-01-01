@@ -34,6 +34,13 @@ describe('a Bed in a video', () => {
     expect(levelIn(bed, 21.8, 23)).toBeLessThan(-100);
   });
 
+  it('is not heard at all in a silence that opens the explainer, and is there at once after it', () => {
+    const bed = tone(23);
+    layBed(bed, { ...plan, silences: [{ start: 0, end: 3.2 }] }, -26, { voiced: false });
+    expect(levelIn(bed, 0, 3.17)).toBeLessThan(-100);
+    expect(levelIn(bed, 3.2, 3.3)).toBeCloseTo(levelIn(bed, 5, 6), 0);
+  });
+
   it('makes no room for a voice that is not there', () => {
     const bed = tone(23);
     layBed(bed, plan, -26, { voiced: false });
@@ -60,6 +67,15 @@ describe('finished music', () => {
       const [left] = repeatMusic([new Float32Array(count).fill(0.5), new Float32Array(count).fill(0.5)], 0.001);
       expect(left.every(Number.isFinite), `${count} samples`).toBe(true);
     }
+  });
+
+  it('begins at its beginning after a silence that opens the explainer', async () => {
+    const music = tone(5);
+    music.forEach((side) => side.fill(0.5, 0, 100));
+    const [left] = await rawBed({ ...named('late.wav', encodeWav(music)), plan: { ...plan, silences: [{ start: 0, end: 2 }] } }, 6, library);
+    expect(left).toHaveLength(6 * RATE);
+    expect(left.subarray(0, 2 * RATE).every((x) => x === 0)).toBe(true);
+    expect(left[2 * RATE]).toBeCloseTo(0.5, 2);
   });
 
   it('that cannot be read is named, in a video and in a Presentation', async () => {

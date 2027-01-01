@@ -1,0 +1,190 @@
+# A tour of the Bed and the Sound effects. Each Chapter has a mood of its own, because that is what it shows.
+# The three videos are made by clips/make.mjs.
+etoki: 1
+title: How Etoki sounds
+timing:
+  hold: 0.8s
+stage:
+  - id: mixer
+    component: infographic
+    area: { x: 0.27, y: 0, width: 0.6, height: 1 }
+    params:
+      layout: switches
+      items:
+        - { id: voice, label: Voice, icon: "tabler:microphone", tone: 2, on: true }
+        - { id: music, label: Music, icon: "tabler:music", tone: 1 }
+        - { id: effects, label: Sound effects, icon: bell, tone: 4 }
+  - id: moods
+    component: infographic
+    params:
+      layout: steps
+      title: The music follows the story
+      items:
+        - { id: calm, label: Calm, icon: "tabler:sunrise", tone: 2 }
+        - { id: curious, label: Curious, icon: "tabler:zoom-question", tone: 1 }
+        - { id: tense, label: Tense, icon: "tabler:cloud-storm", tone: 5 }
+        - { id: bright, label: Bright, icon: "tabler:sun", tone: 3 }
+        - { id: resolve, label: At home, icon: home, tone: 4 }
+  - id: things
+    component: infographic
+    params:
+      layout: cards
+      title: Twelve Sound effects
+      items:
+        - { id: pop, label: pop, icon: "tabler:bubble", tone: 1 }
+        - { id: switch, label: switch, icon: "tabler:toggle-right", tone: 2 }
+        - { id: tick, label: tick, icon: timer, tone: 3 }
+        - { id: shutter, label: shutter, icon: camera, tone: 4 }
+        - { id: latch, label: latch, icon: "tabler:lock", tone: 5 }
+        - { id: servo, label: servo, icon: "tabler:robot", tone: 1 }
+  - id: work
+    component: infographic
+    params:
+      layout: cards
+      title: Twelve Sound effects
+      items:
+        - { id: typing, label: typing, icon: "tabler:keyboard", tone: 1 }
+        - { id: delete, label: delete, icon: trash, tone: 2 }
+        - { id: ring, label: ring, icon: phone, tone: 3 }
+        - { id: success, label: success, icon: "tabler:circle-check", tone: 4 }
+        - { id: error, label: error, icon: warning, tone: 5 }
+        - { id: transition, label: transition, icon: "tabler:arrow-right", tone: 1 }
+  - { id: camera-clip, component: footage, area: { x: 0.14, y: 0, width: 0.72, height: 0.95 }, params: { file: ../assets/camera.mp4, sound: true } }
+  - { id: acme-clip, component: footage, area: { x: 0.14, y: 0, width: 0.72, height: 0.95 }, params: { file: ../assets/acme.mp4, sound: alone } }
+  - { id: scores-clip, component: footage, area: { x: 0.14, y: 0, width: 0.72, height: 0.95 }, params: { file: ../assets/scores.mp4, sound: alone } }
+  - id: fun
+    component: infographic
+    params:
+      layout: cards
+      title: Just for fun
+      items:
+        - { id: joke, label: A joke, icon: "tabler:mood-tongue", tone: 1 }
+        - { id: boo, label: A boo, icon: "tabler:thumb-down", tone: 5 }
+        - { id: boing, label: A boing, icon: "tabler:arrow-bounce", tone: 2 }
+        - { id: horn, label: A bad day, icon: "tabler:mood-sad", tone: 4 }
+        - { id: oooh, label: An oooh, icon: idea, tone: 3 }
+        - { id: wow, label: A wow, icon: star, tone: 1 }
+  - { id: question, component: callout, area: { x: 0.25, y: 0.2, width: 0.5, height: 0.5 }, params: { text: How many sounds?, width: 0.8 } }
+  - id: total
+    component: infographic
+    area: { x: 0.32, y: 0, width: 0.5, height: 1 }
+    params:
+      layout: figures
+      items:
+        - { id: sounds, label: sounds that come with Etoki, value: 22, tone: 3 }
+
+chapters:
+  - id: switched-on
+    title: With and without
+    music: { mood: calm }
+    beats:
+      - id: quiet
+        say: >
+          {mixer appear 0s} This is an explainer without any music. There is a voice, and there is a picture.
+        music: { density: silent }
+      - id: bed
+        say: >
+          {mixer.music show on} {sound switch} Now the music is on. Etoki composes it to fit this explainer, and keeps it under the voice.
+      - id: pause
+        say: When nobody speaks, it comes up a little. Listen.
+        hold: 5s
+      - id: effects
+        say: >
+          And {mixer.effects show on} {sound switch} Sound effects go with what happens in the picture.
+
+  - id: curious
+    title: The music follows the story
+    music: { mood: curious }
+    beats:
+      - id: asks
+        say: >
+          {mixer hide 0s} {moods appear 0s} The music follows the story. Until now {moods.calm dim} it was calm.
+          Now it is {moods.curious dim} curious, for there is a question to answer.
+        hold: 2s
+  - id: tense
+    music: { mood: tense }
+    beats:
+      - id: trouble
+        say: Here {moods.tense dim} it is tense, because something goes wrong.
+        hold: 2s
+  - id: bright
+    music: { mood: bright, revealSilence: true }
+    beats:
+      - id: answer
+        say: "{moods.bright dim 0s} And this is the answer. Bright, with everybody playing."
+        hold: 4s
+      - id: busy
+        say: >
+          When there is a lot to say, some of the band takes a rest, so that every word of a long and busy sentence like this one stays easy to follow.
+        music: { density: sparse }
+
+  - id: twelve
+    title: Twelve Sound effects
+    music: { mood: curious }
+    beats:
+      - id: small-things
+        say: >
+          {moods hide 0s} Etoki brings twelve Sound effects. Small things: a {things.pop appear} {sound pop} pop, a {things.switch appear} {sound switch} switch, and a {things.tick appear} {sound tick} tick.
+          Machines: a {things.shutter appear} {sound shutter} shutter, a {things.latch appear} {sound latch} latch, and a {things.servo appear} {sound servo} servo.
+        hold: 1.2s
+      - id: work-sounds
+        say: >
+          {things hide 0s} Work on a screen: {work.typing appear} {sound typing 1.4s} somebody types a line, {work.delete appear} {sound delete} throws it away, and then {work.ring appear} {sound ring} the phone rings.
+          And how it went. This {work.success appear} {sound success} worked. This {work.error appear} {sound error} did not. And {work.transition appear} {sound transition} on we go.
+        hold: 1.2s
+
+  - id: videos
+    title: Videos with sound
+    music: { mood: bright }
+    beats:
+      - id: under
+        say: >
+          {work hide 0s} {camera-clip appear 0s} A video can keep its own sound, under the voice. {camera-clip play} Here a camera turns, locks, and takes two pictures.
+        hold: 1.5s
+      - id: alone
+        say: >
+          Or the music makes room for it. This is how a made-up company begins its explainers. {camera-clip hide} {acme-clip appear} {acme-clip play}
+        hold: 5.6s
+      - id: own-sounds
+        say: >
+          Its logo, its music and {sound acme/chime} its own Sound effects are in one Plugin.
+      - id: scores
+        say: >
+          {acme-clip hide 0s} {scores-clip appear 0s} There are seven Scores. You are listening to the jazz one. These are the other six. {scores-clip play}
+        hold: 27.5s
+
+  - id: playful
+    title: Just for fun
+    music: { mood: bright }
+    beats:
+      - id: joke
+        say: >
+          {scores-clip hide 0s} And a Plugin that is just for fun. {fun.joke appear} Why was the cache so tired? It took too many hits. {sound fun/joke-drum}
+        hold: 2.8s
+      - id: booed
+        say: "Not everybody likes {fun.boo appear} {sound fun/boo} that joke."
+        hold: 2.6s
+      - id: bad-day
+        say: "An idea {fun.boing appear} {sound fun/boing} bounces off the wall, and the day is over. {fun.horn appear} {sound fun/sad-horn}"
+        hold: 4.6s
+      - id: better
+        say: "Then comes a better one. {fun.oooh appear} {sound fun/oooh}"
+        hold: 2.8s
+      - id: wow
+        say: "Much better. {fun.wow appear} {sound fun/wow}"
+        hold: 1.4s
+      - id: drum-roll
+        say: "{fun hide 0s} {question appear 0s} So how many sounds are there, all together? {sound fun/drum-roll} {question hide +3.45s} {total appear +3.75s}"
+        hold: 5.6s
+      - id: applause
+        say: "Twenty-two, {sound fun/applause} {sound fun/cheer +1.2s} and as many of your own as you like."
+        hold: 4s
+
+  - id: home
+    title: At home
+    music: { mood: resolve }
+    beats:
+      - id: closes
+        say: >
+          {total hide 0s} {mixer appear 0s} That was all of it at once. Your explainer needs only a little, and without a word about sound, it has none.
+          This is how the music ends.

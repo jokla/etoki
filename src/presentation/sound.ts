@@ -177,7 +177,7 @@ class Player {
     if (this.#nodes !== undefined) this.#nodes.effects.gain.setTargetAtTime(this.on ? 1 : 0, this.#nodes.context.currentTime, 0.02);
   }
 
-  /** The Bed's nodes, once the presenter has let the page play sound. It goes round from then on, at first unheard. */
+  /** The Bed's nodes, once the presenter has let the page play sound. */
   #open(): Nodes | undefined {
     const context = presenterContext();
     if (context === undefined || context.state !== 'running') return undefined;
@@ -190,26 +190,30 @@ class Player {
       effects.connect(context.destination);
       this.#nodes = { context, gain, under, effects };
     }
-    const { bed } = this.#data;
-    if (this.#loop !== undefined && bed !== undefined) {
-      const source = context.createBufferSource();
-      source.buffer = this.#loop;
-      source.loop = true;
-      [source.loopStart, source.loopEnd] = [bed.from, bed.to];
-      this.#nodes.under.frequency.value = bed.duck.under.frequency;
-      this.#nodes.under.Q.value = bed.duck.under.q;
-      source.connect(this.#nodes.under);
-      source.start(0, bed.from);
-      // Started once; it needs no more of us.
-      this.#loop = undefined;
-    }
     return this.#nodes;
   }
 
-  #turn({ context, gain, under }: Nodes, moment: Moment): void {
+  /** The Bed goes round from its first bar when it is first heard, and from then on. */
+  #begin({ context, under }: Nodes, bed: NonNullable<PresentationSound['bed']>): void {
+    if (this.#loop === undefined) return;
+    const source = context.createBufferSource();
+    source.buffer = this.#loop;
+    source.loop = true;
+    [source.loopStart, source.loopEnd] = [bed.from, bed.to];
+    under.frequency.value = bed.duck.under.frequency;
+    under.Q.value = bed.duck.under.q;
+    source.connect(under);
+    source.start(0, bed.from);
+    // Started once; it needs no more of us.
+    this.#loop = undefined;
+  }
+
+  #turn(nodes: Nodes, moment: Moment): void {
+    const { context, gain, under } = nodes;
     const { bed } = this.#data;
     if (bed === undefined) return;
     const { level, away, seconds } = bedAt(bed, moment, this.on, document.hidden);
+    if (level > 0) this.#begin(nodes, bed);
     const aim = `${level} ${away}`;
     if (aim === this.#aim) return;
     this.#aim = aim;
