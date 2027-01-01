@@ -19,7 +19,8 @@
  * screen a bar of Restart, Play/Pause and Beat outline buttons sits by the stage; on a phone held
  * sideways the stage fills the screen and the Beat outline opens over it from that bar.
  *
- * The voice: each narrated Beat's speech has an `<audio data-etoki-beat>` element. While the
+ * The voice: each narrated Beat's speech has an `<audio data-etoki-beat>` element, or in a
+ * Presentation with sound goes the same way as the music (speech.ts). While the
  * voice is on, a Beat plays its speech from the start whenever it starts playing, a Pause stops
  * it until the Beat is continued from the same moment, and any
  * step away (Next to its settled frame, another Beat, Back, Home) stops it. While it speaks,
@@ -47,6 +48,7 @@ import { DebugView } from './debug.ts';
 import { listen } from './gestures.ts';
 import { patch } from './patch.ts';
 import { followSound, soundFailed, startSound, type EmbeddedSound } from './sound.ts';
+import { Speech, type Spoken } from './speech.ts';
 import { StagePictures, type BeatClock, type Hold } from './pictures.ts';
 import { autoplay, autoplayTurned, back, current, currentCue, holdLeft, jumpToBeat, jumpToChapter, next, playLength, playPause, progress, start, tick, type Pacing, type Position, type Progress } from './player.ts';
 
@@ -215,12 +217,21 @@ function loadPictures(): void {
   }
 }
 
-// The voice: one audio element per narrated Beat, made from the embedded speech.
-const voices = new Map<string, HTMLAudioElement>();
+// The voice: one audio element per narrated Beat, made from the embedded speech, or a `Speech` beside music and Sound effects.
+const voices = new Map<string, Spoken>();
 /** This browser cannot play the voice, such as an older one that does not know its format. */
 let mute = false;
 for (const [beatId, base64] of Object.entries(data.voice ?? {})) {
   const bytes = decodeBase64(base64);
+  SOUND: if (data.sound !== undefined) {
+    // One that only decodes needs no leave from the presenter. It takes the bytes away, so it gets a copy.
+    const read = () => new OfflineAudioContext(1, 1, 48000).decodeAudioData(bytes.slice().buffer).catch((error: unknown) => {
+      mute = true;
+      throw error;
+    });
+    voices.set(beatId, new Speech(read));
+    continue;
+  }
   const audio = document.createElement('audio');
   audio.preload = 'auto';
   audio.dataset.etokiBeat = beatId;
@@ -321,7 +332,7 @@ function drawOutline(): void {
 }
 
 /** The Beat speech that is playing (or about to), if any. */
-let speaking: HTMLAudioElement | undefined;
+let speaking: Spoken | undefined;
 /** Counts what was asked to play, so that one cut short does not end the one after it, which may be the same speech again. */
 let playbacks = 0;
 
@@ -334,7 +345,7 @@ function readyVoices(): void {
   // Not every event counts for the browser as asked for by the presenter.
   if (navigator.userActivation?.isActive === false) return;
   for (const type of FIRST) document.removeEventListener(type, readyVoices, true);
-  for (const audio of voices.values()) if (audio !== speaking) audio.load();
+  for (const audio of voices.values()) if (audio !== speaking && audio instanceof HTMLAudioElement) audio.load();
 }
 if (voiced) for (const type of FIRST) document.addEventListener(type, readyVoices, true);
 
@@ -493,6 +504,10 @@ function frameLoop(now: number): void {
   if (position !== before) followVoice(before, true);
   SOUND: {
     const beat = beats[position.beat]!;
+    beats.forEach(({ id }, i) => {
+      const speech = voices.get(id);
+      if (speech instanceof Speech) speech.near(voiceOn && (i === position.beat || i === position.beat + 1));
+    });
     // Between Beats the clock stands at one's start or end, and the Bed goes on.
     const time = position.phase === 'settled' ? beat.end : beat.start + position.elapsed;
     followSound({ beat: position.beat, beatId: beat.id, phase: position.phase, time, clock: beat.start + position.elapsed, elapsed: position.elapsed, running: running(position), voice: voiceOn, paused: position.paused === true, begun: asked, autoplaying });

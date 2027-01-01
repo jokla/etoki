@@ -140,6 +140,8 @@ export class Track {
   /** `from` is where on the timeline it was at `since`, on the context's clock. */
   #now: (Playing & { piece: number; from: number; since: number; speed: number }) | undefined;
   #next: (Playing & { at: number }) | undefined;
+  /** Where the clock was last. */
+  #clock: number | undefined;
 
   constructor(context: AudioContext, to: AudioNode, { track }: Bed, shelf: Shelf) {
     [this.#context, this.#to, this.#pieces, this.#shelf] = [context, to, track, shelf];
@@ -168,17 +170,20 @@ export class Track {
   /** Call for every frame. `clock`: where it is to be; left out, it plays on to its end by itself. */
   follow(clock?: number): void {
     const now = this.#context.currentTime;
+    // While the clock waits, as for a voice that is late, the music goes on: going back to it again and again would be heard.
+    const waits = clock !== undefined && clock === this.#clock;
+    this.#clock = clock;
     if (this.#now !== undefined && this.#next !== undefined && now >= this.#next.at) {
       const piece = this.#now.piece + 1;
       this.#now = { ...this.#next, piece, from: this.#pieces[piece]!.start, since: this.#next.at, speed: this.#now.speed };
       this.#next = undefined;
     }
     if (this.#now !== undefined && this.#position() >= this.#endOf(this.#now.piece)) this.#now = undefined;
-    if (clock !== undefined && (this.#now === undefined || Math.abs(clock - this.#position()) > ASTRAY)) this.#start(clock);
+    if (clock !== undefined && (this.#now === undefined || (!waits && Math.abs(clock - this.#position()) > ASTRAY))) this.#start(clock);
     if (this.#now === undefined) return;
     const left = (this.#endOf(this.#now.piece) - this.#position()) / this.#now.speed;
     if (left < AHEAD) this.#queue(now + left);
-    else if (clock !== undefined) this.#pace(speedFor(clock - this.#position(), this.#now.speed));
+    else if (clock !== undefined && !waits) this.#pace(speedFor(clock - this.#position(), this.#now.speed));
   }
 
   #start(clock: number): void {

@@ -235,4 +235,16 @@ describe('the video’s Bed in a Presentation', () => {
     expect(sources[0]!.stop).toBeLessThan(20);
     expect(sources[1]!.stop).toBeLessThan(sources[1]!.start!);
   });
+
+  it('goes on while the clock waits for a late voice, and goes back to it once at most', async () => {
+    const { context, sources } = fakeAudio();
+    const shelf = new Shelf(() => Promise.resolve({} as AudioBuffer));
+    shelf.keep(['0', '1']);
+    await new Promise((done) => setTimeout(done));
+    const track = new Track(context as unknown as AudioContext, {} as AudioNode, { track: pieces } as never, shelf);
+    for (let i = 0; i < 90; i++) [context.currentTime] = [i / 60, track.follow(3)];
+    expect(sources).toHaveLength(1);
+    for (let i = 0; i < 60; i++) [context.currentTime] = [1.5 + i / 60, track.follow(3 + i / 60)];
+    expect(sources).toHaveLength(2);
+  });
 });
