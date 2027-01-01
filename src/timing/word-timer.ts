@@ -10,7 +10,8 @@ export interface WordTiming {
  * the first implementation; a voice engine will be another, and Scripts do not change.
  */
 export interface WordTimer {
-  time(words: readonly string[]): WordTiming[];
+  /** `beatId`: whose words they are, since two Beats can say the same in different ways. */
+  time(words: readonly string[], beatId?: string): WordTiming[];
   /** Where the timings come from, recorded in the timeline (and so in timeline.json). */
   readonly source?: TimingSource;
 }

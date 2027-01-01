@@ -19,12 +19,16 @@
  * screen a bar of Restart, Play/Pause and Beat outline buttons sits by the stage; on a phone held
  * sideways the stage fills the screen and the Beat outline opens over it from that bar.
  *
- * The voice: each narrated Beat's speech has an `<audio data-etoki-beat>` element. While the
+ * The voice: each narrated Beat's speech has an `<audio data-etoki-beat>` element, or in a
+ * Presentation with sound goes the same way as the music (speech.ts). While the
  * voice is on, a Beat plays its speech from the start whenever it starts playing, a Pause stops
  * it until the Beat is continued from the same moment, and any
  * step away (Next to its settled frame, another Beat, Back, Home) stops it. While it speaks,
  * the Beat's clock follows the audio, so the Beat settles, and autoplay moves on, only once
  * the narration has ended. `data-etoki-voice` on the body says whether the voice is on.
+ *
+ * The Bed and Sound effects are in sound.ts, with their key, B. What calls it here has the label SOUND, which the build takes out of the
+ * page that projects without sound get (scripts/build.mjs): theirs has no code that plays any.
  *
  * Pictures: a frame's layers are stacked in the stage, each picture on a canvas of its own
  * (pictures.ts). One that its painter lets a presenter turn is turned by dragging or swiping it
@@ -43,6 +47,8 @@ import { pluginPainters } from '../picture/plugins.ts';
 import { DebugView } from './debug.ts';
 import { listen } from './gestures.ts';
 import { patch } from './patch.ts';
+import { followSound, soundFailed, startSound, type EmbeddedSound } from './sound.ts';
+import { Speech, type Spoken } from './speech.ts';
 import { StagePictures, type BeatClock, type Hold } from './pictures.ts';
 import { autoplay, autoplayTurned, back, current, currentCue, holdLeft, jumpToBeat, jumpToChapter, next, playLength, playPause, progress, start, tick, type Pacing, type Position, type Progress } from './player.ts';
 
@@ -52,6 +58,8 @@ export interface PresentationData {
   voice?: Record<string, string>;
   /** The files the stage shows, by name (`Project.files`): embedded, or where they are next to this file. Absent when it shows none. */
   files?: Record<string, { base64: string } | { url: string }>;
+  /** The Bed and Sound effects. Absent when the project asks for no sound. */
+  sound?: EmbeddedSound;
   /** What stands in for pictures that a device cannot draw: WebP images, base64-encoded, and by Beat id and instance which of them. Absent when there are none. */
   stills?: { images: string[]; beats: Record<string, Record<string, number>> };
 }
@@ -138,7 +146,7 @@ function fileUrl(name: string): string {
 /** The sound of a video could not be read, and this browser cannot play it with the video. */
 let soundless = false;
 // From the start, for Footage may only be opened once its Beat plays, when the tap or key for that has already been.
-if (scene.stage.some(({ component, params }) => component === footage.type && params['sound'] === true)) awaitPresenter();
+if (scene.stage.some(({ component, params }) => component === footage.type && (params['sound'] ?? false) !== false)) awaitPresenter();
 const painters = new Map<string, OpenPainter>([[footage.type, liveFootage(fileUrl, data.voice === undefined ? 1 : UNDER_VOICE, () => (soundless = true))], ...pluginPainters(scene.plugins)]);
 const stills = new Map<number, Promise<ImageBitmap>>();
 /** One of the stills the file carries, decoded when it is first needed. */
@@ -209,12 +217,21 @@ function loadPictures(): void {
   }
 }
 
-// The voice: one audio element per narrated Beat, made from the embedded speech.
-const voices = new Map<string, HTMLAudioElement>();
+// The voice: one audio element per narrated Beat, made from the embedded speech, or a `Speech` beside music and Sound effects.
+const voices = new Map<string, Spoken>();
 /** This browser cannot play the voice, such as an older one that does not know its format. */
 let mute = false;
 for (const [beatId, base64] of Object.entries(data.voice ?? {})) {
   const bytes = decodeBase64(base64);
+  SOUND: if (data.sound !== undefined) {
+    // One that only decodes needs no leave from the presenter. It takes the bytes away, so it gets a copy.
+    const read = () => new OfflineAudioContext(1, 1, 48000).decodeAudioData(bytes.slice().buffer).catch((error: unknown) => {
+      mute = true;
+      throw error;
+    });
+    voices.set(beatId, new Speech(read));
+    continue;
+  }
   const audio = document.createElement('audio');
   audio.preload = 'auto';
   audio.dataset.etokiBeat = beatId;
@@ -234,6 +251,10 @@ voiceButton.addEventListener('click', () => {
   voiceButton.blur();
 });
 if (voiced) toggles.append(voiceButton);
+
+SOUND: if (data.sound !== undefined) startSound(data.sound, decodeBase64, toggles);
+// A Beat plays until its last Sound effect has begun, also one that is written after the last word.
+SOUND: for (const beat of beats) for (const { at } of data.sound?.effects[beat.id] ?? []) ends.set(beat.id, Math.max(ends.get(beat.id) ?? beat.start, beat.start + at + 0.05));
 
 const chapterHeads: HTMLButtonElement[] = [];
 const rows: Row[] = [];
@@ -311,7 +332,7 @@ function drawOutline(): void {
 }
 
 /** The Beat speech that is playing (or about to), if any. */
-let speaking: HTMLAudioElement | undefined;
+let speaking: Spoken | undefined;
 /** Counts what was asked to play, so that one cut short does not end the one after it, which may be the same speech again. */
 let playbacks = 0;
 
@@ -324,7 +345,7 @@ function readyVoices(): void {
   // Not every event counts for the browser as asked for by the presenter.
   if (navigator.userActivation?.isActive === false) return;
   for (const type of FIRST) document.removeEventListener(type, readyVoices, true);
-  for (const audio of voices.values()) if (audio !== speaking) audio.load();
+  for (const audio of voices.values()) if (audio !== speaking && audio instanceof HTMLAudioElement) audio.load();
 }
 if (voiced) for (const type of FIRST) document.addEventListener(type, readyVoices, true);
 
@@ -452,6 +473,7 @@ function drawTrouble(): void {
   // Once in the whole Presentation: a still is drawn anew in every Beat, and the message lies over what the stage shows.
   say(still, said.has(still) || pictures.stats().some(({ state }) => state === 'still'));
   say('This browser cannot play the voice. A newer one may.', mute && voiceOn);
+  SOUND: say('This browser cannot play the music or the Sound effects. A newer one may.', soundFailed());
   say('The sound of a video could not be loaded. Loading the page again may help.', soundless);
 }
 
@@ -480,6 +502,16 @@ function frameLoop(now: number): void {
   if (autoplaying && asked) position = autoplay(timeline, position, seconds, pacing());
   else if (position.phase === 'playing') position = tick(timeline, position, seconds, pacing());
   if (position !== before) followVoice(before, true);
+  SOUND: {
+    const beat = beats[position.beat]!;
+    beats.forEach(({ id }, i) => {
+      const speech = voices.get(id);
+      if (speech instanceof Speech) speech.near(voiceOn && (i === position.beat || i === position.beat + 1));
+    });
+    // Between Beats the clock stands at one's start or end, and the Bed goes on.
+    const time = position.phase === 'settled' ? beat.end : beat.start + position.elapsed;
+    followSound({ beat: position.beat, beatId: beat.id, phase: position.phase, time, clock: beat.start + position.elapsed, elapsed: position.elapsed, running: running(position), voice: voiceOn, paused: position.paused === true, begun: asked, autoplaying });
+  }
   // Also where autoplay starts a Beat that was ready: what was turned meanwhile would else stand astray until its end.
   if (position.beat !== before.beat || (position.phase === 'playing' && before.phase === 'ready')) letGo();
   // A new frame while playing or on a change of Beat or phase; a held frame only counts down, and a paused one stays.

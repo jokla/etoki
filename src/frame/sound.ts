@@ -10,6 +10,8 @@ export interface SoundRun {
   time: number;
   from: number;
   duration: number;
+  /** Set when nothing else is to be heard with it. */
+  alone?: true;
 }
 
 /** How loud a file's own sound is where a voice speaks over it: about 10 dB down, so the narration stays clear. */
@@ -32,7 +34,7 @@ export function soundRuns(scene: Scene, registry: ComponentRegistry = sceneCompo
       const heard: SoundRun[] = [];
       let since: number | undefined;
       const cut = (at: number) => {
-        if (since !== undefined && at > since) heard.push({ file: run.file, time: since, from: run.from + since - run.time, duration: at - since });
+        if (since !== undefined && at > since) heard.push({ ...run, time: since, from: run.from + since - run.time, duration: at - since });
         since = undefined;
       };
       for (let at = run.time, frame = Math.floor(run.time * fps) + 1; at < end; at = frame++ / fps) {

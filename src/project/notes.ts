@@ -11,12 +11,16 @@ import { CODE_ACTIONS } from '../components/code.ts';
 import { GRAPH_ACTIONS, GraphDataSchema } from '../components/graph.ts';
 import { LATENCY_BAR_ACTIONS, LatencyBarDataSchema } from '../components/latency-bar.ts';
 import { TIMELINE_ACTIONS, TimelineDataSchema } from '../components/timeline.ts';
+import type { LoadedPlugin } from '../plugins/load.ts';
 import { componentRegistry, pluginComponents } from '../plugins/plugin.ts';
 import { CORE_ACTIONS } from '../stage/state.ts';
 import { ICONS_DIR, ownIcons } from '../styles/find-icon.ts';
 import { INFOGRAPHIC_ACTIONS } from '../components/infographic.ts';
 import { ICON_NAMES } from '../styles/icon-names.ts';
 import { loadProjectPlugins, projectSettings } from './load.ts';
+import { SOUND_EFFECTS } from '../sound/names.ts';
+import { pluginMusic, soundBook } from '../sound/own.ts';
+import { starterScores } from '../sound/score.ts';
 import { stylesList } from './styles.ts';
 
 /** Markdown reference for the project holding `path` (a Script or a folder in the project). Throws ProjectError. */
@@ -37,6 +41,7 @@ export function directorNotes(path: string): string {
 
   out.push(...VOICE_NOTES);
   out.push(...styleNotes(root));
+  out.push(...soundNotes(root, plugins));
 
   out.push('## Components', '');
   for (const c of components) out.push(...component(c, owner.get(c.type)));
@@ -81,6 +86,30 @@ const VOICE_NOTES = [
   '',
 ];
 
+/** What Cues and `etoki.yaml` can name for the project's sound: nothing for a project that has none and brings none. */
+function soundNotes(root: string, plugins: readonly LoadedPlugin[]): string[] {
+  const settings = projectSettings(root)?.settings.sound;
+  const { files, names } = soundBook(root, plugins, settings, []);
+  const own = [...names].filter((name) => !(SOUND_EFFECTS as readonly string[]).includes(name));
+  const music = (ending: 'yaml' | 'wav') => plugins.flatMap((p) => pluginMusic(p, ending).map((name) => `${p.name}/${name}`));
+  const [scores, finished] = [music('yaml'), music('wav')];
+  if (settings === undefined && own.length + scores.length + finished.length === 0) return [];
+  const replaced = SOUND_EFFECTS.filter((name) => files.has(name)).map((name) => `\`${name}\` (${files.get(name)!.shown})`);
+  return [
+    '## Sound',
+    '',
+    settings === undefined ? 'Off: `etoki.yaml` has no `sound`, so none of this is heard.' : 'On: `etoki.yaml` has `sound`. Read the guide to composing before you change anything about it.',
+    '',
+    `Sound effects of Etoki, as in \`{sound success}\`: ${SOUND_EFFECTS.join(', ')}. A length, as in \`{sound rain 4s}\`, plays only so much of a long one.`,
+    ...(own.length > 0 ? [`Of this project and its Plugins, as in \`{sound ${own[0]}}\`: ${own.join(', ')}.`] : []),
+    ...(replaced.length > 0 ? [`Another sound is heard here for: ${replaced.join(', ')}. Write the Cue as usual.`] : []),
+    `Scores of Etoki, for \`sound.bed.score\`: ${starterScores().join(', ')}.`,
+    ...(scores.length > 0 ? [`Scores of Plugins, for \`sound.bed.score\`: ${scores.join(', ')}.`] : []),
+    ...(finished.length > 0 ? [`Finished music of Plugins, for \`sound.bed.file\`: ${finished.join(', ')}.`] : []),
+    '',
+  ];
+}
+
 /** The project's Style, and the names of its icons. */
 function styleNotes(root: string): string[] {
   const style = projectSettings(root)?.settings.theme.style;
@@ -123,7 +152,7 @@ const CORE_DETAILS: Record<string, () => string[]> = {
   footage: () => [
     'Shows a finished video, such as a recording or a cinematic render, fitted whole into its area. The file is an MP4 with H.264 video, its path relative to the Script. It stands at `start` until a Cue plays it.',
     'Name the moments the narration needs in `marks`, e.g. `marks: { lid-off: 4.2s }`. Cue `{<instance> play lid-off}` plays the video at normal speed from where it stands up to that Mark and freezes there; `{<instance> play}` plays to the end. It must freeze before the Beat ends (give the Beat a longer `hold` if `etoki check` says so), and it never goes back to an earlier Mark. `{<instance> dim}` fades the video itself, and `{<instance> appear}` brings it back.',
-    'It is silent unless `sound: true`, which plays the video\'s own sound while the video plays, quietly under the voice. Leave it out unless the sound tells something, such as a click or a motor starting: you cannot hear it, so ask the author.',
+    'It is silent unless it has `sound: true`, which plays the video\'s own sound while the video plays, quietly under the voice, or `sound: alone`, which plays it at its full level where nobody speaks: the Bed fades out before it and comes back after. You cannot hear it: when the file has sound, ask the author once whether it stays silent (the default, right for most screen recordings), is heard with the voice (a click, a motor), or alone (somebody speaks in it, or it has music).',
     'To put a callout or another Component over the video, list it after the video in the stage; their areas may overlap.',
     '',
   ],

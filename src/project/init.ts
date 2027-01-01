@@ -8,6 +8,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import own from '../../package.json' with { type: 'json' };
 import plugin3d from '../../plugins/3d/package.json' with { type: 'json' };
 import pluginFlow from '../../plugins/flow/package.json' with { type: 'json' };
+import pluginFun from '../../plugins/fun/package.json' with { type: 'json' };
 import { directorFiles, SKILL_FOLDERS } from './skill.ts';
 
 /** `init` or `skill` cannot go on; the message says why and what to do. */
@@ -19,7 +20,7 @@ export class InitError extends Error {
 }
 
 /** The official Plugins a new project can have, by the `init` flag that adds each. */
-const PLUGINS = { '3d': plugin3d, flow: pluginFlow };
+const PLUGINS = { '3d': plugin3d, flow: pluginFlow, fun: pluginFun };
 export type PluginFlag = keyof typeof PLUGINS;
 export const PLUGIN_FLAGS = Object.keys(PLUGINS) as PluginFlag[];
 
@@ -53,6 +54,8 @@ export function newProject({ name, voice, etoki, plugins, director }: NewProject
     '# Settings of this Etoki project: Plugins, theme, output and voice.',
     'etoki: 1',
     ...(added.length > 0 ? ['plugins:', ...added.map((plugin) => `  - ${plugin.name}`)] : []),
+    // What it brings is heard only where the settings ask for Sound effects.
+    ...(plugins.fun !== undefined ? ['sound:', '  effects: {}'] : []),
     ...(voice ? ['voice:', '  name: af_heart'] : ['# To have the narration spoken, on this machine, add:', '# voice:', '#   name: af_heart']),
   ];
   return {

@@ -54,14 +54,15 @@ Source material ──> Director (AI skill) ──> Script + Models
 1. **CLI**: `etoki render`, `etoki snapshot`, `etoki preview`, `etoki check` (schema, reference, layout, and settled-frame readability checks explained clearly enough for the Director to fix them; see [ADR 0013](docs/adr/0013-settled-frame-readability-checks.md)), `etoki schema`, `etoki notes`, `etoki parts` (a sheet of what is in a Model), `etoki styles`, `etoki icons`, `etoki init`, `etoki setup` and `etoki skill` (a new project, its downloads, and the Director).
 2. **Core Components**: graph diagram and lanes/pipeline (moving between Versions, such as before and after; see [ADR 0016](docs/adr/0016-clearing-the-stage-and-diagram-versions.md)), infographic (steps, cards, list, figures that count, comparison, switches), timeline (Gantt with a moving "now" line), chart (bars, gauges and lines, drawn to scale with code of our own; see [ADR 0015](docs/adr/0015-charts-counters-and-versions.md)), equation, code block, callout, Footage. 2D math animation in the Manim spirit. 3D (three.js) is a Plugin, `plugins/3d`. One picture gives way to the next in a crossfade or a cut (`{all hide}`).
 3. **Styles and Icons**: nine Styles, each a material (code) and a look (data); a project names one, or changes one in a style file of its own. Components say what things are and the engine draws them in the Style. See [ADR 0009](docs/adr/0009-styles-applied-by-the-engine.md) and [ADR 0010](docs/adr/0010-icon-names-are-etokis-own.md).
-4. **Editor** (browser): previews Beat by Beat; in v1 you drag a Cue or change a Beat's hold time and the change is written back into the Script. Pinning node positions comes later.
-5. **Director**: a Claude Code skill in the repo. It reads any source material, drafts Scripts and Models, renders Snapshots of each Beat to inspect them itself, then reviews with the user.
+4. **Bed and Sound effects**, off unless a project asks for them: music composed from a Score and short sounds on Cues, all made on the user's machine and the same every time. See [ADR 0018](docs/adr/0018-a-bed-is-composed-from-a-score.md) and [ADR 0019](docs/adr/0019-where-recorded-sounds-come-from.md).
+5. **Editor** (browser): previews Beat by Beat; in v1 you drag a Cue or change a Beat's hold time and the change is written back into the Script. Pinning node positions comes later.
+6. **Director**: a Claude Code skill in the repo. It reads any source material, drafts Scripts and Models, renders Snapshots of each Beat to inspect them itself, then reviews with the user.
 
 Principle: every feature is judged first by "can the Director use it reliably?", then by human ergonomics.
 
 ## Plugins
 
-Domain-specific Models, Components and simulators live in **Plugins**, outside this repo ([ADR 0004](docs/adr/0004-plugins-outside-core.md)). Generic official ones may live in it under `plugins/`, outside the core; the first is `plugins/3d`, for Assemblies, the second `plugins/flow`, for work that queues, jams and drains. A Plugin is a folder with a manifest, referenced from a project's `etoki.yaml` by local path, git URL or npm name, so it can stay private. Every Plugin ships Director notes: a short Markdown guide telling the AI what it is for and how to use it. A community repo for sharing Plugins may come later.
+Domain-specific Models, Components and simulators live in **Plugins**, outside this repo ([ADR 0004](docs/adr/0004-plugins-outside-core.md)). Generic official ones may live in it under `plugins/`, outside the core; the first is `plugins/3d`, for Assemblies, the second `plugins/flow`, for work that queues, jams and drains, the third `plugins/fun`, for applause and other fun Sound effects. A Plugin is a folder with a manifest, referenced from a project's `etoki.yaml` by local path, git URL or npm name, so it can stay private. Every Plugin ships Director notes: a short Markdown guide telling the AI what it is for and how to use it. A community repo for sharing Plugins may come later.
 
 ## A user's project
 
@@ -71,6 +72,7 @@ scripts/*.yaml    # each Script names the Models it uses
 models/*.yaml
 styles/*.yaml     # a Style of its own, if it has one
 icons/*.svg       # icons of its own
+music/*.yaml      # Scores of its own
 assets/           # videos and CAD files that Scripts show
 SOURCES.md        # what the explainers were made from
 package.json      # Etoki at a fixed version, and Plugins

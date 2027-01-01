@@ -103,7 +103,7 @@ function foldLevel(initial: number, changes: readonly LevelChange[], time: numbe
  * (the timeline's play) carry them out from `DrawContext.cues`. A Plugin adds its own actions, and its Components carry
  * them out by reading `DrawContext.cues`.
  */
-export const CORE_ACTIONS = ['appear', 'hide', 'highlight', 'dim', 'pulse', 'flow', 'focus', 'move', 'reveal', 'play', 'show'] as const;
+export const CORE_ACTIONS = ['appear', 'hide', 'highlight', 'dim', 'pulse', 'flow', 'focus', 'move', 'reveal', 'play', 'show', 'grey'] as const;
 
 /** A core Cue action. Plugin actions are plain strings. */
 export type CoreAction = (typeof CORE_ACTIONS)[number];
@@ -168,6 +168,15 @@ export function foldState(initiallyVisible: boolean, cues: readonly ResolvedCue[
     pulse: momentary(fired, 'pulse', time, (p) => Math.sin(Math.PI * p)) ?? 0,
     flow: momentary(fired, 'flow', time, ease),
   };
+}
+
+/** What gives an element that went grey its colour back; `restore` is a `dim` on its whole instance. */
+const COLOURS: readonly string[] = ['appear', 'highlight', 'show', 'restore'];
+
+/** How far (0..1) an element has lost its colour, by the Cues aimed at it (sorted by time). */
+export function greyness(cues: readonly ResolvedCue[], time: number): number {
+  const changes = cues.flatMap(({ action, args, time }): LevelChange[] => (action === 'grey' || COLOURS.includes(action) ? [{ time, to: action === 'grey' ? 1 : 0, length: transitionLength(args) }] : []));
+  return foldLevel(0, changes, time).value;
 }
 
 /** The shape of the latest `action` still under way at `time`, or undefined if none is. */

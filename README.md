@@ -27,7 +27,7 @@ You need Node 22 or later. Etoki is tested on Linux only so far; macOS and Windo
 
 A Presentation is made for current Chrome, Edge and Firefox, and for Safari from iOS 18 on.
 
-**Etoki is not on npm yet.** Get its package files, `etoki-<version>.tgz` and, for the official Plugins, `etoki-plugin-3d-<version>.tgz` and `etoki-plugin-flow-<version>.tgz`, from someone who has them, or make them in a checkout with `npm install && npm run pack` (they land in `out/packages/`). With them in a folder `packages`:
+**Etoki is not on npm yet.** Get its package files, `etoki-<version>.tgz` and, for the official Plugins, `etoki-plugin-3d-<version>.tgz`, `etoki-plugin-flow-<version>.tgz` and `etoki-plugin-fun-<version>.tgz`, from someone who has them, or make them in a checkout with `npm install && npm run pack` (they land in `out/packages/`). With them in a folder `packages`:
 
 ```bash
 npx -y --package=./packages/etoki-0.0.0.tgz etoki init my-video --packages ./packages
@@ -63,6 +63,7 @@ npx etoki skill --user
 
 - `--3d`: add the [3D Plugin](#the-3d-plugin), for products from CAD files or written as code (250 MB of packages instead of 90).
 - `--flow`: add the [flow Plugin](#the-flow-plugin), for work that queues, jams and drains.
+- `--fun`: add the [fun Plugin](#the-fun-plugin), for applause, a sad horn and the like.
 - `--no-voice`: a silent project, without the voice's download.
 - `--no-setup`: download neither Chromium nor the voice; `npx etoki setup` does it later.
 
@@ -71,11 +72,13 @@ npx etoki skill --user
 A project is one folder:
 
 ```
-etoki.yaml        # Plugins, theme, output size, voice
+etoki.yaml        # Plugins, theme, output size, voice, sound
 scripts/*.yaml    # one explainer each
 models/*.yaml     # data about the subject, reused by many Scripts
 styles/*.yaml     # a Style of your own, if you make one
 icons/*.svg       # icons of your own
+sounds/*.wav      # Sound effects of your own
+music/*.yaml      # Scores of your own
 assets/           # videos, CAD files and fonts that Scripts show
 SOURCES.md        # what the explainers were made from
 package.json      # Etoki at a fixed version, and Plugins
@@ -131,7 +134,7 @@ chapters:
 
 - **Stage:** the Components shown, each with an `id`. Give each one a `model`, `params` or both, and an optional `area` of the frame.
 - **Cue:** `{target action}`, written just before the word it fires on. The target is a Stage id or `id.element`, such as a node or connection. Add an offset at the end, such as `+0.3s`, to fire later. A Cue that takes no time (`{device view side 0s}`) on the Script's first word sets what the video opens with.
-- **Actions:** elements start hidden, so make one `appear` before you `flow`, `highlight` or `pulse` it. The actions are `appear`, `hide`, `highlight`, `dim`, `pulse`, `flow`, `focus`, `move`, `reveal`, `play` and `show`. Which elements support which action depends on the Component. `etoki check` tells you when a Cue uses one that isn't supported.
+- **Actions:** elements start hidden, so make one `appear` before you `flow`, `highlight` or `pulse` it. The actions are `appear`, `hide`, `highlight`, `dim`, `pulse`, `flow`, `focus`, `move`, `reveal`, `play`, `show` and `grey`. Which elements support which action depends on the Component. `etoki check` tells you when a Cue uses one that isn't supported.
 - **Moving:** name `places` on the instance (`places: { corner: { x: 0.8, y: 0, width: 0.2, height: 0.2 } }`) and send it there with `{logo move corner 1s}`, back with `{logo move home 1s}`. It goes as a whole, as large as fits. Moved into a corner, it stays in view while something else is explained.
 - **Timing:** a Beat lasts its narration plus its `hold` (default `1s`). A Beat with no narration needs a fixed `duration`, such as `duration: 2s`.
 - **Snapshots:** `snapshot: <name>` exports the Beat's settled frame as a Snapshot.
@@ -185,6 +188,8 @@ stage:
 
 `{teardown play lid-off}` plays from where the video stands up to that Mark, then freezes while the narration carries on. `{teardown play}` plays to the end. Components listed after the video in `stage` can lie over it. Add `sound: true` to hear the video's own sound while it plays. It is silent by default and once the video freezes. In a voiced project it plays quietly under the narration.
 
+For a video in which somebody speaks or music plays, write `sound: alone`. The [Bed](#music-and-sound-effects) fades out before it, the video plays at its full level, and the Bed comes back after it. Put its play Cue after the last word of a Beat, with a `hold` as long as it plays; `etoki check` says so where the narration would speak over it.
+
 The Presentation keeps the sound of all such videos in memory while it is open, about 23 MB per minute of video, whatever the size of the file. A few minutes in all are fine; ten or more may be too much for a phone.
 
 Snapshots hold the video's frame as an image: in the SVG and, under the editable shapes, in the `.excalidraw` file.
@@ -217,13 +222,13 @@ Run `etoki schema` for the full JSON Schema of a Script. Run `etoki notes <proje
 | Command | What it does |
 | --- | --- |
 | `etoki init <folder>` | Creates a project, installs it and does `setup`. See [Start](#start). |
-| `etoki setup` | Downloads what is missing: Chromium and, with a voice, the voice model. |
+| `etoki setup` | Downloads what is missing: Chromium and, with a voice, the voice model; with a Bed, the recorded instruments it plays. |
 | `etoki skill` | Writes the Director into the project, or with `--user` for all of yours. Run it again after updating Etoki. |
-| `etoki check <script.yaml>` | Lists every problem (Script, Models, Cues, layout, and settled-frame readability) with how to fix it, plus non-blocking suggestions (such as low contrast, overlapping labels, or portability hints). Exits non-zero if there are any problems. |
+| `etoki check <script.yaml>` | Lists every problem (Script, Models, Cues, layout, and settled-frame readability) with how to fix it, plus non-blocking suggestions (such as low contrast, overlapping labels, or portability hints). Exits non-zero if there are any problems. `--sound` also makes the [Bed and Sound effects](#music-and-sound-effects) and measures them. |
 | `etoki render <script.yaml>` | Checks, then writes every output into `<project>/out/<script>/`. |
 | `etoki preview <script.yaml>` | Serves the Presentation at `http://127.0.0.1:<port>/` and reloads it when the Script, a Model, a Plugin or a video is saved. |
 | `etoki snapshot <script.yaml> [name...]` | Exports only the Snapshots. `--every-beat` adds every Beat's settled frame. |
-| `etoki schema` | Prints the JSON Schema of a Script. |
+| `etoki schema` | Prints the JSON Schema of a Script, or with `score` that of a Score. |
 | `etoki notes <project>` | Prints what the project offers a Script author. |
 | `etoki styles [script.yaml]` | Lists the Styles. With a Script, draws one of its Beats in each, all on one picture, into `out/styles/<script>/` (`--beat <id>` chooses the Beat). |
 | `etoki icons [words]` | Finds icons by name or by what they are for. |
@@ -244,6 +249,7 @@ Add a `voice` section to `etoki.yaml` and every Beat is spoken by Kokoro, on you
 voice:
   name: af_heart      # optional, this is the default
   speed: 1            # 0.5 to 2
+  moods: true         # optional: the voice follows the moods of the music
   pronounce:
     GPU: gee pee you
     kubectl: /kjˈub kəntɹˈOl/
@@ -251,12 +257,66 @@ voice:
 
 - **Timing follows the voice.** Each Cue fires on its spoken word, and the karaoke captions highlight words as they are said. A Beat lasts its speech plus its hold. Run `etoki check` after editing narration: it lists each Beat's length and catches a Cue that the speech has pushed out of its Beat.
 - **Voices:** `af_heart`, `af_alloy`, `af_aoede`, `af_bella`, `af_jessica`, `af_kore`, `af_nicole`, `af_nova`, `af_river`, `af_sarah`, `af_sky` (female), and `am_adam`, `am_echo`, `am_eric`, `am_fenrir`, `am_liam`, `am_michael`, `am_onyx`, `am_puck`, `am_santa` (male). US English only.
+- **Feeling:** with `moods: true` the voice follows the `music: { mood: … }` of the Script, also without `sound`: slower and lower when it is `calm`, quick and flat when `tense`, more lively when `bright` or `lively`. `voice: { mood: curious, speed: 1.1 }` on a Beat says it for that Beat alone. It stays the same voice, for Kokoro has no setting for emotions such as laughing or whispering. An exclamation or question mark does the rest.
 - **Pronunciations:** map a word as written to what the voice should say. The value can be plain words, or Kokoro phonemes between slashes. Captions keep the written word, and matching ignores punctuation attached to the word.
 - **Outputs:** the video and each Chapter clip get the voice track. In the Presentation the voice is on; press V to turn it off.
 - **Cache:** speech is cached per Beat in `<project>/.etoki/voice/`, so only new or edited Beats are spoken again. Committing that folder is optional; it lets CI render without the model.
 - **Model:** the Kokoro model is downloaded once into `~/.cache/etoki/voice/`. On an offline machine, copy the files into a folder and set `ETOKI_VOICE_MODEL=<folder>`.
 
 Narration text never leaves your machine. The only download is the model itself.
+
+## Music and Sound effects
+
+Off by default. Add `sound` to `etoki.yaml` for a **Bed**, quiet music that makes room for the voice, and **Sound effects**, short sounds for the few events that matter:
+
+```yaml
+sound:
+  bed:
+    score: acoustic-jazz    # or another from the table below, or a file: music/launch.yaml
+    key: G major            # optional: another key of the same mode
+  effects:
+    engine: sfz             # recorded (default); modal: calculated, no recordings; none
+```
+
+| Score | Sounds like | Download, once |
+| --- | --- | --- |
+| `acoustic-jazz` | bass, brushes, piano and vibraphone, F major; the one to start with | 175 MB |
+| `sunny-trio` | a light bossa for piano, bass and brushes, G major | 175 MB |
+| `warm-groove` | electric piano, bass, soft drums and guitar, relaxed, E♭ major | 40 MB |
+| `tiny-planets` | playful wonder: marimba, plucked strings, soft synthesizers, C major | 142 MB |
+| `cinematic-orchestral` | an orchestra with a little magic, G major | 231 MB |
+| `minimal-piano` | a warm upright piano, D major; more like a soundtrack | 73 MB |
+| `analog-synth-pulse` | 1980s synthesizers, A minor to C major; more like a soundtrack | none |
+
+- **In the Script,** `music: { mood: curious }` on a Chapter says how it feels (`calm`, `curious`, `tense`, `bright`, `lively` or `resolve`), and the same on a Beat changes it there. `music: { reveal: big }` on a Beat that answers a question lets the Bed lead up to its first word (`small`, `medium` or `big`), and `density: sparse` lets part of the band rest from the Beat's first word on. `{sound success}` plays a Sound effect on a word, and nothing else does: `pop`, `switch`, `success`, `error`, `tick`, `transition`, `shutter`, `latch`, `servo`, `typing`, `delete` or `ring`, one of the [fun Plugin](#the-fun-plugin), or [one of your own](#your-own-sounds). It begins exactly with the Cue beside it. `{sound typing 2s}` plays only the first 2 s of a long one and lets it die away.
+- **The mix:** the voice is at −16 LUFS; the Bed goes down under it and under every Sound effect, comes up in pauses, and winds down to a last chord just after the last word. The last Beat is held until that has died away, so the explainer gets a few seconds longer.
+- **Your own music:** the Director can write a **Score** ([composing.md](.claude/skills/director/composing.md)), or name a finished WAV with `bed: { file: assets/music.wav }`.
+- **In the Presentation** the Bed goes on for as long as you talk, and changes with the story as you step on. With Autoplay, and in the last Beat, it is the video's own, ending included. Press B to turn it and the Sound effects off. `etoki preview` keeps to the first way throughout, to stay quick.
+- **Instruments** are downloaded once into `~/.cache/etoki/sound/`, each file checked; Scores share what they have in common. On an offline machine, copy that folder and set `ETOKI_SOUND_FILES=<folder>`. They are CC0 or MIT, so your videos need no credit.
+- **The notes:** `out/<script>/sound/` has the Bed and the Sound effects as MIDI files, and the plan of what is heard when.
+
+The same project always gives the same sound, to the byte. [examples/sound-tour](examples/sound-tour) lets you hear nearly all of this in one explainer.
+
+### Your own sounds
+
+**In a project,** put a WAV file into `sounds/`: `sounds/door-bell.wav` is `{sound door-bell}`. Names are lowercase letters, digits and dashes. For an MP3 or another format, `etoki check` prints the command that converts it.
+
+**For all projects of a company,** put them into a [Plugin](#plugins), with nothing to list: `sounds/chime.wav` in the Plugin `acme` is `{sound acme/chime}`, `music/morning.yaml` is the Score `acme/morning`, and `music/theme.wav` is finished music. Keep the Plugin in a private git repository or npm registry, and it stays yours. [examples/brand-plugin](examples/brand-plugin) is one to copy, and [examples/acme-parcel](examples/acme-parcel) uses it: its logo plays first, and the music begins after it.
+
+**In the place of Etoki's,** so that every `{sound success}` in every Script is your brand's:
+
+```yaml
+plugins:
+  - etoki-plugin-acme
+sound:
+  bed: { score: acme/morning }    # or finished music: { file: acme/theme }
+  effects:
+    replace: { success: acme/chime }
+```
+
+Your sounds are played as loud as Etoki's, and silence at their start is left out, so that they are heard on their Cue. Nothing else about them is changed, their pitch included: with a Score in another key, set `bed.key` to one that fits them. One that would go on after the video ends dies away before that; with a length, as in `{sound rain 4s}`, the last picture stays until it has been heard.
+
+**Use only sounds you may pass on.** They are inside every video and Presentation that you share.
 
 ## Presentation keys
 
@@ -268,6 +328,7 @@ Narration text never leaves your machine. The only download is the model itself.
 | Home | Back to the start |
 | A | Autoplay on or off |
 | V | Voice on or off (on by default) |
+| B | Bed and Sound effects on or off (on by default), in a project with `sound` |
 | C | Captions on or off |
 | N | Show or hide the notes |
 | M | Show or hide the Beat outline |
@@ -313,7 +374,7 @@ nodes:
 
 - **`icon`:** a name such as `camera` or `database`; `etoki icons <words>` finds one. All 5,000 outline icons of [Tabler](https://tabler.io/icons) are there as `tabler:<name>`. Your own go into `icons/<name>.svg` and come first: `<path>`s only, on a grid of 24 by 24, 2 wide, without colours.
 - **`tone`:** a colour by number, 1 to 5. Give the same thing the same tone in all your videos. What has none gets one in turn.
-- **`infographic`** is a Component for things that are not a diagram: `steps`, `cards`, a `list`, large `figures`, two sides to `compare`, or `switches` that are on or off. It lays itself out.
+- **`infographic`** is a Component for things that are not a diagram: `steps`, `cards`, a `list`, large `figures`, two sides to `compare`, or `switches` that are on or off. It lays itself out. `{<item> grey}` takes the colour out of an item that is past or off, and leaves it easy to read; `highlight`, `appear` or `show` brings the colour back.
 - **`chart`** is a Component for amounts drawn to scale: `bars`, a `gauge` or `lines`, with named limits across them. Its values, and figures and switches, can change on a Cue: `value: { before: 28, after: 14 }` and `{load show after}`. A diagram changes [in the same way](#from-one-picture-to-the-next).
 
 ### Your own Style
@@ -383,7 +444,7 @@ plugins:
   - ../pipeline-plugin
 ```
 
-A Plugin is a folder with a `package.json` whose `etoki` field names its entry file and its Director notes. See [examples/pipeline-plugin](examples/pipeline-plugin) for one with a Model, four Components and a scheduler simulator, and [examples/what-is-etoki](examples/what-is-etoki) for one that draws scenes with its own icons. In a Style, a filled box is drawn the Style's way and loses its `stroke`: draw an outline that must stay as a second box with `fill: 'none'`.
+A Plugin is a folder with a `package.json` whose `etoki` field names its entry file and its Director notes. It can also bring [sounds and Scores](#your-own-sounds), as files in `sounds/` and `music/`. See [examples/pipeline-plugin](examples/pipeline-plugin) for one with a Model, four Components and a scheduler simulator, and [examples/what-is-etoki](examples/what-is-etoki) for one that draws scenes with its own icons. In a Style, a filled box is drawn the Style's way and loses its `stroke`: draw an outline that must stay as a second box with `fill: 'none'`.
 
 A Component that draws with the core `graph`, as the pipeline Plugin's does, hands its own graph to `graph.elements` and `graph.draw`. For a graph with Versions, hand the hooks `checkCue`, `cueLength`, `brings` and `check` on in the same way; `show` then works and is checked as on the core diagram.
 
@@ -463,6 +524,10 @@ marks: { calm: 10, jam: 16 }
 
 With `{ id: line, component: flow/line, model: line, visible: true }` on the stage, `{line play jam 6s}` runs to that Mark, `{review highlight}` points at a station, and `{item-9 focus}` follows one item with the camera. [examples/review-queue](examples/review-queue) tells a whole story with it, and the Plugin's [Director notes](plugins/flow/DIRECTOR.md) explain the rest.
 
+### The fun Plugin
+
+[plugins/fun](plugins/fun) has Sound effects for a light explainer: `{sound fun/applause}`, `fun/applause-long`, `fun/cheer`, `fun/boo`, `fun/wow`, `fun/oooh`, `fun/drum-roll`, `fun/joke-drum`, `fun/boing` and `fun/sad-horn`. `{sound fun/applause 3s}` plays a part of one. All are in the public domain, so your videos need no credit; [where they are from](plugins/fun/THIRD-PARTY-NOTICES.md) is listed. `etoki init --fun` adds the Plugin and turns Sound effects on; in a project you have, `npm install ./vendor/etoki-plugin-fun-0.0.0.tgz`, list `etoki-plugin-fun` in `etoki.yaml` and add `sound: { effects: {} }`.
+
 ## Further reading
 
 - [docs/research/styles-and-icons.md](docs/research/styles-and-icons.md): where the Styles come from
@@ -474,4 +539,4 @@ With `{ id: line, component: flow/line, model: line, visible: true }` on the sta
 
 ## Licence
 
-[Apache-2.0](LICENSE). The package carries others' code; their licences are in its `dist/THIRD-PARTY-NOTICES.md`.
+[Apache-2.0](LICENSE). The package carries others' code and recordings; their licences, and those of the instruments it downloads, are in its `dist/THIRD-PARTY-NOTICES.md`.

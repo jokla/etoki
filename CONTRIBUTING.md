@@ -32,6 +32,8 @@ The outputs land in `examples/frame-scheduling/out/frame-scheduling/`. The examp
 
 `examples/retry-storm` is short and shows how pictures change: one that takes the place of another between two Chapters, and a diagram that goes from one Version to another.
 
+`examples/sound-tour` lets you hear the music and the Sound effects: moods, all seven Scores, the fun Plugin and sounds of your own. It begins with `logo/intro`, the logo with its jingle and a title, which every explainer about Etoki itself can begin with. `examples/acme-parcel` is a short explainer with the logo, the sounds and the music of `examples/brand-plugin`.
+
 `examples/what-is-etoki` is the showcase of Etoki itself, so far only its opening: the logo, which plays a Movement from its GLB.
 
 ## Adding a Style
@@ -47,7 +49,7 @@ A Style has two parts ([ADR 0009](docs/adr/0009-styles-applied-by-the-engine.md)
 | `npm run test:browsers` | The Presentation in other browsers and on touch viewports: that it looks in Firefox and in WebKit (which Safari is built on) as it does in Chromium, moves evenly in Firefox, and passes phone/tablet Chromium and iPad WebKit touch playback, audio-clock, visual-SSIM, and planted-fault checks. Takes about 2 minutes |
 | `npm run test:devices` | One Presentation on a phone or tablet: a tap starts it, the voice carries it through two Beats, it looks as in Chromium, and two planted faults are noticed. Without a device it tries itself in Chromium with touch |
 | `npm run typecheck` | Types |
-| `npm run test:install` | Packs Etoki, creates a project outside the repo, moves it, installs it again and renders. With `-- voice`, `-- 3d` or `-- flow` it does so with the voice, or with that Plugin |
+| `npm run test:install` | Packs Etoki, creates a project outside the repo, moves it, installs it again and renders. With `-- voice`, `-- 3d`, `-- flow` or `-- fun` it does so with the voice, or with that Plugin |
 
 `npm test` takes about 2 minutes on 32 cores and uses half of them, as each worker starts browsers of its own. The tests with the real voice need the voice model: without it they are skipped, with a hint, but fail where `CI` is set. The examples in `examples/` are loaded by a test, new ones by themselves.
 

@@ -5,12 +5,16 @@ import type { z } from 'zod';
 import type { CheckedBeat, ComponentRegistry, NeededSourceLines } from '../components/component.ts';
 import { drawContext, elementBoxes } from '../frame/frame.ts';
 import type { Box } from '../display/list.ts';
+import { soundRuns } from '../frame/sound.ts';
 import { areaBox, captionBand, preparedName, settledTime, stageArea, type MediaInfo, type Scene } from '../frame/scene.ts';
 import { loadPlugins, type LoadedPlugin } from '../plugins/load.ts';
 import { componentRegistry, type ModelType } from '../plugins/plugin.ts';
 import type { PreparedModel } from '../plugins/prepare.ts';
 import { loadScript, ScriptError } from '../script/load.ts';
 import type { Area, Script } from '../script/schema.ts';
+import { soundBook, type SoundBook } from '../sound/own.ts';
+import { speechSpans } from '../sound/plan.ts';
+import { fitBed, fitEffects, holdForEffects, readBed, type BedSource, type ProjectSound } from '../sound/project.ts';
 import { resolveStage, type ResolvedInstance, type Stage } from '../stage/stage.ts';
 import { CORE_ACTIONS } from '../stage/state.ts';
 import { compileTimelineLoose, type Timeline } from '../timing/compile.ts';
@@ -54,6 +58,8 @@ export interface Project {
   style?: LoadedStyle;
   /** The fields of `theme` that the settings file gives itself. */
   givenTheme: ReadonlySet<string>;
+  /** The Bed's notes and the Sound effects, when the settings ask for sound. */
+  sound?: ProjectSound;
   /** Suggestions that Components made while checking (`etoki check` prints them). */
   advice: string[];
 }
@@ -86,6 +92,10 @@ export interface ReadProject {
   plugins: LoadedPlugin[];
   /** By the name the Script gives them; those with problems are left out. */
   models: ReadonlyMap<string, ReadModel>;
+  /** What the settings' `sound.bed` names, when they have one. */
+  bed: BedSource | undefined;
+  /** The Sound effects that its Cues can name. */
+  sounds: SoundBook | undefined;
   problems: string[];
 }
 
@@ -166,7 +176,9 @@ export function readProject(scriptPath: string, styleName?: string): ReadProject
       if (model !== undefined) models.set(name, { file, shown: show(file), data: model.data, ...(preparedBy !== undefined ? { preparedBy } : {}) });
     }
   }
-  return { scriptPath: absScript, root, settings, script, fontFile, style, givenTheme: given, plugins, models, problems };
+  const bed = root !== undefined && settings?.sound?.bed !== undefined ? readBed(root, settings.sound.bed, plugins, problems) : undefined;
+  const sounds = root !== undefined ? soundBook(root, plugins, settings?.sound, problems) : undefined;
+  return { scriptPath: absScript, root, settings, script, fontFile, style, givenTheme: given, plugins, models, bed, sounds, problems };
 }
 
 const shownFrom = (root: string | undefined, absScript: string) => (file: string) => relative(root ?? dirname(absScript), file) || basename(file);
@@ -199,10 +211,18 @@ export function finishProject(read: ReadProject, options: LoadOptions = {}, prep
   // Timing problems and Cue/layout problems are independent: collect both in one run.
   let timeline: Timeline | undefined;
   if (script !== undefined) {
-    const compiled = compileTimelineLoose(script, options.timer);
+    const compiled = compileTimelineLoose(script, options.timer, read.sounds?.names);
     timeline = compiled.timeline;
     problems.push(...compiled.problems.map((p) => `${show(absScript)}: ${p}`));
   }
+
+  // A Bed holds the last Beat until its ending is over, so the timeline that everything is made from already has that.
+  const advice: string[] = [];
+  let bed: ProjectSound['bed'];
+  if (read.bed !== undefined && script !== undefined && timeline !== undefined && problems.length === 0) {
+    ({ bed, timeline } = fitBed(read.bed, script, timeline, { scriptShown: show(absScript), voiced: settings?.voice !== undefined }, { problems, advice }));
+  }
+  let sound: ProjectSound | undefined;
 
   const components = componentRegistry(plugins.map((p) => p.definition));
   const actions = new Set<string>([...CORE_ACTIONS, ...plugins.flatMap((p) => p.definition.actions ?? [])]);
@@ -215,7 +235,7 @@ export function finishProject(read: ReadProject, options: LoadOptions = {}, prep
   problems.push(...textProblems.map((p) => `${show(absScript)}: ${p}`));
   const allSources = [...prepared.sources, ...textFilePaths];
   let scene: Scene | undefined;
-  const advice: string[] = root === undefined || settings === undefined || script === undefined ? [] : portabilityAdvice({ root, script: show(absScript), settings, scriptDir: dirname(absScript), models: script.models, footage: files, sources: allSources, style: style?.files ?? [] });
+  if (root !== undefined && settings !== undefined && script !== undefined) advice.push(...portabilityAdvice({ root, script: show(absScript), settings, scriptDir: dirname(absScript), models: script.models, footage: files, sources: allSources, style: style?.files ?? [] }));
   advice.push(...(style?.advice ?? []));
   if (settings !== undefined && script !== undefined && timeline !== undefined) {
     // Frames name the font by family; a font file gets its own family name.
@@ -234,7 +254,20 @@ export function finishProject(read: ReadProject, options: LoadOptions = {}, prep
       ...(Object.keys(preparedFiles).length > 0 ? { prepared: preparedFiles } : {}),
       plugins: plugins.map((p) => (p.painters !== undefined && showsPicture(p) ? { ...p.bundle, painters: p.painters } : p.bundle)),
     };
-    const stage = resolveStage(scene, components, new Set(script.stage.filter((i) => i.model !== undefined && !Object.hasOwn(models, i.model)).map((i) => i.id)));
+    const unloaded = new Set(script.stage.filter((i) => i.model !== undefined && !Object.hasOwn(models, i.model)).map((i) => i.id));
+    let stage = resolveStage(scene, components, unloaded, read.sounds?.missing);
+    if (stage.ok && settings.sound !== undefined) {
+      const fitted = fitEffects(settings.sound, bed, timeline, stage.stage, read.sounds!, problems);
+      sound = fitted.sound;
+      advice.push(...fitted.advice.map((a) => `${show(absScript)}: ${a}`));
+      const held = holdForEffects(sound.effects, timeline);
+      if (held !== timeline) {
+        timeline = held;
+        scene = { ...scene, timeline };
+        stage = resolveStage(scene, components, unloaded, read.sounds?.missing);
+      }
+    }
+    if (stage.ok && settings.voice !== undefined) problems.push(...spokenOver(scene, components).map((p) => `${show(absScript)}: ${p}`));
     const wrongIcons = stage.ok && root !== undefined ? readIcons(scene, stage.stage, root) : [];
     const band = stage.ok && modelsLoaded ? bandProblems(scene, stage.stage) : { problems: [], reported: new Set<string>() };
     const areas = stage.ok ? areaProblems(scene, stage.stage) : { problems: [], reported: new Set<string>() };
@@ -263,7 +296,7 @@ export function finishProject(read: ReadProject, options: LoadOptions = {}, prep
     const resolved = resolveStage(scene, components);
     if (resolved.ok) pruneSceneSources(scene, resolved.stage);
   }
-  return { root, settings, scriptPath: absScript, scriptName: basename(absScript, extname(absScript)), script, timeline, scene, components, plugins, files, sources: allSources, advice, givenTheme: read.givenTheme, ...(fontFile !== undefined ? { fontFile } : {}), ...(style !== undefined ? { style } : {}) };
+  return { root, settings, scriptPath: absScript, scriptName: basename(absScript, extname(absScript)), script, timeline, scene, components, plugins, files, sources: allSources, advice, givenTheme: read.givenTheme, ...(sound !== undefined ? { sound } : {}), ...(fontFile !== undefined ? { fontFile } : {}), ...(style !== undefined ? { style } : {}) };
 }
 
 /**
@@ -396,6 +429,19 @@ function readIcons(scene: Scene, stage: Stage, root: string): string[] {
 }
 
 /** What the Components themselves find wrong with an instance and its Cues (`Component.check`). */
+/** Where the narration speaks while Footage is to be heard alone: both would be at their full level. */
+function spokenOver(scene: Scene, components: ComponentRegistry): string[] {
+  if (!scene.stage.some((i) => i.params?.sound === 'alone')) return [];
+  const speech = speechSpans(scene.timeline);
+  const beats = scene.timeline.chapters.flatMap((c) => c.beats);
+  return soundRuns(scene, components).flatMap(({ file, time, duration, alone }) => {
+    if (alone !== true) return [];
+    const spoken = speech.some((s) => Math.min(s.end, time + duration) - Math.max(s.start, time) > 0.05);
+    const beat = beats.findLast((b) => b.start <= time + 1e-6)!;
+    return spoken ? [`beat "${beat.id}": the narration speaks while "${file}" plays with sound: alone; put its play Cue after the last word and give the Beat a "hold" of ${Math.ceil(duration * 10 - 1e-3) / 10}s, or write sound: true to hear it under the voice`] : [];
+  });
+}
+
 function componentProblems(scene: Scene, stage: Stage, advise: (advice: string) => void): string[] {
   const timed = scene.timeline.chapters.flatMap((c) => c.beats);
   // By where they are written, not by when they fire: a Beat's last Cue may fire at the moment the next Beat starts.

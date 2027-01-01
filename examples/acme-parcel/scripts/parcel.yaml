@@ -1,0 +1,63 @@
+# The logo comes first, in silence, with the signature. The music begins after it, and ends on the signature's notes as the logo is back.
+etoki: 1
+title: Where is my parcel?
+timing:
+  hold: 0.8s
+stage:
+  - { id: logo, component: acme/logo }
+  - id: route
+    component: infographic
+    area: { x: 0, y: 0, width: 1, height: 0.72 }
+    params:
+      layout: steps
+      title: Four scans
+      items:
+        - { id: depot, label: Depot, icon: home, tone: 1 }
+        - { id: truck, label: Truck, icon: "tabler:truck", tone: 2 }
+        - { id: town, label: Your town, icon: "tabler:building", tone: 3 }
+        - { id: door, label: Your door, icon: "tabler:door", tone: 5 }
+  # The same four, where the scan in town did not happen.
+  - id: gap
+    component: infographic
+    area: { x: 0, y: 0, width: 1, height: 0.72 }
+    params:
+      layout: steps
+      title: Four scans
+      items:
+        - { id: gap-depot, label: Depot, icon: home, tone: 1 }
+        - { id: gap-truck, label: Truck, icon: "tabler:truck", tone: 2 }
+        - { id: gap-town, label: No scan, icon: warning, tone: 4 }
+        - { id: gap-door, label: Your door, icon: "tabler:door", tone: 5 }
+  - id: promise
+    component: callout
+    area: { x: 0.25, y: 0.74, width: 0.5, height: 0.22 }
+    params: { text: One missing? We call you., width: 1 }
+
+chapters:
+  - id: intro
+    music: { mood: calm }
+    beats:
+      - id: signature
+        say: "{logo appear 0s} {sound acme/signature}"
+        duration: 3.2s
+        music: { density: silent }
+  - id: way
+    title: On its way
+    music: { mood: curious }
+    beats:
+      # "Four times": each of the four moves, one after the other, before it is named.
+      - id: scans
+        say: >
+          {logo hide 0s} {route appear 0s} Where is my parcel? At Acme, every parcel is scanned
+          {route.depot pulse 0.5s} {route.truck pulse 0.5s +0.25s} {route.town pulse 0.5s +0.5s} {route.door pulse 0.5s +0.75s} four times.
+          At the {route.depot highlight} depot, on the {route.truck highlight} truck, in your {route.town highlight} town,
+          and at your {route.door highlight} {sound success} door.
+      - id: missed
+        say: >
+          And if one scan is {route hide 0s} {gap appear 0s} {gap.gap-town highlight 0.15s} {sound error} missing, {promise appear} we know before you do, and we call you.
+  - id: outro
+    music: { mood: resolve }
+    beats:
+      - id: closes
+        say: >
+          {gap hide 0s} {promise hide 0s} {logo appear 0s} Acme. Always on the way.

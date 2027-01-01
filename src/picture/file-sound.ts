@@ -112,6 +112,9 @@ function wake(): void {
   if (shared.state !== 'running') shared.resume().catch(() => undefined);
 }
 
+/** The page's one context, once the presenter has touched the page. */
+export const presenterContext = (): AudioContext | undefined => shared;
+
 /** Call as the page starts, if it has sound to play: a tap that comes before the sound is there counts too. */
 export function awaitPresenter(): void {
   for (const type of ASKED) document.addEventListener(type, wake, true);

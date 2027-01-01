@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MOODS, REVEALS } from '../sound/names.ts';
 
 /** Readable identifiers used for Chapters, Beats, Snapshots and Cue targets. */
 export const Id = z
@@ -64,6 +65,36 @@ export const StageInstanceSchema = z
   // The whole stage, unless the instance is drawn on another one.
   .transform((i) => (i.on === undefined && i.area === undefined ? { ...i, area: { x: 0, y: 0, width: 1, height: 1 } } : i));
 
+const feeling = {
+  mood: z.enum(MOODS, { error: `must be one of: ${MOODS.join(', ')}` }).optional(),
+  /** A section of the project's Score by name, instead of the first with the mood. */
+  section: z.string().min(1).optional(),
+};
+
+/** What a Chapter's Bed should feel like. Read and checked, but without effect, in a project without a Bed. */
+export const ChapterMusicSchema = z.object(feeling).strict();
+
+export const BeatMusicSchema = z
+  .object({
+    /** How much of the Bed plays under this Beat: as its narration allows, less, all of it, or nothing. */
+    density: z.enum(['auto', 'sparse', 'full', 'silent'], { error: 'must be "auto", "sparse", "full" or "silent"' }).optional(),
+    /** The Beat answers what was asked before it: the Bed leads up to its first word, and is all there on it. */
+    reveal: z.enum(REVEALS, { error: 'must be "small", "medium" or "big"' }).optional(),
+    /** In the place of the Chapter's, from this Beat to the next one that has its own, or the Chapter's end. */
+    ...feeling,
+  })
+  .strict();
+
+/** How a Beat is spoken. Read and checked, but without effect, in a project without a voice. */
+export const BeatVoiceSchema = z
+  .object({
+    /** The feeling in the voice, by the names of the Bed's moods. */
+    mood: z.enum(MOODS, { error: `must be one of: ${MOODS.join(', ')}` }).optional(),
+    /** Against the project's speed: 1.1 is a tenth faster. */
+    speed: z.number({ error: 'must be a number between 0.5 and 2' }).min(0.5, { error: 'must be between 0.5 and 2' }).max(2, { error: 'must be between 0.5 and 2' }).optional(),
+  })
+  .strict();
+
 export const BeatSchema = z
   .object({
     id: Id,
@@ -75,6 +106,8 @@ export const BeatSchema = z
     duration: Duration.optional(),
     /** Export the settled frame at the end of this Beat as a Snapshot (true = named after the Beat). */
     snapshot: z.union([z.boolean(), Id]).optional(),
+    music: BeatMusicSchema.optional(),
+    voice: BeatVoiceSchema.optional(),
   })
   .strict()
   .refine((b) => (b.say !== undefined && b.say.trim() !== '') || b.duration !== undefined, {
@@ -85,6 +118,7 @@ export const ChapterSchema = z
   .object({
     id: Id,
     title: z.string().optional(),
+    music: ChapterMusicSchema.optional(),
     beats: z.array(BeatSchema).min(1, 'a Chapter needs at least one Beat'),
   })
   .strict();

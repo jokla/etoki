@@ -13,7 +13,8 @@ import { corePainters } from '../picture/core.ts';
 import { Pictures } from '../picture/painter.ts';
 import { pluginPainters } from '../picture/plugins.ts';
 import { layVoiceTrack, type TrackBeat } from '../voice/track.ts';
-import { FILES_PATH } from './files.ts';
+import { limit, type Stereo } from '../sound/dsp.ts';
+import { FILES_PATH, SOUND_PATH } from './files.ts';
 import { addTo, fade, resample } from './mix.ts';
 
 /** Every Beat's speech, for the voice track. */
@@ -31,6 +32,8 @@ export interface VideoRequest {
   fontFaceCss: string;
   /** The voice, for an AAC voice track; no audio track without it. */
   voice?: VoiceTrackRequest;
+  /** The project's own sound, instead of `voice`: fetched from SOUND_PATH. `spoken` when a voice is in it. */
+  sound?: { spoken: boolean };
   /** `software` also encodes in software: a hardware video encoder would make the bytes depend on the machine. */
   renderer: 'software' | 'gpu';
 }
@@ -58,6 +61,7 @@ const VOICE_BITRATE = 64_000;
 /** The sound track of a Scene whose videos are heard: stereo, at the rate nearly every video has. */
 const MIX_RATE = 48_000;
 const MIX_BITRATE = 160_000;
+const LOOP_BITRATE = 128_000;
 
 /** A video's sound fades in and out this long (seconds), so that starting and freezing do not click. */
 const SOUND_FADE = 0.01;
@@ -95,13 +99,14 @@ async function renderVideo(request: VideoRequest): Promise<VideoResult> {
   output.addVideoTrack(source, { frameRate: fps });
   const sounds = soundRuns(request.scene);
   // A Scene with sound has a sound track in every clip, also where nothing is heard.
-  const audio = request.voice !== undefined || sounds.length > 0 ? new AudioSampleSource({ codec: 'aac', bitrate: sounds.length > 0 ? MIX_BITRATE : VOICE_BITRATE }) : undefined;
+  const audio = request.voice !== undefined || request.sound !== undefined || sounds.length > 0 ? new AudioSampleSource({ codec: 'aac', bitrate: request.sound !== undefined || sounds.length > 0 ? MIX_BITRATE : VOICE_BITRATE }) : undefined;
   if (audio !== undefined) output.addAudioTrack(audio);
   output.setMetadataTags({ creationTime: CREATION_TIME });
   await output.start();
 
   const frames = frameCount(request.from, request.to, fps);
-  if (audio !== undefined && sounds.length > 0) await addMix(audio, sounds, request.voice, request.from, frames / fps);
+  if (audio !== undefined && request.sound !== undefined) await addSound(audio, sounds, request.sound, request.from, frames / fps);
+  else if (audio !== undefined && sounds.length > 0) await addMix(audio, sounds, request.voice, request.from, frames / fps);
   else if (audio !== undefined && request.voice !== undefined) await addVoice(audio, request.voice, request.from, frames / fps);
   for (let i = 0; i < frames; i++) {
     await drawFrame(frame(request.from + i / fps, { captions: request.captions, fontFaceCss: request.fontFaceCss }), pictures, ctx, width, height);
@@ -171,7 +176,50 @@ async function addVoice(source: AudioSampleSource, voice: VoiceTrackRequest, fro
 /** Encode what the videos sound like for [from, from + seconds), with the voice over them, one second per sample. */
 async function addMix(source: AudioSampleSource, sounds: SoundRun[], voice: VoiceTrackRequest | undefined, from: number, seconds: number): Promise<void> {
   const length = Math.round(seconds * MIX_RATE);
-  const tracks = [new Float32Array(length), new Float32Array(length)];
+  const tracks: Stereo = [new Float32Array(length), new Float32Array(length)];
+  await addFootage(tracks, sounds, from, seconds, voice !== undefined, addTo);
+  if (voice !== undefined) {
+    const beats = voice.beats.map((b) => ({ start: b.start, end: b.end, pcm: decodePcm(b.pcm) }));
+    const speech = resample(layVoiceTrack(beats, from, Math.ceil(seconds * voice.sampleRate), voice.sampleRate), voice.sampleRate, MIX_RATE, length);
+    for (const track of tracks) addTo(track, speech, 0);
+  }
+  await encodeStereo(source, tracks);
+}
+
+/** What the CLI serves: the left side, then the right. */
+async function projectSound(): Promise<Stereo> {
+  const response = await fetch(SOUND_PATH);
+  if (!response.ok) throw new Error(`could not read the project's sound (${response.status})`);
+  const samples = new Float32Array(await response.arrayBuffer());
+  return [samples.subarray(0, samples.length / 2), samples.subarray(samples.length / 2)];
+}
+
+/**
+ * Encode the project's own sound for [from, from + seconds): Footage is added to it, and then the limiter holds its peaks.
+ */
+async function addSound(source: AudioSampleSource, sounds: SoundRun[], { spoken }: { spoken: boolean }, from: number, seconds: number): Promise<void> {
+  const tracks = await projectSound();
+  await addFootage(tracks, sounds, from, seconds, spoken, (track, sound, at, gain) => {
+    for (let i = 0; i < sound.length && at + i < track.length; i++) track[at + i]! += sound[i]! * gain;
+  });
+  limit(tracks);
+  await encodeStereo(source, tracks);
+}
+
+/** The project's own sound, as SOUND_PATH has it, as AAC in an .m4a: the Bed that goes round in a Presentation. */
+async function encodeSound(): Promise<string> {
+  const output = new Output({ format: new Mp4OutputFormat(), target: new BufferTarget() });
+  const source = new AudioSampleSource({ codec: 'aac', bitrate: LOOP_BITRATE });
+  output.addAudioTrack(source);
+  output.setMetadataTags({ creationTime: CREATION_TIME });
+  await output.start();
+  await encodeStereo(source, await projectSound());
+  await output.finalize();
+  return toBase64(new Uint8Array(output.target.buffer!));
+}
+
+/** Add what the videos sound like in [from, from + seconds), quieter where a voice speaks over them, unless they play alone. */
+async function addFootage(tracks: Stereo, sounds: SoundRun[], from: number, seconds: number, spoken: boolean, add: (track: Float32Array, sound: Float32Array, at: number, gain: number) => void): Promise<void> {
   for (const run of sounds) {
     const start = Math.max(run.time, from);
     const end = Math.min(run.time + run.duration, from + seconds);
@@ -180,14 +228,14 @@ async function addMix(source: AudioSampleSource, sounds: SoundRun[], voice: Voic
     heard.forEach((sound, side) => {
       // Where a clip cuts through a run, the next clip carries on: no fade there.
       fade(sound, SOUND_FADE * MIX_RATE, { start: run.time >= from, end: run.time + run.duration <= from + seconds });
-      addTo(tracks[side]!, sound, Math.round((start - from) * MIX_RATE), voice === undefined ? 1 : UNDER_VOICE);
+      add(tracks[side]!, sound, Math.round((start - from) * MIX_RATE), spoken && run.alone !== true ? UNDER_VOICE : 1);
     });
   }
-  if (voice !== undefined) {
-    const beats = voice.beats.map((b) => ({ start: b.start, end: b.end, pcm: decodePcm(b.pcm) }));
-    const speech = resample(layVoiceTrack(beats, from, Math.ceil(seconds * voice.sampleRate), voice.sampleRate), voice.sampleRate, MIX_RATE, length);
-    for (const track of tracks) addTo(track, speech, 0);
-  }
+}
+
+/** Encode two sides of sound at MIX_RATE, one second per sample. */
+async function encodeStereo(source: AudioSampleSource, tracks: Stereo): Promise<void> {
+  const { length } = tracks[0];
   for (let offset = 0; offset < length; offset += MIX_RATE) {
     const sides = tracks.map((track) => track.subarray(offset, offset + MIX_RATE));
     const data = new Float32Array(2 * sides[0]!.length);
@@ -414,6 +462,7 @@ export interface EtokiPage {
   renderVideo: typeof renderVideo;
   renderStills: typeof renderStills;
   encodeVoiceClips: typeof encodeVoiceClips;
+  encodeSound: typeof encodeSound;
 }
 
 declare global {
@@ -421,4 +470,4 @@ declare global {
     etoki: EtokiPage;
   }
 }
-window.etoki = { renderPictureStills, renderVideo, renderStills, encodeVoiceClips };
+window.etoki = { renderPictureStills, renderVideo, renderStills, encodeVoiceClips, encodeSound };

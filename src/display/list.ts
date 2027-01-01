@@ -51,6 +51,8 @@ export interface Rect extends Base {
   tone?: number;
   /** 0..1: how far a Style shows it highlighted. Without one, `stroke` and `strokeWidth` do. */
   highlight?: number;
+  /** 0..1: how far its tone has faded to grey. */
+  grey?: number;
   /** Keep this rect as plain geometry even in a Style (e.g. code highlight bands and gutter bars). */
   plain?: true;
 }
@@ -131,6 +133,8 @@ export interface EmblemNode extends Omit<Base, keyof Paint> {
   icon?: string;
   tone: number;
   highlight?: number;
+  /** 0..1: how far its tone has faded to grey. */
+  grey?: number;
   /** Seconds since it appeared (`Kit.since`), for Styles where things arrive; Infinity or absent when it was always there. */
   since?: number;
   /** For Styles that draw connections as the lines of a network: how many call here, side by side. */

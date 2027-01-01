@@ -1,0 +1,18 @@
+{
+  "name": "etoki-plugin-fun",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Fun Sound effects for Etoki: applause, a cheer, a wow, a sad horn and more, all free to share.",
+  "license": "Apache-2.0",
+  "etoki": {
+    "plugin": "plugin.ts",
+    "notes": "DIRECTOR.md"
+  },
+  "files": [
+    "plugin.ts",
+    "DIRECTOR.md",
+    "THIRD-PARTY-NOTICES.md",
+    "sounds"
+  ]
+}

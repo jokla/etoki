@@ -1,0 +1,16 @@
+# A short explainer of a made-up company, with the company's Plugin: its logo, its Sound effects and its music.
+etoki: 1
+plugins:
+  - ../brand-plugin
+theme:
+  background: "#fbf7ef"
+  ink: "#25303b"
+  surface: "#ffffff"
+  accent: "#0f9d8a"
+  caption: "#25303b"
+voice:
+  name: af_heart
+sound:
+  bed: { score: acme/morning }
+  effects:
+    replace: { success: acme/chime, error: acme/low-chime }

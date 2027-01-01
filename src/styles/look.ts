@@ -1,5 +1,8 @@
 /** A Look: everything in a Style that is data. How it is drawn is its material's (materials/). */
 
+import { mixColour } from '../display/list.ts';
+import { faded } from './colour.ts';
+
 export const STYLE_NAMES = ['plain', 'sketch', 'diorama', 'overprint', 'aurora', 'papercut', 'transit', 'watercolour', 'blueprint'] as const;
 export type StyleName = (typeof STYLE_NAMES)[number];
 
@@ -32,6 +35,9 @@ export interface Look {
   /** What a style file says to Plugins, by their names. */
   plugins?: Readonly<Record<string, unknown>>;
 }
+
+/** The same Look with all tones faded by `share`, 0 to 1, and its lines weaker, for some Styles draw with little else. */
+export const greyLook = (look: Look, share = 0): Look => (share <= 0 ? look : { ...look, ink: mixColour(look.ink, look.paper, 0.4 * share), tones: look.tones.map((tone) => faded(tone, look.paper, share)), ...(look.inks !== undefined ? { inks: look.inks.map((ink) => faded(ink, look.paper, share)) } : {}) });
 
 /** The colour of a tone, counted from 1. */
 export const toneOf = (look: Pick<Look, 'tones'>, tone = 1) => look.tones[(((tone - 1) % look.tones.length) + look.tones.length) % look.tones.length]!;

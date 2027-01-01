@@ -97,8 +97,34 @@ A small line drawing named by its meaning, such as `camera`, drawn by every Styl
 _Avoid_: image, symbol, glyph
 
 **Plugin**:
-A separately owned package that adds Model types, Components or behaviour to Etoki, which its author can keep private or share.
+A separately owned package that adds Model types, Components, sounds or behaviour to Etoki, which its author can keep private or share.
 _Avoid_: extension, add-on, module
+
+### Sound
+
+**Bed**:
+Quiet music under an explainer that makes room for the voice, lifts a little in long pauses and comes to an end just after the last word.
+_Avoid_: soundtrack, background music, song
+
+**Score**:
+What a Bed is composed from: tempo, key, instruments and sections by mood, written once and laid over any Script.
+_Avoid_: track, song, music config
+
+**Sound effect**:
+One short sound on a Cue, named by what it means, such as success or switch. It is Etoki's, the project's or a Plugin's.
+_Avoid_: SFX, sample, jingle, earcon
+
+**Mood**:
+What a part of the story feels like, such as calm or tense: a Chapter or a Beat asks for one, the Score has music for it, and the voice can follow it.
+_Avoid_: emotion, state, vibe
+
+**Reveal**:
+A Beat that answers what was asked right before it, which the Bed leads up to and lands on with the first word: small, medium or big, by how much it matters.
+_Avoid_: drop, climax, build-up (only a big one builds up)
+
+**Auto-Cadence**:
+The ending of a Bed, which winds down and whose last chord lands just after the last word however long the narration is.
+_Avoid_: outro, fade-out
 
 ### Outputs
 
@@ -117,7 +143,7 @@ _Avoid_: freeze, hold (a Beat's hold is its time after the narration), stop
 ### Tools
 
 **Director**:
-The AI skill that reads source material (code, Markdown, docs), drafts and revises the Script, and reviews the result with the user.
+The AI skill that reads source material (code, Markdown, docs), drafts and revises the Script and, when a Bed is wanted, its Score, and reviews the result with the user.
 _Avoid_: generator, agent, bot
 
 **Editor**:

@@ -67,7 +67,7 @@ chapters:
         say: >
           {line dim} Three times as much gets through, {line play drained 8s} and the pile melts, until the line runs as calmly
           as it did at the start, with nobody working harder.
-        hold: 1.4s
+        hold: 1.7s
         snapshot: true
       - id: takeaway
         say: >

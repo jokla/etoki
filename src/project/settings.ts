@@ -55,6 +55,8 @@ export const VoiceSchema = z
       }),
     /** 1 is the voice's natural pace. */
     speed: z.number({ error: 'must be a number between 0.5 and 2' }).min(0.5, { error: 'must be between 0.5 and 2' }).max(2, { error: 'must be between 0.5 and 2' }).default(1),
+    /** The voice follows the moods that the Script gives its music (`music: { mood: calm }`): calmer, livelier, slower or faster. */
+    moods: z.boolean({ error: 'must be true or false' }).default(false),
     /**
      * Words the voice says wrongly: a word as written to what to say instead, plain words
      * (`cube control`) or Kokoro phonemes between slashes (`/kjˈub kəntɹˈOl/`).
@@ -76,6 +78,31 @@ export const VoiceSchema = z
   })
   .strict();
 
+/** Quiet music under the explainer. */
+export const BedSchema = z
+  .object({
+    /** A Score that Etoki ships, by name, a Plugin's (`acme/morning`), or a Score file relative to the project folder. */
+    score: z.string().min(1).optional(),
+    /** Finished music instead of a Score: a WAV file relative to the project folder, or a Plugin's (`acme/theme`). */
+    file: z.string().min(1).optional(),
+    /** Play the Score in this key, such as "E major"; as it is written by default. With `file`, the key it is in, for the Sound effects. */
+    key: z.string().min(1).default('auto'),
+  })
+  .strict()
+  .refine((bed) => (bed.score === undefined) !== (bed.file === undefined), { message: 'give the Bed a "score" (a Score by name or file) or a "file" (a WAV file), one of them' });
+
+export const EffectsSchema = z
+  .object({
+    /** `sfz` plays recordings, `modal` calculates most of them, `none` plays no Sound effects. Only `{sound …}` in the Script asks for one. */
+    engine: z.enum(['sfz', 'modal', 'none'], { error: 'must be "sfz" (recorded), "modal" (calculated) or "none"' }).default('sfz'),
+    /** Another sound in the place of one of Etoki's, in every Script: one of the project (`sounds/<name>.wav`) or of a Plugin (`acme/chime`). */
+    replace: z.record(z.string(), z.string().min(1)).optional(),
+  })
+  .strict();
+
+/** Present (even empty) makes the project's sound mixed: the voice gets its loudness, and a Bed and Sound effects play when asked for. */
+export const SoundSchema = z.object({ bed: BedSchema.optional(), effects: EffectsSchema.optional() }).strict();
+
 /** The Presentation's file. */
 export const PresentationSchema = z
   .object({
@@ -93,6 +120,7 @@ export const ProjectSettingsSchema = z
     theme: ThemeSchema.default(ThemeSchema.parse({})),
     output: OutputSchema.default(OutputSchema.parse({})),
     voice: VoiceSchema.optional(),
+    sound: SoundSchema.optional(),
     presentation: PresentationSchema.default(PresentationSchema.parse({})),
   })
   .strict();
@@ -103,5 +131,7 @@ export type ThemeSettings = z.infer<typeof ThemeSchema>;
 export type Theme = Omit<ThemeSettings, 'style' | 'products'>;
 export type OutputSettings = z.infer<typeof OutputSchema>;
 export type VoiceSettings = z.infer<typeof VoiceSchema>;
+export type SoundSettings = z.infer<typeof SoundSchema>;
+export type BedSettings = z.infer<typeof BedSchema>;
 
 export const SETTINGS_FILE = 'etoki.yaml';

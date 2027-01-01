@@ -11,3 +11,7 @@ Etoki speaks narration with HeadTTS, which runs Kokoro-82M (ONNX) through transf
 ## Consequences
 
 Synthesis runs at about 2.6× real time, so each Beat's audio is cached by its text and voice settings. The Kokoro model (about 330 MB) is downloaded once into a local cache. Pronunciation follows HeadTTS's CMU-dictionary module, not misaki, so Etoki needs a way to correct words it says wrongly.
+
+That dictionary has each word as it is said alone, so small words such as "it", "to" and "was" were stressed like nouns. Etoki gives them to Kokoro without stress (`src/voice/pronounce.ts`), and whole sentences together instead of one at a time, which a voice says more naturally.
+
+Kokoro has no setting for emotion. A mood scales the half of the voice's own style numbers that holds its melody, and its pace (`src/voice/mood.ts`): one voice, calmer or livelier, and still the same bytes each time. Changing any of this changes the engine's name, so that all speech is spoken again.

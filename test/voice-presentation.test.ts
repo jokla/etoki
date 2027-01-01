@@ -58,6 +58,58 @@ describe.skipIf(!modelReady)('the Presentation of a voiced project', () => {
     expect(html).not.toMatch(/@import|url\((?!\s*["']?data:)/i);
   });
 
+  it('beside music, begins with it at once, so that the music never goes back, however late an audio element would be', async () => {
+    const settings = join(project, 'etoki.yaml');
+    const before = readFileSync(settings, 'utf8');
+    writeFileSync(settings, `${before}\nsound:\n  bed: { score: analog-synth-pulse }\n`);
+    const heard = join(work, 'heard');
+    const result = etoki('render', script, '--out', heard, '--only', 'presentation');
+    writeFileSync(settings, before);
+    expect(result.stderr).toBe('');
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      await page.addInitScript(() => {
+        // As on an iPad, only slower, for there are two Beats.
+        const play = HTMLMediaElement.prototype.play;
+        HTMLMediaElement.prototype.play = async function () {
+          await new Promise((done) => setTimeout(done, 500));
+          return play.call(this);
+        };
+        const start = AudioBufferSourceNode.prototype.start;
+        const played: { seconds: number; from: number }[] = [];
+        AudioBufferSourceNode.prototype.start = function (at, from = 0) {
+          played.push({ seconds: this.buffer!.duration, from });
+          start.call(this, at, from);
+        };
+        Object.assign(window, { played });
+      });
+      await page.goto(pathToFileURL(join(heard, 'voiced-presentation.html')).href);
+      await page.waitForTimeout(500);
+      await page.keyboard.press('a');
+      await page.waitForFunction(() => document.body.dataset.etokiBeat === 'bye' && document.body.dataset.etokiPhase === 'settled', undefined, { timeout: 30_000 });
+      const played = await page.evaluate(() => (window as unknown as { played: { seconds: number; from: number }[] }).played);
+      // Each Beat's speech once from its beginning, and the music once: all of the explainer is in one piece.
+      const speech = [spoken('hello'), spoken('bye')].map((seconds) => played.filter((p) => p.from === 0 && Math.abs(p.seconds - seconds) < 0.1).length);
+      expect(speech).toEqual([1, 1]);
+      expect(played, JSON.stringify(played)).toHaveLength(3);
+      // A Pause stops it in the middle, and it goes on from there.
+      await page.keyboard.press('a');
+      await page.keyboard.press('Home');
+      await page.keyboard.press('ArrowRight');
+      await page.waitForTimeout(700);
+      await page.keyboard.press(' ');
+      await page.waitForTimeout(300);
+      await page.keyboard.press(' ');
+      await page.waitForTimeout(200);
+      const again = (await page.evaluate(() => (window as unknown as { played: { seconds: number; from: number }[] }).played)).filter((p) => Math.abs(p.seconds - spoken('hello')) < 0.1);
+      expect(again.at(-1)!.from).toBeGreaterThan(0.4);
+      expect(again.at(-1)!.from).toBeLessThan(1);
+    } finally {
+      await browser.close();
+    }
+  }, 120_000);
+
   it('with --no-voice, has no voice and no voice toggle', async () => {
     const silent = join(work, 'silent');
     expect(etoki('render', script, '--out', silent, '--only', 'presentation', '--no-voice').status).toBe(0);
