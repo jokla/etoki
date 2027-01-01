@@ -87,8 +87,8 @@ A YAML file, `music/<name>.yaml`, checked with Zod. Tempo, meter, swing, key, ro
 `src/sound/plan.ts` turns the timeline into a `BedPlan`, before any sound is made:
 
 - **Speech spans:** words less than 0.65 s apart are one span. **A pause** is a gap of 1.2 s or more.
-- **Density of a Beat:** `min(1, wordsPerSecond/4.2 × 0.65 + cuesPerSecond/2.5 × 0.35)`; from 0.72 on it is dense.
-- **Auto-Cadence:** the last chord lands 0.25 s after the last word (after the end of the last Beat in a Script without a voice). The Bed is silent `decaySeconds` later, after a raised-cosine fade of 1.5 s.
+- **Density of a Beat:** `min(1, wordsPerSecond/4.2 × 0.65 + cuesPerSecond/2.5 × 0.35)`; from 0.72 on it is dense. The band thins out on the Beat's first word.
+- **Auto-Cadence:** the Bed winds down and its last chord lands 0.25 s after the last word (after the end of the last Beat in a Script without a voice). The Bed is silent `decaySeconds` later, after a raised-cosine fade of 1.5 s.
 - **End hold:** the last Beat is held until 0.4 s after the Bed is silent, if it does not last that long anyway. The timeline itself is made longer, so that the video, the last Chapter's clip, the Presentation and `timeline.json` agree.
 - **Sound effects** and where they go.
 
@@ -97,7 +97,8 @@ A YAML file, `music/<name>.yaml`, checked with Zod. Tempo, meter, swing, key, ro
 - **A bar begins** where the mood changes, on the first word of a reveal, and where the last Beat begins (`bars.ts`). Between two such moments the bars are played a little faster or slower, by about 3% at most in an ordinary Beat, and the last of them may be shorter. Two turns less than four beats apart are one.
 - **A small reveal:** over up to 16 beats the other instruments play fewer notes, offbeats first, and softer, the melody before the chords; for the last five beats bass and drums are alone.
 - **A medium one:** four beats before the word everybody strikes one chord, the dominant of what comes with a fourth in the place of its third, and holds it.
-- **A big one:** for eight beats the bass repeats the root of that chord, louder each time, and the chords climb. A swung Score adds a run up to the melody and quiet quarters on the ride; any other a swell of the cymbal (`lead.ts`).
+- **A big one:** for eight beats the bass repeats the root of that chord, louder each time, and the chords climb. A swung Score keeps its drums for the first four of them, then has the ride on every second beat, and adds a run up to the melody; one with brushes has the ride as well, and any other a swell of the cymbal (`lead.ts`).
+- **The way home** (`ending.ts`): everybody knows when the last word is, so nothing stops short. In the six beats before the part called `resolve`, and again in the last eight before the closing chords, the instruments play softer and leave out offbeats, drums and melody first. Over the closing chords the tempo slows by up to 30%, and the last one still lands where the plan has it. The Scores write closing chords that go on moving as the bars before them.
 - **Decided here:** the first version took the Bed away for 1.5 s before a Chapter's first word. The author found that abrupt, heard five other ways in two Scores, and chose these three by importance. A roll and a cymbal swell in the jazz Score were like noise. A reveal is on a Beat and not on a Chapter, for it joins a question to its answer, and a Chapter mostly begins something new.
 
 `etoki render` writes `sound/audio-plan.json`, `sound/bed.mid` and `sound/effects.mid` beside `timeline.json`, for the Director and for anyone who wants the notes.
@@ -195,7 +196,7 @@ Footage has `sound: false` (the default), `true` (about 10 dB down, under the vo
 ### In a Presentation
 
 - **Stepped by hand**, the Bed is a loop, for nobody knows how long the presenter talks. There is one for each part that the explainer has: a section, the same thinned out for a Beat with much to say, and its bass and drums alone. Each is the section's bars, up to 32 s, with the tail of the last bar laid over the first, so there is no seam. All are played in one go, so that they are as loud against each other as in the video.
-- When a step changes the mood, the next loop takes over on the next beat of the music. Two of one section go on from the same place. While the presenter waits before a reveal, only bass and drums play; the new part begins on the Beat's first word.
+- When a step changes the mood, the next loop takes over on the next beat of the music. Two of one section go on from the same place. While the presenter waits before a reveal, only bass and drums play; the new part begins on the Beat's first word. Between two silent Beats they wait without music.
 - **With Autoplay** nobody waits, so the Bed is the video's own, mixed already, in pieces of 20 s. **In the last Beat** too: then it ends as the video does. It stays with the Beat's clock by playing 1% faster or slower; more than 0.35 s away, it starts again where the clock is.
 - Everything is 128 kbit/s AAC in an `.m4a`. Of the loops and pieces only those of this Beat and the next are decoded, up to 12 MB each. Coding changes the two ends of a loop a little differently, so the page blends the last 50 ms into what comes before the first.
 - It starts when the presenter starts the first Beat, plays on through a Pause and between Beats, and goes down under the voice with the same levels and the same cut at 2.2 kHz, through a `GainNode` and a `BiquadFilterNode`.
@@ -243,11 +244,11 @@ Footage has `sound: false` (the default), `true` (about 10 dB down, under the vo
 | `sunny-trio` | light bossa, G major, 104 BPM | sampler, General MIDI |
 | `warm-groove` | relaxed backbeat, E♭ major, 92 BPM | General MIDI, analog voices |
 | `tiny-planets` | playful wonder, C major, 112 BPM | General MIDI, sampler, analog voices |
-| `cinematic-orchestral` | calm orchestra, G major, 84 BPM, −27.5 LUFS | sampler, General MIDI |
+| `cinematic-orchestral` | orchestra with a little magic, G major, 84 BPM, −27.5 LUFS | sampler, General MIDI |
 | `minimal-piano` | sunlit solo piano, D major, 90 BPM | sampler |
 | `analog-synth-pulse` | 1980s synthesizers, A minor to C major, 108 BPM | analog voices |
 
-The author listened to the first four in `what-is-etoki`: `acoustic-jazz` fits an explainer best and `cinematic-orchestral` is fine. `minimal-piano` and `analog-synth-pulse` sound more like the soundtrack of other media; they stay, but the docs and the Director do not propose them first.
+The author listened to the first four in `what-is-etoki`: `acoustic-jazz` fits an explainer best and `cinematic-orchestral` is fine. `minimal-piano` and `analog-synth-pulse` sound more like the soundtrack of other media; they stay, but the docs and the Director do not propose them first. All seven have a section of their own for each of the six moods.
 
 What was missing is music that stays in the background and is happy or inspiring. Five more Scores were written for that, after looking at what similar projects use, and the author kept `sunny-trio`, `warm-groove` and `tiny-planets`. All their melodies are original. They keep clear of what people are tired of in explainers: ukulele, whistling, claps.
 

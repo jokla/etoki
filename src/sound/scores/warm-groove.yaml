@@ -355,13 +355,33 @@ sections:
 
 cadence:
   chords: [Fm9, Bb13, Ebmaj9]
-  beats: 2
-  decaySeconds: 3.7
-  velocity: 64
+  beats: 4
+  decaySeconds: 3.9
+  velocity: 56
   tracks:
-    bass: ["F1@70:2", "Bb1@72:2", "Eb2@78"]
-    keys: ["Ab3@56+C4@54+Eb4@52+G4@50:2", "Ab3@58+C4@56+D4@54+G4@52:2", "G3@64+Bb3@62+D4@60+F4@58"]
-    pad: ["C4+Eb4@46:2", "C4+D4@46:2", "Bb3+D4@48"]
-    guitar: ["C5@54:2", "D5@56:2", "Bb4@58"]
-    drums: ["hh-closed@30:2", "hh-closed@30:2", "kick@54+ride@36"]
-  flourish: { instrument: guitar, notes: ["D5@54+0.16s", "F5@54+0.32s", "Bb5@50+0.5s"] }
+    bass: [
+      "F1@64:1.4", ".:0.1", "F1@50:0.45", ".:0.55", "C2@56:1", ".:0.5",
+      "Bb1@62:1.4", ".:0.6", "F2@54:1.5", ".:0.5",
+      "Eb2@66",
+    ]
+    keys: [
+      "Ab3@48+C4@46+Eb4@44+G4@46:1.8", ".:0.7", "Ab3@42+C4@40+Eb4@38+G4@40:1.1", ".:0.4",
+      "Ab3@46+C4@44+D4@42+G4@44:3.8", ".:0.2",
+      "G3@50+Bb3@48+D4@46+F4@48",
+    ]
+    pad: [
+      "C4@44+Eb4@42:4",
+      "C4@44+D4@42:4",
+      "Bb3@44+D4@42",
+    ]
+    guitar: [
+      ".:1.5", "Ab5@48:0.5", "G5@46:0.5", "Eb5@50:1.5",
+      ".:1", "C5@46:1", "D5@50:2",
+      "Bb4@48",
+    ]
+    drums: [
+      "kick@50+hh-closed@27:0.5", "hh-closed@20:0.5", "rim@36+hh-closed@24:0.5", "hh-closed@20:0.5", "hh-closed@26:0.5", "kick@42+hh-closed@20:0.5", "rim@34+hh-closed@24:1",
+      "kick@42+hh-closed@24:1", "rim@30+hh-closed@20:1", "hh-closed@20:2",
+      "kick@46+ride@28",
+    ]
+  flourish: { instrument: guitar, notes: ["D5@46+0.35s", "F5@44+0.7s", "Bb5@40+1.1s"] }

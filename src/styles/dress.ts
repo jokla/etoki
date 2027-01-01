@@ -7,7 +7,7 @@ import { mixColour, textWidth, type Art, type Box, type DisplayNode, type Emblem
 import { seedOf } from './chance.ts';
 import { contrast, readable } from './colour.ts';
 import { GRID, iconOf, type Icons } from './icon.ts';
-import { toneOf } from './look.ts';
+import { greyLook, toneOf } from './look.ts';
 import { pale } from './materials/plain.ts';
 import { alongAt, course } from './materials/material.ts';
 import { cased, lettersOn, type Kit } from './style.ts';
@@ -55,7 +55,7 @@ class Dresser {
     const key = `${scope.name}#${node.part ?? scope.count++}`;
     switch (node.kind) {
       case 'emblem':
-        return [this.plainly ? this.emblemShapes(node) : this.art(node, seen, boxOf(node), () => this.emblem(node, key), this.ground(toneOf(this.kit.look, node.tone), true))];
+        return [this.plainly ? this.emblemShapes(node) : this.art(node, seen, boxOf(node), () => this.emblem(node, key), this.ground(toneOf(greyLook(this.kit.look, node.grey), node.tone), true))];
       case 'link':
         return [this.plainly ? this.linkShapes(node) : this.art(node, seen, { x: node.stops[0]![0], y: node.stops[0]![1], width: 0, height: 0 }, () => this.link(node, key))];
       case 'rect':
@@ -77,8 +77,8 @@ class Dresser {
     return { kind: 'group', ...(id !== undefined ? { id } : {}), ...(role !== undefined ? { role } : {}), ...(opacity !== undefined ? { opacity } : {}), children: [art] };
   }
 
-  private emblem({ cx, cy, size, icon, tone, highlight = 0, since = Infinity, lines, down }: EmblemNode, key: string): string {
-    return this.kit.material.emblem(this.kit.look, { cx, cy, size, icon: iconOf(this.icons, icon), tone, highlight, since, key, ...(lines !== undefined ? { lines } : {}), ...(down === true ? { down } : {}) });
+  private emblem({ cx, cy, size, icon, tone, highlight = 0, grey, since = Infinity, lines, down }: EmblemNode, key: string): string {
+    return this.kit.material.emblem(greyLook(this.kit.look, grey), { cx, cy, size, icon: iconOf(this.icons, icon), tone, highlight, since, key, ...(lines !== undefined ? { lines } : {}), ...(down === true ? { down } : {}) });
   }
 
   private link(node: LinkNode, key: string): string {
@@ -88,7 +88,8 @@ class Dresser {
 
   private rect(node: Rect, seen: number, key: string): DisplayNode {
     if (node.plain === true) return node;
-    const { look, material } = this.kit;
+    const { material } = this.kit;
+    const look = greyLook(this.kit.look, node.grey);
     const { x, y, width, height, tone, fill, stroke, strokeWidth = 1, dash } = node;
     // An outline alone would be filled with black, which is what SVG does when nothing is said.
     if (tone === undefined && (fill === undefined || fill === 'none')) {
@@ -158,15 +159,15 @@ class Dresser {
   // Plainly.
 
   private plainRect(node: Rect): DisplayNode {
-    const { look } = this.kit;
     if (node.tone === undefined) return node;
-    const { tone, highlight = 0, ...rest } = node;
+    const { tone, highlight = 0, grey, ...rest } = node;
+    const look = greyLook(this.kit.look, grey);
     const colour = toneOf(look, tone);
     return { ...rest, fill: pale(look, colour, 0.14), stroke: mixColour(colour, look.accent, highlight), strokeWidth: node.strokeWidth ?? 3 };
   }
 
   private emblemShapes(node: EmblemNode): DisplayNode {
-    const { look } = this.kit;
+    const look = greyLook(this.kit.look, node.grey);
     const { cx, cy, size, tone, highlight = 0 } = node;
     const colour = toneOf(look, tone);
     const ground = mixColour(pale(look, colour), colour, highlight);

@@ -74,7 +74,7 @@ async function loopsOfScore(score: Score, transpose: number, loops: ReadonlyMap<
   // No voice, no silence, and an ending that is never reached.
   const far = at + 60;
   const plan: BedPlan = {
-    speech: [], pauses: [], silences: [], reveals: [], last: 0, dense: places.filter((p) => p.who === 'thin').map(({ start, length }) => ({ start, end: start + length })),
+    speech: [], pauses: [], silences: [], reveals: [], last: at, dense: places.filter((p) => p.who === 'thin').map(({ start, length }) => ({ start, end: start + length })),
     moods: places.map(({ name, section, start }, i) => ({ id: name, start, end: places[i + 1]?.start ?? far, mood: score.sections[section]!.moods[0]!, section })),
     lastWord: far, cadence: far, fadeStart: far + 2, silent: far + 4, end: far + 4,
   };

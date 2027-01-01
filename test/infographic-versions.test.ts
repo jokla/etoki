@@ -7,6 +7,7 @@ import { excalidrawSnapshot } from '../src/frame/excalidraw.ts';
 import { animationEnds, frameRenderer } from '../src/frame/frame.ts';
 import { captionBand } from '../src/frame/scene.ts';
 import { loadProject } from '../src/project/load.ts';
+import { contrast, lch } from '../src/styles/colour.ts';
 import { STYLE_NAMES } from '../src/styles/look.ts';
 import { boxOf, frames, overlap, problemsOf, writeProject } from './support/project.ts';
 
@@ -270,5 +271,31 @@ describe('etoki check', () => {
     expect(problems('{info reveal} One two three.', 'visible: true,')).toEqual([]);
     expect(problems('One {info appear} two three {info hide 0.1s} four five {info appear} {info reveal} six.')).toEqual([]);
     expect(problems('One {info appear} {info reveal} two.')).toEqual([]);
+  });
+});
+
+describe('an item that goes grey', () => {
+  const colours = (doc: Document, id: string) => [...doc.querySelector(`[data-etoki-id="info.${id}"]`)!.outerHTML.matchAll(/#[0-9a-f]{6}/g)].map(([c]) => lch(c));
+  const strongest = (doc: Document, id: string) => Math.max(...colours(doc, id).map(({ c }) => c));
+  const STEPS = '{ layout: steps, items: [{ id: calm, label: Calm, icon: camera }, { id: tense, label: Tense, icon: camera }] }';
+
+  it.each(STYLES)('loses its colour little by little, and keeps the others, in the Style %s', (style) => {
+    const { at, cue, end } = load(STEPS, { say: ['Now {calm grey 1s} the next one.'], style });
+    const [before, half, after] = [0, cue(0) + 0.5, end].map((t) => at(t)) as [Document, Document, Document];
+    const drawn = (doc: Document) => doc.querySelector('[data-etoki-id="info.calm"]')!.innerHTML;
+    expect(new Set([before, half, after].map(drawn)).size).toBe(3);
+    // A blueprint has one colour for everything, so only its lines get weaker.
+    if (style !== 'blueprint') expect(strongest(after, 'calm')).toBeLessThan(strongest(before, 'calm') * 0.6);
+    expect(strongest(at(end), 'tense')).toBeCloseTo(strongest(at(0), 'tense'));
+  });
+
+  it('can still be read, and has its colour back when it is pointed at or switched on', () => {
+    const { at, settled } = load(SWITCHES, { say: ['Off {diff-only show off} {diff-only grey} it goes.', 'And {diff-only show on} on.', 'All {cap grey} of {info show on} them.'], style: 'plain' });
+    const text = (doc: Document, id: string) => doc.querySelector(`[data-etoki-id="info.${id}"] text`)!.getAttribute('fill')!;
+    const [off, on, all] = settled.map((t) => at(t)) as [Document, Document, Document];
+    expect(text(off, 'diff-only')).not.toBe(text(on, 'diff-only'));
+    expect(contrast(text(off, 'diff-only'), '#ffffff')).toBeGreaterThan(4.5);
+    expect(text(on, 'diff-only')).toBe(text(on, 'cap'));
+    expect(text(all, 'cap')).toBe(text(all, 'diff-only'));
   });
 });

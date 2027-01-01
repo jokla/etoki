@@ -32,7 +32,7 @@ The outputs land in `examples/frame-scheduling/out/frame-scheduling/`. The examp
 
 `examples/retry-storm` is short and shows how pictures change: one that takes the place of another between two Chapters, and a diagram that goes from one Version to another.
 
-`examples/sound-tour` lets you hear the music and the Sound effects: moods, all seven Scores, videos with sound, the fun Plugin and a brand's own. `examples/acme-parcel` is a short explainer with the logo, the sounds and the music of `examples/brand-plugin`.
+`examples/sound-tour` lets you hear the music and the Sound effects: moods, all seven Scores, the fun Plugin and sounds of your own. It begins with `logo/intro`, the logo with its jingle and a title, which every explainer about Etoki itself can begin with. `examples/acme-parcel` is a short explainer with the logo, the sounds and the music of `examples/brand-plugin`.
 
 `examples/what-is-etoki` is the showcase of Etoki itself, so far only its opening: the logo, which plays a Movement from its GLB.
 

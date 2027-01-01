@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { mixColour, type Box, type DisplayNode, type Text } from '../display/list.ts';
 import { Id } from '../script/schema.ts';
-import { ACTION_PRESETS, type CoreAction } from '../stage/state.ts';
+import { ACTION_PRESETS, greyness, type CoreAction } from '../stage/state.ts';
+import { faded, readable } from '../styles/colour.ts';
 import { TONES, toneOf, toneInTurn } from '../styles/look.ts';
 import { smooth } from '../styles/shapes.ts';
 import { defineComponent, sinceAppeared, type DrawContext, type ElementDecl } from './component.ts';
@@ -83,9 +84,9 @@ type Item = InfographicParams['items'][number] & { tone: number };
 
 export const INFOGRAPHIC_ACTIONS = {
   instance: [...ACTION_PRESETS.instance, 'show', 'reveal'],
-  item: ACTION_PRESETS.part,
-  figure: [...ACTION_PRESETS.part, 'show', 'reveal'],
-  switch: [...ACTION_PRESETS.part, 'show'],
+  item: [...ACTION_PRESETS.part, 'grey'],
+  figure: [...ACTION_PRESETS.part, 'grey', 'show', 'reveal'],
+  switch: [...ACTION_PRESETS.part, 'grey', 'show'],
 } as const satisfies Record<string, readonly CoreAction[]>;
 
 /** The items whose value Cues change. */
@@ -150,16 +151,29 @@ class Layout extends Attempt<InfographicParams> {
   private item(item: Item, cell: Box, panel: boolean, draw: (emblem: (cx: number, cy: number, size: number) => DisplayNode[], lit: number) => DisplayNode[]): void {
     const { highlight, pulse } = this.context.state(item.id);
     const lit = Math.max(highlight, pulse);
+    // A `show` of the whole infographic is one of each item.
+    const cues = [...this.context.cues().filter(({ action }) => action === 'show'), ...this.context.cues(item.id)].sort((a, b) => a.time - b.time || a.order - b.order);
+    const grey = greyness(cues, this.context.time);
     const since = sinceAppeared(this.context, item.id);
     const emblem = (cx: number, cy: number, size: number): DisplayNode[] => {
       if (item.icon === undefined) return [];
       if (size < 84 * this.k) this.fits = false;
-      return [{ kind: 'emblem', cx, cy, size: Math.max(1, size), icon: item.icon, tone: item.tone, highlight: panel ? 0 : lit, since: panel ? since - 0.12 : since, ...(this.kit.material.network === true && this.context.params.layout === 'steps' ? { lines: 1 } : {}) }];
+      return [{ kind: 'emblem', cx, cy, size: Math.max(1, size), icon: item.icon, tone: item.tone, highlight: panel ? 0 : lit, ...(grey > 0 ? { grey } : {}), since: panel ? since - 0.12 : since, ...(this.kit.material.network === true && this.context.params.layout === 'steps' ? { lines: 1 } : {}) }];
     };
-    const slab: DisplayNode = { kind: 'rect', ...cell, radius: 26 * this.k, tone: item.tone, highlight: lit };
+    const slab: DisplayNode = { kind: 'rect', ...cell, radius: 26 * this.k, tone: item.tone, highlight: lit, ...(grey > 0 ? { grey } : {}) };
     // By itself, so that Excalidraw does not take all texts of a figure that counts for the one label of its box.
     const box: DisplayNode[] = !panel ? [] : typeof item.value === 'number' || typeof item.value === 'object' ? [{ kind: 'group', children: [slab] }] : [slab];
-    this.nodes.push({ kind: 'group', id: item.id, children: [...box, ...draw(emblem, lit)] });
+    this.nodes.push({ kind: 'group', id: item.id, children: [...box, ...draw(emblem, lit).map((node) => (grey > 0 ? this.greyed(node, item.tone, grey) : node))] });
+  }
+
+  /** Text and a switch that have lost `share` of their colour, for the grey of their item's tone. What is read stays easy to read. */
+  private greyed(node: DisplayNode, tone: number, share: number): DisplayNode {
+    const { look } = this.kit;
+    const rest = readable(faded(toneOf(look, tone), look.paper, 1), look.paper, 4.6);
+    if (node.kind === 'rect' && node.fill !== undefined) return { ...node, fill: faded(node.fill, look.paper, share) };
+    if (node.kind !== 'text') return node;
+    const { tone: own, ...text } = node;
+    return { ...text, fill: mixColour(own === undefined ? (node.fill ?? look.ink) : readable(toneOf(look, own), look.paper, 3.2), rest, share) };
   }
 
   private steps(inside: Box): void {

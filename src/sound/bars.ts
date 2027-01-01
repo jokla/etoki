@@ -38,7 +38,7 @@ function beatsBetween(seconds: number, beat: number, perBar: number): number {
   return best.beats;
 }
 
-/** `until`: where the ending takes over. `sectionOf` gives the section for a mood. */
+/** `until`: where the ending takes over, in even beats. `sectionOf` gives the section for a mood. */
 export function layBars(plan: BedPlan, { beat, perBar, until, sectionOf }: { beat: number; perBar: number; until: number; sectionOf: (mood: BedPlan['moods'][number]) => string }): { bars: BarLine[]; stretches: Stretch[] } {
   const from = beginsAt(plan);
   const sectionAt = (time: number) => sectionOf(plan.moods.find((m) => time < m.end) ?? plan.moods.at(-1)!);
@@ -66,8 +66,10 @@ export function layBars(plan: BedPlan, { beat, perBar, until, sectionOf }: { bea
   turns.forEach(({ at, section, reveal }, i) => {
     const next = turns[i + 1];
     const end = next?.at ?? until;
-    const total = next === undefined ? Infinity : beatsBetween(end - at, beat, perBar);
-    const pace = next === undefined ? beat : (end - at) / total;
+    // The ending begins on a first beat as well, unless there is hardly anything before it.
+    const short = next === undefined && end - at < APART * beat;
+    const total = short ? Infinity : beatsBetween(end - at, beat, perBar);
+    const pace = short ? beat : (end - at) / total;
     if (section !== playing || reveal !== undefined) count = 0;
     playing = section;
     for (let done = 0; done < total && at + done * pace < until; done += perBar) bars.push({ start: at + done * pace, beat: pace, beats: Math.min(perBar, total - done), section, inSection: count++ });

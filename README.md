@@ -134,7 +134,7 @@ chapters:
 
 - **Stage:** the Components shown, each with an `id`. Give each one a `model`, `params` or both, and an optional `area` of the frame.
 - **Cue:** `{target action}`, written just before the word it fires on. The target is a Stage id or `id.element`, such as a node or connection. Add an offset at the end, such as `+0.3s`, to fire later. A Cue that takes no time (`{device view side 0s}`) on the Script's first word sets what the video opens with.
-- **Actions:** elements start hidden, so make one `appear` before you `flow`, `highlight` or `pulse` it. The actions are `appear`, `hide`, `highlight`, `dim`, `pulse`, `flow`, `focus`, `move`, `reveal`, `play` and `show`. Which elements support which action depends on the Component. `etoki check` tells you when a Cue uses one that isn't supported.
+- **Actions:** elements start hidden, so make one `appear` before you `flow`, `highlight` or `pulse` it. The actions are `appear`, `hide`, `highlight`, `dim`, `pulse`, `flow`, `focus`, `move`, `reveal`, `play`, `show` and `grey`. Which elements support which action depends on the Component. `etoki check` tells you when a Cue uses one that isn't supported.
 - **Moving:** name `places` on the instance (`places: { corner: { x: 0.8, y: 0, width: 0.2, height: 0.2 } }`) and send it there with `{logo move corner 1s}`, back with `{logo move home 1s}`. It goes as a whole, as large as fits. Moved into a corner, it stays in view while something else is explained.
 - **Timing:** a Beat lasts its narration plus its `hold` (default `1s`). A Beat with no narration needs a fixed `duration`, such as `duration: 2s`.
 - **Snapshots:** `snapshot: <name>` exports the Beat's settled frame as a Snapshot.
@@ -249,6 +249,7 @@ Add a `voice` section to `etoki.yaml` and every Beat is spoken by Kokoro, on you
 voice:
   name: af_heart      # optional, this is the default
   speed: 1            # 0.5 to 2
+  moods: true         # optional: the voice follows the moods of the music
   pronounce:
     GPU: gee pee you
     kubectl: /kjˈub kəntɹˈOl/
@@ -256,6 +257,7 @@ voice:
 
 - **Timing follows the voice.** Each Cue fires on its spoken word, and the karaoke captions highlight words as they are said. A Beat lasts its speech plus its hold. Run `etoki check` after editing narration: it lists each Beat's length and catches a Cue that the speech has pushed out of its Beat.
 - **Voices:** `af_heart`, `af_alloy`, `af_aoede`, `af_bella`, `af_jessica`, `af_kore`, `af_nicole`, `af_nova`, `af_river`, `af_sarah`, `af_sky` (female), and `am_adam`, `am_echo`, `am_eric`, `am_fenrir`, `am_liam`, `am_michael`, `am_onyx`, `am_puck`, `am_santa` (male). US English only.
+- **Feeling:** with `moods: true` the voice follows the `music: { mood: … }` of the Script, also without `sound`: slower and lower when it is `calm`, quick and flat when `tense`, more lively when `bright` or `lively`. `voice: { mood: curious, speed: 1.1 }` on a Beat says it for that Beat alone. It stays the same voice, for Kokoro has no setting for emotions such as laughing or whispering. An exclamation or question mark does the rest.
 - **Pronunciations:** map a word as written to what the voice should say. The value can be plain words, or Kokoro phonemes between slashes. Captions keep the written word, and matching ignores punctuation attached to the word.
 - **Outputs:** the video and each Chapter clip get the voice track. In the Presentation the voice is on; press V to turn it off.
 - **Cache:** speech is cached per Beat in `<project>/.etoki/voice/`, so only new or edited Beats are spoken again. Committing that folder is optional; it lets CI render without the model.
@@ -282,12 +284,12 @@ sound:
 | `sunny-trio` | a light bossa for piano, bass and brushes, G major | 175 MB |
 | `warm-groove` | electric piano, bass, soft drums and guitar, relaxed, E♭ major | 40 MB |
 | `tiny-planets` | playful wonder: marimba, plucked strings, soft synthesizers, C major | 142 MB |
-| `cinematic-orchestral` | a calm orchestra with a little magic, G major | 231 MB |
+| `cinematic-orchestral` | an orchestra with a little magic, G major | 231 MB |
 | `minimal-piano` | a warm upright piano, D major; more like a soundtrack | 73 MB |
 | `analog-synth-pulse` | 1980s synthesizers, A minor to C major; more like a soundtrack | none |
 
-- **In the Script,** `music: { mood: curious }` on a Chapter says how it feels (`calm`, `curious`, `tense`, `bright`, `lively` or `resolve`), and the same on a Beat changes it there. `music: { reveal: big }` on a Beat that answers a question lets the Bed lead up to its first word (`small`, `medium` or `big`), and `density: sparse` lets part of the band rest. `{sound success}` plays a Sound effect on a word, and nothing else does: `pop`, `switch`, `success`, `error`, `tick`, `transition`, `shutter`, `latch`, `servo`, `typing`, `delete` or `ring`, one of the [fun Plugin](#the-fun-plugin), or [one of your own](#your-own-sounds). It begins exactly with the Cue beside it. `{sound typing 2s}` plays only the first 2 s of a long one and lets it die away.
-- **The mix:** the voice is at −16 LUFS; the Bed goes down under it and under every Sound effect, comes up in pauses, and ends on a chord after the last word. The last Beat is held until that has died away, so the explainer gets a few seconds longer.
+- **In the Script,** `music: { mood: curious }` on a Chapter says how it feels (`calm`, `curious`, `tense`, `bright`, `lively` or `resolve`), and the same on a Beat changes it there. `music: { reveal: big }` on a Beat that answers a question lets the Bed lead up to its first word (`small`, `medium` or `big`), and `density: sparse` lets part of the band rest from the Beat's first word on. `{sound success}` plays a Sound effect on a word, and nothing else does: `pop`, `switch`, `success`, `error`, `tick`, `transition`, `shutter`, `latch`, `servo`, `typing`, `delete` or `ring`, one of the [fun Plugin](#the-fun-plugin), or [one of your own](#your-own-sounds). It begins exactly with the Cue beside it. `{sound typing 2s}` plays only the first 2 s of a long one and lets it die away.
+- **The mix:** the voice is at −16 LUFS; the Bed goes down under it and under every Sound effect, comes up in pauses, and winds down to a last chord just after the last word. The last Beat is held until that has died away, so the explainer gets a few seconds longer.
 - **Your own music:** the Director can write a **Score** ([composing.md](.claude/skills/director/composing.md)), or name a finished WAV with `bed: { file: assets/music.wav }`.
 - **In the Presentation** the Bed goes on for as long as you talk, and changes with the story as you step on. With Autoplay, and in the last Beat, it is the video's own, ending included. Press B to turn it and the Sound effects off. `etoki preview` keeps to the first way throughout, to stay quick.
 - **Instruments** are downloaded once into `~/.cache/etoki/sound/`, each file checked; Scores share what they have in common. On an offline machine, copy that folder and set `ETOKI_SOUND_FILES=<folder>`. They are CC0 or MIT, so your videos need no credit.
@@ -372,7 +374,7 @@ nodes:
 
 - **`icon`:** a name such as `camera` or `database`; `etoki icons <words>` finds one. All 5,000 outline icons of [Tabler](https://tabler.io/icons) are there as `tabler:<name>`. Your own go into `icons/<name>.svg` and come first: `<path>`s only, on a grid of 24 by 24, 2 wide, without colours.
 - **`tone`:** a colour by number, 1 to 5. Give the same thing the same tone in all your videos. What has none gets one in turn.
-- **`infographic`** is a Component for things that are not a diagram: `steps`, `cards`, a `list`, large `figures`, two sides to `compare`, or `switches` that are on or off. It lays itself out.
+- **`infographic`** is a Component for things that are not a diagram: `steps`, `cards`, a `list`, large `figures`, two sides to `compare`, or `switches` that are on or off. It lays itself out. `{<item> grey}` takes the colour out of an item that is past or off, and leaves it easy to read; `highlight`, `appear` or `show` brings the colour back.
 - **`chart`** is a Component for amounts drawn to scale: `bars`, a `gauge` or `lines`, with named limits across them. Its values, and figures and switches, can change on a Cue: `value: { before: 28, after: 14 }` and `{load show after}`. A diagram changes [in the same way](#from-one-picture-to-the-next).
 
 ### Your own Style

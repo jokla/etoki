@@ -100,16 +100,26 @@ function leave(score: Score, own: readonly Note[], { end, beat, room }: { end: n
   });
 }
 
+/** Who plays the chords and the low notes: in a piano's left hand, both. */
+function hands(score: Score): { chords: ScoreInstrument[]; bass: ScoreInstrument[] } {
+  const [chords, bass, arp] = [withRole(score, 'chords'), withRole(score, 'bass'), withRole(score, 'arp').slice(0, 1)];
+  return { chords: chords.length > 0 || withRole(score, 'pad').length > 0 ? chords : arp, bass: bass.length > 0 ? bass : arp };
+}
+
 /** In a jazz group the chords lie lower, in a hand's reach. */
 const lowest = ({ swing }: Score) => (swing > 0 ? 51 : 57);
 
 function hold(score: Score, own: readonly Note[], lean: Lean, before: (beats: number) => number, end: number): Note[] {
   const from = before(MEDIUM);
   const chord = lean.notes(lowest(score));
+  const { chords, bass } = hands(score);
+  const both = (i: ScoreInstrument) => chords.includes(i) && bass.includes(i);
   const note = (instrument: string, pitch: number, velocity: number, late: number): Note => ({ instrument, pitch, velocity: Math.round(velocity), start: from + late, end: end - 0.02 });
   return [
     ...stop(own, from),
-    ...score.instruments.flatMap(({ id, role }): Note[] => {
+    ...score.instruments.flatMap((instrument): Note[] => {
+      const { id, role } = instrument;
+      if (both(instrument)) return [lean.bass, ...chord].map((pitch, i) => note(id, pitch, usual(own, id, 55) + 3 - i, i * 0.02));
       if (role === 'bass') return [note(id, lean.bass, usual(own, id, 64), 0)];
       if (role === 'chords' && score.swing > 0) return chord.map((pitch, i) => note(id, pitch, usual(own, id, 55) + 3 - i, i * 0.014));
       if (role === 'pad') return (score.swing > 0 ? chord.slice(0, 3) : [...chord, chord[1]! + 12]).map((pitch) => note(id, pitch, usual(own, id, 46) + 10, 0));
@@ -122,14 +132,18 @@ function hold(score: Score, own: readonly Note[], lean: Lean, before: (beats: nu
 function build(score: Score, own: readonly Note[], lean: Lean, before: (beats: number) => number, end: number, beat: number): Note[] {
   const from = before(BIG);
   const jazz = score.swing > 0;
-  const arps = new Set(withRole(score, 'arp').map((i) => i.id));
-  const out = stop(own, from, (id) => arps.has(id));
+  const { chords, bass } = hands(score);
+  const arps = new Set(withRole(score, 'arp').filter((i) => !chords.includes(i) && !bass.includes(i)).map((i) => i.id));
+  // In jazz the drums play on for the first half, so that the chords alone tell at first that something is coming.
+  const time = new Set(jazz ? withRole(score, 'percussion').map((i) => i.id) : []);
+  const half = before(BIG / 2);
+  const out = stop(own, from, (id) => arps.has(id) || time.has(id)).flatMap((n): Note[] => (!time.has(n.instrument) || n.start < from ? [n] : n.start >= half - 0.03 ? [] : [{ ...n, end: Math.min(n.end, half - 0.02) }]));
   /** `left`: beats before the reveal. */
   const note = (instrument: string, pitch: number, velocity: number, left: number, beats: number) => out.push({ instrument, pitch, velocity: Math.round(velocity), start: before(left), end: Math.min(end - 0.02, before(left - beats)) });
   const grown = (left: number) => 1 - left / BIG;
-  for (const { id } of withRole(score, 'bass')) {
-    // Jazz walks up to it in quarters before it hurries; elsewhere it beats in eighths throughout.
-    for (let left = BIG; left > 0; left -= jazz && left > BIG / 2 ? 1 : 0.5) note(id, lean.bass, 58 + 32 * grown(left), left, jazz && left > BIG / 2 ? 0.9 : 0.4);
+  for (const { id } of bass) {
+    // Jazz stays in quarters, as the walking before it; elsewhere it beats in eighths throughout.
+    for (let left = BIG; left > 0; left -= jazz ? 1 : 0.5) note(id, lean.bass, 58 + 32 * grown(left), left, jazz ? 0.9 : 0.4);
   }
   const chord = lean.notes(lowest(score));
   const pads = withRole(score, 'pad');
@@ -141,7 +155,7 @@ function build(score: Score, own: readonly Note[], lean: Lean, before: (beats: n
     // The same chord, one step higher each time, and sooner each time.
     const steps = lean.notes(lowest(score), 90);
     const strikes = [[8, 1.9], [6, 1.9], [4, 0.95], [3, 0.95], [2, 0.9], [1, 0.85]] as const;
-    for (const { id, sound } of withRole(score, 'chords').slice(0, 1)) if (!isKit(sound)) strikes.forEach(([left, beats], i) => steps.slice(i, i + 4).forEach((pitch) => note(id, pitch, 48 + 28 * grown(left), left, beats)));
+    for (const { id, sound } of chords.slice(0, 1)) if (!isKit(sound)) strikes.forEach(([left, beats], i) => steps.slice(i, i + 4).forEach((pitch) => note(id, pitch, 48 + 28 * grown(left), left, beats)));
   }
   if (jazz) {
     // A run up to the melody's first note.
@@ -150,13 +164,12 @@ function build(score: Score, own: readonly Note[], lean: Lean, before: (beats: n
   for (const { id, sound } of withRole(score, 'percussion')) {
     if (!isKit(sound)) {
       for (let left = 4; left > 0; left -= left > 2 ? 1 : 0.5) note(id, lean.bass + 12, 40 + 40 * grown(left), left, 0.45);
-    } else if (jazz) {
+    } else if (jazz || sound === 'jazz-drums') {
       // No roll and no swell: on brushes and a small ride they are only noise.
-      for (let left = BIG; left > 0; left--) {
-        note(id, DRUMS.ride!, 34 + 22 * grown(left), left, 0.9);
-        if (left % 2 === 1) note(id, DRUMS['hh-pedal']!, 40 + 10 * grown(left), left, 0.4);
+      for (let left = jazz ? BIG / 2 : BIG; left > 0; left -= 2) {
+        note(id, DRUMS.ride!, 32 + 18 * grown(left), left, 1.8);
+        note(id, DRUMS['hh-pedal']!, 36 + 10 * grown(left), left - 1, 0.4);
       }
-      for (const [left, velocity] of [[1, 42], [0.5, 50]] as const) note(id, DRUMS.snare!, velocity, left, 0.3);
       out.push({ instrument: id, pitch: DRUMS.kick!, velocity: 58, start: end, end: end + 0.4 }, { instrument: id, pitch: DRUMS.ride!, velocity: 60, start: end, end: end + 1.5 });
     } else {
       const step = 0.085;

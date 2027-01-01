@@ -45,7 +45,8 @@ const within = (spans: readonly { start: number; end: number }[], time: number) 
 export function bedAt(bed: NonNullable<PresentationSound['bed']>, { time, running, voice, paused, begun }: Pick<Moment, 'time' | 'running' | 'voice' | 'paused' | 'begun'>, on: boolean): { level: number; away: number; seconds: number } {
   const { duck, speech, silences, footage, alone, aloneFades } = bed;
   if (!begun || !on) return { level: 0, away: 0, seconds: OFF };
-  if (running && within(silences, time)) return { level: 0, away: 0, seconds: GONE };
+  // Between two silent Beats the presenter waits without music, but before the first one it goes on until they step.
+  if (running ? within(silences, time) : !paused && silences.some((s) => time > s.start && time < s.end)) return { level: 0, away: 0, seconds: GONE };
   // Held in the middle, such a video goes on without music too.
   if ((running || paused) && alone.some((s) => time >= s.start - aloneFades.gone && time < s.end)) return { level: 0, away: 0, seconds: aloneFades.gone };
   // It goes down a little before the voice comes, as in the video.

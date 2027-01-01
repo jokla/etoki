@@ -6,6 +6,7 @@ import { bassNote, DRUMS, parseChord, parseKey, parseNotes, semitonesTo, voice, 
 import { playPattern, type Hit } from './patterns.ts';
 import type { Mood } from './names.ts';
 import { layBars, type Stretch } from './bars.ts';
+import { slowed, slowing, windDown, SETTLES, WINDS_DOWN, type Slowing } from './ending.ts';
 import { leadUp } from './lead.ts';
 import { tidy, type BedPlan, type Span } from './plan.ts';
 import { beatsPerBar, parseFlourish, SHORTEST_FLOURISH, type Score, type ScoreInstrument, type ScoreTrack } from './score.ts';
@@ -53,7 +54,9 @@ export function compose(score: Score, plan: BedPlan, transpose = 0): Composition
   const composer = new Composer(score, plan, transpose);
   composer.bars();
   composer.reveals();
+  composer.settle();
   composer.cadence();
+  composer.slowDown();
   return composer.finish();
 }
 
@@ -75,8 +78,11 @@ class Composer {
   #stretches: Stretch[] = [];
   readonly #random: () => number;
   readonly #beat: number;
-  /** When the cadence begins and the bars end. */
+  /** When the cadence begins and the bars end, before the ending is slowed down; so are the two below. */
   readonly #turn: number;
+  readonly #lands: number;
+  readonly #silent: number;
+  readonly #slowing: Slowing;
 
   constructor(score: Score, plan: BedPlan, transpose: number) {
     this.#score = score;
@@ -88,7 +94,10 @@ class Composer {
     const { chords, beats, tracks } = score.cadence;
     const before = Object.values(tracks).map((track) => track.slice(0, -1).reduce((sum, token) => sum + parseNotes(token).beats, 0));
     const lead = Math.max(chords === undefined ? 2 : Math.max(1, (chords.length - 1) * beats), ...before);
-    this.#turn = Math.max(0, plan.cadence - lead * this.#beat);
+    this.#slowing = slowing(plan.cadence, lead, this.#beat);
+    this.#lands = this.#slowing.lands;
+    this.#silent = plan.silent - (plan.cadence - this.#lands);
+    this.#turn = Math.max(0, this.#lands - lead * this.#beat);
   }
 
   #add(instrument: ScoreInstrument, pitch: number, velocity: number, start: number, end: number): void {
@@ -176,10 +185,27 @@ class Composer {
     this.#controls = controls.map((c) => ({ ...c, time: tidy(c.time) }));
   }
 
+  /** What comes before the ending leads into it. */
+  settle(): void {
+    const { moods, reveals } = this.#plan;
+    const beat = this.#beat;
+    const home = moods.find(({ mood }, i) => i > 0 && mood === 'resolve' && moods[i - 1]!.mood !== 'resolve');
+    if (home !== undefined && !reveals.some(({ id }) => id === home.id)) this.#notes = windDown(this.#score, this.#notes, { at: home.start, beats: SETTLES, beat, share: 0.5 }, this.#random);
+    // Where the last part is only a few bars long, it has settled already, and must not be empty before the closing chords.
+    const since = home === undefined || home.start >= this.#turn ? WINDS_DOWN : (this.#turn - home.start) / beat;
+    this.#notes = windDown(this.#score, this.#notes, { at: this.#turn, beats: Math.min(WINDS_DOWN, since), beat, share: since < WINDS_DOWN ? 0.4 : 0.7 }, this.#random);
+  }
+
+  slowDown(): void {
+    const { notes, controls } = slowed(this.#notes, this.#controls, this.#slowing);
+    this.#notes = notes.map((n) => ({ ...n, start: tidy(n.start), end: tidy(n.end) }));
+    this.#controls = controls.map((c) => ({ ...c, time: tidy(c.time) }));
+  }
+
   /** The ending: the last chord lands at the plan's cadence, and rings until the Bed is silent. */
   cadence(): void {
     const { instruments, cadence } = this.#score;
-    const { cadence: lands, silent } = this.#plan;
+    const [lands, silent] = [this.#lands, this.#silent];
     const rings = silent - 0.3;
     const chords = cadence.chords?.map(parseChord);
     const own = (i: ScoreInstrument) => cadence.tracks[i.id];
@@ -213,11 +239,11 @@ class Composer {
       this.#control(instrument, 64, 0, start - 0.04);
       this.#control(instrument, 64, 112, start + 0.03);
     }
-    this.#control(instrument, 64, 0, this.#plan.silent - 0.25);
+    this.#control(instrument, 64, 0, this.#silent - 0.25);
   }
 
   #cadenceTrack(instrument: ScoreInstrument, tokens: ReturnType<typeof parseNotes>[], rings: number): void {
-    const lands = this.#plan.cadence;
+    const lands = this.#lands;
     let start = lands - tokens.slice(0, -1).reduce((sum, t) => sum + t.beats, 0) * this.#beat;
     const starts: number[] = [];
     tokens.forEach(({ notes, beats }, i) => {
@@ -232,7 +258,7 @@ class Composer {
 
   #cadenceChords(instrument: ScoreInstrument, chords: ReturnType<typeof parseChord>[], rings: number): void {
     const { velocity, beats } = this.#score.cadence;
-    const lands = this.#plan.cadence;
+    const lands = this.#lands;
     if (isKit(instrument.sound)) return this.#add(instrument, DRUMS.ride!, Math.max(36, velocity - 16), lands, rings);
     const octave = instrument.role === 'bass' ? 2 : instrument.role === 'pad' ? 3 : 4;
     const starts = chords.map((_, i) => Math.max(0, lands - (chords.length - 1 - i) * beats * this.#beat));

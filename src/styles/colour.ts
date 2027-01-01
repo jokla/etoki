@@ -61,6 +61,14 @@ export function lit(colour: string, by: number): string {
   return hex({ l: Math.min(0.985, Math.max(0.06, l + by)), c: c * (by > 0 ? 1 - by * 1.1 : 1 + by * 0.35), h: h + turn * Math.min(0.35, Math.abs(by) * 0.7) });
 }
 
+/** A colour that has faded by `share`, to a grey that still tells which colour it was: on white paper a pale one, on black a dark one. */
+export function faded(colour: string, paper: string, share: number): string {
+  if (share <= 0) return colour;
+  const { l, c, h } = lch(colour);
+  const ends = { l: l + ((lch(paper).l > 0.5 ? 0.72 : 0.5) - l) * 0.55, c: Math.min(0.022, c * 0.2) };
+  return hex({ l: l + (ends.l - l) * share, c: c + (ends.c - c) * share, h });
+}
+
 /** The colour, seen through by 1 - `share`. */
 export const alpha = (colour: string, share: number) => `${colour}${byte(share)}`;
 

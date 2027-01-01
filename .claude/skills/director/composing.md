@@ -12,11 +12,11 @@ When a Plugin of the project brings a Score (`npx etoki notes .` lists it), such
 | `sunny-trio` | a light bossa: piano, bass, brushes, a little vibraphone and nylon guitar, G major, 104 BPM | how-to, friendly introductions | 175 MB |
 | `warm-groove` | electric piano, bass, soft drums and a clean guitar, Eb major, 92 BPM | software, longer explanations; the smallest download with real instruments | 40 MB |
 | `tiny-planets` | playful wonder: marimba, plucked strings, soft synthesizer bass and bells, C major, 112 BPM | science, how something works, 3D | 142 MB |
-| `cinematic-orchestral` | a calm orchestra with a little magic, G major, 84 BPM | big pictures, 3D reveals | 231 MB |
+| `cinematic-orchestral` | an orchestra with a little magic, G major, 84 BPM | big pictures, 3D reveals | 231 MB |
 | `minimal-piano` | a warm upright piano, alone, D major, 90 BPM | a quiet, personal story; more a soundtrack than an explainer's music | 73 MB |
 | `analog-synth-pulse` | 1980s synthesizers, A minor to C major, 108 BPM | night-time drama; more a soundtrack than an explainer's music | none |
 
-Write a Score when the author wants another genre, or a theme of the project's own. `npx etoki schema score` prints the whole format.
+Each of them has its own section for every mood. Write a Score when the author wants another genre, or a theme of the project's own. `npx etoki schema score` prints the whole format.
 
 **Only original music.** Never write down, from memory or from a source, a melody, hook, leitmotif or recognisable chord-and-melody signature of an existing film, series, game or song, however short, also when the author asks for it. Take the instruments, metre, tempo and harmony of the genre they mean and write your own line. Say so when you do.
 
@@ -42,10 +42,12 @@ Write a Score when the author wants another genre, or a theme of the project's o
   - `big`: the music grows for two bars. The turn of the whole story: once in an explainer.
 
   Only between Beats that belong together, a question and its answer or a problem and its cause. Where a new subject begins, change the mood and nothing else. Give the Beat before it a `hold` of 2 to 4 s, or the voice covers what leads up to it, and a brighter mood to the Beat itself.
-- `music: { density: sparse }` lets part of the band rest, in any mood: where a lot is said, or where Sound effects are to be heard well. Etoki does it by itself on a Beat with very dense narration.
+- `music: { density: sparse }` lets part of the band rest from the Beat's first word on, in any mood: where a lot is said, or where Sound effects are to be heard well. Etoki does it by itself on a Beat with very dense narration.
 - `music: { density: silent }` on a Beat takes the Bed away under it, for something grave, or for a logo with a sound of its own. On the first Beat, the Bed begins with its first bar after it.
 
-You need not write an ending, stop notes before a silence, or fit the length: Etoki lands the last chord 0.25 s after the last word and lets it ring.
+With `voice.moods: true` in `etoki.yaml` the voice follows the same moods: propose it with the music. `voice: { mood: calm }` or `voice: { speed: 1.1 }` on a Beat changes that Beat alone.
+
+You need not write an ending, stop notes before a silence, or fit the length: Etoki winds the music down by itself, lands the last chord 0.25 s after the last word and lets it ring. Give the last Chapter `resolve`, and at least 10 s.
 
 ## A whole Score
 
@@ -112,7 +114,7 @@ cadence:
 2. **Leave the voice its place.** It lives between 200 Hz and 4 kHz. Bass from E1 to C3 in single notes, chords around octave 3 with `voicing: open`, velocities of 50 to 68. Give bright instruments a `lowpass` of about 3200.
 3. **A melody rests half the time**, so that it speaks between sentences. Set `thinOnDenseBeat: true` on it, or `rest`.
 4. **Low notes far apart:** a fifth or more below C2, a fourth below C3, more than a whole tone below E3.
-5. **Let the moods differ, boldly**, for a small difference is not heard under a voice. Change who plays, how many notes there are and the kind of chords, not only the velocity: `calm` is one or two instruments and long notes, `tense` is minor over a low note that repeats, without a tune, `bright` has the tune, and `lively` has everybody. Without a section for `lively`, `bright` is played. Bring the first idea back in `resolve`.
+5. **Let the moods differ, boldly**, for a small difference is not heard under a voice. Change who plays, how many notes there are and the kind of chords, not only the velocity: `calm` is one or two instruments and long notes, `tense` is minor over a low note that repeats, without a tune, `bright` has the tune, and `lively` has everybody. Without a section for `lively`, `bright` is played. Bring the first idea back in `resolve`, and let `cadence.tracks` go on moving as the bars before them, each chord with fewer notes: one long chord after a groove sounds as if the band had stopped.
 6. **Vary it:** chords that move over 4 or 8 bars, `dynamicsRamp`, different velocities in a motif. A bar that repeats is heard after ten seconds.
 7. **Percussion alone** has `key: none` and no `chords`: a low `kick`, `rim` or `woodblock` in the middle, a soft `shaker` or `ride` on top. No loud snare or fast hi-hat, which hide s and t.
 

@@ -115,7 +115,7 @@ One short sound on a Cue, named by what it means, such as success or switch. It 
 _Avoid_: SFX, sample, jingle, earcon
 
 **Mood**:
-What a part of the story feels like, such as calm or tense: a Chapter or a Beat asks for one, and the Score has music for it.
+What a part of the story feels like, such as calm or tense: a Chapter or a Beat asks for one, the Score has music for it, and the voice can follow it.
 _Avoid_: emotion, state, vibe
 
 **Reveal**:
@@ -123,7 +123,7 @@ A Beat that answers what was asked right before it, which the Bed leads up to an
 _Avoid_: drop, climax, build-up (only a big one builds up)
 
 **Auto-Cadence**:
-The ending of a Bed, whose last chord lands just after the last word however long the narration is.
+The ending of a Bed, which winds down and whose last chord lands just after the last word however long the narration is.
 _Avoid_: outro, fade-out
 
 ### Outputs

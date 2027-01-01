@@ -92,7 +92,12 @@ export function planBed(script: Script, timeline: Timeline, decaySeconds: number
       if (density === 'silent') silences.push({ start, end: Math.min(end, lastWord) });
       const seconds = Math.max(0.5, end - start);
       const level = (beat.words.length / seconds / 4.2) * 0.65 + (beat.cues.length / seconds / 2.5) * 0.35;
-      if (density === 'sparse' || (density === 'auto' && Math.min(1, level) >= DENSE)) dense.push({ start, end });
+      if (density === 'sparse' || (density === 'auto' && Math.min(1, level) >= DENSE)) {
+        // It thins out on the first word, not in the pause before it.
+        const before = dense.at(-1);
+        if (before?.end === start) before.end = end;
+        else dense.push({ start: beat.words[0]?.start ?? start, end });
+      }
     });
   });
   silences.sort((a, b) => a.start - b.start);

@@ -13,6 +13,6 @@
     "skipLibCheck": true,
     "paths": { "etoki": ["./src/plugins/api.ts"] }
   },
-  "include": ["src", "test", "plugins", "examples/what-is-etoki/infographic-plugin", "examples/what-is-etoki/assets", "examples/camera-module/assets", "examples/how-a-camera-sees/assets", "spike", "scripts", "vitest.config.ts", "vitest.browsers.config.ts", "vitest.devices.config.ts"],
+  "include": ["logo/intro", "src", "test", "plugins", "examples/what-is-etoki/infographic-plugin", "examples/what-is-etoki/assets", "examples/camera-module/assets", "examples/how-a-camera-sees/assets", "spike", "scripts", "vitest.config.ts", "vitest.browsers.config.ts", "vitest.devices.config.ts"],
   "exclude": ["**/node_modules"]
 }

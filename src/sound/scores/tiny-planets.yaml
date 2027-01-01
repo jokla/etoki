@@ -404,15 +404,39 @@ sections:
 
 cadence:
   chords: [Abmaj7, Bb6, Cadd9]
-  beats: 2
-  decaySeconds: 3.7
-  velocity: 62
+  beats: 4
+  decaySeconds: 3.9
+  velocity: 54
   bloom: 1
   tracks:
-    bass: ["Ab1@64:2", "Bb1@66:2", "C2@70"]
-    marimba: ["Ab3@54+C4@52+Eb4@50:2", "Bb3@56+D4@54+F4@52:2", "G3@62+C4@60+E4@58"]
-    pizzicato: ["Eb4+G4@48:2", "F4+Bb4@50:2", "E4+G4@54"]
-    strings: ["C5+Eb5@50:2", "D5+F5@52:2", "C5+E5+G5@54"]
-    bell: ["G6@56:2", "F6@58:2", "G6@62"]
-    drums: ["shaker@30:2", "shaker@30:2", "kick@48"]
-  flourish: { instrument: bell, notes: ["C6@56+0.12s", "D6@56+0.24s", "E6@58+0.38s"] }
+    bass: [
+      "Ab1@58:1.5", ".:0.5", "Eb2@50:1", ".:1",
+      "Bb1@56:1.5", ".:0.5", "F2@48:1.5", ".:0.5",
+      "C2@60",
+    ]
+    marimba: [
+      "Ab3@54:0.5", "Eb4@46:0.5", "C4@44:0.5", "G4@52:0.5", ".:0.5", "Eb4@46:0.5", "C4@44:0.5", "Eb4@48:0.5",
+      "Bb3@50:0.5", "F4@44:0.5", "D4@42:0.5", "G4@48:1.5", "F4@42:1",
+      "C4@46+E4@48",
+    ]
+    pizzicato: [
+      ".:1", "Eb4@42+G4@40:1", ".:2",
+      ".:1", "F4@40+G4@38:1", ".:2",
+      "E4@42+G4@44",
+    ]
+    strings: [
+      "C5@46+Eb5@44:4",
+      "D5@47+F5@45:4",
+      "C5@48+E5@46+G5@46",
+    ]
+    bell: [
+      "C6@50:1", "Eb6@54:1", "G6@56:2",
+      "F6@54:2", "D6@50:2",
+      "E6@52",
+    ]
+    drums: [
+      "kick@40+shaker@28:0.5", "shaker@20:0.5", "rim@30+shaker@24:0.5", "shaker@20:0.5", "shaker@26:1", "rim@28+shaker@22:1",
+      "kick@36+shaker@24:1", "shaker@20:1", "shaker@18:2",
+      "kick@38",
+    ]
+  flourish: { instrument: bell, notes: ["G5@46+0.3s", "D6@44+0.6s", "G6@40+0.95s"] }

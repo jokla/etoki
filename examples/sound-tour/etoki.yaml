@@ -1,13 +1,15 @@
 # Everything Etoki can do with music and Sound effects, in one explainer. Far more of it than an explainer should have.
 etoki: 1
 plugins:
+  - ../../plugins/3d
   - ../../plugins/fun
-  - ../brand-plugin
+  - ../../logo/intro
 theme:
-  style: watercolour
+  style: ../../logo/style.yaml      # the plain Style, in the logo's own colours
 voice:
   name: af_heart
-  speed: 0.94
+  speed: 1.06
+  moods: true                       # the voice follows the moods of the music
   pronounce:
     Etoki: /ˈɛtoʊki/
 sound:

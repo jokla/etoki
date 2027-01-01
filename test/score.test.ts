@@ -1,4 +1,6 @@
 /** Scores: what they may say, the notes that come of them, and what is found wrong with those. */
+import { slowing } from '../src/sound/ending.ts';
+import { MOODS } from '../src/sound/names.ts';
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { layBars } from '../src/sound/bars.ts';
@@ -105,7 +107,7 @@ describe('a Score at its limits', () => {
   const spoken: BedPlan = { ...plan, silences: [], pauses: [], dense: [], speech: [{ start: 0, end: 38 }] };
   /** Loud notes, a fifth apart: one below the voice's pitches, one among them. */
   const loud = read(SMALL.replace('"C4+E4:2", ".:1", "G4@50:1"', '"A3@110:2", "E4@110:2"')).score!;
-  const bars = (score: Score, transpose: number, by = spoken) => compose(score, by, transpose).notes.filter((n) => n.start < by.cadence - 2);
+  const bars = (score: Score, transpose: number, by = spoken) => compose(score, by, transpose).notes.filter((n) => n.start < by.cadence - 8);
 
   it('makes room for the voice where its notes are heard, not where they are written', () => {
     for (const transpose of [0, 6, -5]) {
@@ -198,12 +200,48 @@ describe('where the story turns', () => {
       expect(bass.at(-1)!.velocity).toBeGreaterThan(bass[0]!.velocity + 15);
     }
     expect(before('acoustic-jazz', 'big', 8).filter((n) => n.instrument === 'drums' && n.pitch === 49)).toEqual([]);
+    // The ride on every second beat: on each it seemed to hurry.
+    expect(before('acoustic-jazz', 'big', 4).filter((n) => n.pitch === 51 && n.instrument === 'drums')).toHaveLength(2);
+  });
+});
+
+describe('the way home', () => {
+  const home: BedPlan = {
+    ...plan, pauses: [], silences: [], dense: [], speech: [{ start: 0.2, end: 60 }], last: 40, reveals: [],
+    moods: [{ id: 'a', start: 0, end: 40, mood: 'lively' }, { id: 'b', start: 40, end: 62, mood: 'resolve' }], lastWord: 60, cadence: 60.25, fadeStart: 62.65, silent: 64.15, end: 64.55,
+  };
+  const force = (score: Score, from: number, to: number) => compose(score, home).notes.filter((n) => n.start >= from && n.start < to).reduce((sum, n) => sum + n.velocity, 0) / (to - from);
+
+  it.each(starterScores())('%s goes from a full band to its last chord without a sudden step', (name) => {
+    const score = starter(name);
+    expect(force(score, 37, 40)).toBeLessThan(force(score, 20, 34) * 1.02);
+    expect(force(score, 52, 56)).toBeLessThan(force(score, 20, 34) * 0.75);
+    expect(force(score, 56, 60)).toBeLessThan(force(score, 42, 50));
+    // Nobody stops: something is played in every bar until the end.
+    const starts = compose(score, home).notes.map((n) => n.start).filter((t) => t <= 60.3).sort((a, b) => a - b);
+    expect(Math.max(...starts.slice(1).map((t, i) => t - starts[i]!))).toBeLessThan((4 * 60) / score.bpm);
+  });
+
+  it('slows down over the closing chords, and lands where the plan has it', () => {
+    const { lands, played } = slowing(60.25, 8, 0.5);
+    expect(played(lands)).toBeCloseTo(60.25);
+    expect(played(40)).toBe(40);
+    const beats = [8, 6, 4, 2, 0].map((left) => played(lands - left * 0.5));
+    const gaps = beats.slice(1).map((t, i) => t - beats[i]!);
+    expect(gaps).toEqual([...gaps].sort((a, b) => a - b));
+    // A very short explainer has no room for it.
+    expect(slowing(1, 8, 0.5).lands).toBe(1);
   });
 });
 
 describe('the starter Scores', () => {
   const STARTERS = ['acoustic-jazz', 'analog-synth-pulse', 'cinematic-orchestral', 'minimal-piano', 'sunny-trio', 'tiny-planets', 'warm-groove'];
   it('are these', () => expect(starterScores()).toEqual(STARTERS));
+
+  it.each(STARTERS)('%s has a section of its own for every mood', (name) => {
+    const score = starter(name);
+    expect(new Set(MOODS.map((mood) => sectionFor(score, { mood }))).size).toBe(MOODS.length);
+  });
 
   it.each(STARTERS)('%s gives the same notes each time, none in a silence, and nothing to complain about', (name) => {
     const score = starter(name);
