@@ -7,8 +7,8 @@ timing:
 models:
   sensui: ../../../logo/sensui.yaml
 stage:
-  - { id: logo, component: 3d/assembly, model: sensui, visible: true, area: { x: 0, y: 0.02, width: 1, height: 0.64 } }
-  - { id: title, component: intro/title, area: { x: 0, y: 0.68, width: 1, height: 0.28 }, params: { title: Music and Sound effects, line: "What they do, and how to make your own" } }
+  - { id: logo, component: 3d/assembly, model: sensui, visible: true, area: { x: 0.14, y: 0.03, width: 0.72, height: 0.5 } }
+  - { id: title, component: intro/title, area: { x: 0, y: 0.56, width: 1, height: 0.38 }, params: { title: Music and Sound effects, line: "What they do, and how to make your own" } }
   - id: mixer
     component: infographic
     area: { x: 0.27, y: 0, width: 0.6, height: 1 }
@@ -35,13 +35,12 @@ stage:
     area: { x: 0.25, y: 0, width: 0.6, height: 1 }
     params:
       layout: switches
-      title: When there is a lot to say
+      title: A quieter part
       items:
         - { id: piano, label: Piano, icon: "tabler:piano", tone: 1, on: true }
         - { id: bass, label: Bass, icon: "tabler:wave-sine", tone: 2, on: true }
         - { id: vibes, label: Vibraphone, icon: "tabler:music", tone: 3, on: true }
         - { id: drums, label: Drums, icon: "tabler:circles", tone: 4, on: true }
-  - { id: tunes, component: callout, area: { x: 0.25, y: 0.25, width: 0.5, height: 0.45 }, params: { text: How many Scores?, width: 0.8 } }
   - { id: scores-clip, component: footage, area: { x: 0.14, y: 0, width: 0.72, height: 0.95 }, params: { file: ../assets/scores.mp4, sound: alone } }
   - id: own
     component: infographic
@@ -63,16 +62,8 @@ stage:
         - { id: boo, label: A boo, icon: "tabler:thumb-down", tone: 4 }
         - { id: boing, label: A boing, icon: "tabler:arrow-bounce", tone: 2 }
         - { id: horn, label: A bad day, icon: "tabler:mood-sad", tone: 5 }
-        - { id: oooh, label: An oooh, icon: idea, tone: 3 }
-        - { id: wow, label: A wow, icon: star, tone: 1 }
-  - { id: question, component: callout, area: { x: 0.25, y: 0.25, width: 0.5, height: 0.45 }, params: { text: How many sounds?, width: 0.8 } }
-  - id: total
-    component: infographic
-    area: { x: 0.32, y: 0, width: 0.5, height: 1 }
-    params:
-      layout: figures
-      items:
-        - { id: sounds, label: sounds in the box, value: 22, tone: 4 }
+        - { id: wow, label: A wow, icon: idea, tone: 3 }
+        - { id: oooh, label: An oooh, icon: star, tone: 1 }
   - id: yours
     component: infographic
     area: { x: 0.14, y: 0, width: 0.78, height: 1 }
@@ -149,34 +140,25 @@ chapters:
         say: >
           One Score, five moods. And the music turned exactly where the story did.
         music: { mood: bright }
-      - id: busy
+      - id: quieter
         say: >
-          {all hide 0s} {band appear 0s} Sometimes there is simply a lot to say. Keep an eye on the vibraphone and the drums.
-        hold: 0.7s
-      # Its music thins from its first word on, which is when the two switches go off.
+          {all hide 0s} {band appear 0s} And where the story needs more room, ask for a quieter part.
+        hold: 1s
+      # Its music thins from its first word on. The drums have played their last note when the switches go off.
       - id: sits-down
         say: >
-          They {band.vibes show off} {band.vibes grey} {band.drums show off} {band.drums grey} sit down,
-          so that even a long and winding sentence like this one, with a few more words in it than it really needs, stays easy to follow.
+          Some of the players {band.vibes show off} {band.vibes grey} {band.drums show off} {band.drums grey} take a break, and the others carry on, softly.
         music: { density: sparse }
+        hold: 2.5s
 
   - id: scores
     title: Seven Scores
     music: { mood: curious }
     beats:
-      - id: how-many
-        say: >
-          {all hide 0s} {tunes appear 0s} So how many Scores are there to choose from?
-        hold: 2.6s
-      - id: seven
-        say: >
-          {all hide 0s} {scores-clip appear 0s} Seven!
-        hold: 1s
-        music: { mood: bright, reveal: medium }
       - id: others
         say: >
-          You have been listening to the jazz one. Here are the other six, a few seconds each. {scores-clip play}
-        hold: 24.8s
+          {all hide 0s} {scores-clip appear 0s} So far you have been listening to a single Score, the jazz one. Etoki comes with six more. {scores-clip play}
+        hold: 30.8s
 
   - id: playful
     title: Sound effects
@@ -190,42 +172,35 @@ chapters:
         hold: 5.8s
       - id: joke
         say: >
-          {all hide 0s} And when you need others, put them in a Plugin of your own. This one is just for fun. {fun.joke appear} Why was the cache so tired? It took too many hits. {sound fun/joke-drum}
+          {all hide 0s} And when you need others, put them in a Plugin of your own. Etoki has one with fun sounds, to give you ideas.
+          {fun.joke appear} Why was the cache so tired? It took too many hits. {sound fun/joke-drum} {fun.boo appear +1.7s} {sound fun/boo +1.7s}
         music: { density: sparse }
-        hold: 2.6s
+        hold: 4.4s
       - id: booed
-        say: "Fair enough. {fun.boo appear} {sound fun/boo}"
+        say: All right, no more jokes.
         music: { density: sparse }
-        hold: 2.8s
+        hold: 0.8s
       - id: bad-day
         say: "Some ideas bounce right off the wall, {fun.boing appear} {sound fun/boing} and some days end like this. {fun.horn appear} {sound fun/sad-horn}"
         music: { density: sparse }
         hold: 4.5s
       - id: better
-        say: "Then somebody has a better idea. {fun.oooh appear} {sound fun/oooh}"
+        say: "Then somebody has a better idea. {fun.wow appear} {sound fun/wow}"
         music: { density: sparse }
-        hold: 2.6s
-      - id: wow
-        say: "A much better one! {fun.wow appear} {sound fun/wow}"
+        hold: 2.2s
+      - id: much-better
+        say: "And then a much better one! {fun.oooh appear} {sound fun/oooh}"
         music: { density: sparse }
-        hold: 2s
+        hold: 2.8s
 
   - id: your-own
     title: Bring your own
     music: { mood: curious }
     beats:
-      - id: drum-roll
-        say: "{all hide 0s} {question appear 0s} So how many sounds are in the box? {sound fun/drum-roll} {question hide +3.45s} {total appear +3.75s}"
-        music: { density: sparse }
-        hold: 5.6s
-      - id: applause
-        say: "Twenty-two! {sound fun/applause} {sound fun/cheer +1.2s}"
-        music: { density: sparse }
-        hold: 4s
       - id: own-sound
         say: >
           {all hide 0s} And if none of them is the one in your head, {yours.bell appear} drop a recording into the project, and call it by its name. {sound door-bell}
-        music: { mood: bright, reveal: small }
+        music: { mood: bright }
         hold: 2.2s
       - id: own-music
         say: >

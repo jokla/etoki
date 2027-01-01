@@ -15,8 +15,8 @@ sound:
 # the Script: these two in the stage, and the Beat first
 models: { sensui: ../../../logo/sensui.yaml }
 stage:
-  - { id: logo, component: 3d/assembly, model: sensui, visible: true, area: { x: 0, y: 0.02, width: 1, height: 0.64 } }
-  - { id: title, component: intro/title, area: { x: 0, y: 0.68, width: 1, height: 0.28 }, params: { title: Music and Sound effects, line: "What they do, and how to make your own" } }
+  - { id: logo, component: 3d/assembly, model: sensui, visible: true, area: { x: 0.14, y: 0.03, width: 0.72, height: 0.5 } }
+  - { id: title, component: intro/title, area: { x: 0, y: 0.56, width: 1, height: 0.38 }, params: { title: Music and Sound effects, line: "What they do, and how to make your own" } }
 chapters:
   - id: opening
     beats:

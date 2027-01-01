@@ -112,13 +112,14 @@ describe('a Bed in a Presentation', () => {
 
   it('is up in a Pause and without the voice, and silent when off or not begun', () => {
     expect(level(2, { running: false })).toMatchObject({ level: 1.26, away: 0 });
-    expect(level(5.5, { running: false, paused: true }).level).toBe(1.26);
     expect(level(2, { voice: false }).away).toBe(0);
     for (const silent of [level(2, {}, false), level(2, { begun: false })]) expect(silent.level).toBe(0);
   });
 
-  it('stays silent while the presenter waits between two silent Beats, not before or after them', () => {
-    expect([5, 5.5, 6.5].map((time) => level(time, { running: false }).level)).toEqual([1.26, 0, 1.26]);
+  it('goes on until the presenter steps into a silent Beat, and comes back when they step out of it', () => {
+    expect([5, 5.5, 6.5, 6.6].map((time) => level(time, { running: false }).level)).toEqual([1.26, 0, 0, 1.26]);
+    expect(level(6.5).level).toBe(1.26);
+    expect(level(5.5, { running: false, paused: true }).level).toBe(0);
   });
 
   it('is gone before Footage that plays alone, also in a Pause, and comes back after it', () => {

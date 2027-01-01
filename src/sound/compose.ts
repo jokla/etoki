@@ -6,7 +6,7 @@ import { bassNote, DRUMS, parseChord, parseKey, parseNotes, semitonesTo, voice, 
 import { playPattern, type Hit } from './patterns.ts';
 import type { Mood } from './names.ts';
 import { layBars, type Stretch } from './bars.ts';
-import { slowed, slowing, windDown, SETTLES, WINDS_DOWN, type Slowing } from './ending.ts';
+import { slowed, windDown, SETTLES, WINDS_DOWN, type Slowing } from './ending.ts';
 import { leadUp } from './lead.ts';
 import { tidy, type BedPlan, type Span } from './plan.ts';
 import { beatsPerBar, parseFlourish, SHORTEST_FLOURISH, type Score, type ScoreInstrument, type ScoreTrack } from './score.ts';
@@ -78,11 +78,15 @@ class Composer {
   #stretches: Stretch[] = [];
   readonly #random: () => number;
   readonly #beat: number;
+  /** Beats from the first closing chord to the last. */
+  readonly #lead: number;
   /** When the cadence begins and the bars end, before the ending is slowed down; so are the two below. */
-  readonly #turn: number;
-  readonly #lands: number;
-  readonly #silent: number;
-  readonly #slowing: Slowing;
+  #turn = 0;
+  #lands = 0;
+  #silent = 0;
+  /** Seconds of a beat in the closing chords. */
+  #pace = 0;
+  #slowing: Slowing = { lands: 0, played: (time) => time };
 
   constructor(score: Score, plan: BedPlan, transpose: number) {
     this.#score = score;
@@ -93,11 +97,7 @@ class Composer {
     this.#random = random(createHash('sha256').update(`${score.name}|${score.bpm}|${score.key}|${score.meter}`).digest().readUInt32LE(0));
     const { chords, beats, tracks } = score.cadence;
     const before = Object.values(tracks).map((track) => track.slice(0, -1).reduce((sum, token) => sum + parseNotes(token).beats, 0));
-    const lead = Math.max(chords === undefined ? 2 : Math.max(1, (chords.length - 1) * beats), ...before);
-    this.#slowing = slowing(plan.cadence, lead, this.#beat);
-    this.#lands = this.#slowing.lands;
-    this.#silent = plan.silent - (plan.cadence - this.#lands);
-    this.#turn = Math.max(0, this.#lands - lead * this.#beat);
+    this.#lead = Math.max(chords === undefined ? 2 : Math.max(1, (chords.length - 1) * beats), ...before);
   }
 
   #add(instrument: ScoreInstrument, pitch: number, velocity: number, start: number, end: number): void {
@@ -120,8 +120,13 @@ class Composer {
   bars(): void {
     const { sections, instruments, meter } = this.#score;
     const beats = beatsPerBar(meter);
-    const { bars, stretches } = layBars(this.#plan, { beat: this.#beat, perBar: beats, until: this.#turn, sectionOf: (mood) => sectionFor(this.#score, mood) });
+    const { bars, stretches, ending } = layBars(this.#plan, { beat: this.#beat, perBar: beats, lead: this.#lead, sectionOf: (mood) => sectionFor(this.#score, mood) });
     this.#stretches = stretches;
+    this.#pace = ending.beat;
+    this.#slowing = ending.slowing;
+    this.#lands = ending.slowing.lands;
+    this.#silent = this.#plan.silent - (this.#plan.cadence - this.#lands);
+    this.#turn = Math.max(0, this.#lands - this.#lead * this.#pace);
     for (const [bar, line] of bars.entries()) {
       const { start, beat } = line;
       const length = line.beats * beat;
@@ -244,14 +249,14 @@ class Composer {
 
   #cadenceTrack(instrument: ScoreInstrument, tokens: ReturnType<typeof parseNotes>[], rings: number): void {
     const lands = this.#lands;
-    let start = lands - tokens.slice(0, -1).reduce((sum, t) => sum + t.beats, 0) * this.#beat;
+    let start = lands - tokens.slice(0, -1).reduce((sum, t) => sum + t.beats, 0) * this.#pace;
     const starts: number[] = [];
     tokens.forEach(({ notes, beats }, i) => {
       const last = i === tokens.length - 1;
       starts.push(start);
       // A chord is rolled a little, from the bottom.
-      notes.forEach((note, n) => this.#add(instrument, note.pitch, note.velocity ?? this.#score.cadence.velocity, start + n * 0.012, last ? rings : start + beats * this.#beat - 0.05));
-      start += beats * this.#beat;
+      notes.forEach((note, n) => this.#add(instrument, note.pitch, note.velocity ?? this.#score.cadence.velocity, start + n * 0.012, last ? rings : start + beats * this.#pace - 0.05));
+      start += beats * this.#pace;
     });
     this.#cadencePedal(instrument, starts);
   }
@@ -261,7 +266,7 @@ class Composer {
     const lands = this.#lands;
     if (isKit(instrument.sound)) return this.#add(instrument, DRUMS.ride!, Math.max(36, velocity - 16), lands, rings);
     const octave = instrument.role === 'bass' ? 2 : instrument.role === 'pad' ? 3 : 4;
-    const starts = chords.map((_, i) => Math.max(0, lands - (chords.length - 1 - i) * beats * this.#beat));
+    const starts = chords.map((_, i) => Math.max(0, lands - (chords.length - 1 - i) * beats * this.#pace));
     chords.forEach((chord, i) => {
       const last = i === chords.length - 1;
       if (instrument.role === 'percussion' && !last) return;

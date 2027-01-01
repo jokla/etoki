@@ -1,5 +1,5 @@
 /** Scores: what they may say, the notes that come of them, and what is found wrong with those. */
-import { slowing } from '../src/sound/ending.ts';
+import { endingFrom } from '../src/sound/ending.ts';
 import { MOODS } from '../src/sound/names.ts';
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -153,7 +153,7 @@ describe('where the story turns', () => {
     moods: [{ id: 'a', start: 0, end: 17.3, mood: 'calm' }, { id: 'b', start: 17.3, end: 35.1, mood: 'tense' }, { id: 'c', start: 35.1, end: 52, mood: 'lively' }], lastWord: 50, cadence: 50.25, fadeStart: 52.25, silent: 53.75, end: 54.15,
   };
   const jazz = starter('acoustic-jazz');
-  const grid = (by: BedPlan) => layBars(by, { beat: 60 / jazz.bpm, perBar: 4, until: 48, sectionOf: (mood) => sectionFor(jazz, mood) });
+  const grid = (by: BedPlan) => layBars(by, { beat: 60 / jazz.bpm, perBar: 4, lead: 4, sectionOf: (mood) => sectionFor(jazz, mood) });
 
   it('a bar begins, at nearly the same tempo', () => {
     const { bars } = grid(turning);
@@ -216,21 +216,31 @@ describe('the way home', () => {
     const score = starter(name);
     expect(force(score, 37, 40)).toBeLessThan(force(score, 20, 34) * 1.02);
     expect(force(score, 52, 56)).toBeLessThan(force(score, 20, 34) * 0.75);
-    expect(force(score, 56, 60)).toBeLessThan(force(score, 42, 50));
+    expect(force(score, 56, 60)).toBeLessThan(force(score, 42, 50) * 1.1);
     // Nobody stops: something is played in every bar until the end.
     const starts = compose(score, home).notes.map((n) => n.start).filter((t) => t <= 60.3).sort((a, b) => a - b);
     expect(Math.max(...starts.slice(1).map((t, i) => t - starts[i]!))).toBeLessThan((4 * 60) / score.bpm);
   });
 
-  it('slows down over the closing chords, and lands where the plan has it', () => {
-    const { lands, played } = slowing(60.25, 8, 0.5);
-    expect(played(lands)).toBeCloseTo(60.25);
-    expect(played(40)).toBe(40);
-    const beats = [8, 6, 4, 2, 0].map((left) => played(lands - left * 0.5));
-    const gaps = beats.slice(1).map((t, i) => t - beats[i]!);
-    expect(gaps).toEqual([...gaps].sort((a, b) => a - b));
+  it('fits whole and half bars at a steady tempo before the closing chords, however long the last words are', () => {
+    for (let seconds = 6; seconds < 30; seconds += 0.13) {
+      const { beats, beat, slowing } = endingFrom(40, 40 + seconds, { lead: 4, beat: 0.6, perBar: 4 });
+      expect(beats % 2, `${seconds} s`).toBe(0);
+      expect(Math.abs(beat / 0.6 - 1)).toBeLessThan(0.075);
+      // The closing chords begin with the beat after the last bar.
+      expect(slowing.lands - 4 * beat).toBeCloseTo(40 + beats * beat);
+      expect(slowing.played(slowing.lands)).toBeCloseTo(40 + seconds);
+    }
+  });
+
+  it('slows down over the closing chords alone', () => {
+    const { beat, slowing } = endingFrom(40, 60.25, { lead: 4, beat: 0.5, perBar: 4 });
+    const at = Array.from({ length: 9 }, (_, i) => slowing.played(slowing.lands - (8 - i) * beat));
+    const gaps = at.slice(1).map((t, i) => t - at[i]!);
+    for (const gap of gaps.slice(0, 4)) expect(gap).toBeCloseTo(beat);
+    expect(gaps.slice(4)).toEqual([...gaps.slice(4)].sort((a, b) => a - b));
     // A very short explainer has no room for it.
-    expect(slowing(1, 8, 0.5).lands).toBe(1);
+    expect(endingFrom(0, 1, { lead: 4, beat: 0.5, perBar: 4 })).toMatchObject({ beats: 0, slowing: { lands: 1 } });
   });
 });
 

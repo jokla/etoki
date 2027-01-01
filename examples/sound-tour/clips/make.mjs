@@ -19,7 +19,7 @@ const SCORES = [
   ['analog-synth-pulse', 'Synth pulse', 'tabler:wave-saw-tool'],
 ];
 /** Seconds of each Score, and of the cards alone before the first: the explainer's own music is still fading then. */
-const [EACH, BEFORE] = [4, 0.5];
+const [EACH, BEFORE] = [5, 0.5];
 
 const root = import.meta.dirname;
 const assets = join(root, '../assets');

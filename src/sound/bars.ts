@@ -1,4 +1,5 @@
 /** Where a Bed's bars fall: in time with the Score, and with a first beat wherever the story turns. */
+import { endingFrom, type Ending } from './ending.ts';
 import { beginsAt, type BedPlan } from './plan.ts';
 
 export interface BarLine {
@@ -38,9 +39,11 @@ function beatsBetween(seconds: number, beat: number, perBar: number): number {
   return best.beats;
 }
 
-/** `until`: where the ending takes over, in even beats. `sectionOf` gives the section for a mood. */
-export function layBars(plan: BedPlan, { beat, perBar, until, sectionOf }: { beat: number; perBar: number; until: number; sectionOf: (mood: BedPlan['moods'][number]) => string }): { bars: BarLine[]; stretches: Stretch[] } {
+/** `lead`: beats of the closing chords, which take over after the last bar. `sectionOf` gives the section for a mood. */
+export function layBars(plan: BedPlan, { beat, perBar, lead, sectionOf }: { beat: number; perBar: number; lead: number; sectionOf: (mood: BedPlan['moods'][number]) => string }): { bars: BarLine[]; stretches: Stretch[]; ending: Ending } {
   const from = beginsAt(plan);
+  // What changes later than this is heard in the closing chords.
+  const until = plan.cadence - lead * beat;
   const sectionAt = (time: number) => sectionOf(plan.moods.find((m) => time < m.end) ?? plan.moods.at(-1)!);
   // A reveal turns on its first word. What else changes does so with its Beat.
   const turns: { at: number; section: string; reveal?: BedPlan['reveals'][number] }[] = [{ at: from, section: sectionAt(from + 0.05) }];
@@ -60,20 +63,19 @@ export function layBars(plan: BedPlan, { beat, perBar, until, sectionOf }: { bea
     }
     turns.push({ at: turn.at, section, ...(reveal !== undefined ? { reveal } : {}) });
   }
+  const ending = endingFrom(turns.at(-1)!.at, plan.cadence, { lead, beat, perBar });
   const bars: BarLine[] = [];
   const stretches: Stretch[] = [];
   let [playing, count] = ['', 0];
   turns.forEach(({ at, section, reveal }, i) => {
     const next = turns[i + 1];
-    const end = next?.at ?? until;
-    // The ending begins on a first beat as well, unless there is hardly anything before it.
-    const short = next === undefined && end - at < APART * beat;
-    const total = short ? Infinity : beatsBetween(end - at, beat, perBar);
-    const pace = short ? beat : (end - at) / total;
+    const total = next === undefined ? ending.beats : beatsBetween(next.at - at, beat, perBar);
+    const pace = next === undefined ? ending.beat : (next.at - at) / total;
+    const end = next?.at ?? at + total * pace;
     if (section !== playing || reveal !== undefined) count = 0;
     playing = section;
-    for (let done = 0; done < total && at + done * pace < until; done += perBar) bars.push({ start: at + done * pace, beat: pace, beats: Math.min(perBar, total - done), section, inSection: count++ });
+    for (let done = 0; done < total; done += perBar) bars.push({ start: at + done * pace, beat: pace, beats: Math.min(perBar, total - done), section, inSection: count++ });
     stretches.push({ start: at, end, beat: pace, section, ...(next?.reveal !== undefined ? { leadsTo: { size: next.reveal.size, section: next.section } } : {}) });
   });
-  return { bars, stretches };
+  return { bars, stretches, ending };
 }

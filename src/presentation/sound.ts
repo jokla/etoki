@@ -39,14 +39,17 @@ const OFF = 0.3;
 /** Seconds that a silence takes to come and to go. */
 const [GONE, BACK] = [0.4, 0.15];
 
+/** Beats and silences that meet are not further apart than this, in seconds. */
+const EDGE = 0.01;
+
 const within = (spans: readonly { start: number; end: number }[], time: number) => spans.some((s) => time >= s.start && time < s.end);
 
 /** How loud a loop of the Bed is, how much it gives way (0 to 1), and how fast it goes there. */
 export function bedAt(bed: NonNullable<PresentationSound['bed']>, { time, running, voice, paused, begun }: Pick<Moment, 'time' | 'running' | 'voice' | 'paused' | 'begun'>, on: boolean): { level: number; away: number; seconds: number } {
   const { duck, speech, silences, footage, alone, aloneFades } = bed;
   if (!begun || !on) return { level: 0, away: 0, seconds: OFF };
-  // Between two silent Beats the presenter waits without music, but before the first one it goes on until they step.
-  if (running ? within(silences, time) : !paused && silences.some((s) => time > s.start && time < s.end)) return { level: 0, away: 0, seconds: GONE };
+  // After a silent Beat the presenter waits without music too, and before one it goes on, until they step.
+  if (running ? within(silences, time) : silences.some((s) => time > s.start + EDGE && time < s.end + EDGE)) return { level: 0, away: 0, seconds: GONE };
   // Held in the middle, such a video goes on without music too.
   if ((running || paused) && alone.some((s) => time >= s.start - aloneFades.gone && time < s.end)) return { level: 0, away: 0, seconds: aloneFades.gone };
   // It goes down a little before the voice comes, as in the video.
@@ -101,6 +104,15 @@ export function closeLoop(sides: readonly Float32Array[], from: number, to: numb
   }
 }
 
+/** A Sound effect that is heard: `from` is the second of it that was played at `at`, on the context's clock. */
+interface Heard {
+  gain: GainNode;
+  buffer: AudioBuffer;
+  rate: number;
+  from: number;
+  at: number;
+}
+
 interface Nodes {
   context: AudioContext;
   /** All of the Bed: on or off. */
@@ -128,7 +140,9 @@ class Player {
   /** Until when the Bed stays down for Sound effects, on the context's clock. */
   #downUntil = 0;
   /** The Sound effects that are heard now. */
-  readonly #heard = new Map<AudioBufferSourceNode, GainNode>();
+  readonly #heard = new Map<AudioBufferSourceNode, Heard>();
+  /** Those that a Pause has stopped, each from where it goes on. */
+  #held: { beatId: string; effects: Pick<Heard, 'buffer' | 'rate' | 'from'>[] } | undefined;
   /** How far Sound effects have got, and whether the Beat has run on since without the browser allowing any. */
   #before: { beatId: string; elapsed: number } | undefined;
   #waited = false;
@@ -160,7 +174,10 @@ class Player {
     const { beatId, elapsed, running } = moment;
     const last = this.#last;
     const left = last !== undefined && leaves(last, moment);
-    if (left) this.#hush();
+    if (left) {
+      const heard = this.#hush();
+      if (heard.length > 0 && moment.paused && last.beatId === beatId) this.#held = { beatId, effects: heard };
+    }
     this.#last = moment;
     this.#fetch(moment);
     const nodes = this.#open();
@@ -173,37 +190,54 @@ class Player {
     this.#before = { beatId, elapsed };
     this.#waited = false;
     this.#turn(nodes, moment, last);
+    if (!moment.paused && this.#held !== undefined) {
+      // Whoever goes on after a Pause hears the rest of it. Whoever goes elsewhere does not.
+      if (this.#held.beatId === beatId && last?.paused === true && running) for (const { buffer, rate, from: second } of this.#held.effects) this.#play(nodes, buffer, rate, second);
+      this.#held = undefined;
+    }
     // In the frame in which a Beat settles by itself, its clock has passed something too.
     const settling = !left && last?.running === true && last.beatId === beatId && moment.phase === 'settled';
     if ((!running && !settling) || !this.on) return;
     for (const { sound, rate, heard } of passed(this.#data.effects[beatId] ?? [], from, elapsed)) {
       const buffer = this.#sounds.get(sound);
       if (buffer === undefined) continue;
-      const source = nodes.context.createBufferSource();
-      source.buffer = buffer;
-      source.playbackRate.value = rate;
-      const gain = nodes.context.createGain();
-      source.connect(gain).connect(nodes.effects);
-      this.#heard.set(source, gain);
-      source.addEventListener('ended', () => {
-        this.#heard.delete(source);
-        gain.disconnect();
-      });
-      source.start();
+      this.#play(nodes, buffer, rate);
       this.#dip(nodes, heard);
     }
   }
 
-  /** The Sound effects that are heard now go out. */
-  #hush(): void {
-    for (const [source, gain] of this.#heard) {
+  /** Plays a Sound effect, or the rest of one: then it comes in softly, for it may begin anywhere in a wave. */
+  #play({ context, effects }: Nodes, buffer: AudioBuffer, rate: number, from = 0): void {
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = rate;
+    const gain = context.createGain();
+    if (from > 0) {
+      gain.gain.value = 0;
+      gain.gain.setTargetAtTime(1, context.currentTime, LEFT / 5);
+    }
+    source.connect(gain).connect(effects);
+    this.#heard.set(source, { gain, buffer, rate, from, at: context.currentTime });
+    source.addEventListener('ended', () => {
+      this.#heard.delete(source);
+      gain.disconnect();
+    });
+    source.start(0, from);
+  }
+
+  /** The Sound effects that are heard now go out. Returns how far each has got. */
+  #hush(): Pick<Heard, 'buffer' | 'rate' | 'from'>[] {
+    const stopped: Pick<Heard, 'buffer' | 'rate' | 'from'>[] = [];
+    for (const [source, { gain, buffer, rate, from, at }] of this.#heard) {
       const now = gain.context.currentTime;
+      stopped.push({ buffer, rate, from: from + (now - at) * rate });
       gain.gain.setTargetAtTime(0, now, LEFT / 5);
       source.stop(now + LEFT);
     }
     this.#heard.clear();
     this.#downUntil = 0;
     if (this.#nodes !== undefined) this.#dip(this.#nodes, LEFT);
+    return stopped;
   }
 
   /** The Bed goes down while a Sound effect is heard. The video's own Bed does so already. */

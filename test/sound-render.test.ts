@@ -207,12 +207,16 @@ describe('a Presentation with sound', () => {
     await page.keyboard.press('ArrowRight');
     await expect.poll(began).toEqual(['playing', 'silent']);
     expect(await level(page)).toBeLessThan(-80);
-    await expect.poll(began, { timeout: 10_000 }).toEqual(['settled', 'up']);
+    await expect.poll(began, { timeout: 10_000 }).toEqual(['settled', 'silent']);
+    await page.waitForTimeout(500);
+    expect(await level(page)).toBeLessThan(-80);
+    // It begins with the next Beat, not while the presenter waits.
+    await page.keyboard.press('ArrowRight');
     await expect.poll(() => level(page)).toBeGreaterThan(-45);
     await page.close();
   }, 60_000);
 
-  it('lets a long Sound effect go on between Beats, and takes it away in a Pause', async () => {
+  it('lets a long Sound effect go on between Beats, and takes it away in a Pause until that is over', async () => {
     const rain = silence(8 * 48000);
     for (const side of rain) for (let i = 0; i < side.length; i++) side[i] = 0.1 * Math.sin((2 * Math.PI * 440 * i) / 48000);
     const path = writeProject(join(work, 'rain-project'), { script: script(false).replace('the first of', 'the first {sound rain 7s} of'), settings: `${OUTPUT}\nsound: { effects: {} }`, files: { 'sounds/rain.wav': encodeWav(rain) } });
@@ -229,6 +233,13 @@ describe('a Presentation with sound', () => {
     await expect.poll(() => level(page)).toBeGreaterThan(-45);
     await page.keyboard.press(' ');
     await expect.poll(() => level(page), { timeout: 1500 }).toBeLessThan(-80);
+    await page.keyboard.press(' ');
+    await expect.poll(() => level(page), { timeout: 1500 }).toBeGreaterThan(-45);
+    // Left from a Pause, it does not come back.
+    await page.keyboard.press(' ');
+    await page.keyboard.press('Home');
+    await page.waitForTimeout(600);
+    expect(await level(page)).toBeLessThan(-80);
     await page.close();
   }, 60_000);
 
