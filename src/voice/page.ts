@@ -16,7 +16,7 @@ export interface VoicePageSpeech {
 
 export interface VoicePage {
   connect(options: { voice: string; model: string }): Promise<void>;
-  speak(request: { text: string; items?: unknown[]; voice: string; speed: number }): Promise<VoicePageSpeech>;
+  speak(request: { groups: unknown[][]; voice: string; speed: number }): Promise<VoicePageSpeech>;
 }
 
 declare global {
@@ -43,18 +43,22 @@ async function connect({ voice, model }: { voice: string; model: string }): Prom
     dtypeWasm: 'fp32',
     defaultVoice: voice,
     defaultAudioEncoding: 'pcm',
+    // What is spoken in one go is decided in pronounce.ts.
+    splitSentences: false,
+    splitLength: Number.MAX_SAFE_INTEGER,
   });
   const failures: unknown[] = [];
   await tts.connect(null, null, (error: unknown) => failures.push(error));
   if (failures.length > 0) throw new Error(`HeadTTS did not start: ${failures.map(String).join('; ')}`);
 }
 
-async function speak({ text, items, voice, speed }: { text: string; items?: unknown[]; voice: string; speed: number }): Promise<VoicePageSpeech> {
+async function speak({ groups, voice, speed }: { groups: unknown[][]; voice: string; speed: number }): Promise<VoicePageSpeech> {
   if (current.voice !== voice || current.speed !== speed) {
     await tts.setup({ voice, language: 'en-us', speed, audioEncoding: 'pcm' });
     current = { voice, speed };
   }
-  const messages: any[] = await tts.synthesize({ input: items ?? text });
+  const messages: any[] = [];
+  for (const input of groups) messages.push(...(await tts.synthesize({ input })));
   const chunks: Uint8Array[] = [];
   const words: VoicePageSpeech['words'] = [];
   let offset = 0;

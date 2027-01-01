@@ -104,7 +104,7 @@ export function compileTimelineLoose(script: Script, timer?: WordTimer, soundNam
         throw error;
       }
 
-      const relative = wordTimer.time(narration.words);
+      const relative = wordTimer.time(narration.words, beat.id);
       const spoken = relative.length > 0 ? relative[relative.length - 1]!.end : 0;
       const hold = beat.hold !== undefined ? parseDuration(beat.hold) : defaultHold;
       let length = spoken + hold;

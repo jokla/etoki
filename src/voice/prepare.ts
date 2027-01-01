@@ -1,6 +1,6 @@
 /**
  * Prepare voice: the async step before loading a voiced project. It speaks every
- * narrated Beat and returns a word timer that looks Beats up by their words, so the
+ * narrated Beat and returns a word timer that has them by Beat, so the
  * timing compiler and project loader stay synchronous and pure.
  */
 import { CueSyntaxError, parseNarration } from '../script/cues.ts';
@@ -9,6 +9,7 @@ import type { VoiceSettings } from '../project/settings.ts';
 import { ProjectError } from '../project/problems.ts';
 import type { WordTimer, WordTiming } from '../timing/word-timer.ts';
 import type { SpeechCache } from './cache.ts';
+import { VOICE_MOODS } from './mood.ts';
 import { pronunciationsUsed } from './pronounce.ts';
 import { VOICE_SAMPLE_RATE, type SpeakRequest, type Speech, type VoiceEngine } from './engine.ts';
 
@@ -24,7 +25,7 @@ export interface PreparedVoice {
   settings: VoiceSettings;
   /** The engine's name: the cache's, or the opened engine's; undefined when neither is known. */
   engine?: string;
-  /** Word timings for the timing compiler: Beats are looked up by their words. */
+  /** Word timings for the timing compiler. */
   timer: WordTimer;
   /** Each narrated Beat's speech, by Beat id. */
   beats: Map<string, BeatSpeech>;
@@ -50,13 +51,13 @@ export interface PrepareVoiceOptions {
  */
 export async function prepareVoice(script: Script, settings: VoiceSettings, options: PrepareVoiceOptions): Promise<PreparedVoice> {
   const beats = new Map<string, BeatSpeech>();
-  const byWords = new Map<string, WordTiming[]>();
   let engine: VoiceEngine | undefined;
   const problems: string[] = [];
   let spoken = 0;
   let cached = 0;
   try {
     for (const chapter of script.chapters) {
+      let told = chapter.music?.mood;
       for (const beat of chapter.beats) {
         let words: string[];
         try {
@@ -67,7 +68,10 @@ export async function prepareVoice(script: Script, settings: VoiceSettings, opti
         }
         if (words.length === 0) continue;
         const pronounce = pronunciationsUsed(words, settings.pronounce);
-        const request: SpeakRequest = { words, voice: settings.name, speed: settings.speed, ...(pronounce !== undefined ? { pronounce } : {}) };
+        if (beat.music?.mood !== undefined) told = beat.music.mood;
+        const mood = beat.voice?.mood ?? (settings.moods ? told : undefined);
+        const speed = settings.speed * (beat.voice?.speed ?? 1) * (mood === undefined ? 1 : VOICE_MOODS[mood].pace);
+        const request: SpeakRequest = { words, voice: settings.name, speed: Math.round(speed * 1000) / 1000, ...(mood !== undefined ? { mood } : {}), ...(pronounce !== undefined ? { pronounce } : {}) };
         let speech = options.cache?.get(request);
         if (speech !== undefined) {
           cached++;
@@ -86,7 +90,6 @@ export async function prepareVoice(script: Script, settings: VoiceSettings, opti
         }
         const timings = voicedTimings(speech);
         beats.set(beat.id, { beatId: beat.id, pcm: speech.pcm, words: timings });
-        byWords.set(key(words), timings);
       }
     }
   } finally {
@@ -96,17 +99,15 @@ export async function prepareVoice(script: Script, settings: VoiceSettings, opti
   const engineName = options.cache?.engine ?? engine?.name;
   const timer: WordTimer = {
     ...(engineName !== undefined ? { source: { kind: 'voice', name: settings.name, speed: settings.speed, engine: engineName } } : {}),
-    time(words) {
+    time(words, beatId = '') {
       if (words.length === 0) return [];
-      const found = byWords.get(key(words));
-      if (found === undefined) throw new Error(`no speech prepared for "${key(words)}"`);
+      const found = beats.get(beatId)?.words;
+      if (found === undefined) throw new Error(`no speech prepared for "${words.join(' ')}"`);
       return found;
     },
   };
   return { settings, ...(engineName !== undefined ? { engine: engineName } : {}), timer, beats, spoken, cached };
 }
-
-const key = (words: readonly string[]) => words.join(' ');
 
 /** Below this level (of 32768) a sample counts as silence when trimming the end of speech. */
 const SILENCE = 128;

@@ -14,6 +14,8 @@ import { launchBrowser } from '../browser.ts';
 import type { VoiceEngine } from './engine.ts';
 import { brokenVoiceModel, MODEL_ID, MODEL_REVISION } from './model.ts';
 import type { VoicePageSpeech } from './page.ts';
+import { styleName, voiceStyle } from './mood.ts';
+import { MOODS } from '../sound/names.ts';
 import { speechItems } from './pronounce.ts';
 
 /** The engine's files, which the build copies into `dist/voice` (ADR 0008): next to the bundled CLI, or there from the source. */
@@ -24,6 +26,8 @@ function engineDir(): string {
 }
 
 const ORT_WASM = 'ort-wasm-simd-threaded.asyncify';
+/** Goes up with every change to what the engine is given for the same words (pronounce.ts, mood.ts), so that no speech from before is used. */
+const WAY = 2;
 /** ONNX Runtime threads, fixed so the audio does not depend on the machine's core count. */
 const ORT_THREADS = 4;
 
@@ -69,7 +73,7 @@ export function headTtsEngineName(): string {
   const versions = JSON.parse(readFileSync(join(engineDir(), 'engine.json'), 'utf8')) as Record<string, string>;
   return (
     `headtts ${versions['@met4citizen/headtts']}, transformers.js ${versions['@huggingface/transformers']}, onnxruntime-web ${versions['onnxruntime-web']}, ` +
-    `Kokoro-82M v1.0 ONNX @${MODEL_REVISION.slice(0, 12)}, wasm fp32, ${ORT_THREADS} threads`
+    `Kokoro-82M v1.0 ONNX @${MODEL_REVISION.slice(0, 12)}, wasm fp32, ${ORT_THREADS} threads, Etoki's way of speaking ${WAY}`
   );
 }
 
@@ -102,10 +106,17 @@ export async function openHeadTtsEngine(options: HeadTtsOptions): Promise<VoiceE
       res.end(TRANSFORMERS_MODULE);
       return;
     }
-    const file = localFile(roots, path);
+    const styled = /^(.*\/voices\/[a-z_]+)(?:~([a-z]+))?\.bin$/.exec(path);
+    const mood = MOODS.find((m) => m === styled?.[2]);
+    const file = localFile(roots, styled === null ? path : `${styled[1]}.bin`);
     if (file === undefined) {
       res.writeHead(404, ISOLATED);
       res.end();
+      return;
+    }
+    if (styled !== null) {
+      res.writeHead(200, { ...ISOLATED, 'content-type': 'application/octet-stream' });
+      res.end(voiceStyle(readFileSync(file), mood));
       return;
     }
     res.writeHead(200, { ...ISOLATED, 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-length': statSync(file).size });
@@ -151,7 +162,7 @@ export async function openHeadTtsEngine(options: HeadTtsOptions): Promise<VoiceE
       async speak(request) {
         let speech: VoicePageSpeech;
         try {
-          speech = await page.evaluate((r) => window.etokiVoice.speak(r), { text: request.words.join(' '), items: speechItems(request.words, request.pronounce), voice: request.voice, speed: request.speed });
+          speech = await page.evaluate((r) => window.etokiVoice.speak(r), { groups: speechItems(request.words, request.pronounce), voice: styleName(request.voice, request.mood), speed: request.speed });
         } catch (error) {
           throw failed(`could not speak "${request.words.join(' ')}"`, error);
         }

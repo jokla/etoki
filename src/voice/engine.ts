@@ -4,6 +4,8 @@
  * interchangeable.
  */
 
+import type { Mood } from '../sound/names.ts';
+
 /** Every engine speaks 16-bit mono PCM at this rate (Kokoro's own). */
 export const VOICE_SAMPLE_RATE = 24000;
 
@@ -14,6 +16,8 @@ export interface SpeakRequest {
   voice: string;
   /** 1 is the voice's natural pace. */
   speed: number;
+  /** How it is to sound (mood.ts); absent for the voice as it is. Its pace is in `speed` already. */
+  mood?: Mood;
   /**
    * What to say instead of a written word: plain words, or Kokoro phonemes between
    * slashes. Only the entries whose word is in `words`; absent when there are none, so

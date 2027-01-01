@@ -85,6 +85,16 @@ export const BeatMusicSchema = z
   })
   .strict();
 
+/** How a Beat is spoken. Read and checked, but without effect, in a project without a voice. */
+export const BeatVoiceSchema = z
+  .object({
+    /** The feeling in the voice, by the names of the Bed's moods. */
+    mood: z.enum(MOODS, { error: `must be one of: ${MOODS.join(', ')}` }).optional(),
+    /** Against the project's speed: 1.1 is a tenth faster. */
+    speed: z.number({ error: 'must be a number between 0.5 and 2' }).min(0.5, { error: 'must be between 0.5 and 2' }).max(2, { error: 'must be between 0.5 and 2' }).optional(),
+  })
+  .strict();
+
 export const BeatSchema = z
   .object({
     id: Id,
@@ -97,6 +107,7 @@ export const BeatSchema = z
     /** Export the settled frame at the end of this Beat as a Snapshot (true = named after the Beat). */
     snapshot: z.union([z.boolean(), Id]).optional(),
     music: BeatMusicSchema.optional(),
+    voice: BeatVoiceSchema.optional(),
   })
   .strict()
   .refine((b) => (b.say !== undefined && b.say.trim() !== '') || b.duration !== undefined, {

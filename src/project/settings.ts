@@ -55,6 +55,8 @@ export const VoiceSchema = z
       }),
     /** 1 is the voice's natural pace. */
     speed: z.number({ error: 'must be a number between 0.5 and 2' }).min(0.5, { error: 'must be between 0.5 and 2' }).max(2, { error: 'must be between 0.5 and 2' }).default(1),
+    /** The voice follows the moods that the Script gives its music (`music: { mood: calm }`): calmer, livelier, slower or faster. */
+    moods: z.boolean({ error: 'must be true or false' }).default(false),
     /**
      * Words the voice says wrongly: a word as written to what to say instead, plain words
      * (`cube control`) or Kokoro phonemes between slashes (`/kjˈub kəntɹˈOl/`).
