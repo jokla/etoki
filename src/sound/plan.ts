@@ -39,7 +39,7 @@ export const tidy = (seconds: number): number => Math.round(seconds * 1e4) / 1e4
 const WITHIN_SPEECH = 0.65;
 const PAUSE = 1.2;
 const DENSE = 0.72;
-/** With less before it than this, in seconds, nothing can lead up to a reveal. */
+/** With less music before it than this, in seconds, nothing can lead up to a reveal. */
 const LEADS = 4;
 export const LAST_FADE = 1.5;
 
@@ -84,11 +84,7 @@ export function planBed(script: Script, timeline: Timeline, decaySeconds: number
       const before = moods.at(-1);
       if (before !== undefined && before.mood === feels.mood && before.section === feels.section) before.end = end;
       else moods.push({ id: beat.id, start, end, ...feels });
-      if (reveal !== undefined) {
-        const at = beat.words[0]?.start ?? start;
-        if (at >= LEADS) reveals.push({ at, id: beat.id, size: reveal });
-        else advice.push(`beat "${beat.id}": music.reveal does nothing here, for less than ${LEADS} s come before it; leave it out`);
-      }
+      if (reveal !== undefined) reveals.push({ at: beat.words[0]?.start ?? start, id: beat.id, size: reveal });
       if (density === 'silent') silences.push({ start, end: Math.min(end, lastWord) });
       const seconds = Math.max(0.5, end - start);
       const level = (beat.words.length / seconds / 4.2) * 0.65 + (beat.cues.length / seconds / 2.5) * 0.35;
@@ -107,9 +103,15 @@ export function planBed(script: Script, timeline: Timeline, decaySeconds: number
     if (last !== undefined && silence.start - last.end < 1) last.end = Math.max(last.end, silence.end);
     else merged.push({ ...silence });
   }
+  const begins = beginsAt({ silences: merged });
+  const ledUpTo = reveals.filter(({ id, at }) => {
+    const enough = at - begins >= LEADS;
+    if (!enough) advice.push(`beat "${id}": music.reveal does nothing here, for less than ${LEADS} s of music come before it; leave it out`);
+    return enough;
+  });
   const pauses = speech.slice(1).map((span, i) => ({ start: speech[i]!.end, end: span.start })).filter((gap) => gap.end - gap.start >= PAUSE);
   return {
-    plan: { speech, pauses, silences: merged, moods, reveals, last: timeline.chapters.at(-1)!.beats.at(-1)!.start, dense, lastWord, cadence, fadeStart: tidy(silent - LAST_FADE), silent, end: tidy(silent + 0.4) },
+    plan: { speech, pauses, silences: merged, moods, reveals: ledUpTo, last: timeline.chapters.at(-1)!.beats.at(-1)!.start, dense, lastWord, cadence, fadeStart: tidy(silent - LAST_FADE), silent, end: tidy(silent + 0.4) },
     advice,
   };
 }

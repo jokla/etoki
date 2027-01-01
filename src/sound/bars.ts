@@ -48,8 +48,10 @@ export function layBars(plan: BedPlan, { beat, perBar, lead, sectionOf }: { beat
   // A reveal turns on its first word. What else changes does so with its Beat.
   const turns: { at: number; section: string; reveal?: BedPlan['reveals'][number] }[] = [{ at: from, section: sectionAt(from + 0.05) }];
   const starts: { id?: string; at: number; reveal?: BedPlan['reveals'][number] }[] = [...plan.moods.map(({ id, start }) => ({ id, at: start })), ...plan.reveals.map((reveal) => ({ id: reveal.id, at: reveal.at, reveal })), { at: plan.last }];
+  /** Whether the Beat that begins at `at` is a reveal. Then its first word is the only turn, also where that is its very start. */
+  const reveals = ({ id, at }: { id?: string; at: number }) => plan.reveals.some((reveal) => (id === undefined ? reveal.at >= at : reveal.id === id));
   const wanted = starts
-    .filter(({ id, at }, _, all) => at > from && at < until && !all.some((other) => id !== undefined && other.reveal !== undefined && other.id === id && other.at > at))
+    .filter((turn) => turn.at > from && turn.at < until && (turn.reveal !== undefined || !reveals(turn)))
     .sort((a, b) => a.at - b.at || Number(a.id === undefined) - Number(b.id === undefined));
   for (const turn of wanted) {
     const last = turns.at(-1)!;

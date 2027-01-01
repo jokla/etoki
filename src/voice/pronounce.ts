@@ -34,8 +34,8 @@ const WEAK_BEFORE: Readonly<Record<string, string>> = {
   of: 'ʌv', for: 'fɔɹ', from: 'fɹʌm', at: 'æt', as: 'æz', in: 'ɪn', on: 'ɑn', by: 'bI', with: 'wɪð', than: 'ðæn', and: 'ænd', or: 'ɔɹ', but: 'bʌt', if: 'ɪf',
   is: 'ɪz', are: 'ɑɹ', was: 'wʌz', were: 'wɜɹ', be: 'bi', been: 'bɪn', am: 'æm', can: 'kæn', could: 'kʊd', would: 'wʊd', should: 'ʃʊd', will: 'wɪl', has: 'hæz', have: 'hæv', had: 'hæd', do: 'du', does: 'dʌz',
 };
-/** The dictionary's first way of saying these ends in "dee". */
-const DAYS: Readonly<Record<string, string>> = { monday: 'mˈʌndˌA', tuesday: 'tˈuzdˌA', wednesday: 'wˈɛnzdˌA', friday: 'fɹˈIdˌA', saturday: 'sˈætɜɹdˌA' };
+/** The dictionary's first way of saying these ends in "dee", of Thursday only in "Thursday's". */
+const DAYS: Readonly<Record<string, string>> = { monday: 'mˈʌndˌA', tuesday: 'tˈuzdˌA', wednesday: 'wˈɛnzdˌA', thursday: 'θˈɜɹzdˌA', friday: 'fɹˈIdˌA', saturday: 'sˈætɜɹdˌA' };
 
 /** How a day of the week is said, also as "Mondays" or "Monday's"; undefined for any other word. */
 function dayForm(word: string): string | undefined {

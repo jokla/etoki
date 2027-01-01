@@ -43,6 +43,16 @@ describe('a Bed in a video', () => {
     expect(levelIn(bed, 3.2, 3.3)).toBeCloseTo(levelIn(bed, 5, 6), 0);
   });
 
+  it('is as loud as it should be also in a short explainer that opens with a long silence', () => {
+    const short: BedPlan = { ...plan, speech: [{ start: 5.1, end: 7.3 }], pauses: [], silences: [{ start: 0, end: 5 }], last: 5, lastWord: 7.3, cadence: 7.55, fadeStart: 10.55, silent: 12.05, end: 12.45 };
+    const [as, quiet] = [1, 0.1].map((gain) => {
+      const bed = tone(13).map((side) => side.map((v, i) => (i < 5 * RATE ? 0 : v * gain))) as unknown as Stereo;
+      layBed(bed, short, -26, { voiced: true });
+      return levelIn(bed, 5.5, 7);
+    });
+    expect(quiet).toBeCloseTo(as!, 1);
+  });
+
   it('goes down for a Sound effect just before it, and comes back after it, by as much for two at once', () => {
     const bed = tone(23);
     layBed(bed, { ...plan, silences: [] }, -26, { voiced: false, effects: [{ start: 5, end: 6 }, { start: 5.5, end: 6 }] });
@@ -119,6 +129,9 @@ describe('a Bed in a Presentation', () => {
   it('goes on until the presenter steps into a silent Beat, and comes back when they step out of it', () => {
     expect([5, 5.5, 6.5, 6.6].map((time) => level(time, { running: false }).level)).toEqual([1.26, 0, 0, 1.26]);
     expect(level(6.5).level).toBe(1.26);
+    // Gone back to one that opens the explainer, they wait there without music.
+    const opening = { ...bed, silences: [{ start: 0, end: 4 }] };
+    expect([0, 4, 4.1].map((time) => bedAt(opening, { time, running: false, voice: true, paused: false, begun: true }, true).level)).toEqual([0, 0, 1.26]);
     expect(level(5.5, { running: false, paused: true }).level).toBe(0);
   });
 
@@ -203,15 +216,16 @@ describe('the music of a Presentation', () => {
 describe('the video’s Bed in a Presentation', () => {
   /** Web Audio, as far as the track needs it: it only remembers when what is to play. */
   function fakeAudio() {
-    const sources: { start?: number; stop?: number }[] = [];
+    const sources: { start?: number; stop?: number; speed?: number; gains: [number, number][] }[] = [];
     const param = () => ({ value: 1, setValueAtTime() {}, setTargetAtTime() {}, linearRampToValueAtTime() {}, cancelScheduledValues() {} });
+    let gains: [number, number][] = [];
     const context = {
       currentTime: 0,
-      createGain: () => ({ gain: param(), connect: (to: unknown) => to, disconnect() {} }),
+      createGain: () => ({ gain: { ...param(), linearRampToValueAtTime: ((to) => (value: number, at: number) => to.push([value, at]))(gains) }, connect: (to: unknown) => to, disconnect() {} }),
       createBufferSource: () => {
-        const times: { start?: number; stop?: number } = {};
+        const times: (typeof sources)[number] = { gains: (gains = []) };
         sources.push(times);
-        return { playbackRate: param(), connect: (to: unknown) => to, addEventListener() {}, start: (at: number) => (times.start = at), stop: (at = context.currentTime) => (times.stop = at) };
+        return { playbackRate: { ...param(), setTargetAtTime: (speed: number) => (times.speed = speed) }, connect: (to: unknown) => to, addEventListener() {}, start: (at: number) => (times.start = at), stop: (at = context.currentTime) => (times.stop = at) };
       },
     };
     return { context, sources };
@@ -234,6 +248,28 @@ describe('the video’s Bed in a Presentation', () => {
     expect(track.playing).toBe(false);
     expect(sources[0]!.stop).toBeLessThan(20);
     expect(sources[1]!.stop).toBeLessThan(sources[1]!.start!);
+  });
+
+  it('ends at its own pitch, and goes out from as loud as it has become', async () => {
+    const { context, sources } = fakeAudio();
+    const shelf = new Shelf(() => Promise.resolve({} as AudioBuffer));
+    shelf.keep(['0', '1']);
+    await new Promise((done) => setTimeout(done));
+    const track = new Track(context as unknown as AudioContext, {} as AudioNode, { track: pieces } as never, shelf);
+    track.follow(3);
+    context.currentTime = 1;
+    track.follow(4.1);
+    expect(sources[0]!.speed).toBe(1.01);
+    track.follow();
+    expect(sources[0]!.speed).toBe(1);
+    // Comes in over 0.3 s, and is stopped after a third of them.
+    track.stop();
+    context.currentTime = 5;
+    track.follow(7);
+    context.currentTime = 5.1;
+    track.stop();
+    expect(sources[1]!.gains[1]![0]).toBeCloseTo(1 / 3);
+    expect(sources[1]!.gains.at(-1)![0]).toBe(0);
   });
 
   it('goes on while the clock waits for a late voice, and goes back to it once at most', async () => {

@@ -170,6 +170,31 @@ describe('where the story turns', () => {
     expect(sectionFor({ sections } as never, { mood: 'tense' })).toBe('first');
   });
 
+  it('leads up to a reveal that changes the mood too, or is the last Beat, also where its first word is its very start', () => {
+    const led = (reveal: { at: number; id: string }, by = turning) => grid({ ...by, reveals: [{ ...reveal, size: 'big' }] }).stretches.filter((s) => s.leadsTo !== undefined).map((s) => s.end);
+    expect(led({ at: 35.1, id: 'c' })).toEqual([35.1]);
+    expect(led({ at: 35.5, id: 'c' })).toEqual([35.5]);
+    expect(led({ at: 44, id: 'last' })).toEqual([44]);
+    expect(led({ at: 44.2, id: 'last' })).toEqual([44.2]);
+  });
+
+  it.each(starterScores())('a big reveal of %s begins no sooner than the music, or than the part that it ends', (name) => {
+    const score = starter(name);
+    const beat = 60 / score.bpm;
+    const early = compose(score, { ...turning, reveals: [{ at: 4.5, id: 'early', size: 'big' }] });
+    expect(Math.min(...early.notes.map((n) => n.start), ...early.controls.map((c) => c.time))).toBeGreaterThanOrEqual(0);
+    // Not all at once, as if what had no room had been pushed to the beginning.
+    expect(early.notes.filter((n) => n.start < 0.1).length).toBeLessThan(12);
+    for (const beats of [4, 5, 6, 7]) {
+      const from = 20;
+      const at = from + beats * beat;
+      const moods: BedPlan['moods'] = [{ id: 'a', start: 0, end: from, mood: 'calm' }, { id: 'b', start: from, end: at, mood: 'tense' }, { id: 'c', start: at, end: 52, mood: 'lively' }];
+      const notes = (reveals: BedPlan['reveals']) => compose(score, { ...turning, moods, reveals }).notes.filter((n) => n.start < from - 0.05).map(({ instrument, pitch, start }) => `${instrument} ${pitch} ${start}`);
+      expect(notes([{ at, id: 'c', size: 'big' }]), `${beats} beats`).toEqual(notes([]));
+      expect(compose(score, { ...turning, moods, reveals: [{ at, id: 'c', size: 'big' }] }).notes.filter((n) => n.start >= from - 0.05 && n.start < at - 0.05).length).toBeGreaterThan(beats);
+    }
+  });
+
   const word = 35.5;
   const before = (name: string, size: 'small' | 'medium' | 'big', from: number, to = 0) => {
     const score = starter(name);

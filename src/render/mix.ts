@@ -98,8 +98,9 @@ export function fadeAt({ silences, fadeStart, silent }: Pick<BedPlan, 'silences'
  * wants it. Without a voice (`voiced`) nothing needs room, and it is up throughout. `footage` is where videos play their own sound, `alone` where they do so without the Bed, and `effects` where Sound effects are heard.
  */
 export function layBed(bed: Stereo, plan: BedPlan, loudness: number, { voiced, bloom = 0, footage = [], alone = [], effects = [] }: { voiced: boolean; bloom?: number; footage?: readonly Span[]; alone?: readonly Span[]; effects?: readonly Span[] }): void {
-  // The ending may be louder, so it is left out of the measure.
-  setLoudness(bed, loudness, 0, Math.min(bed[0].length, Math.round(Math.max(4, plan.cadence - 3) * RATE)));
+  // The ending may be louder, and a silence that opens the explainer says nothing, so both are left out of the measure.
+  const begins = beginsAt(plan);
+  setLoudness(bed, loudness, Math.round(begins * RATE), Math.min(bed[0].length, Math.round(Math.max(begins + 4, plan.cadence - 3) * RATE)));
   const under = bed.map((side) => filter(side.slice(), [peaking(GIVE_WAY.frequency, GIVE_WAY.q, GIVE_WAY.gain)]));
   const [lift, more, less] = [PAUSE_LIFT, fromDb(bloom) - 1, 1 - fromDb(UNDER_FOOTAGE)];
   const from = plan.cadence - 0.2;

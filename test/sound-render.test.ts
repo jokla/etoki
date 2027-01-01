@@ -216,6 +216,51 @@ describe('a Presentation with sound', () => {
     await page.close();
   }, 60_000);
 
+  it('keeps the Bed up in a Pause, and lets nothing of what was played before a silent Beat be heard after it', async () => {
+    const turning = `${script(false)}      - { id: third, say: "And a third one.", music: { density: silent } }\n      - { id: fourth, say: "And then the fourth.", music: { mood: tense } }\n      - { id: fifth, say: "And the last." }\n`;
+    const path = writeProject(join(work, 'turning-project'), { script: turning, settings: SOUND });
+    expect(etoki('render', path, '--only', 'presentation', '--out', join(work, 'turning')).status).toBe(0);
+    const page = await browser.newPage();
+    await page.addInitScript(() => {
+      const log: string[] = [];
+      const aim = AudioParam.prototype.setTargetAtTime;
+      AudioParam.prototype.setTargetAtTime = function (to, ...more) {
+        // The Bed is some 9 dB down for a Sound effect, and there is none in this Script.
+        if (Math.abs(to - 0.355) < 0.01) log.push('down');
+        return aim.call(this, to, ...more);
+      };
+      const { start, stop } = AudioBufferSourceNode.prototype;
+      AudioBufferSourceNode.prototype.start = function (at = 0, ...more) {
+        log.push(`start ${at - this.context.currentTime < 0.015}`);
+        start.call(this, at, ...more);
+      };
+      AudioBufferSourceNode.prototype.stop = function (at = 0) {
+        log.push(`stop ${at - this.context.currentTime < 0.03}`);
+        stop.call(this, at);
+      };
+      Object.assign(window, { log });
+    });
+    await page.goto(pathToFileURL(join(work, 'turning/test.html')).href);
+    await page.waitForTimeout(300);
+    const log = () => page.evaluate(() => (window as unknown as { log: string[] }).log.splice(0));
+    const settled = (beat: string) => page.waitForFunction((b) => document.body.dataset.etokiBeat === b && document.body.dataset.etokiPhase === 'settled', beat);
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(500);
+    await page.keyboard.press(' ');
+    await page.waitForTimeout(500);
+    expect(await log()).toEqual(['start true']);
+    await page.keyboard.press(' ');
+    for (const beat of ['first', 'second', 'third']) {
+      await settled(beat);
+      await page.waitForTimeout(600);
+      if (beat === 'third') await log();
+      await page.keyboard.press('ArrowRight');
+    }
+    await page.waitForTimeout(500);
+    expect(await log()).toEqual(['stop true', 'start true']);
+    await page.close();
+  }, 60_000);
+
   it('lets a long Sound effect go on between Beats, and takes it away in a Pause until that is over', async () => {
     const rain = silence(8 * 48000);
     for (const side of rain) for (let i = 0; i < side.length; i++) side[i] = 0.1 * Math.sin((2 * Math.PI * 440 * i) / 48000);

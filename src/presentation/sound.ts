@@ -5,7 +5,7 @@
  */
 import { awaitPresenter, presenterContext } from '../picture/file-sound.ts';
 import type { PresentationSound } from '../sound/presentation.ts';
-import { Loops, musicAt, Shelf, Track } from './music.ts';
+import { JOIN, Loops, musicAt, Shelf, Track } from './music.ts';
 import type { Phase } from './player.ts';
 
 export interface EmbeddedSound extends PresentationSound {
@@ -48,8 +48,8 @@ const within = (spans: readonly { start: number; end: number }[], time: number) 
 export function bedAt(bed: NonNullable<PresentationSound['bed']>, { time, running, voice, paused, begun }: Pick<Moment, 'time' | 'running' | 'voice' | 'paused' | 'begun'>, on: boolean): { level: number; away: number; seconds: number } {
   const { duck, speech, silences, footage, alone, aloneFades } = bed;
   if (!begun || !on) return { level: 0, away: 0, seconds: OFF };
-  // After a silent Beat the presenter waits without music too, and before one it goes on, until they step.
-  if (running ? within(silences, time) : silences.some((s) => time > s.start + EDGE && time < s.end + EDGE)) return { level: 0, away: 0, seconds: GONE };
+  // After a silent Beat the presenter waits without music too, and before one it goes on, until they step. Before one that opens the explainer there is none to go on.
+  if (running ? within(silences, time) : silences.some((s) => (time > s.start + EDGE || s.start <= EDGE) && time < s.end + EDGE)) return { level: 0, away: 0, seconds: GONE };
   // Held in the middle, such a video goes on without music too.
   if ((running || paused) && alone.some((s) => time >= s.start - aloneFades.gone && time < s.end)) return { level: 0, away: 0, seconds: aloneFades.gone };
   // It goes down a little before the voice comes, as in the video.
@@ -104,14 +104,18 @@ export function closeLoop(sides: readonly Float32Array[], from: number, to: numb
   }
 }
 
-/** A Sound effect that is heard: `from` is the second of it that was played at `at`, on the context's clock. */
+/** A Sound effect that is heard: `from` is the second of it that was played at `at`, on the context's clock, and `lasts` how many seconds from there on are loud enough for the Bed to stay down. */
 interface Heard {
   gain: GainNode;
   buffer: AudioBuffer;
   rate: number;
   from: number;
   at: number;
+  lasts: number;
 }
+type Held = Pick<Heard, 'buffer' | 'rate' | 'from' | 'lasts'>;
+/** With less of it left than this, in seconds, a Sound effect is over. */
+const OVER = 0.01;
 
 interface Nodes {
   context: AudioContext;
@@ -134,6 +138,8 @@ class Player {
   readonly #sounds = new Map<string, AudioBuffer>();
   #nodes: Nodes | undefined;
   #aim = '';
+  /** Whether the Bed is stepped by hand and in a silence. */
+  #silent = false;
   #last: Moment | undefined;
   /** The ending has been heard from where the presenter came to it: what is left of it plays by itself. */
   #closing = false;
@@ -142,7 +148,7 @@ class Player {
   /** The Sound effects that are heard now. */
   readonly #heard = new Map<AudioBufferSourceNode, Heard>();
   /** Those that a Pause has stopped, each from where it goes on. */
-  #held: { beatId: string; effects: Pick<Heard, 'buffer' | 'rate' | 'from'>[] } | undefined;
+  #held: { beatId: string; effects: Held[] } | undefined;
   /** How far Sound effects have got, and whether the Beat has run on since without the browser allowing any. */
   #before: { beatId: string; elapsed: number } | undefined;
   #waited = false;
@@ -192,7 +198,7 @@ class Player {
     this.#turn(nodes, moment, last);
     if (!moment.paused && this.#held !== undefined) {
       // Whoever goes on after a Pause hears the rest of it. Whoever goes elsewhere does not.
-      if (this.#held.beatId === beatId && last?.paused === true && running) for (const { buffer, rate, from: second } of this.#held.effects) this.#play(nodes, buffer, rate, second);
+      if (this.#held.beatId === beatId && last?.paused === true && running) for (const effect of this.#held.effects) this.#play(nodes, effect);
       this.#held = undefined;
     }
     // In the frame in which a Beat settles by itself, its clock has passed something too.
@@ -201,13 +207,13 @@ class Player {
     for (const { sound, rate, heard } of passed(this.#data.effects[beatId] ?? [], from, elapsed)) {
       const buffer = this.#sounds.get(sound);
       if (buffer === undefined) continue;
-      this.#play(nodes, buffer, rate);
-      this.#dip(nodes, heard);
+      this.#play(nodes, { buffer, rate, from: 0, lasts: heard });
     }
   }
 
-  /** Plays a Sound effect, or the rest of one: then it comes in softly, for it may begin anywhere in a wave. */
-  #play({ context, effects }: Nodes, buffer: AudioBuffer, rate: number, from = 0): void {
+  /** Plays a Sound effect, or the rest of one: then it comes in softly, for it may begin anywhere in a wave. The Bed goes down for it. */
+  #play(nodes: Nodes, { buffer, rate, from, lasts }: Held): void {
+    const { context, effects } = nodes;
     const source = context.createBufferSource();
     source.buffer = buffer;
     source.playbackRate.value = rate;
@@ -217,20 +223,23 @@ class Player {
       gain.gain.setTargetAtTime(1, context.currentTime, LEFT / 5);
     }
     source.connect(gain).connect(effects);
-    this.#heard.set(source, { gain, buffer, rate, from, at: context.currentTime });
+    this.#heard.set(source, { gain, buffer, rate, from, lasts, at: context.currentTime });
     source.addEventListener('ended', () => {
       this.#heard.delete(source);
       gain.disconnect();
     });
     source.start(0, from);
+    if (lasts > 0) this.#dip(nodes, lasts);
   }
 
-  /** The Sound effects that are heard now go out. Returns how far each has got. */
-  #hush(): Pick<Heard, 'buffer' | 'rate' | 'from'>[] {
-    const stopped: Pick<Heard, 'buffer' | 'rate' | 'from'>[] = [];
-    for (const [source, { gain, buffer, rate, from, at }] of this.#heard) {
+  /** The Sound effects that are heard now go out. Returns what is left of each. In a Pause this is asked for in every frame, mostly with none. */
+  #hush(): Held[] {
+    if (this.#heard.size === 0) return [];
+    const stopped: Held[] = [];
+    for (const [source, { gain, buffer, rate, from, at, lasts }] of this.#heard) {
       const now = gain.context.currentTime;
-      stopped.push({ buffer, rate, from: from + (now - at) * rate });
+      const got = from + (now - at) * rate;
+      if (got < buffer.duration - OVER) stopped.push({ buffer, rate, from: got, lasts: Math.max(0, lasts - (now - at)) });
       gain.gain.setTargetAtTime(0, now, LEFT / 5);
       source.stop(now + LEFT);
     }
@@ -308,7 +317,10 @@ class Player {
       } else track.follow(moment.clock);
     } else {
       track.stop();
+      // Out of a silence the new part comes in by itself. What was played before it would else be heard again until the next beat.
+      if (level > 0 && this.#silent && loops.name !== what.loop) loops.stop(JOIN);
       if (level > 0) loops.play(what.loop, what.landing);
+      this.#silent = level === 0;
     }
     const aim = `${level} ${away}`;
     if (aim === this.#aim) return;

@@ -30,6 +30,7 @@ describe('small words', () => {
 describe('the days of the week', () => {
   it('end in "day", not in "dee"', () => {
     expect(said("On Monday, Tuesdays and Friday's birthday.")).toEqual(['/ɑn/', '/mˈʌndˌA,/', '/tˈuzdˌAz/', '/ænd/', "/fɹˈIdˌAz/", 'birthday.']);
+    expect(said("Thursday's")).toEqual(['/θˈɜɹzdˌAz/']);
     expect(said('Monday', { Monday: '/mˈʌndi/' })).toEqual(['/mˈʌndi/']);
   });
 });
@@ -77,6 +78,8 @@ chapters:
     beats:
       - { id: b, say: All is well. }
       - { id: c, say: Or not., music: { mood: tense } }
+      - { id: seen, duration: 1s, music: { mood: curious } }
+      - { id: after, say: And then? }
       - { id: d, say: Or not., voice: { mood: lively, speed: 1.2 } }
 `,
     });
@@ -88,15 +91,15 @@ chapters:
 
   it('are heard in the voice when the project asks for it', async () => {
     const requests = await asked('{ moods: true }');
-    expect(requests.map(({ mood }) => mood)).toEqual([undefined, 'calm', 'tense', 'lively']);
+    expect(requests.map(({ mood }) => mood)).toEqual([undefined, 'calm', 'tense', 'curious', 'lively']);
     expect(requests[1]!.speed).toBeLessThan(1);
     expect(requests[2]!.speed).toBeGreaterThan(1);
   });
 
   it('are left to the music otherwise, but for what a Beat says itself', async () => {
     const requests = await asked('{ speed: 0.9 }');
-    expect(requests.map(({ mood }) => mood)).toEqual([undefined, undefined, undefined, 'lively']);
-    expect(requests.slice(0, 3).map(({ speed }) => speed)).toEqual([0.9, 0.9, 0.9]);
-    expect(requests[3]!.speed).toBeCloseTo(0.9 * 1.2 * 1.06);
+    expect(requests.map(({ mood }) => mood)).toEqual([undefined, undefined, undefined, undefined, 'lively']);
+    expect(requests.slice(0, 4).map(({ speed }) => speed)).toEqual([0.9, 0.9, 0.9, 0.9]);
+    expect(requests[4]!.speed).toBeCloseTo(0.9 * 1.2 * 1.06);
   });
 });

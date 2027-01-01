@@ -91,6 +91,10 @@ describe('a Bed', () => {
     const word = timeline.chapters[1]!.beats[0]!.words[0]!.start;
     if (word >= 4) expect(sound!.bed!.plan.reveals).toEqual([{ at: word, id: 'second', size: 'medium' }]);
     else expect(advice.join()).toMatch(/"second": music\.reveal does nothing here/);
+    // A silent Beat that opens the explainer is no music that could lead up to anything.
+    const logo = loadProject(project(BED, edit(['      - { id: first,', '      - { id: logo, say: "{c appear}", duration: 6s, music: { density: silent } }\n      - { id: first, music: { reveal: big },'])));
+    expect(logo.sound!.bed!.plan.reveals).toEqual([]);
+    expect(logo.advice.join()).toMatch(/"first": music\.reveal does nothing here, for less than 4 s of music/);
     expect(problemsOf(project(BED, edit(['id: second,', 'id: second, music: { reveal: huge },']))).join()).toMatch(/"small", "medium" or "big"/);
   });
 

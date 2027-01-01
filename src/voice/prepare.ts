@@ -59,6 +59,8 @@ export async function prepareVoice(script: Script, settings: VoiceSettings, opti
     for (const chapter of script.chapters) {
       let told = chapter.music?.mood;
       for (const beat of chapter.beats) {
+        // Also where nothing is said: the Beats after it go on in that mood.
+        if (beat.music?.mood !== undefined) told = beat.music.mood;
         let words: string[];
         try {
           words = parseNarration(beat.say ?? '').words;
@@ -68,7 +70,6 @@ export async function prepareVoice(script: Script, settings: VoiceSettings, opti
         }
         if (words.length === 0) continue;
         const pronounce = pronunciationsUsed(words, settings.pronounce);
-        if (beat.music?.mood !== undefined) told = beat.music.mood;
         const mood = beat.voice?.mood ?? (settings.moods ? told : undefined);
         const speed = settings.speed * (beat.voice?.speed ?? 1) * (mood === undefined ? 1 : VOICE_MOODS[mood].pace);
         const request: SpeakRequest = { words, voice: settings.name, speed: Math.round(speed * 1000) / 1000, ...(mood !== undefined ? { mood } : {}), ...(pronounce !== undefined ? { pronounce } : {}) };

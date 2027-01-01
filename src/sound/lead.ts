@@ -2,7 +2,7 @@
  * How a Bed leads up to a reveal, in three sizes, chosen by ear:
  * - small: the instruments leave one after the other, playing less and softer, until bass and drums are alone
  * - medium: everybody stops on one chord, which rings until the reveal
- * - big: the music grows over two bars, on a low note that repeats
+ * - big: the music grows over two bars, on a low note that repeats, or over what there is since the last turn
  * The chord is the one that asks for the first chord of what comes, so that the reveal is its answer.
  */
 import type { Composition, Note } from './compose.ts';
@@ -14,6 +14,8 @@ import type { Score, ScoreInstrument } from './score.ts';
 const SMALL = { beats: 16, alone: 5 };
 const MEDIUM = 4;
 const BIG = 8;
+/** A note that has longer left than this, in seconds, is held rather than struck. */
+const HELD = 1;
 
 type Role = ScoreInstrument['role'];
 
@@ -48,18 +50,22 @@ export function leadUp(score: Score, { notes, controls }: Composition, stretches
     let { size } = stretch.leadsTo;
     // Without chords there is nothing to hold or to build on.
     if (lean === undefined) size = 'small';
-    const lead = size === 'small' ? leave(score, own, { end, beat, room }, chance) : size === 'medium' ? hold(score, own, lean!, before, end) : build(score, own, lean!, before, end, beat);
+    const lead = size === 'small' ? leave(score, own, { end, beat, room }, chance) : size === 'medium' ? hold(score, own, lean!, before, end) : since(stretch.start, build(score, own, lean!, before, end, beat));
     played = [...others.map((n) => (n.start < stretch.start && n.end > end ? { ...n, end } : n)), ...lead];
     if (size === 'small') continue;
-    const from = before(size === 'medium' ? MEDIUM : BIG);
+    const from = Math.max(stretch.start, before(size === 'medium' ? MEDIUM : BIG));
     for (const { id, pedal } of score.instruments) {
       if (!pedal) continue;
       pedals = pedals.filter((c) => c.instrument !== id || c.control !== 64 || c.time < from - 0.05 || c.time > end - 0.05);
-      pedals.push({ instrument: id, control: 64, value: 0, time: from - 0.04 });
+      pedals.push({ instrument: id, control: 64, value: 0, time: Math.max(0, from - 0.04) });
     }
   }
   return { notes: played, controls: pedals };
 }
+
+/** What is left of a build-up that would begin before its stretch does: nothing of it may sound with what came before. A held chord comes in later, and what is struck earlier is left out. */
+const since = (start: number, notes: readonly Note[]): Note[] =>
+  notes.flatMap((note) => (note.start >= start - 0.02 ? [note] : note.end - start > HELD ? [{ ...note, start }] : []));
 
 /** What each role plays under a reveal is as loud as what it played before. */
 function usual(own: readonly Note[], id: string, otherwise: number): number {

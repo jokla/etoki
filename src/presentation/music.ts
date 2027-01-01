@@ -35,7 +35,7 @@ export const speedFor = (off: number, speed: number): number => (Math.abs(off) >
 
 /** Seconds: one loop goes out as the next comes in, one piece of the track turns into the next, and the track comes and goes. */
 const CROSS = 0.25;
-const JOIN = 0.01;
+export const JOIN = 0.01;
 const COME = 0.3;
 /** So long before its end, a piece of the track is followed by the next, and no longer played faster or slower. */
 const AHEAD = 2;
@@ -43,6 +43,9 @@ const AHEAD = 2;
 interface Playing {
   source: AudioBufferSourceNode;
   gain: GainNode;
+  /** When it begins to come in, on the context's clock, and how many seconds that takes. */
+  comes: number;
+  fade: number;
 }
 
 /** Decoded sounds, of which only those in use are kept: all of them would be too much for a tablet. */
@@ -79,12 +82,15 @@ function play(context: AudioContext, buffer: AudioBuffer, to: AudioNode, at: num
   source.connect(gain).connect(to);
   source.start(at, from);
   source.addEventListener('ended', () => gain.disconnect());
-  return { source, gain };
+  return { source, gain, comes: at, fade };
 }
 
-function stop({ source, gain }: Playing, at: number, fade: number): void {
+function stop({ source, gain, comes, fade: coming }: Playing, at: number, fade: number): void {
+  const share = Math.max(0, Math.min(1, (at - comes) / coming));
   gain.gain.cancelScheduledValues(at);
-  gain.gain.setValueAtTime(1, at);
+  // One that still comes in goes out from as loud as it has become.
+  if (share < 1) gain.gain.linearRampToValueAtTime(share, at);
+  else gain.gain.setValueAtTime(1, at);
   gain.gain.linearRampToValueAtTime(0, at + fade);
   source.stop(at + fade);
 }
@@ -121,11 +127,15 @@ export class Loops {
     this.#now = { ...next, name, starts: at, begun: at - into };
   }
 
-  stop(): void {
+  get name(): string | undefined {
+    return this.#now?.name;
+  }
+
+  stop(fade = CROSS): void {
     const now = this.#context.currentTime;
     if (this.#now !== undefined) {
       if (now < this.#now.starts) this.#now.source.stop();
-      else stop(this.#now, now, CROSS);
+      else stop(this.#now, now, fade);
     }
     this.#now = undefined;
   }
@@ -181,6 +191,8 @@ export class Track {
     if (this.#now !== undefined && this.#position() >= this.#endOf(this.#now.piece)) this.#now = undefined;
     if (clock !== undefined && (this.#now === undefined || (!waits && Math.abs(clock - this.#position()) > ASTRAY))) this.#start(clock);
     if (this.#now === undefined) return;
+    // Nobody waits for the ending, so its last chords are heard at their own pitch.
+    if (clock === undefined && this.#next === undefined) this.#pace(1);
     const left = (this.#endOf(this.#now.piece) - this.#position()) / this.#now.speed;
     if (left < AHEAD) this.#queue(now + left);
     else if (clock !== undefined && !waits) this.#pace(speedFor(clock - this.#position(), this.#now.speed));
