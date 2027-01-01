@@ -27,7 +27,7 @@ function engineDir(): string {
 
 const ORT_WASM = 'ort-wasm-simd-threaded.asyncify';
 /** Goes up with every change to what the engine is given for the same words (pronounce.ts, mood.ts), so that no speech from before is used. */
-const WAY = 2;
+const WAY = 3;
 /** ONNX Runtime threads, fixed so the audio does not depend on the machine's core count. */
 const ORT_THREADS = 4;
 

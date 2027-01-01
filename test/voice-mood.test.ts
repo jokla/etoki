@@ -27,6 +27,13 @@ describe('small words', () => {
   });
 });
 
+describe('the days of the week', () => {
+  it('end in "day", not in "dee"', () => {
+    expect(said("On Monday, Tuesdays and Friday's birthday.")).toEqual(['/ɑn/', '/mˈʌndˌA,/', '/tˈuzdˌAz/', '/ænd/', "/fɹˈIdˌAz/", 'birthday.']);
+    expect(said('Monday', { Monday: '/mˈʌndi/' })).toEqual(['/mˈʌndi/']);
+  });
+});
+
 describe('what is spoken in one go', () => {
   it('is whole sentences, not too many, with every word once', () => {
     const words = `Seven! ${'This sentence has a few more words in it than it needs. '.repeat(8)}`.trim().split(' ');
