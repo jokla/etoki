@@ -1,7 +1,7 @@
 /** When a Bed is heard and where Sound effects go: worked out from the timeline before any sound is made (ADR 0018). */
 import type { Script } from '../script/schema.ts';
 import type { Timeline } from '../timing/compile.ts';
-import type { Mood } from './names.ts';
+import type { Mood, RevealSize } from './names.ts';
 
 export interface Span {
   start: number;
@@ -13,9 +13,14 @@ export interface BedPlan {
   speech: Span[];
   /** Longer gaps, where the Bed comes up. */
   pauses: Span[];
-  /** Where the Bed is silent before the end: before a reveal, or under a Beat that wants none. */
+  /** Where the Bed is silent before the end: under a Beat that wants none. */
   silences: Span[];
-  chapters: (Span & { id: string; mood: Mood; section?: string })[];
+  /** What the Bed feels like, one after the other, each from the Beat `id` on. */
+  moods: (Span & { id: string; mood: Mood; section?: string })[];
+  /** Where the last Beat begins. A bar begins there too, for from there on a Presentation plays towards the ending. */
+  last: number;
+  /** The moments that the Bed leads up to, and the Beats they begin. */
+  reveals: { at: number; id: string; size: RevealSize }[];
   /** Beats whose narration is so dense that the Bed thins out. */
   dense: Span[];
   lastWord: number;
@@ -34,7 +39,8 @@ export const tidy = (seconds: number): number => Math.round(seconds * 1e4) / 1e4
 const WITHIN_SPEECH = 0.65;
 const PAUSE = 1.2;
 const DENSE = 0.72;
-const REVEAL_SILENCE = 1.5;
+/** With less before it than this, in seconds, nothing can lead up to a reveal. */
+const LEADS = 4;
 export const LAST_FADE = 1.5;
 
 /** When the Bed begins: at once, or after a silence that the explainer starts with. Its first bar is played then. */
@@ -66,16 +72,23 @@ export function planBed(script: Script, timeline: Timeline, decaySeconds: number
   const silent = tidy(cadence + decaySeconds);
   const dense: Span[] = [];
   const silences: Span[] = [];
+  const reveals: BedPlan['reveals'] = [];
+  const moods: BedPlan['moods'] = [];
   timeline.chapters.forEach((chapter, c) => {
     const hints = script.chapters[c]!;
-    if (hints.music?.revealSilence === true) {
-      const word = chapter.beats.flatMap((b) => b.words)[0]?.start ?? chapter.start;
-      if (word >= 2) silences.push({ start: tidy(word - REVEAL_SILENCE), end: word });
-      else advice.push(`chapter "${chapter.id}": music.revealSilence does nothing here, for the first word comes less than 2 s into the explainer; leave it out`);
-    }
+    let feels: Pick<BedPlan['moods'][number], 'mood' | 'section'> = { mood: hints.music?.mood ?? defaultMood(c, timeline.chapters.length), ...(hints.music?.section !== undefined ? { section: hints.music.section } : {}) };
     chapter.beats.forEach((beat, b) => {
       const { start, end } = beat;
-      const density = hints.beats[b]!.music?.density ?? 'auto';
+      const { density = 'auto', mood, section, reveal } = hints.beats[b]!.music ?? {};
+      if (mood !== undefined || section !== undefined) feels = { mood: mood ?? feels.mood, ...(section !== undefined ? { section } : {}) };
+      const before = moods.at(-1);
+      if (before !== undefined && before.mood === feels.mood && before.section === feels.section) before.end = end;
+      else moods.push({ id: beat.id, start, end, ...feels });
+      if (reveal !== undefined) {
+        const at = beat.words[0]?.start ?? start;
+        if (at >= LEADS) reveals.push({ at, id: beat.id, size: reveal });
+        else advice.push(`beat "${beat.id}": music.reveal does nothing here, for less than ${LEADS} s come before it; leave it out`);
+      }
       if (density === 'silent') silences.push({ start, end: Math.min(end, lastWord) });
       const seconds = Math.max(0.5, end - start);
       const level = (beat.words.length / seconds / 4.2) * 0.65 + (beat.cues.length / seconds / 2.5) * 0.35;
@@ -89,13 +102,9 @@ export function planBed(script: Script, timeline: Timeline, decaySeconds: number
     if (last !== undefined && silence.start - last.end < 1) last.end = Math.max(last.end, silence.end);
     else merged.push({ ...silence });
   }
-  const chapters = timeline.chapters.map(({ id, start, end }, i) => {
-    const { mood, section } = script.chapters[i]!.music ?? {};
-    return { id, start, end, mood: mood ?? defaultMood(i, timeline.chapters.length), ...(section !== undefined ? { section } : {}) };
-  });
   const pauses = speech.slice(1).map((span, i) => ({ start: speech[i]!.end, end: span.start })).filter((gap) => gap.end - gap.start >= PAUSE);
   return {
-    plan: { speech, pauses, silences: merged, chapters, dense, lastWord, cadence, fadeStart: tidy(silent - LAST_FADE), silent, end: tidy(silent + 0.4) },
+    plan: { speech, pauses, silences: merged, moods, reveals, last: timeline.chapters.at(-1)!.beats.at(-1)!.start, dense, lastWord, cadence, fadeStart: tidy(silent - LAST_FADE), silent, end: tidy(silent + 0.4) },
     advice,
   };
 }

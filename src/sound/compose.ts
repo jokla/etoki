@@ -5,7 +5,9 @@ import { isKit } from './instruments.ts';
 import { bassNote, DRUMS, parseChord, parseKey, parseNotes, semitonesTo, voice, type Key } from './notation.ts';
 import { playPattern, type Hit } from './patterns.ts';
 import type { Mood } from './names.ts';
-import { beginsAt, tidy, type BedPlan, type Span } from './plan.ts';
+import { layBars, type Stretch } from './bars.ts';
+import { leadUp } from './lead.ts';
+import { tidy, type BedPlan, type Span } from './plan.ts';
 import { beatsPerBar, parseFlourish, SHORTEST_FLOURISH, type Score, type ScoreInstrument, type ScoreTrack } from './score.ts';
 
 export interface Note {
@@ -50,22 +52,27 @@ export function keyHeard(score: Score, key: string | undefined): Key | undefined
 export function compose(score: Score, plan: BedPlan, transpose = 0): Composition {
   const composer = new Composer(score, plan, transpose);
   composer.bars();
+  composer.reveals();
   composer.cadence();
   return composer.finish();
 }
 
-/** The section that a Chapter hears: the one its Script names, else the first with its mood, else the first. */
+/** What stands in for a mood that a Score has no section for. */
+const NEXT_TO: Partial<Record<Mood, Mood>> = { lively: 'bright' };
+
+/** The section that is heard for a mood: the one the Script names, else the first with that mood, or one close to it, else the first. */
 export function sectionFor({ sections }: Score, { section, mood }: { section?: string; mood: Mood }): string {
   const names = Object.keys(sections);
-  return section ?? names.find((name) => sections[name]!.moods.includes(mood)) ?? names[0]!;
+  return section ?? [mood, NEXT_TO[mood]].flatMap((m) => names.find((name) => m !== undefined && sections[name]!.moods.includes(m)) ?? [])[0] ?? names[0]!;
 }
 
 class Composer {
   readonly #score: Score;
   readonly #plan: BedPlan;
   readonly #transpose: number;
-  readonly #notes: Note[] = [];
-  readonly #controls: Control[] = [];
+  #notes: Note[] = [];
+  #controls: Control[] = [];
+  #stretches: Stretch[] = [];
   readonly #random: () => number;
   readonly #beat: number;
   /** When the cadence begins and the bars end. */
@@ -101,26 +108,16 @@ class Composer {
     this.#controls.push({ instrument: instrument.id, control, value, time: tidy(Math.max(0, time)) });
   }
 
-  #sectionAt(time: number): string {
-    const { chapters } = this.#plan;
-    const chapter = chapters.find((c) => time < c.end) ?? chapters.at(-1)!;
-    return sectionFor(this.#score, chapter);
-  }
-
   bars(): void {
     const { sections, instruments, meter } = this.#score;
     const beats = beatsPerBar(meter);
-    const length = beats * this.#beat;
-    let playing = '';
-    let count = 0;
-    const from = beginsAt(this.#plan);
-    for (let bar = 0; from + bar * length < this.#turn; bar++) {
-      const start = from + bar * length;
-      const name = this.#sectionAt(start + 0.05);
-      count = name === playing ? count + 1 : 0;
-      playing = name;
-      const section = sections[name]!;
-      const inSection = count % section.bars;
+    const { bars, stretches } = layBars(this.#plan, { beat: this.#beat, perBar: beats, until: this.#turn, sectionOf: (mood) => sectionFor(this.#score, mood) });
+    this.#stretches = stretches;
+    for (const [bar, line] of bars.entries()) {
+      const { start, beat } = line;
+      const length = line.beats * beat;
+      const section = sections[line.section]!;
+      const inSection = line.inSection % section.bars;
       const chord = section.chords && parseChord(section.chords[inSection % section.chords.length]!);
       for (const instrument of instruments) {
         const track = section.tracks[instrument.id];
@@ -128,11 +125,11 @@ class Composer {
         const dense = instrument.thinOnDenseBeat !== false && within(this.#plan.dense, start + length / 2);
         if (dense && instrument.thinOnDenseBeat === 'rest') continue;
         this.#express(instrument, start, length);
-        const hits: { hit: Hit; given?: number }[] = track.motif !== undefined ? motifBar(track.motif, inSection * beats, beats) : playPattern(track.pattern!, { chord, octave: track.octave, voicing: track.voicing, beats, inSection, inBed: bar }).map((hit) => ({ hit }));
+        const hits: { hit: Hit; given?: number }[] = track.motif !== undefined ? motifBar(track.motif, inSection * beats, line.beats) : playPattern(track.pattern!, { chord, octave: track.octave, voicing: track.voicing, beats: line.beats, inSection, inBed: bar }).map((hit) => ({ hit }));
         const progress = section.bars > 1 ? inSection / (section.bars - 1) : 0.5;
         const speaking = instrument.role === 'lead' && within(this.#plan.speech, start + length / 2);
         const velocity = Math.max(24, track.velocity - (speaking ? 8 : 0) - (dense ? 12 : 0));
-        for (const { hit, given } of hits) this.#play(instrument, track, hit, given ?? velocity + hit[3], { start, dense, progress });
+        for (const { hit, given } of hits) this.#play(instrument, track, hit, given ?? velocity + hit[3], { start, beat, dense, progress });
       }
     }
   }
@@ -149,13 +146,13 @@ class Composer {
   }
 
   /** One note as someone would play it: a few milliseconds and a little force off, softer where the voice is. */
-  #play(instrument: ScoreInstrument, track: ScoreTrack, [pitch, at, beats]: Hit, wanted: number, bar: { start: number; dense: boolean; progress: number }): void {
+  #play(instrument: ScoreInstrument, track: ScoreTrack, [pitch, at, beats]: Hit, wanted: number, bar: { start: number; beat: number; dense: boolean; progress: number }): void {
     const next = this.#random;
     if (bar.dense && at % 1 !== 0 && next() > 0.45) return;
     const offbeat = Math.abs((at % 1) - 0.5) < 0.05;
     const swung = this.#score.swing > 0 && offbeat ? this.#score.swing - 0.5 : 0;
-    const start = Math.max(0, bar.start + (at + swung) * this.#beat + (next() - 0.5) * 0.012);
-    const end = Math.min(this.#turn, start + Math.max(0.08, beats * this.#beat * 0.94));
+    const start = Math.max(0, bar.start + (at + swung) * bar.beat + (next() - 0.5) * 0.012);
+    const end = Math.min(this.#turn, start + Math.max(0.08, beats * bar.beat * 0.94));
     if (start >= this.#turn - 0.02 || end <= start + 0.03) return;
     const ramp = track.dynamicsRamp === 'flat' ? 0 : Math.round((track.dynamicsRamp === 'crescendo' ? 1 : -1) * (bar.progress - 0.5) * 14);
     const accent = at === 0 ? 4 : at % 1 > 0.1 ? -4 : 0;
@@ -166,6 +163,17 @@ class Composer {
     const softer = covers(pitch) ? next() : force;
     if (covers(this.#heard(instrument, pitch))) velocity = 74 + Math.round((softer - 0.5) * 8);
     this.#add(instrument, pitch, velocity, start, end);
+  }
+
+  /** What comes before a reveal is played towards it. */
+  reveals(): void {
+    if (!this.#stretches.some((s) => s.leadsTo !== undefined)) return;
+    const up = this.#transpose;
+    const kits = new Set(this.#score.instruments.filter((i) => isKit(i.sound)).map((i) => i.id));
+    const moved = (notes: readonly Note[], by: number) => notes.map((n) => (kits.has(n.instrument) ? n : { ...n, pitch: n.pitch + by }));
+    const { notes, controls } = leadUp(this.#score, { notes: moved(this.#notes, -up), controls: this.#controls }, this.#stretches, this.#random);
+    this.#notes = moved(notes, up).map((n) => ({ ...n, start: tidy(n.start), end: tidy(n.end) }));
+    this.#controls = controls.map((c) => ({ ...c, time: tidy(c.time) }));
   }
 
   /** The ending: the last chord lands at the plan's cadence, and rings until the Bed is silent. */

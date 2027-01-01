@@ -242,6 +242,8 @@ voiceButton.addEventListener('click', () => {
 if (voiced) toggles.append(voiceButton);
 
 SOUND: if (data.sound !== undefined) startSound(data.sound, decodeBase64, toggles);
+// A Beat plays until its last Sound effect has begun, also one that is written after the last word.
+SOUND: for (const beat of beats) for (const { at } of data.sound?.effects[beat.id] ?? []) ends.set(beat.id, Math.max(ends.get(beat.id) ?? beat.start, beat.start + at + 0.05));
 
 const chapterHeads: HTMLButtonElement[] = [];
 const rows: Row[] = [];
@@ -493,7 +495,7 @@ function frameLoop(now: number): void {
     const beat = beats[position.beat]!;
     // Between Beats the clock stands at one's start or end, and the Bed goes on.
     const time = position.phase === 'settled' ? beat.end : beat.start + position.elapsed;
-    followSound({ beatId: beat.id, time, elapsed: position.elapsed, running: running(position), voice: voiceOn, paused: position.phase === 'playing' && position.paused === true, begun: asked, over: progress(timeline, position).step === 'end' });
+    followSound({ beat: position.beat, beatId: beat.id, phase: position.phase, time, clock: beat.start + position.elapsed, elapsed: position.elapsed, running: running(position), voice: voiceOn, paused: position.paused === true, begun: asked, autoplaying });
   }
   // Also where autoplay starts a Beat that was ready: what was turned meanwhile would else stand astray until its end.
   if (position.beat !== before.beat || (position.phase === 'playing' && before.phase === 'ready')) letGo();

@@ -94,10 +94,31 @@ export class EffectSounds {
         const whole = Math.round(semitones);
         sound = settle(shiftPitch(calculated!(whole), semitones - whole));
       } else sound = shiftPitch(this.#decode(readFileSync(effectFile(name))), semitones);
-      this.#made.set(key, sound);
+      this.#made.set(key, (sound = raiseShort(sound)));
     }
     return sound;
   }
+}
+
+/** A sound shorter than this, in seconds, seems quieter than it measures, for the ear adds up what it hears for about as long. By so many dB at most it is raised. */
+const SHORT = 0.25;
+const RAISED = 6;
+
+function raiseShort(sound: Stereo): Stereo {
+  const seconds = lengthOf(sound);
+  const gain = Math.min(RAISED, 10 * Math.log10(SHORT / Math.max(0.01, seconds)), HIGHEST - 20 * Math.log10(peakOf(sound)));
+  return gain <= 0 ? sound : [sound[0].map((x) => x * fromDb(gain)), sound[1].map((x) => x * fromDb(gain))];
+}
+
+/** For how many seconds the Bed makes room for a sound: for as long as it is heard, and never so short that it would only flicker. */
+export const heardFor = (sound: Stereo): number => Math.max(0.3, lengthOf(sound));
+
+/** Seconds to where a sound stays 30 dB below its peak. */
+function lengthOf(sound: Stereo): number {
+  const quiet = peakOf(sound) * fromDb(-30);
+  let last = 0;
+  for (const side of sound) for (let i = side.length - 1; i > last; i--) if (Math.abs(side[i]!) > quiet) last = i;
+  return last / RATE;
 }
 
 /** The first `count` samples of a sound, the last quarter of them (a second at most) dying away. */

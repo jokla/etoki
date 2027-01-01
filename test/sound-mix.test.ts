@@ -1,18 +1,20 @@
 /** How a Bed is set around a voice, in a video and by a Presentation's page, and finished music as a Bed. */
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
+import { musicAt, nextBeat, Shelf, speedFor, Track } from '../src/presentation/music.ts';
 import { bedAt, closeLoop, leaves, passed, playsFrom } from '../src/presentation/sound.ts';
 import { ProjectError } from '../src/project/problems.ts';
 import { layBed } from '../src/render/mix.ts';
 import { repeatMusic } from '../src/sound/bed.ts';
 import { levelIn } from '../src/sound/check.ts';
 import { RATE, silence, type Stereo } from '../src/sound/dsp.ts';
-import { loopOf } from '../src/sound/loop.ts';
+import { loopsFor, playLoops } from '../src/sound/loop.ts';
 import { rawBed } from '../src/sound/make.ts';
 import type { BedPlan } from '../src/sound/plan.ts';
-import type { ProjectBed } from '../src/sound/project.ts';
+import { readScore, type ProjectBed } from '../src/sound/project.ts';
+import { starterScoreFile } from '../src/sound/score.ts';
 import { decodeRecording, encodeWav } from '../src/sound/recording.ts';
 
 const work = mkdtempSync(join(tmpdir(), 'etoki-sound-mix-'));
@@ -21,7 +23,7 @@ afterAll(() => rmSync(work, { recursive: true, force: true }));
 const tone = (seconds: number, frequency = 2200): Stereo => [0, 1].map(() => Float32Array.from({ length: seconds * RATE }, (_, i) => 0.1 * Math.sin((2 * Math.PI * frequency * i) / RATE))) as unknown as Stereo;
 const plan: BedPlan = {
   speech: [{ start: 0, end: 4 }, { start: 8, end: 12 }, { start: 16, end: 18 }], pauses: [{ start: 4, end: 8 }, { start: 12, end: 16 }], silences: [{ start: 14.5, end: 16 }],
-  chapters: [{ id: 'a', start: 0, end: 18, mood: 'calm' }], dense: [], lastWord: 18, cadence: 18.25, fadeStart: 20.25, silent: 21.75, end: 22.15,
+  reveals: [], last: 16, moods: [{ id: 'a', start: 0, end: 18, mood: 'calm' }], dense: [], lastWord: 18, cadence: 18.25, fadeStart: 20.25, silent: 21.75, end: 22.15,
 };
 
 describe('a Bed in a video', () => {
@@ -39,6 +41,13 @@ describe('a Bed in a video', () => {
     layBed(bed, { ...plan, silences: [{ start: 0, end: 3.2 }] }, -26, { voiced: false });
     expect(levelIn(bed, 0, 3.17)).toBeLessThan(-100);
     expect(levelIn(bed, 3.2, 3.3)).toBeCloseTo(levelIn(bed, 5, 6), 0);
+  });
+
+  it('goes down for a Sound effect just before it, and comes back after it, by as much for two at once', () => {
+    const bed = tone(23);
+    layBed(bed, { ...plan, silences: [] }, -26, { voiced: false, effects: [{ start: 5, end: 6 }, { start: 5.5, end: 6 }] });
+    expect(levelIn(bed, 5, 6) - levelIn(bed, 3, 4)).toBeCloseTo(-9, 0);
+    expect(levelIn(bed, 7, 7.9)).toBeCloseTo(levelIn(bed, 3, 4), 1);
   });
 
   it('makes no room for a voice that is not there', () => {
@@ -84,14 +93,14 @@ describe('finished music', () => {
     for (const [name, bytes] of [['empty.wav', empty], ['odd.wav', new Uint8Array([1, 2, 3, 4])]] as const) {
       const bed = named(name, bytes);
       await expect(rawBed(bed, 3, library)).rejects.toThrow(ProjectError);
-      await expect(loopOf(bed, library)).rejects.toThrow(new RegExp(`"${name}" cannot be read.*ffmpeg`));
+      await expect(playLoops(bed, new Map([['music', { section: 'music', who: 'all' as const }]]), library)).rejects.toThrow(new RegExp(`"${name}" cannot be read.*ffmpeg`));
     }
   });
 });
 
 describe('a Bed in a Presentation', () => {
-  const bed = { from: 0, to: 1, duck: { down: 0.35, up: 1.2, lift: 1.26, under: { frequency: 2200, q: 0.9, gain: -3.5 }, footage: 0.5 }, speech: [{ start: 1, end: 3 }], silences: [{ start: 5, end: 6.5 }], footage: [{ start: 8, end: 9 }], alone: [{ start: 11, end: 14 }], aloneFades: { gone: 1, back: 1.5 }, ends: 20, fade: 1.5 };
-  const level = (time: number, more: object = {}, on = true, hidden = false) => bedAt(bed, { time, running: true, voice: true, paused: false, begun: true, over: false, ...more }, on, hidden);
+  const bed = { loops: {}, beats: [], beat: 0, track: [], ending: 18, duck: { down: 0.35, up: 1.2, lift: 1.26, under: { frequency: 2200, q: 0.9, gain: -3.5 }, footage: 0.5, effect: { gain: 0.35, down: 0.1, up: 0.5 } }, speech: [{ start: 1, end: 3 }], silences: [{ start: 5, end: 6.5 }], footage: [{ start: 8, end: 9 }], alone: [{ start: 11, end: 14 }], aloneFades: { gone: 1, back: 1.5 } };
+  const level = (time: number, more: object = {}, on = true) => bedAt(bed, { time, running: true, voice: true, paused: false, begun: true, ...more }, on);
 
   it('does what it does in the video, as long as the clock runs', () => {
     expect(level(2)).toMatchObject({ level: 1, away: 1 });
@@ -99,14 +108,13 @@ describe('a Bed in a Presentation', () => {
     expect(level(4)).toMatchObject({ level: 1.26, away: 0 });
     expect(level(5.5).level).toBe(0);
     expect(level(8.5).level).toBeCloseTo(0.63);
-    expect(level(20).level).toBe(0);
   });
 
-  it('is up in a Pause and without the voice, and silent when off, hidden, or not begun', () => {
+  it('is up in a Pause and without the voice, and silent when off or not begun', () => {
     expect(level(2, { running: false })).toMatchObject({ level: 1.26, away: 0 });
     expect(level(5.5, { running: false }).level).toBe(1.26);
     expect(level(2, { voice: false }).away).toBe(0);
-    for (const silent of [level(2, {}, false), level(2, {}, true, true), level(2, { begun: false }), level(2, { over: true })]) expect(silent.level).toBe(0);
+    for (const silent of [level(2, {}, false), level(2, { begun: false })]) expect(silent.level).toBe(0);
   });
 
   it('is gone before Footage that plays alone, also in a Pause, and comes back after it', () => {
@@ -143,8 +151,83 @@ describe('a Bed in a Presentation', () => {
 
 describe('a Sound effect that is heard in a Presentation', () => {
   it('goes on from one Beat to the next, and goes out when the presenter holds, skips or goes back', () => {
-    const at = (time: number, paused = false) => leaves(10, { time, paused });
-    expect([at(10), at(10.016), at(10.25)]).toEqual([false, false, false]);
-    expect([at(10, true), at(9), at(12)]).toEqual([true, true, true]);
+    const at = (elapsed: number, { beat = 3, phase = 'playing', paused = false }: { beat?: number; phase?: 'ready' | 'playing' | 'settled'; paused?: boolean } = {}) => leaves({ beat: 3, elapsed: 4, running: true }, { beat, elapsed, phase, paused });
+    expect([at(4), at(4.016), at(4.25), at(4.016, { phase: 'settled' }), at(0, { beat: 4 })]).toEqual([false, false, false, false, false]);
+    expect([at(4, { paused: true }), at(3), at(6, { phase: 'settled' }), at(0, { beat: 2 }), at(0, { beat: 4, phase: 'ready' }), at(0, { beat: 6 })]).toEqual([true, true, true, true, true, true]);
+    // Autoplay's wait at the end of a Beat counts on, and is not skipping.
+    expect(leaves({ beat: 3, elapsed: 4, running: false }, { beat: 3, elapsed: 5, phase: 'settled', paused: false })).toBe(false);
+  });
+});
+
+describe('the music of a Presentation', () => {
+  const beats = [{ loop: 'a' }, { loop: 'a thin' }, { loop: 'b', reveal: { before: 'a few', at: 0.3 } }, { loop: 'c' }];
+  const at = (beat: number, phase: 'ready' | 'playing' | 'settled', elapsed = 1, autoplaying = false) => musicAt({ beats, track: [{ start: 0, from: 0, to: 20 }] }, { beat, phase, elapsed, autoplaying });
+
+  it('follows the Beats, waits before a reveal with only a few playing, and lands on its first word', () => {
+    expect(at(0, 'playing')).toEqual({ loop: 'a', landing: false });
+    expect(at(0, 'settled')).toEqual({ loop: 'a', landing: false });
+    expect(at(1, 'settled')).toEqual({ loop: 'a few', landing: false });
+    expect([at(2, 'ready', 0), at(2, 'playing', 0.2)]).toEqual([{ loop: 'a few', landing: false }, { loop: 'a few', landing: false }]);
+    expect(at(2, 'playing', 0.3)).toEqual({ loop: 'b', landing: true });
+  });
+
+  it("is the video's own with Autoplay, and in the last Beat, which ends it", () => {
+    expect([at(0, 'playing', 1, true), at(1, 'settled', 1, true), at(3, 'playing'), at(3, 'settled')]).toEqual(Array(4).fill({ track: true }));
+    expect(at(3, 'ready', 0)).toEqual({ loop: 'c', landing: false });
+    // A preview has only loops.
+    expect(musicAt({ beats, track: [] }, { beat: 3, phase: 'playing', elapsed: 1, autoplaying: true })).toEqual({ loop: 'c', landing: false });
+  });
+
+  it('changes on a beat, and stays with the clock by going a little faster or slower', () => {
+    expect(nextBeat(10, 11.1, 0.5)).toBe(11.5);
+    expect(nextBeat(10, 11.49, 0.5)).toBe(12);
+    expect(nextBeat(10, 11.1, 0)).toBe(11.1);
+    expect([speedFor(0.1, 1), speedFor(-0.1, 1), speedFor(0.02, 1.01), speedFor(0.005, 1.01), speedFor(0.02, 1)]).toEqual([1.01, 0.99, 1.01, 1, 1]);
+  });
+
+  it('needs a loop for each part that is heard, and only those', () => {
+    const score = readScore(readFileSync(starterScoreFile('acoustic-jazz'), 'utf8'), 'x', [])!;
+    const two: BedPlan = { ...plan, moods: [{ id: 'a', start: 0, end: 8, mood: 'calm' }, { id: 'c', start: 8, end: 18, mood: 'lively' }], dense: [{ start: 4, end: 8 }], reveals: [{ at: 8.2, id: 'c', size: 'big' }] };
+    const made = loopsFor({ score, plan: two }, [{ id: 'a', start: 0, end: 4 }, { id: 'b', start: 4, end: 8 }, { id: 'c', start: 8, end: 18 }]);
+    expect(made.beats).toEqual([{ loop: 'morning' }, { loop: 'morning thin' }, { loop: 'block-party', reveal: { before: 'morning few', at: expect.closeTo(0.2, 5) } }]);
+    expect([...made.loops.keys()].sort()).toEqual(['block-party', 'morning', 'morning few', 'morning thin']);
+    expect(loopsFor({ plan: two }, [{ id: 'a', start: 0, end: 4 }, { id: 'c', start: 8, end: 18 }]).beats).toEqual([{ loop: 'music' }, { loop: 'music' }]);
+  });
+});
+
+describe('the video’s Bed in a Presentation', () => {
+  /** Web Audio, as far as the track needs it: it only remembers when what is to play. */
+  function fakeAudio() {
+    const sources: { start?: number; stop?: number }[] = [];
+    const param = () => ({ value: 1, setValueAtTime() {}, setTargetAtTime() {}, linearRampToValueAtTime() {}, cancelScheduledValues() {} });
+    const context = {
+      currentTime: 0,
+      createGain: () => ({ gain: param(), connect: (to: unknown) => to, disconnect() {} }),
+      createBufferSource: () => {
+        const times: { start?: number; stop?: number } = {};
+        sources.push(times);
+        return { playbackRate: param(), connect: (to: unknown) => to, addEventListener() {}, start: (at: number) => (times.start = at), stop: (at = context.currentTime) => (times.stop = at) };
+      },
+    };
+    return { context, sources };
+  }
+  const pieces = [{ start: 0, from: 0.25, to: 20.25 }, { start: 20, from: 0.25, to: 20.25 }];
+
+  it('goes from one piece to the next, and is silent soon after a Pause, also just before the next piece', async () => {
+    const { context, sources } = fakeAudio();
+    const shelf = new Shelf(() => Promise.resolve({} as AudioBuffer));
+    shelf.keep(['0', '1']);
+    await new Promise((done) => setTimeout(done));
+    const track = new Track(context as unknown as AudioContext, {} as AudioNode, { track: pieces } as never, shelf);
+    track.follow(0);
+    context.currentTime = 19;
+    track.follow(19);
+    expect(sources).toHaveLength(2);
+    expect(sources[1]!.start).toBeCloseTo(20, 1);
+    context.currentTime = 19.5;
+    track.stop();
+    expect(track.playing).toBe(false);
+    expect(sources[0]!.stop).toBeLessThan(20);
+    expect(sources[1]!.stop).toBeLessThan(sources[1]!.start!);
   });
 });

@@ -42,7 +42,7 @@ const EFFECTS = `${VOICE}sound: { effects: { engine: sfz } }`;
 describe('without sound in etoki.yaml', () => {
   it('hints and sound Cues change nothing', () => {
     const plain = loadProject(project(''));
-    const hinted = loadProject(project('', edit(['  - id: two\n', '  - id: two\n    music: { mood: bright, revealSilence: true }\n'], ['id: second,', 'id: second, music: { density: silent },'], ['And {b appear}', 'And {sound pop} {b appear}'])));
+    const hinted = loadProject(project('', edit(['  - id: two\n', '  - id: two\n    music: { mood: bright }\n'], ['id: second,', 'id: second, music: { density: silent, reveal: big },'], ['And {b appear}', 'And {sound pop} {b appear}'])));
     expect(plain.sound).toBeUndefined();
     expect(hinted.sound).toBeUndefined();
     const { chapters: a, ...restA } = plain.timeline;
@@ -55,7 +55,7 @@ describe('without sound in etoki.yaml', () => {
   it('they are still checked', () => {
     expect(problemsOf(project('', edit(['And {b appear}', 'And {sound pops} {b appear}']))).join()).toMatch(/Sound effect "pops".*"pop"/);
     expect(problemsOf(project('', edit(['And {b appear}', 'And {sound pop loud} {b appear}']))).join()).toMatch(/sound pop/);
-    expect(problemsOf(project('', edit(['  - id: two\n', '  - id: two\n    music: { mood: gloomy }\n']))).join()).toMatch(/calm, curious, tense, bright, resolve/);
+    expect(problemsOf(project('', edit(['  - id: two\n', '  - id: two\n    music: { mood: gloomy }\n']))).join()).toMatch(/calm, curious, tense, bright, lively, resolve/);
   });
 });
 
@@ -79,11 +79,19 @@ describe('a Bed', () => {
     expect(plan.cadence).toBeCloseTo(plain.duration + 0.25, 3);
   });
 
-  it('is silent where the Script asks for it', () => {
-    const { sound, timeline } = loadProject(project(BED, edit(['  - id: two\n', '  - id: two\n    music: { revealSilence: true, section: starlight }\n'])));
+  it('takes its mood from the Chapter, and from a Beat on that has its own', () => {
+    const { sound, timeline } = loadProject(project(BED, edit(['  - id: two\n', '  - id: two\n    music: { section: starlight }\n'])));
+    expect(sound!.bed!.plan.moods[1]).toMatchObject({ section: 'starlight', start: timeline.chapters[1]!.start });
+    const beat = loadProject(project(BED, edit(['id: second,', 'id: second, music: { mood: lively, reveal: big },']))).sound!.bed!.plan;
+    expect(beat.moods.at(-1)).toMatchObject({ id: 'second', mood: 'lively' });
+  });
+
+  it('leads up to the first word of a Beat that is a reveal, and says when there is no time to', () => {
+    const { sound, timeline, advice } = loadProject(project(BED, edit(['id: second,', 'id: second, music: { reveal: medium },'])));
     const word = timeline.chapters[1]!.beats[0]!.words[0]!.start;
-    expect(sound!.bed!.plan.silences).toEqual([{ start: expect.closeTo(word - 1.5, 3), end: word }]);
-    expect(sound!.bed!.plan.chapters[1]!.section).toBe('starlight');
+    if (word >= 4) expect(sound!.bed!.plan.reveals).toEqual([{ at: word, id: 'second', size: 'medium' }]);
+    else expect(advice.join()).toMatch(/"second": music\.reveal does nothing here/);
+    expect(problemsOf(project(BED, edit(['id: second,', 'id: second, music: { reveal: huge },']))).join()).toMatch(/"small", "medium" or "big"/);
   });
 
   it('tells what is wrong with its settings', () => {

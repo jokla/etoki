@@ -1,7 +1,8 @@
 /** Scores: what they may say, the notes that come of them, and what is found wrong with those. */
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { compose, keyHeard, transposition } from '../src/sound/compose.ts';
+import { layBars } from '../src/sound/bars.ts';
+import { compose, keyHeard, sectionFor, transposition } from '../src/sound/compose.ts';
 import { lintBed } from '../src/sound/lint.ts';
 import { midiTracks, writeMidi } from '../src/sound/midi.ts';
 import { parseChord, parseKey, parseNotes, voice } from '../src/sound/notation.ts';
@@ -13,7 +14,7 @@ const plan: BedPlan = {
   speech: [{ start: 0.2, end: 14 }, { start: 16, end: 38 }],
   pauses: [{ start: 14, end: 16 }],
   silences: [{ start: 14.5, end: 16 }],
-  chapters: [{ id: 'a', start: 0, end: 16, mood: 'calm' }, { id: 'b', start: 16, end: 38.5, mood: 'bright' }],
+  reveals: [], last: 32, moods: [{ id: 'a', start: 0, end: 16, mood: 'calm' }, { id: 'b', start: 16, end: 38.5, mood: 'bright' }],
   dense: [{ start: 20, end: 26 }],
   lastWord: 38, cadence: 38.25, fadeStart: 40.25, silent: 41.75, end: 42.15,
 };
@@ -124,7 +125,7 @@ describe('a Score at its limits', () => {
   });
 
   it('plays what is left of an ending that would begin before the explainer', () => {
-    const short: BedPlan = { ...spoken, speech: [{ start: 0, end: 1 }], chapters: [{ id: 'a', start: 0, end: 1.5, mood: 'calm' }], lastWord: 1, cadence: 1.25, fadeStart: 3.25, silent: 4.75, end: 5.15 };
+    const short: BedPlan = { ...spoken, speech: [{ start: 0, end: 1 }], reveals: [], last: 0, moods: [{ id: 'a', start: 0, end: 1.5, mood: 'calm' }], lastWord: 1, cadence: 1.25, fadeStart: 3.25, silent: 4.75, end: 5.15 };
     const long = read(SMALL.replace('chords: [G7, C]', 'chords: [G7, C]\n  tracks: { piano: ["C4:2", "D4:2", "E4:2", "F4"] }')).score!;
     const notes = compose(long, short).notes;
     expect(notes.every((n) => n.start >= 0 && n.end > n.start)).toBe(true);
@@ -141,6 +142,62 @@ describe('a Score at its limits', () => {
     expect(last.end - last.start).toBeGreaterThan(0.3);
     expect(flourish('C7+1.2s').problems.join()).toMatch(/flourish\.notes\.0: "C7\+1\.2s" comes too late.*1 s after that chord at the latest, or raise "decaySeconds"/);
     expect(flourish('H7').problems.join()).toMatch(/flourish\.notes\.0: /);
+  });
+});
+
+describe('where the story turns', () => {
+  const turning: BedPlan = {
+    ...plan, pauses: [], silences: [], dense: [], speech: [{ start: 0.2, end: 50 }], last: 44, reveals: [],
+    moods: [{ id: 'a', start: 0, end: 17.3, mood: 'calm' }, { id: 'b', start: 17.3, end: 35.1, mood: 'tense' }, { id: 'c', start: 35.1, end: 52, mood: 'lively' }], lastWord: 50, cadence: 50.25, fadeStart: 52.25, silent: 53.75, end: 54.15,
+  };
+  const jazz = starter('acoustic-jazz');
+  const grid = (by: BedPlan) => layBars(by, { beat: 60 / jazz.bpm, perBar: 4, until: 48, sectionOf: (mood) => sectionFor(jazz, mood) });
+
+  it('a bar begins, at nearly the same tempo', () => {
+    const { bars } = grid(turning);
+    for (const at of [0, 17.3, 35.1, 44]) expect(bars.some((b) => Math.abs(b.start - at) < 1e-6), `${at} s`).toBe(true);
+    for (const { beat } of bars) expect(Math.abs(beat / (60 / jazz.bpm) - 1)).toBeLessThan(0.05);
+    expect(bars.find((b) => b.start === 17.3)).toMatchObject({ section: 'side-street', inSection: 0 });
+    // The last Beat begins a bar, and the section goes on.
+    expect(bars.find((b) => Math.abs(b.start - 44) < 1e-6)!.inSection).toBeGreaterThan(0);
+  });
+
+  it('a mood that a Score does not have is played by the one next to it', () => {
+    const sections = { first: { moods: ['calm'] }, second: { moods: ['bright'] } };
+    expect(sectionFor({ sections } as never, { mood: 'lively' })).toBe('second');
+    expect(sectionFor({ sections } as never, { mood: 'tense' })).toBe('first');
+  });
+
+  const word = 35.5;
+  const before = (name: string, size: 'small' | 'medium' | 'big', from: number, to = 0) => {
+    const score = starter(name);
+    const beat = 60 / score.bpm;
+    const all = compose(score, { ...turning, reveals: [{ at: word, id: 'c', size }] });
+    expect(lintBed(score, all, turning)).toEqual({ problems: [], advice: [] });
+    return all.notes.filter((n) => n.start > word - from * beat - 0.1 && n.start < word - to * beat - 0.1);
+  };
+
+  it.each(['acoustic-jazz', 'tiny-planets', 'sunny-trio', 'warm-groove'])('a small reveal of %s leaves bass and drums alone, little by little', (name) => {
+    expect([...new Set(before(name, 'small', 4).map((n) => n.instrument))].sort()).toEqual(['bass', 'drums']);
+    const others = (from: number, to: number) => before(name, 'small', from, to).filter((n) => n.instrument !== 'bass' && n.instrument !== 'drums');
+    const loud = (notes: typeof others extends (...a: never) => infer R ? R : never) => notes.reduce((sum, n) => sum + n.velocity, 0);
+    expect(loud(others(10, 5))).toBeLessThan(loud(others(21, 16)));
+  });
+
+  it('a medium one holds one chord, struck four beats before the word', () => {
+    const four = (4 * 60) / jazz.bpm;
+    const notes = before('acoustic-jazz', 'medium', 5).filter((n) => n.start > word - four * 1.01);
+    expect(Math.max(...notes.map((n) => n.start)) - Math.min(...notes.map((n) => n.start))).toBeLessThan(0.3);
+    expect(Math.min(...notes.map((n) => n.end))).toBeGreaterThan(word - 0.1);
+  });
+
+  it('a big one grows, and a jazz band does that without a roll or a swell', () => {
+    for (const name of ['acoustic-jazz', 'tiny-planets']) {
+      const bass = before(name, 'big', 7.9).filter((n) => n.instrument === 'bass');
+      expect(new Set(bass.map((n) => n.pitch)).size).toBe(1);
+      expect(bass.at(-1)!.velocity).toBeGreaterThan(bass[0]!.velocity + 15);
+    }
+    expect(before('acoustic-jazz', 'big', 8).filter((n) => n.instrument === 'drums' && n.pitch === 49)).toEqual([]);
   });
 });
 

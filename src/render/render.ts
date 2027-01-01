@@ -15,7 +15,7 @@ import type { VoiceTrackRequest } from './page.ts';
 import { fadeOut } from './mix.ts';
 import { mixInto, samplesIn, silence, type Stereo } from '../sound/dsp.ts';
 import { soundFiles } from '../sound/files.ts';
-import { makePresentationSound, voiceAtLoudness } from '../sound/presentation.ts';
+import { makePresentationSound, voiceAtLoudness, type PresentationSoundOptions } from '../sound/presentation.ts';
 import { makeSound, type MadeSound } from '../sound/make.ts';
 import { frameCount, settledTime } from '../frame/scene.ts';
 import type { Timeline } from '../timing/compile.ts';
@@ -165,7 +165,7 @@ export async function renderProject(project: Project, options: RenderOptions = {
       const voice = session !== undefined && spoken !== undefined ? await presentationVoice(session, project, spoken) : undefined;
       const stills = session !== undefined && stillPictures.length > 0 ? await presentationStills(session, project, stillPictures) : undefined;
       const beside = project.settings.presentation.footage === 'files';
-      const sound = session !== undefined && project.sound !== undefined ? await presentationSound(session, project, options.log) : undefined;
+      const sound = session !== undefined && project.sound !== undefined ? await presentationSound(session, project, { voice: spoken, log: options.log, bed: heard?.bed }) : undefined;
       const pageScript = readFileSync(new URL(sound === undefined ? './presentation.js' : './presentation-sound.js', import.meta.url), 'utf8');
       const shown = presentationFiles(project, beside);
       if (beside) {
@@ -302,10 +302,14 @@ function voiceTrack(timeline: Timeline, voice: PreparedVoice): VoiceTrackRequest
 }
 
 /** The Bed, encoded, and Sound effects for the page to play; undefined for a project that asks for none. */
-export async function presentationSound(session: RenderSession, project: Project, log?: (line: string) => void): Promise<PresentationInput['sound']> {
-  const made = await makePresentationSound(project, log);
-  if (made === undefined || (made.loop === undefined && made.sounds.size === 0)) return undefined;
-  return { data: made.data, sounds: made.sounds, ...(made.loop !== undefined ? { loop: await session.soundFile(made.loop) } : {}) };
+export async function presentationSound(session: RenderSession, project: Project, options: PresentationSoundOptions = {}): Promise<PresentationInput['sound']> {
+  const made = await makePresentationSound(project, options);
+  if (made === undefined || (made.data.bed === undefined && made.sounds.size === 0)) return undefined;
+  const loops = new Map<string, Uint8Array>();
+  for (const [name, loop] of made.loops) loops.set(name, await session.soundFile(loop));
+  const track: Uint8Array[] = [];
+  for (const piece of made.track) track.push(await session.soundFile(piece));
+  return { data: made.data, loops, track, sounds: made.sounds };
 }
 
 /**

@@ -134,10 +134,10 @@ export function fitBed(source: BedSource, script: Script, timeline: Timeline, { 
   found.advice.push(...advice.map((a) => `${scriptShown}: ${a}`));
   if (score === undefined) return { bed: { ...source, plan }, timeline: holdUntil(timeline, plan.end) };
   const sections = Object.keys(score.sections);
-  for (const { id, section } of plan.chapters) {
+  for (const { id, section } of plan.moods) {
     if (section === undefined || sections.includes(section)) continue;
     const near = closest(section, sections);
-    found.problems.push(`${scriptShown}: chapter "${id}": music.section: ${shown} has no section "${section}"${near !== undefined ? `; did you mean "${near}"?` : ''} (sections: ${sections.join(', ')})`);
+    found.problems.push(`${scriptShown}: beat "${id}": music.section: ${shown} has no section "${section}"${near !== undefined ? `; did you mean "${near}"?` : ''} (sections: ${sections.join(', ')})`);
   }
   if (found.problems.length > 0) return { bed: { ...source, plan }, timeline };
   const composition = compose(score, plan, source.transpose);

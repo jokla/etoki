@@ -4,9 +4,10 @@ plugins:
   - ../../plugins/fun
   - ../brand-plugin
 theme:
-  style: papercut
+  style: watercolour
 voice:
   name: af_heart
+  speed: 0.94
   pronounce:
     Etoki: /ˈɛtoʊki/
 sound:

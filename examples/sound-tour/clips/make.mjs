@@ -41,7 +41,7 @@ try {
   const parts = SCORES.map(([score]) => {
     const project = join(work, `project-${score}`);
     mkdirSync(join(project, 'scripts'), { recursive: true });
-    writeFileSync(join(project, 'etoki.yaml'), `etoki: 1\ntheme: { style: blueprint }\nsound:\n  bed: { score: ${score} }\n`);
+    writeFileSync(join(project, 'etoki.yaml'), `etoki: 1\ntheme: { style: watercolour }\nsound:\n  bed: { score: ${score} }\n`);
     writeFileSync(join(project, 'scripts/score.yaml'), `etoki: 1\ntitle: ${score}\nstage:\n  - id: scores\n    component: infographic\n    visible: true\n    params:\n      layout: cards\n      items:\n${items}\nchapters:\n  - id: plays\n    music: { mood: bright }\n    beats:\n      - { id: heard, say: "{scores.${score} dim 0s} {scores.${score} highlight 0s}", duration: 12s }\n`);
     return join(render(join(project, 'scripts/score.yaml'), score), 'score.mp4');
   });

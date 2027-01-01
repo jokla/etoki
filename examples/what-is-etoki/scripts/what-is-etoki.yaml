@@ -190,7 +190,7 @@ chapters:
 
   - id: three-d
     title: In 3D
-    music: { mood: bright, revealSilence: true }
+    music: { mood: bright }
     beats:
       - id: product
         say: >

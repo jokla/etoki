@@ -114,9 +114,13 @@ _Avoid_: track, song, music config
 One short sound on a Cue, named by what it means, such as success or switch. It is Etoki's, the project's or a Plugin's.
 _Avoid_: SFX, sample, jingle, earcon
 
-**Reveal silence**:
-The moment without a Bed right before the first word of a Chapter that shows something new.
-_Avoid_: Pause (a stop made by the presenter), drop, mute
+**Mood**:
+What a part of the story feels like, such as calm or tense: a Chapter or a Beat asks for one, and the Score has music for it.
+_Avoid_: emotion, state, vibe
+
+**Reveal**:
+A Beat that answers what was asked right before it, which the Bed leads up to and lands on with the first word: small, medium or big, by how much it matters.
+_Avoid_: drop, climax, build-up (only a big one builds up)
 
 **Auto-Cadence**:
 The ending of a Bed, whose last chord lands just after the last word however long the narration is.

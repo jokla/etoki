@@ -7,7 +7,7 @@ import { COLLECTIONS, ensureLibrary, recordingFiles } from '../src/sound/library
 import { RECORDINGS } from '../src/sound/recordings.ts';
 import { decodeRecording } from '../src/sound/recording.ts';
 import { highest, toDb, truePeaks } from '../src/sound/dsp.ts';
-import { EFFECTS, EffectSounds, hasEffect, loudnessWhileHeard } from '../src/sound/effects.ts';
+import { EFFECTS, EffectSounds, hasEffect, heardFor, loudnessWhileHeard } from '../src/sound/effects.ts';
 import { SOUND_EFFECTS } from '../src/sound/names.ts';
 
 const work = mkdtempSync(join(tmpdir(), 'etoki-sound-library-'));
@@ -106,7 +106,7 @@ describe('recorded instruments', () => {
 });
 
 describe('Sound effects', () => {
-  it.each(['sfz', 'modal'] as const)('of the engine %s are at -21 LUFS while they are heard, with room above', (engine) => {
+  it.each(['sfz', 'modal'] as const)('of the engine %s are at -21 LUFS while they are heard, a very short one up to 6 dB louder, with room above', (engine) => {
     const sounds = new EffectSounds(engine, decodeRecording);
     for (const name of SOUND_EFFECTS.filter((n) => hasEffect(engine, n))) {
       const sound = sounds.get(name);
@@ -114,7 +114,7 @@ describe('Sound effects', () => {
       expect(toDb(highest(truePeaks(sound))), name).toBeLessThanOrEqual(-4);
       const loud = loudnessWhileHeard(sound, peak);
       expect(loud, name).toBeGreaterThan(-24);
-      expect(loud, name).toBeLessThan(-18);
+      expect(loud, name).toBeLessThan(heardFor(sound) > 0.3 ? -18 : -14);
       // What people do takes its time, and a Cue can say how long.
       expect(sound[0].length / 48000, name).toBeLessThan(name === 'typing' || name === 'ring' ? 8 : 1.3);
     }

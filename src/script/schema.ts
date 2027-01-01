@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MOODS } from '../sound/names.ts';
+import { MOODS, REVEALS } from '../sound/names.ts';
 
 /** Readable identifiers used for Chapters, Beats, Snapshots and Cue targets. */
 export const Id = z
@@ -65,21 +65,23 @@ export const StageInstanceSchema = z
   // The whole stage, unless the instance is drawn on another one.
   .transform((i) => (i.on === undefined && i.area === undefined ? { ...i, area: { x: 0, y: 0, width: 1, height: 1 } } : i));
 
+const feeling = {
+  mood: z.enum(MOODS, { error: `must be one of: ${MOODS.join(', ')}` }).optional(),
+  /** A section of the project's Score by name, instead of the first with the mood. */
+  section: z.string().min(1).optional(),
+};
+
 /** What a Chapter's Bed should feel like. Read and checked, but without effect, in a project without a Bed. */
-export const ChapterMusicSchema = z
-  .object({
-    mood: z.enum(MOODS, { error: `must be one of: ${MOODS.join(', ')}` }).optional(),
-    /** A section of the project's Score by name, instead of the first with the mood. */
-    section: z.string().min(1).optional(),
-    /** No Bed for the moment before the Chapter's first word. */
-    revealSilence: z.boolean().optional(),
-  })
-  .strict();
+export const ChapterMusicSchema = z.object(feeling).strict();
 
 export const BeatMusicSchema = z
   .object({
     /** How much of the Bed plays under this Beat: as its narration allows, less, all of it, or nothing. */
-    density: z.enum(['auto', 'sparse', 'full', 'silent'], { error: 'must be "auto", "sparse", "full" or "silent"' }),
+    density: z.enum(['auto', 'sparse', 'full', 'silent'], { error: 'must be "auto", "sparse", "full" or "silent"' }).optional(),
+    /** The Beat answers what was asked before it: the Bed leads up to its first word, and is all there on it. */
+    reveal: z.enum(REVEALS, { error: 'must be "small", "medium" or "big"' }).optional(),
+    /** In the place of the Chapter's, from this Beat to the next one that has its own, or the Chapter's end. */
+    ...feeling,
   })
   .strict();
 

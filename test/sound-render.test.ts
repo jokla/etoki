@@ -33,7 +33,7 @@ chapters:
   - id: one
     beats:
       - { id: first, say: "Here is {a appear} the first of our notes." }
-  - id: two${hints ? '\n    music: { mood: bright, revealSilence: true }' : ''}
+  - id: two${hints ? '\n    music: { mood: bright }' : ''}
     beats:
       - { id: second, say: "And here {b appear} is${hints ? ' {sound success}' : ''} the second." }
 `;
@@ -83,14 +83,12 @@ describe('a render with sound', () => {
     for (const file of FILES) expect(sha(second(file)), file).toBe(sha(first(file)));
   }, 120_000);
 
-  it('is heard, stays under -1 dBTP, is silent before the reveal and at the end', async () => {
+  it('is heard, stays under -1 dBTP, is silent at the end', async () => {
     const sound = (await listen(first('test.mp4')))!;
-    const timeline = JSON.parse(readFileSync(first('timeline.json'), 'utf8')) as { duration: number; chapters: { beats: { words: { start: number }[] }[] }[] };
+    const timeline = JSON.parse(readFileSync(first('timeline.json'), 'utf8')) as { duration: number };
     expect(loudness(sound)).toBeGreaterThan(-32);
     // The encoder adds a little to what the limiter left.
     expect(toDb(highest(truePeaks(sound)))).toBeLessThan(-0.5);
-    const word = timeline.chapters[1]!.beats[0]!.words[0]!.start;
-    expect(levelIn(sound, word - 0.8, word - 0.2)).toBeLessThan(-60);
     expect(levelIn(sound, timeline.duration - 0.25, timeline.duration)).toBeLessThan(-80);
     expect(levelIn(sound, 0.5, 2)).toBeGreaterThan(-45);
   }, 60_000);

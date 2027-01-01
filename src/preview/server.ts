@@ -156,7 +156,7 @@ export async function startPreview(scriptPath: string, options: PreviewOptions):
           session = opening;
         }
         if (voice !== undefined) clips = await presentationVoice(await session, project, voice);
-        sound = await presentationSound(await session, project, log);
+        sound = await presentationSound(await session, project, { voice, log, bed: false });
       }
       const html = buildPresentation({ scene: project.scene, pageScript: (sound !== undefined ? options.soundPageScript : undefined) ?? options.pageScript, fontFaceCss, files: presentationFiles(project), ...(clips !== undefined ? { voice: clips } : {}), ...(sound !== undefined ? { sound } : {}) });
       const end = html.lastIndexOf('</body>');

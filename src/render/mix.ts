@@ -65,6 +65,8 @@ export const DUCK = { down: 0.35, up: 1.2, last: 0.8 };
 export const GIVE_WAY = { frequency: 2200, q: 0.9, gain: -3.5 };
 /** Under Footage that plays its own sound, in dB. */
 export const UNDER_FOOTAGE = -6;
+/** Under a Sound effect, in dB, and the seconds that the Bed takes to go down just before it and to come back after it: what is heard must not have to fight the music. */
+export const UNDER_EFFECT = { gain: -9, down: 0.12, up: 0.9 };
 /** Seconds in which the Bed is gone before Footage that plays alone, and back after it. */
 export const ALONE = { gone: 1, back: 1.5 };
 
@@ -93,9 +95,9 @@ export function fadeAt({ silences, fadeStart, silent }: Pick<BedPlan, 'silences'
 
 /**
  * Set a Bed under the voice, in place: its loudness, up in pauses, softer where the voice needs room, silent where the plan
- * wants it. Without a voice (`voiced`) nothing needs room, and it is up throughout. `footage` is where videos play their own sound, and `alone` where they do so without the Bed.
+ * wants it. Without a voice (`voiced`) nothing needs room, and it is up throughout. `footage` is where videos play their own sound, `alone` where they do so without the Bed, and `effects` where Sound effects are heard.
  */
-export function layBed(bed: Stereo, plan: BedPlan, loudness: number, { voiced, bloom = 0, footage = [], alone = [] }: { voiced: boolean; bloom?: number; footage?: readonly Span[]; alone?: readonly Span[] }): void {
+export function layBed(bed: Stereo, plan: BedPlan, loudness: number, { voiced, bloom = 0, footage = [], alone = [], effects = [] }: { voiced: boolean; bloom?: number; footage?: readonly Span[]; alone?: readonly Span[]; effects?: readonly Span[] }): void {
   // The ending may be louder, so it is left out of the measure.
   setLoudness(bed, loudness, 0, Math.min(bed[0].length, Math.round(Math.max(4, plan.cadence - 3) * RATE)));
   const under = bed.map((side) => filter(side.slice(), [peaking(GIVE_WAY.frequency, GIVE_WAY.q, GIVE_WAY.gain)]));
@@ -107,6 +109,10 @@ export function layBed(bed: Stereo, plan: BedPlan, loudness: number, { voiced, b
     let gain = fadeAt(plan, time) * fromDb(lift * pause);
     if (more > 0) gain *= 1 + more * rise((time - from) / 0.5);
     for (const { start, end } of footage) if (time > start - 0.3 && time < end + 0.5) gain *= 1 - less * Math.min(rise((time - start + 0.3) / 0.3), 1 - rise((time - end) / 0.5));
+    // Two of them at once are one reason to go down, not two.
+    let dip = 0;
+    for (const { start, end } of effects) if (time > start - UNDER_EFFECT.down && time < end + UNDER_EFFECT.up) dip = Math.max(dip, Math.min(rise((time - start + UNDER_EFFECT.down) / UNDER_EFFECT.down), 1 - rise((time - end) / UNDER_EFFECT.up)));
+    if (dip > 0) gain *= fromDb(UNDER_EFFECT.gain * dip);
     for (const { start, end } of alone) if (time > start - ALONE.gone && time < end + ALONE.back) gain *= time < end ? 1 - rise((time - start + ALONE.gone) / ALONE.gone) : rise((time - end) / ALONE.back);
     bed.forEach((side, s) => (side[i] = (under[s]![i]! * (1 - pause) + side[i]! * pause) * gain));
   }

@@ -23,10 +23,27 @@ Write a Score when the author wants another genre, or a theme of the project's o
 ## What goes where
 
 - `etoki.yaml` turns sound on (`sound:`). It belongs to the author, so propose the lines.
-- The Script says what a Chapter feels like: `music: { mood: curious }`, with `calm`, `curious`, `tense`, `bright` or `resolve`. Give every Chapter one. The last is nearly always `resolve`.
+- The Script says what a Chapter feels like: `music: { mood: curious }`. Give every Chapter one. The same on a **Beat** changes the mood there, until the next one that has its own or the Chapter's end. Direct it as you would a film: the music should tell the same story with the picture switched off.
+
+| Mood | For |
+| --- | --- |
+| `calm` | how things are; an explanation that needs room |
+| `curious` | a question, something odd, a first look inside |
+| `tense` | it goes wrong, and nobody knows why yet |
+| `bright` | the answer, the idea, things that work |
+| `lively` | the whole band: a success to celebrate. Seldom, and where little is said |
+| `resolve` | home again: nearly always the last Chapter |
+
+  Change it where the story turns, not in every Beat: under about 8 s a mood has no time to be heard. Two Chapters in a row may share one.
 - The Score has a section for each mood you use. It knows nothing of the Script, so it fits the next one too. `music: { section: <name> }` asks for one by name.
-- `music: { mood: bright, revealSilence: true }` takes the Bed away for the 1.5 s before a Chapter's first word. Use it once, twice at most, before the biggest picture.
-- `music: { density: silent }` on a Beat takes the Bed away under it, for something grave, or for a logo with a sound of its own. On the first Beat, the Bed begins with its first bar after it; `sparse` thins it.
+- **A reveal** is `music: { reveal: small }` on a Beat that answers what the Beat before it asked. The Bed leads up to its first word, and the new part begins exactly there. Choose by how much it matters, unless the author says which:
+  - `small`: the instruments leave one by one, until bass and drums are alone. An answer along the way.
+  - `medium`: everybody stops on one chord, which rings until the word. An answer that a Chapter has waited for.
+  - `big`: the music grows for two bars. The turn of the whole story: once in an explainer.
+
+  Only between Beats that belong together, a question and its answer or a problem and its cause. Where a new subject begins, change the mood and nothing else. Give the Beat before it a `hold` of 2 to 4 s, or the voice covers what leads up to it, and a brighter mood to the Beat itself.
+- `music: { density: sparse }` lets part of the band rest, in any mood: where a lot is said, or where Sound effects are to be heard well. Etoki does it by itself on a Beat with very dense narration.
+- `music: { density: silent }` on a Beat takes the Bed away under it, for something grave, or for a logo with a sound of its own. On the first Beat, the Bed begins with its first bar after it.
 
 You need not write an ending, stop notes before a silence, or fit the length: Etoki lands the last chord 0.25 s after the last word and lets it ring.
 
@@ -95,7 +112,7 @@ cadence:
 2. **Leave the voice its place.** It lives between 200 Hz and 4 kHz. Bass from E1 to C3 in single notes, chords around octave 3 with `voicing: open`, velocities of 50 to 68. Give bright instruments a `lowpass` of about 3200.
 3. **A melody rests half the time**, so that it speaks between sentences. Set `thinOnDenseBeat: true` on it, or `rest`.
 4. **Low notes far apart:** a fifth or more below C2, a fourth below C3, more than a whole tone below E3.
-5. **Begin with little**, one or two instruments; keep the fullest section for `bright`. Bring the first idea back in `resolve`.
+5. **Let the moods differ, boldly**, for a small difference is not heard under a voice. Change who plays, how many notes there are and the kind of chords, not only the velocity: `calm` is one or two instruments and long notes, `tense` is minor over a low note that repeats, without a tune, `bright` has the tune, and `lively` has everybody. Without a section for `lively`, `bright` is played. Bring the first idea back in `resolve`.
 6. **Vary it:** chords that move over 4 or 8 bars, `dynamicsRamp`, different velocities in a motif. A bar that repeats is heard after ten seconds.
 7. **Percussion alone** has `key: none` and no `chords`: a low `kick`, `rim` or `woodblock` in the middle, a soft `shaker` or `ride` on top. No loud snare or fast hi-hat, which hide s and t.
 
@@ -116,6 +133,8 @@ Not for everything that appears or moves, nor for a 3D Model that opens and clos
 When the author gives you a sound file, copy it into `sounds/` with a name for what it means, and add a row to `SOURCES.md`. Ask whether they may share it, because it will be inside every video. Never take a sound from the internet or from a film, show or game on your own. If something is missing, say so and ask for a file. Applause, a cheer, a wow, a sad horn and other fun sounds are in Etoki's fun Plugin (`etoki-plugin-fun`): offer it when the author wants some.
 
 **Always together with its picture.** Write it next to the Cue that shows the event, with the same offset: `{film appear +0.4s} {sound success +0.4s}`. It then begins on that very moment, also under the voice, which is fine. If one should stand alone in a pause of the voice, move both there, never only the sound.
+
+**Heard well.** The Bed goes down by itself under every Sound effect. For one that matters, leave a short pause in the voice too, and put picture and sound there.
 
 **How long.** A long sound, such as rain or an applause, plays to its end, also over the next Beat. Say how much of it you want, `{sound rain 4s}`, and it dies away by then: usually as long as what is seen, or 2 to 4 s. It cannot be longer than its recording.
 

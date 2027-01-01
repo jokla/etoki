@@ -38,17 +38,20 @@ sound:
 
 ```yaml
 chapters:
-  - id: reveal
-    music: { mood: bright, revealSilence: true }
+  - id: inside
+    music: { mood: curious }
     beats:
-      - id: product
-        music: { density: sparse }
-        say: "Here it {rig appear} {sound latch} is."
+      - id: question
+        say: "So what is in the box?"
+        hold: 3s
+      - id: answer
+        music: { mood: bright, reveal: big }
+        say: "A camera {rig appear} {sound latch} and nothing else."
 ```
 
-- `music.mood`: `calm`, `curious`, `tense`, `bright` or `resolve`. The Score plays its first section that has this mood. `music.section` names a section of the Score instead.
+- `music.mood`: `calm`, `curious`, `tense`, `bright`, `lively` or `resolve`. The Score plays its first section that has this mood; without one for `lively`, that for `bright`. `music.section` names a section of the Score instead. On a Beat they hold from there to the next Beat that has its own, or the Chapter's end.
 - Without a hint the first Chapter is `calm`, the last `resolve`, and those between take turns between `curious` and `bright`.
-- `music.revealSilence`: the Bed falls silent for the 1.5 s before the Chapter's first word.
+- `reveal` of a Beat: `small`, `medium` or `big`. The Bed leads up to the Beat's first word ([below](#where-the-story-turns)). With less than 4 s before it, `etoki check` says that it does nothing.
 - `density` of a Beat: `auto` (default), `sparse` (thin the Bed as for dense narration), `full` (never thin it) or `silent` (no Bed under this Beat). Where the explainer opens with a silent Beat, the Bed begins after it, with its first bar, in the Presentation too.
 - `{sound success}` plays a Sound effect on a word. A stage instance or element may still be called `sound`: the Cue means a Sound effect only when its action is the name of one.
 
@@ -89,6 +92,14 @@ A YAML file, `music/<name>.yaml`, checked with Zod. Tempo, meter, swing, key, ro
 - **End hold:** the last Beat is held until 0.4 s after the Bed is silent, if it does not last that long anyway. The timeline itself is made longer, so that the video, the last Chapter's clip, the Presentation and `timeline.json` agree.
 - **Sound effects** and where they go.
 
+### Where the story turns
+
+- **A bar begins** where the mood changes, on the first word of a reveal, and where the last Beat begins (`bars.ts`). Between two such moments the bars are played a little faster or slower, by about 3% at most in an ordinary Beat, and the last of them may be shorter. Two turns less than four beats apart are one.
+- **A small reveal:** over up to 16 beats the other instruments play fewer notes, offbeats first, and softer, the melody before the chords; for the last five beats bass and drums are alone.
+- **A medium one:** four beats before the word everybody strikes one chord, the dominant of what comes with a fourth in the place of its third, and holds it.
+- **A big one:** for eight beats the bass repeats the root of that chord, louder each time, and the chords climb. A swung Score adds a run up to the melody and quiet quarters on the ride; any other a swell of the cymbal (`lead.ts`).
+- **Decided here:** the first version took the Bed away for 1.5 s before a Chapter's first word. The author found that abrupt, heard five other ways in two Scores, and chose these three by importance. A roll and a cymbal swell in the jazz Score were like noise. A reveal is on a Beat and not on a Chapter, for it joins a question to its answer, and a Chapter mostly begins something new.
+
 `etoki render` writes `sound/audio-plan.json`, `sound/bed.mid` and `sound/effects.mid` beside `timeline.json`, for the Director and for anyone who wants the notes.
 
 ### The Bed
@@ -116,7 +127,8 @@ Score → notes → stems (one per instrument) → each stem at its level → lo
 | `delete` | something is thrown away | no |
 | `ring` | a phone rings | no |
 
-- Every one is at −21 LUFS while it sounds, with a peak of at most −4.5 dBFS.
+- Every one is at −21 LUFS while it sounds, with a peak of at most −4.5 dBFS. One shorter than 0.25 s is raised by up to 6 dB, for the ear hears it as quieter than it measures.
+- **The Bed goes down by 9 dB** under each, just before it, and comes back in 0.9 s, or stays down when the next follows within 1.5 s. The author could not hear a `switch` over the music without this.
 - **In sync:** a sound begins exactly on its Cue, together with what is seen, also under the voice. When it is written beside another Cue for the same moment, it begins as that one really fires: from the first frame for what opens the video with `0s`, and after `{all hide}` once the old picture is gone.
 - `tick` and `switch` vary by ±25 cents from one time to the next.
 - The engine `modal` calculates `pop`, `switch`, `tick`, `latch`, `success` and `error`. The others are noise, motors and things people do, which it cannot calculate: it leaves them out, and `etoki check` says so where a Script asks for one.
@@ -126,7 +138,7 @@ Score → notes → stems (one per instrument) → each stem at its level → lo
 
 - **None is placed automatically.** The first version did, by what Cues do (`appear` → `pop`, an Assembly that opens → `servo`), at most three in a Beat. It gave `what-is-etoki` 32 in two minutes. The author listened: annoying, adding little, and wrong for a 3D Model that opens and closes. No Cue says whether its event matters, so no rule on Cues can choose; the author or the Director can.
 - **Never moved.** The first version shifted a sound by up to 120 ms to find a gap between words. Viewers notice a sound that is about 45 ms early or 125 ms late ([ITU-R BT.1359](https://www.itu.int/rec/R-REC-BT.1359)), and the author preferred one under the voice to one away from its picture. Who wants a sound in a pause of the voice moves the picture there too: `{film appear +0.4s} {sound success +0.4s}`.
-- **No limit and no advice on how many.** Some like many. The Director uses few unless the author asks for more. One that the Script writes in a Reveal silence or a `silent` Beat is played.
+- **No limit and no advice on how many.** Some like many. The Director uses few unless the author asks for more. One that the Script writes in a `silent` Beat is played.
 - In a minor key `success` and `error` move to the relative major (A minor: C). `success` is a major triad, which clashes with the minor third of its own key.
 
 ### How long one is heard
@@ -182,12 +194,16 @@ Footage has `sound: false` (the default), `true` (about 10 dB down, under the vo
 
 ### In a Presentation
 
-- The Bed is a loop of up to 32 s: whole bars of the Score with the tail of the last bar laid over the first, so there is no seam. 128 kbit/s AAC in an `.m4a`, about 12 MB in memory. Coding changes the two ends a little differently, so the page blends the last 50 ms into what comes before the first. The section is the one that the explainer hears most.
+- **Stepped by hand**, the Bed is a loop, for nobody knows how long the presenter talks. There is one for each part that the explainer has: a section, the same thinned out for a Beat with much to say, and its bass and drums alone. Each is the section's bars, up to 32 s, with the tail of the last bar laid over the first, so there is no seam. All are played in one go, so that they are as loud against each other as in the video.
+- When a step changes the mood, the next loop takes over on the next beat of the music. Two of one section go on from the same place. While the presenter waits before a reveal, only bass and drums play; the new part begins on the Beat's first word.
+- **With Autoplay** nobody waits, so the Bed is the video's own, mixed already, in pieces of 20 s. **In the last Beat** too: then it ends as the video does. It stays with the Beat's clock by playing 1% faster or slower; more than 0.35 s away, it starts again where the clock is.
+- Everything is 128 kbit/s AAC in an `.m4a`. Of the loops and pieces only those of this Beat and the next are decoded, up to 12 MB each. Coding changes the two ends of a loop a little differently, so the page blends the last 50 ms into what comes before the first.
 - It starts when the presenter starts the first Beat, plays on through a Pause and between Beats, and goes down under the voice with the same levels and the same cut at 2.2 kHz, through a `GainNode` and a `BiquadFilterNode`.
-- Sound effects play when the Beat's clock passes them, through the same `AudioContext`.
+- Sound effects play when the Beat's clock passes them, through the same `AudioContext`. A Beat does not settle before its last one has begun, and one that is heard goes on when it does.
 - `B` turns Bed and Sound effects off and on.
 - The code that plays them is only in the page of a project with sound (`dist/presentation-sound.js`).
-- **Decided here:** there is one source, not a Bed with a crossfade to a Pause loop. The whole Bed does not fit in a tablet's memory, so the loop is all there is, and it need not change when a Beat ends.
+- `etoki preview` has only the loops, for the whole Bed would have to be played again after every edit.
+- **Decided here:** the first version had one loop for the whole explainer. The author heard that it did not follow the story, as the voice said it did. No music at all, and music that stops between steps, were tried and were worse: the first is no longer the explainer, and the second goes in and out all the time.
 
 ## Checking
 
@@ -204,7 +220,7 @@ Footage has `sound: false` (the default), `true` (about 10 dB down, under the vo
 | Semitones between two instruments on 30% of the strong beats | advice | always |
 | A melody on one note, or one that jumps about at random | advice | always |
 | A hand of the piano wider than 14 semitones, 4 times or more | advice | always |
-| True peak over −0.95 dBTP; the Bed heard in the last 0.3 s or in a Reveal silence | problem | `--sound` |
+| True peak over −0.95 dBTP; the Bed heard in the last 0.3 s or in a `silent` Beat | problem | `--sound` |
 | Voice less than 10 dB above the Bed at 1 to 4 kHz | advice | `--sound` |
 | Bed too dark for small speakers (centroid under 120 Hz) | advice | `--sound` |
 | Bed that a single speaker cancels (correlation under 0.3) | advice | `--sound` |

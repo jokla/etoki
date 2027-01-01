@@ -219,21 +219,31 @@ export function fourier(size: number): (re: Float64Array, im: Float64Array) => v
     for (let i = 0; i < size; i++) {
       const j = swapped[i]!;
       if (j <= i) continue;
-      [re[i], re[j]] = [re[j]!, re[i]!];
-      [im[i], im[j]] = [im[j]!, im[i]!];
+      const [r, m] = [re[i]!, im[i]!];
+      re[i] = re[j]!;
+      im[i] = im[j]!;
+      re[j] = r;
+      im[j] = m;
     }
     for (let half = 1; half < size; half *= 2) {
       const step = size / (2 * half);
       for (let start = 0; start < size; start += 2 * half) {
         for (let k = 0; k < half; k++) {
-          const [c, s] = [cos[k * step]!, sin[k * step]!];
-          const [a, b] = [start + k, start + k + half];
-          const r = re[b]! * c - im[b]! * s;
-          const m = re[b]! * s + im[b]! * c;
-          re[b] = re[a]! - r;
-          im[b] = im[a]! - m;
-          re[a]! += r;
-          im[a]! += m;
+          // One by one: this is where most of a Bed's time goes, and a pair in brackets takes three times as long.
+          const c = cos[k * step]!;
+          const s = sin[k * step]!;
+          const a = start + k;
+          const b = a + half;
+          const x = re[b]!;
+          const y = im[b]!;
+          const r = x * c - y * s;
+          const m = x * s + y * c;
+          const u = re[a]!;
+          const v = im[a]!;
+          re[b] = u - r;
+          im[b] = v - m;
+          re[a] = u + r;
+          im[a] = v + m;
         }
       }
     }

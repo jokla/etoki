@@ -43,7 +43,7 @@ describe('a recording', () => {
 const guide = readFileSync(join(root, '.claude/skills/director/composing.md'), 'utf8');
 const plan: BedPlan = {
   speech: [{ start: 0.2, end: 40 }], pauses: [], silences: [], dense: [{ start: 20, end: 26 }],
-  chapters: [{ id: 'a', start: 0, end: 16, mood: 'calm' }, { id: 'b', start: 16, end: 32, mood: 'bright' }, { id: 'c', start: 32, end: 41, mood: 'resolve' }],
+  reveals: [], last: 32, moods: [{ id: 'a', start: 0, end: 16, mood: 'calm' }, { id: 'b', start: 16, end: 32, mood: 'bright' }, { id: 'c', start: 32, end: 41, mood: 'resolve' }],
   lastWord: 40, cadence: 40.25, fadeStart: 42.25, silent: 43.75, end: 44.15,
 };
 

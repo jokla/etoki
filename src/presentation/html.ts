@@ -17,7 +17,7 @@ export interface PresentationInput {
   /** The files the stage shows (`presentationFiles`), by name (`Project.files`). */
   files?: ReadonlyMap<string, PresentationFile>;
   /** The Bed, encoded, and Sound effects (`presentationSound`). Without it the Presentation has no sound toggle. */
-  sound?: { data: PresentationSound; loop?: Uint8Array; sounds: ReadonlyMap<string, Uint8Array> };
+  sound?: { data: PresentationSound; loops: ReadonlyMap<string, Uint8Array>; track: readonly Uint8Array[]; sounds: ReadonlyMap<string, Uint8Array> };
   /** What stands in for pictures that a device cannot draw (`presentationStills`). */
   stills?: PresentationStills;
 }
@@ -131,7 +131,8 @@ export function buildPresentation({ scene, pageScript, fontFaceCss, voice, files
   }
   if (sound !== undefined) {
     const base64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64');
-    data.sound = { ...sound.data, ...(sound.loop !== undefined ? { loop: base64(sound.loop) } : {}), sounds: Object.fromEntries([...sound.sounds].map(([name, wav]) => [name, base64(wav)])) };
+    const named = (files: ReadonlyMap<string, Uint8Array>) => Object.fromEntries([...files].map(([name, bytes]) => [name, base64(bytes)]));
+    data.sound = { ...sound.data, ...(sound.data.bed !== undefined ? { music: { loops: named(sound.loops), track: sound.track.map(base64) } } : {}), sounds: named(sound.sounds) };
   }
   if (stills !== undefined && stills.images.length > 0) data.stills = { images: stills.images.map((image) => Buffer.from(image).toString('base64')), beats: stills.beats };
   return (
@@ -163,7 +164,7 @@ export function sizeWarning(name: string, html: string, { scene, fontFaceCss, vo
   const items = [
     ...shown.map(({ item, bytes }) => ({ item: item.replace(/^model:([^/]+)\/(.*)$/, 'Model "$1" ($2)'), bytes })),
     { item: 'the voice', bytes: [...(voice?.values() ?? [])].reduce((sum, clip) => sum + embedded(clip), 0) },
-    { item: 'the Bed and Sound effects', bytes: [...(sound?.loop !== undefined ? [sound.loop] : []), ...(sound?.sounds.values() ?? [])].reduce((sum, clip) => sum + embedded(clip), 0) },
+    { item: 'the Bed and Sound effects', bytes: [...(sound?.loops.values() ?? []), ...(sound?.track ?? []), ...(sound?.sounds.values() ?? [])].reduce((sum, clip) => sum + embedded(clip), 0) },
     { item: 'the stills', bytes: (stills?.images ?? []).reduce((sum, image) => sum + embedded(image), 0) },
     { item: 'the font', bytes: Buffer.byteLength(fontFaceCss) },
     { item: 'the Models', bytes: Buffer.byteLength(JSON.stringify(scene.models)) },

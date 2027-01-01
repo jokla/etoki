@@ -201,25 +201,24 @@ function decodeFlac(bytes: Uint8Array): Decoded {
   return { rate, channels };
 }
 
-/** 16-bit stereo WAV. */
-export function encodeWav([left, right]: Stereo): Uint8Array {
-  const out = Buffer.alloc(44 + left.length * 4);
+/** 16-bit stereo WAV. `smallest`: with one side only, when both are the same. */
+export function encodeWav([left, right]: Stereo, { smallest = false }: { smallest?: boolean } = {}): Uint8Array {
+  const sides = smallest && left.every((x, i) => x === right[i]) ? [left] : [left, right];
+  const frame = sides.length * 2;
+  const out = Buffer.alloc(44 + left.length * frame);
   out.write('RIFF', 0);
   out.writeUInt32LE(out.length - 8, 4);
   out.write('WAVEfmt ', 8);
   out.writeUInt32LE(16, 16);
   out.writeUInt16LE(1, 20);
-  out.writeUInt16LE(2, 22);
+  out.writeUInt16LE(sides.length, 22);
   out.writeUInt32LE(RATE, 24);
-  out.writeUInt32LE(RATE * 4, 28);
-  out.writeUInt16LE(4, 32);
+  out.writeUInt32LE(RATE * frame, 28);
+  out.writeUInt16LE(frame, 32);
   out.writeUInt16LE(16, 34);
   out.write('data', 36);
-  out.writeUInt32LE(left.length * 4, 40);
+  out.writeUInt32LE(left.length * frame, 40);
   const level = (x: number) => Math.max(-32768, Math.min(32767, Math.round(x * 32768)));
-  for (let i = 0; i < left.length; i++) {
-    out.writeInt16LE(level(left[i]!), 44 + i * 4);
-    out.writeInt16LE(level(right[i]!), 46 + i * 4);
-  }
+  sides.forEach((side, s) => side.forEach((x, i) => out.writeInt16LE(level(x), 44 + i * frame + s * 2)));
   return out;
 }
