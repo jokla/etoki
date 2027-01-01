@@ -49,7 +49,7 @@ chapters:
     beats:
       - id: colour-blind
         say: "{rig label off} {infrared hide} {light hide 0.8s} {rig view sensor 2.5s} {on-sensor appear 1s} {on-sensor play pixels} The sensor itself is colour-blind. Its two million pixels only count light."
-        hold: 1.2s
+        hold: 1.3s
         snapshot: true
       - id: colour-filters
         say: "{rig hide 0.6s} {chip view above 0s} {light-red hide 0s} {light-green hide 0s} {light-blue hide 0s} {charge hide 0s} {chip appear 0.6s} So each one wears a filter: {chip view tilted 2.2s} {chip explode 2.2s} red, green or blue. {light-red colour red 0s} {light-green colour green 0s} {light-blue colour blue 0s} {light-red appear} {light-green appear} {light-blue appear} A {green label} green one lets only green light through. And half are green, because our eyes see green best."
@@ -68,5 +68,5 @@ chapters:
         snapshot: true
       - id: the-picture
         say: "{rig view monitor 2s} {on-monitor appear 0.6s +1.2s} {on-monitor play mosaic +1.2s} What arrives is a mosaic of red, green and blue. {on-monitor play} Software works out each pixel's two missing colours from its neighbours, and the pinwheel appears in full colour."
-        hold: 3s
+        hold: 3.1s
         snapshot: true

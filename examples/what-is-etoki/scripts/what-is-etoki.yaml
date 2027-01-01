@@ -219,7 +219,7 @@ chapters:
           {line-papercut hide 0s +4.2s} {line-blueprint appear 0s +4.2s} {line-blueprint hide 0s +5.3s} {line-diorama appear 0s +5.3s}
           {line-diorama hide 0s +6.6s} {line-yours appear 0s +6.6s}
           2D or 3D, one line sets the Style of everything. Choose one of nine, or make your own.
-        hold: 5.4s
+        hold: 5.7s
         snapshot: true
 
   - id: why
