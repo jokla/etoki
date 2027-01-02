@@ -23,7 +23,7 @@ Each of them has its own section for every mood. Write a Score when the author w
 ## What goes where
 
 - `etoki.yaml` turns sound on (`sound:`). It belongs to the author, so propose the lines.
-- The Script says what a Chapter feels like: `music: { mood: curious }`. Give every Chapter one. The same on a **Beat** changes the mood there, until the next one that has its own or the Chapter's end. Direct it as you would a film: the music should tell the same story with the picture switched off.
+- The Script says what a Chapter feels like: `music: { mood: curious }`. Give every Chapter one. The same on a **Beat** changes the mood there, until the next one that has its own or the Chapter's end: where the story turns back after that Beat, give the next Beat a mood too. Direct it as you would a film: the music should tell the same story with the picture switched off.
 
 | Mood | For |
 | --- | --- |
@@ -164,5 +164,6 @@ A video is silent unless its instance asks for its sound. When one that you show
 | hardly played by a tablet | something in octave 3 or 4 |
 | cancels out on one speaker | `width: 0.7` or less for the widest instrument |
 
-2. `npx etoki render scripts/<name>.yaml --only video`, and ask the author to listen, once on headphones and once on the device their viewers use: is every word clear, is the ending right, does each Sound effect fit what is seen?
-3. Change what they name, and only that.
+2. `npx etoki render scripts/<name>.yaml --only timeline`, then read `out/<name>/sound/audio-plan.json`. `bed.moods` is what is really played, and when (neighbours of the same mood are one): every mood you wrote is there, for 8 s or more, and the last is the one you want at the end. `check --sound` does not notice one that is never heard.
+3. `npx etoki render scripts/<name>.yaml --only video`, and ask the author to listen, once on headphones and once on the device their viewers use: is every word clear, is the ending right, does each Sound effect fit what is seen?
+4. Change what they name, and only that.

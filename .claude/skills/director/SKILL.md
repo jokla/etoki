@@ -19,7 +19,7 @@ You are the Director: you turn source material into an Etoki **Script** and **Mo
 
 ## Running Etoki
 
-In a project, run `npx etoki <command>` from its folder; `npx etoki --help` lists every command. When it is not installed there, run `npm install` first. When a command says that Chromium or the voice model is missing, tell the author how big the download is, then run `npx etoki setup`. In a checkout of Etoki itself, run `npm run build` once and use `node <checkout>/dist/etoki.mjs`.
+In a project, run `npx etoki <command>` from its folder; `npx etoki --help` lists every command. When it is not installed there, run `npm install` first. When a command says that Chromium or the voice model is missing, tell the author how big the download is, then run `npx etoki setup`. In a checkout of Etoki itself, run `npm run build` once and use `node <checkout>/dist/etoki.mjs`; an example that ships with Etoki is done when `npm run verify` passes there too.
 
 ## 1. Find the project and read its references
 
@@ -44,7 +44,11 @@ Done when you can name the Components you will use, their elements and the actio
 
 ## 2. Read the source material
 
-Read everything the author points at. Pick out the **subject** (the things and how they connect: services, states, steps, data) and the **story** (the few ideas a viewer must leave with, in the order they build on each other). Ask the author about the audience or the point when the material leaves it open.
+Read everything the author points at. Pick out the **subject** (the things and how they connect: services, states, steps, data) and the **story** (the few ideas a viewer must leave with, in the order they build on each other).
+
+**Ask the author who watches and what they should be able to do afterwards**, unless the material says it. The second answer decides the kind of explainer: a tutorial hands over things to copy and use, a documentary changes how somebody sees a subject. One that only names good practices does neither.
+
+**A claim in the material is a lead, not a fact.** Open the original source of every number, quote and "best practice" that the narration will repeat, and say no more than it says. Leave out what you cannot trace, or call it your own advice. Search in general words: names and numbers from a confidential document stay out of a search. Note in `SOURCES.md` which Beat uses which source, and what is made up.
 
 **Photos** (a whiteboard, a product, a screenshot): open each with your image-reading tool. Tell the author what you read in it, names and arrows above all, and ask about whatever is unclear: a wrong word on a whiteboard becomes a wrong Script. Etoki cannot show a photo yet, so what is in it is drawn: as a diagram, an infographic, an Assembly or an icon. Say so if the author expects to see the photo itself.
 
@@ -76,7 +80,7 @@ Keep `SOURCES.md` up to date: one row per source, with its file name (not its fu
 Show the author the Chapters and Beats before writing any file:
 
 ```
-Chapter: <id> "<title>"
+Chapter: <id> "<title>"; the viewer leaves with: <what they now know, or can copy and use>
   Beat <id>: <the one idea, in one line>; on screen: <what appears or changes>
 ```
 
@@ -105,6 +109,7 @@ Done when the author approves the outline or edits it. Their edits are the outli
 - **Everything starts hidden**, and only `appear` shows it: `flow`, `pulse` and `highlight` act on a hidden element without showing it. Give each element, connections included, its own `appear` on the word that introduces it (`{api-db appear} {api-db flow}`), `{<instance> appear}` shows the whole instance with every element at once, except elements a Cue of their own hid (use it to bring in a finished picture, such as a schedule, mid-Script); `{<instance> hide}` hides the instance and leaves its elements as they are, so it comes back as it was, and `visible: true` on the instance shows all of it from the first frame.
 - The layout keeps room for hidden elements, so nothing moves when they appear; early Beats look off-centre, which is expected. `{<element> focus}` zooms the camera onto that one element and crops its neighbours, so keep it for a close-up and send the camera back with `{all focus}`.
 - `{<element> dim}` fades everything else in its instance and keeps that element clear, even when it sits inside another element (a block inside a lane); `{<instance> dim}` brings them all back.
+- In `code`, `highlight` is the accent colour of the Style, which is red in most of them and then says "this line is wrong". Point at a line that is right with `{<line> dim}`.
 - `{<item> grey 0.9s}` takes the colour out of one item of an `infographic` and leaves it readable: a step that is past, a switch that goes off (`{drums show off} {drums grey}`). Put it on the word where the next one appears.
 - **Every stage instance lays out in its `area`**: a region of the stage (the frame above the captions) as fractions, `{ x, y, width, height }` from 0 to 1, the whole stage by default. Two instances on screen together need areas that do not overlap (`etoki check` reports it otherwise), e.g. a diagram in `area: { height: 0.68 }` above a bar in `area: { y: 0.68, height: 0.32 }`. Or show one instance at a time (`{all hide} {other appear}`). Footage is the exception: a callout or other Component listed after it in `stage` may lie over the video.
 - **From one picture to the next**, choose by what the viewer has to keep:
@@ -138,11 +143,19 @@ Run `npx etoki snapshot scripts/<name>.yaml --every-beat`, then open every PNG i
 - labels are readable and nothing overlaps, clips, or adds decorative clutter;
 - the emphasis (`highlight`, `dim`, `focus`) lands on what the narration is about.
 
-Snapshots only capture each Beat's settled last frame, so check the Script itself for two timing bugs they cannot show: Beat 1 opens non-blank (`visible: true` on an opening instance or a `0s` Cue on the first word), and every `{all hide}` or `{<instance> hide}` fires on the same word as the next Component's first `appear` so the Stage never stays empty mid-Beat. To see a movement itself, step through `npx etoki preview`.
+**Then look at the time between the stills**, which no Snapshot shows. `npx etoki render scripts/<name>.yaml --only timeline` takes seconds and writes `out/<name>/timeline.json`: when every word, Cue and Sound effect of each Beat falls. Read it for:
+
+- Beat 1 opens non-blank (`visible: true` on an opening instance or a `0s` Cue on the first word), and every `{all hide}` or `{<instance> hide}` fires on the same word as the next Component's first `appear`, so the Stage never stays empty mid-Beat;
+- a new picture stays at least 2 s before the next one replaces it, one that the viewer knows at least 1 s, and Sound effects are at least 1 s apart;
+- what happens inside Footage happens on its word. Footage runs at its own speed, and a voice counts "ten, nine, eight" much faster than a clock: compare the Cue that plays it, plus the moment in the video, with the time of the word. Change the sentence, or cut or record the video again.
+
+To see a movement itself, step through `npx etoki preview`, or look at stills of the rendered video as in step 2, with Marks at the moments in question.
+
+**Last, read the narration alone, from start to end, as somebody who does not know the subject.** Every term is explained by the sentence or the picture where it first comes, every name is there because it proves something, and each Chapter gives what its outline line promised.
 
 Fix what fails in the Script or Model, then repeat steps 5 and 6.
 
-Done when every Beat's PNG passes all four checks.
+Done when every Beat's PNG passes all four checks, the timeline its three, and the narration reads clearly alone.
 
 ## 7. Review with the author
 
@@ -172,7 +185,7 @@ Make every explainer effortless to follow even for a tired viewer watching passi
 ### Layer 1 — Story and hook
 
 1. **Hook with a broken expectation:** Open Chapter 1 on a real incident, paradox, or misconception that makes the viewer care why the mechanism matters — not a taxonomy, bullet list, or empty Stage.
-2. **Concrete case before the rule:** Prove why a problem hurts on one tangible failure, race, or bottleneck before naming the architecture, checklist, or pattern. *(For real code, show the source with `code` rather than a diagram that pretends to animate it.)*
+2. **Concrete case before the rule:** Prove why a problem hurts on one tangible failure, race, or bottleneck before naming the architecture, checklist, or pattern. For software, let that case be real: a small project in the explainer's own folder, whose files `code` shows, with every command run and its output saved to a file. Carry the same case through all Chapters. In a tutorial each Chapter ends on something to copy, whole enough to work when pasted.
 3. **Narrative arc over flat lists:** Shape Chapters as *problem → mechanism → resolution → 3-point takeaway* rather than enumerating peer bullets.
 
 ### Layer 2 — Effortless comprehension
@@ -189,15 +202,15 @@ Make every explainer effortless to follow even for a tired viewer watching passi
 
 ### Layer 3 — Dynamic visual craft
 
-Use every visual habit that today's Components and the project's Plugins support, and **never pretend** a capability exists when no installed Component or Plugin draws it:
+These habits work with Etoki's own Components and the official Plugins. What a project can draw is what `etoki notes` lists:
 
-11. **Open on a striking picture** *(works today)*: Pair the Chapter 1 hook with a visible Stage from frame 0 (`visible: true` or a `0s` Cue), never a blank frame.
-12. **Move closer for the key moment** *(works today)*: Zoom onto the payoff Element with `{<element> focus}`, then pull back with `{all focus}`.
-13. **Follow one concrete case by number** *(works today)*: Trace one named frame, request, order, or PR through a diagram or timeline (for example *frame 0*). Where work queues, piles up or jams, use the flow Plugin, `etoki-plugin-flow`: its items move by themselves, and `{item-17 focus}` follows one.
-14. **Show the real quantity and visible state change** *(works today)*: Draw a number that matters to scale, by what it is:
+11. **Open on a striking picture**: Pair the Chapter 1 hook with a visible Stage from frame 0 (`visible: true` or a `0s` Cue), never a blank frame.
+12. **Move closer for the key moment**: Zoom onto the payoff Element with `{<element> focus}`, then pull back with `{all focus}`.
+13. **Follow one concrete case by number**: Trace one named frame, request, order, or PR through a diagram or timeline (for example *frame 0*). Where work queues, piles up or jams, use the flow Plugin, `etoki-plugin-flow`: its items move by themselves, and `{item-17 focus}` follows one.
+14. **Show the real quantity and visible state change**: Draw a number that matters to scale, by what it is:
     - `latency-bar`: one span made of steps, such as where 23 ms go.
     - `chart`: amounts compared, held against a limit, or changing. Its lines are `points` where you have data and a `shape` where you only illustrate.
-    - `infographic`: a few numbers to remember (`figures`), or rules that are on or off (`switches`).
+    - `infographic`: a few numbers to remember (`figures`), rules that are on or off (`switches`), or two sides next to each other (`compare`), also where a `graph` in lanes would get labels too small to read.
 
     Where a Plugin computes the quantity (such as `pipeline/schedule`, `pipeline/frame-load`, or the flow Plugin's queues, which are as long as the Model's numbers make them), draw that rather than typing its result. Use `code` for real source files, named line highlights, and sliding version diffs (`show`). For a structure that changes, give one `graph` its Versions: what stays glides to its new place on the word (`becomes {path show after} a single path`).
-15. **Count it live** *(works today)*: Give a value its Versions (`value: { before: 2.08, after: 1.32 }`) and switch on the word that says so: `fell to {rounds show after} one point three`. Fire a switch and the metric it changes on the same word when both are on screen, let new bars, lines and figures grow with `{load appear} {load reveal}`, and keep the trace, so that the Snapshot shows the change too. Say on screen and in the narration when numbers are made up.
+15. **Count it live**: Give a value its Versions (`value: { before: 2.08, after: 1.32 }`) and switch on the word that says so: `fell to {rounds show after} one point three`. Fire a switch and the metric it changes on the same word when both are on screen, let new bars, lines and figures grow with `{load appear} {load reveal}`, and keep the trace, so that the Snapshot shows the change too. Say on screen and in the narration when numbers are made up.
