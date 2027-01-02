@@ -280,8 +280,9 @@ describe('a Presentation with sound', () => {
     await expect.poll(() => level(page), { timeout: 1500 }).toBeLessThan(-80);
     await page.keyboard.press(' ');
     await expect.poll(() => level(page), { timeout: 1500 }).toBeGreaterThan(-45);
-    // Left from a Pause, it does not come back.
+    // Left from a Pause, it does not come back. Quiet first: the fade of 0.25 s is in the level, that of the last 0.34 s, until 0.59 s.
     await page.keyboard.press(' ');
+    await expect.poll(() => level(page), { timeout: 1500 }).toBeLessThan(-80);
     await page.keyboard.press('Home');
     await page.waitForTimeout(600);
     expect(await level(page)).toBeLessThan(-80);
