@@ -46,7 +46,15 @@ Done when you can name the Components you will use, their elements and the actio
 
 Read everything the author points at. Pick out the **subject** (the things and how they connect: services, states, steps, data) and the **story** (the few ideas a viewer must leave with, in the order they build on each other).
 
-**Ask the author who watches and what they should be able to do afterwards**, unless the material says it. The second answer decides the kind of explainer: a tutorial hands over things to copy and use, a documentary changes how somebody sees a subject. An explainer that only names good practices does neither.
+**Ask the author who watches and what should be different for them afterwards**, unless the material says it. The answer is the purpose, and it decides what every Chapter has to give:
+
+| Afterwards the viewer | So each Chapter gives | For example |
+| --- | --- | --- |
+| can **do** something | a step they can take, with what it needs | set up a repository, bake a bread, change a filter |
+| **understands** how something works | one more part of the mechanism, so that they could explain it | how a camera sees, why a queue jams |
+| **sees** a subject differently | a fact or a case that changes the view | what an industry does now, why a habit is wrong |
+
+Take one as the main purpose. An explainer that only names things, such as good practices or features, serves none of them.
 
 **A claim in the material is a lead, not a fact.** Open the original source of every number, quote and "best practice" that the narration will repeat, and say no more than it says. Leave out what you cannot trace, or call it your own advice. Search in general words: names and numbers from a confidential document stay out of a search.
 
@@ -82,7 +90,7 @@ Done when you know who watches and what for, and every number, quote and practic
 Show the author the Chapters and Beats before writing any file:
 
 ```
-Chapter: <id> "<title>"; the viewer leaves with: <what they now know, or can copy and use>
+Chapter: <id> "<title>"; the viewer leaves with: <what they can now do, explain or see differently>
   Beat <id>: <the one idea, in one line>; on screen: <what appears or changes>
 ```
 
@@ -187,7 +195,7 @@ Make every explainer effortless to follow even for a tired viewer watching passi
 ### Layer 1 — Story and hook
 
 1. **Hook with a broken expectation:** Open Chapter 1 on a real incident, paradox, or misconception that makes the viewer care why the mechanism matters — not a taxonomy, bullet list, or empty Stage.
-2. **Concrete case before the rule:** Prove why a problem hurts on one tangible failure, race, or bottleneck before naming the architecture, checklist, or pattern. For software, let that case be real: a small sample program in `demo/`, whose files `code` shows, with every command run and its output saved to a file there. Carry the same case through all Chapters. In a tutorial each Chapter ends on something to copy, whole enough to work when pasted.
+2. **Concrete case before the rule:** Prove why a problem hurts on one tangible failure, race, or bottleneck before naming the architecture, checklist, or pattern. Let that case be real wherever it can be, and carry it through all Chapters: measured numbers or a recording of a machine, a day in the life of one parcel, a recipe that somebody has cooked. For software it is a small sample program in `demo/`, whose files `code` shows, with every command run and its output saved to a file there. Where the viewer is to do something, each Chapter ends on what they need for it, complete enough to work as shown: a command, a list of amounts, a setting.
 3. **Narrative arc over flat lists:** Shape Chapters as *problem → mechanism → resolution → 3-point takeaway* rather than enumerating peer bullets.
 
 ### Layer 2 — Effortless comprehension
@@ -228,4 +236,4 @@ What a project can draw is what `etoki notes` lists, and every habit here works 
     `Look closely: {test show after 1s} false became true. {test.weak highlight} That is the line to read.`
 
     For a structure that changes, give one `graph` its Versions: what stays glides to its new place on the word (`becomes {path show after} a single path`).
-15. **Count it live**: Give a value its Versions (`value: { before: 2.08, after: 1.32 }`) and switch on the word that says so: `fell to {rounds show after} one point three`. Fire a switch and the metric it changes on the same word when both are on screen, let new bars, lines and figures grow with `{load appear} {load reveal}`, and keep the trace, so that the Snapshot shows the change too. Say on screen and in the narration when numbers are made up.
+15. **Count it live**: Give a value its Versions (`value: { before: 2.08, after: 1.32 }`) and switch on the word that says so: `fell to {rounds show after} one point three`. Fire a switch and the metric it changes on the same word when both are on screen, let new bars, lines and figures grow with `{load appear} {load reveal}`, and keep the trace, so that the Snapshot shows the change too. Say on screen and in the narration when numbers, or the case itself, are made up.
