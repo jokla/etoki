@@ -164,6 +164,6 @@ A video is silent unless its instance asks for its sound. When one that you show
 | hardly played by a tablet | something in octave 3 or 4 |
 | cancels out on one speaker | `width: 0.7` or less for the widest instrument |
 
-2. `npx etoki render scripts/<name>.yaml --only timeline`, then read `out/<name>/sound/audio-plan.json`. `bed.moods` is what is really played, and when (neighbours of the same mood are one): every mood you wrote is there, for 8 s or more, and the last is the one you want at the end. `check --sound` does not notice one that is never heard.
+2. `npx etoki render scripts/<name>.yaml --only timeline`, then read `out/<name>/sound/audio-plan.json`. `bed.moods` says from when to when each mood holds (neighbours of the same mood are one): every mood you wrote is there, for 8 s or more, since one under about four beats is never played, and the last is the one you want at the end. Look in the Score that it has a section for each of them. `check --sound` does not notice a mood that is never heard.
 3. `npx etoki render scripts/<name>.yaml --only video`, and ask the author to listen, once on headphones and once on the device their viewers use: is every word clear, is the ending right, does each Sound effect fit what is seen?
 4. Change what they name, and only that.
